@@ -12,6 +12,7 @@ DIRS += [
     "compact-mode",
     "browser-toolbar",
     "drag-and-drop",
+    "engines",
     "glance",
     "integrations",
     "kbs",
