@@ -1,0 +1,27 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+# libdhanyacef.so: the only Dhanya binary loaded into the parent process that
+# links libcef.so. ZenCefRuntime dlopens it on the first Blink tab.
+
+SharedLibrary("dhanyacef")
+
+SOURCES += [
+    "DhanyaCefShim.cpp",
+]
+
+cef_dir = CONFIG["ZEN_CEF_DIR"]
+
+LOCAL_INCLUDES += [
+    "%" + cef_dir,
+    "..",
+]
+
+USE_LIBS += ["cef_dll_wrapper"]
+OS_LIBS += ["cef"]
+LDFLAGS += ["-L" + cef_dir + "/Release"]
+
+FINAL_TARGET = "dist/bin/engines/blink"
+
+DisableStlWrapping()
