@@ -905,6 +905,10 @@ class nsZenWindowSync {
       );
       return false;
     }
+    // dhanya: engine tabs (<zen-engine-browser>) have no docshell to swap.
+    if (aOurTab.linkedBrowser.zenEngine || aOtherTab.linkedBrowser.zenEngine) {
+      return false;
+    }
     // Can't swap between chrome and content processes.
     if (
       aOurTab.linkedBrowser.isRemoteBrowser !=

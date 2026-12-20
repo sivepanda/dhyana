@@ -1,0 +1,29 @@
+[      0.1] CEF 158.0.7+g8900448+chromium-158.0.8127.108 (Chromium 158.0.8127.108)
+[      0.1] XDG_SESSION_TYPE=wayland WAYLAND_DISPLAY=wayland-1 DISPLAY=:0 GDK_BACKEND=wayland
+[      0.1] options: url=http://localhost:8765/anim.html script=paint shared_texture=1 size=1024x768 fps=60 sandbox=on busy_ms=0
+[     28.1] GDK display backend: GdkWaylandDisplay
+[     48.2] GtkGLArea is on EGL: importing dmabufs into the window's context
+[     48.2] EGL vendor=Mesa Project version=1.5
+[     48.2] EGL ext: image_dma_buf_import=1 modifiers=1  GL renderer=Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2) version=4.6 (Core Profile) Mesa 26.2.6-arch3.1
+[     48.6] frame import mode: gtk-egl
+[     59.0] browser command line: build/Release/cef_spike --spike-out=out/paint-ozone-wayland --spike-url=http://localhost:8765/anim.html --spike-script=paint --ozone-platform=wayland --lang=en-US --log-file=out/paint-ozone-wayland/cef_debug.log --log-severity=warning --disable-signin-promo-on-avatar-pill-for-testing --disable-features=GlicActorUi,AutofillActorMode,LensOverlay,KillOnInvalidNavigationHeaders
+[    144.2] CEF context initialized
+[    152.3] browser created (id 1, runtime style alloy)
+[    415.2] address -> http://localhost:8765/anim.html
+[    416.2] title -> anim
+[    421.4] OnLoadEnd main frame url=http://localhost:8765/anim.html status=200
+[    421.4] script 'paint' starting
+[    421.6] title -> anim
+[   1431.8] [console] FPS 61.1
+[   1531.6] OnCursorChange type=0
+[   2448.3] [console] FPS 60.0
+[   3464.9] [console] FPS 60.0
+[   4481.8] [console] FPS 60.0
+[   5421.5] GTK toplevel windows in browser process at end: 2
+[   5424.9] browser closing
+[   5426.2] pump stats over 5.3 s: schedule requests main-thread=2 other-thread=822 (delay<=0: 824); runs explicit=795 fallback=2 reentrant-skips=0; CefDoMessageLoopWork calls=797 (150.9/s)
+[   5426.3] pump timer lateness (due->run)    n=795 mean=0.052 p50=0.013 p95=0.036 p99=0.156 max=9.731 ms
+[   5426.3] pump immediate req->run           n=795 mean=0.052 p50=0.013 p95=0.036 p99=0.156 max=9.731 ms
+[   5426.3] pump CefDoMessageLoopWork duration n=797 mean=0.254 p50=0.011 p95=0.158 p99=10.003 max=33.648 ms
+[   5426.3] pump total time inside CefDoMessageLoopWork: 202.4 ms (3.83% of wall)
+[   5506.3] clean shutdown

@@ -1,0 +1,151 @@
+[      0.1] CEF 158.0.7+g8900448+chromium-158.0.8127.108 (Chromium 158.0.8127.108)
+[      0.1] XDG_SESSION_TYPE=wayland WAYLAND_DISPLAY=wayland-1 DISPLAY=:0 GDK_BACKEND=wayland
+[      0.1] options: url=http://localhost:8765/anim.html script=pump shared_texture=1 size=1024x768 fps=60 sandbox=on busy_ms=0
+[     25.1] GDK display backend: GdkWaylandDisplay
+[     58.9] GtkGLArea is on EGL: importing dmabufs into the window's context
+[     58.9] EGL vendor=Mesa Project version=1.5
+[     58.9] EGL ext: image_dma_buf_import=1 modifiers=1  GL renderer=Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2) version=4.6 (Core Profile) Mesa 26.2.6-arch3.1
+[     60.0] frame import mode: gtk-egl
+[     67.9] browser command line: build/Release/cef_spike --spike-url=http://localhost:8765/anim.html --spike-script=pump --spike-out=out/pump-idle --spike-dump-frames=0 --ozone-platform=x11 --lang=en-US --log-file=out/pump-idle/cef_debug.log --log-severity=warning --disable-signin-promo-on-avatar-pill-for-testing --disable-features=GlicActorUi,AutofillActorMode,LensOverlay,KillOnInvalidNavigationHeaders
+[    142.9] CEF context initialized
+[    149.7] browser created (id 1, runtime style alloy)
+[    155.3] pump: long CefDoMessageLoopWork 11.14 ms
+[    196.6] pump: long CefDoMessageLoopWork 8.29 ms
+[    208.0] address -> http://localhost:8765/anim.html
+[    208.6] pump: long CefDoMessageLoopWork 10.02 ms
+[    208.9] title -> anim
+[    213.5] OnLoadEnd main frame url=http://localhost:8765/anim.html status=200
+[    213.5] script 'pump' starting
+[    213.6] title -> anim
+[    227.2] OnAcceleratedPaint #1 type=VIEW dirty_rects=1 [0]=0,0 947x1161 since_last=0.0ms
+[    227.2]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    227.2]   plane[0] fd=146 (/dmabuf:) stride=4096 offset=0 size=4755456
+[    227.3]   extra: coded_size=947x1161 visible_rect=0,0 947x1161 content_rect=0,0 947x1161 source_size=947x1161 capture_update_rect=0,0 947x1161 timestamp=0
+[    227.3] EGL importable modifiers for AR24 (6): 0x0000000000000000 0x0100000000000001 0x0100000000000002 0x0100000000000006 0x0100000000000007(ext-only) 0x0100000000000008
+[    227.3] CEF modifier 0x0100000000000001 is in the EGL list
+[    229.2]   import into EGL/GL: OK
+[    229.4] OnAcceleratedPaint #2 type=VIEW dirty_rects=1 [0]=4,300 124x120 since_last=2.2ms
+[    229.4]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    229.5]   plane[0] fd=147 (/dmabuf:) stride=4096 offset=0 size=4755456
+[    229.5]   extra: coded_size=947x1161 visible_rect=0,0 947x1161 content_rect=0,0 947x1161 source_size=947x1161 capture_update_rect=4,300 124x120 timestamp=15619
+[    229.9]   import into EGL/GL: OK
+[    240.3] pump: long CefDoMessageLoopWork 10.00 ms
+[    250.0] OnAcceleratedPaint #3 type=VIEW dirty_rects=1 [0]=0,0 947x1161 since_last=20.6ms
+[    250.0]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    250.0]   plane[0] fd=146 (/dmabuf:) stride=4096 offset=0 size=4755456
+[    250.1]   extra: coded_size=947x1161 visible_rect=0,0 947x1161 content_rect=0,0 947x1161 source_size=943x1159 capture_update_rect=0,0 947x1161 timestamp=32285
+[    250.6]   import into EGL/GL: OK
+[    257.8] pump: long CefDoMessageLoopWork 10.01 ms
+[    296.4] pump: long CefDoMessageLoopWork 10.00 ms
+[    401.5] pump: long CefDoMessageLoopWork 10.01 ms
+[   1201.9] pump: long CefDoMessageLoopWork 10.00 ms
+[   1218.7] pump: long CefDoMessageLoopWork 10.00 ms
+[   1224.2] [console] FPS 61.1
+[   1234.2] pump: long CefDoMessageLoopWork 10.00 ms
+[   1251.7] pump: long CefDoMessageLoopWork 10.00 ms
+[   1864.2] OnCursorChange type=0
+[   1864.5] [console] EV mousedown 200,200 trusted=true
+[   1864.6] OnTextSelectionChanged '' 22-22
+[   2014.3] [console] EV mousedown 200,200 trusted=true
+[   2118.4] pump: long CefDoMessageLoopWork 10.01 ms
+[   2164.5] [console] EV mousedown 200,200 trusted=true
+[   2202.1] pump: long CefDoMessageLoopWork 10.01 ms
+[   2241.5] [console] FPS 60.0
+[   2314.7] [console] EV mousedown 200,200 trusted=true
+[   2466.3] [console] EV mousedown 200,200 trusted=true
+[   2615.9] [console] EV mousedown 200,200 trusted=true
+[   2766.2] [console] EV mousedown 200,200 trusted=true
+[   2916.2] [console] EV mousedown 200,200 trusted=true
+[   3066.3] [console] EV mousedown 200,200 trusted=true
+[   3216.4] [console] EV mousedown 200,200 trusted=true
+[   3240.9] [console] FPS 60.0
+[   3366.3] [console] EV mousedown 200,200 trusted=true
+[   3516.8] [console] EV mousedown 200,200 trusted=true
+[   3667.0] [console] EV mousedown 200,200 trusted=true
+[   3817.0] [console] EV mousedown 200,200 trusted=true
+[   3967.1] [console] EV mousedown 200,200 trusted=true
+[   4117.1] [console] EV mousedown 200,200 trusted=true
+[   4240.7] [console] FPS 60.0
+[   4267.6] [console] EV mousedown 200,200 trusted=true
+[   4417.3] [console] EV mousedown 200,200 trusted=true
+[   4567.4] [console] EV mousedown 200,200 trusted=true
+[   4717.7] [console] EV mousedown 200,200 trusted=true
+[   4867.7] [console] EV mousedown 200,200 trusted=true
+[   5017.8] [console] EV mousedown 200,200 trusted=true
+[   5117.7] pump: long CefDoMessageLoopWork 10.00 ms
+[   5167.8] [console] EV mousedown 200,200 trusted=true
+[   5198.0] OnAcceleratedPaint #300 type=VIEW dirty_rects=1 [0]=396,300 124x120 since_last=20.0ms
+[   5198.1]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[   5198.1]   plane[0] fd=120 (/dmabuf:) stride=4096 offset=0 size=4747264
+[   5198.1]   extra: coded_size=943x1159 visible_rect=0,0 943x1159 content_rect=0,0 943x1159 source_size=943x1159 capture_update_rect=396,300 124x120 timestamp=4982087
+[   5198.9]   import into EGL/GL: OK
+[   5204.5] pump: long CefDoMessageLoopWork 10.00 ms
+[   5215.1] pump: long CefDoMessageLoopWork 10.00 ms
+[   5258.0] [console] FPS 60.0
+[   5318.1] [console] EV mousedown 200,200 trusted=true
+[   5468.1] [console] EV mousedown 200,200 trusted=true
+[   5618.2] [console] EV mousedown 200,200 trusted=true
+[   5768.1] [console] EV mousedown 200,200 trusted=true
+[   5918.3] [console] EV mousedown 200,200 trusted=true
+[   6068.2] [console] EV mousedown 200,200 trusted=true
+[   6217.7] pump: long CefDoMessageLoopWork 10.01 ms
+[   6218.8] [console] EV mousedown 200,200 trusted=true
+[   6274.4] [console] FPS 60.0
+[   6368.8] [console] EV mousedown 200,200 trusted=true
+[   6519.2] [console] EV mousedown 200,200 trusted=true
+[   6669.0] [console] EV mousedown 200,200 trusted=true
+[   6819.1] [console] EV mousedown 200,200 trusted=true
+[   6969.2] [console] EV mousedown 200,200 trusted=true
+[   7119.1] [console] EV mousedown 200,200 trusted=true
+[   7151.0] pump: long CefDoMessageLoopWork 10.00 ms
+[   7269.3] [console] EV mousedown 200,200 trusted=true
+[   7291.3] [console] FPS 60.0
+[   7419.4] [console] EV mousedown 200,200 trusted=true
+[   7569.6] [console] EV mousedown 200,200 trusted=true
+[   7719.6] [console] EV mousedown 200,200 trusted=true
+[   7869.8] [console] EV mousedown 200,200 trusted=true
+[   8019.7] [console] EV mousedown 200,200 trusted=true
+[   8169.8] [console] EV mousedown 200,200 trusted=true
+[   8307.8] [console] FPS 60.0
+[   8319.9] [console] EV mousedown 200,200 trusted=true
+[   8469.9] [console] EV mousedown 200,200 trusted=true
+[   8620.2] [console] EV mousedown 200,200 trusted=true
+[   8770.2] [console] EV mousedown 200,200 trusted=true
+[   8920.3] [console] EV mousedown 200,200 trusted=true
+[   9073.6] [console] EV mousedown 200,200 trusted=true
+[   9220.6] [console] EV mousedown 200,200 trusted=true
+[   9307.3] [console] FPS 60.0
+[   9370.7] [console] EV mousedown 200,200 trusted=true
+[   9520.7] [console] EV mousedown 200,200 trusted=true
+[   9670.7] [console] EV mousedown 200,200 trusted=true
+[   9820.7] [console] EV mousedown 200,200 trusted=true
+[   9970.9] [console] EV mousedown 200,200 trusted=true
+[  10117.7] pump: long CefDoMessageLoopWork 10.00 ms
+[  10121.9] [console] EV mousedown 200,200 trusted=true
+[  10137.0] pump: long CefDoMessageLoopWork 10.00 ms
+[  10193.4] OnAcceleratedPaint #600 type=VIEW dirty_rects=1 [0]=0,300 916x120 since_last=16.2ms
+[  10193.4]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[  10193.4]   plane[0] fd=120 (/dmabuf:) stride=4096 offset=0 size=4747264
+[  10193.4]   extra: coded_size=943x1159 visible_rect=0,0 943x1159 content_rect=0,0 943x1159 source_size=943x1159 capture_update_rect=0,300 916x120 timestamp=9981887
+[  10194.0]   import into EGL/GL: OK
+[  10200.7] pump: long CefDoMessageLoopWork 10.00 ms
+[  10217.8] pump: long CefDoMessageLoopWork 10.00 ms
+[  10272.0] [console] EV mousedown 200,200 trusted=true
+[  10307.2] [console] FPS 60.0
+[  10422.1] [console] EV mousedown 200,200 trusted=true
+[  10572.4] [console] EV mousedown 200,200 trusted=true
+[  10722.4] [console] EV mousedown 200,200 trusted=true
+[  11217.3] pump: long CefDoMessageLoopWork 10.00 ms
+[  11323.7] [console] FPS 60.0
+[  12324.3] [console] FPS 60.0
+[  13340.7] [console] FPS 60.0
+[  13722.0] input round trip (SendMouseClickEvent -> page mousedown -> OnConsoleMessage): n=60 mean=0.56 p50=0.50 p95=0.73 max=3.77 ms
+[  13722.0] GTK toplevel windows in browser process at end: 1
+[  13724.6] browser closing
+[  13726.0] pump stats over 13.6 s: schedule requests main-thread=1 other-thread=2747 (delay<=0: 2748); runs explicit=2730 fallback=1 reentrant-skips=0; CefDoMessageLoopWork calls=2731 (201.1/s)
+[  13726.1] pump timer lateness (due->run)    n=2730 mean=0.043 p50=0.013 p95=0.029 p99=0.143 max=9.707 ms
+[  13726.2] pump immediate req->run           n=2730 mean=0.043 p50=0.013 p95=0.029 p99=0.143 max=9.707 ms
+[  13726.3] pump CefDoMessageLoopWork duration n=2731 mean=0.302 p50=0.020 p95=0.894 p99=2.304 max=11.137 ms
+[  13726.3] pump total time inside CefDoMessageLoopWork: 825.5 ms (6.08% of wall)
+[  13726.4] frames: 811 imported/uploaded; copy time mean=0.612 p50=0.553 p95=1.144 max=3.840 ms (mode gtk-egl)
+[  13818.4] clean shutdown

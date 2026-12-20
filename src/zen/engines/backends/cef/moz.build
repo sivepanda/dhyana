@@ -1,0 +1,68 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+# Blink engine tabs through CEF. Only built with --enable-zen-engine-blink
+# (src/zen/moz.configure), which also resolves CONFIG["ZEN_CEF_DIR"].
+#
+# Layout (see PACKAGING.md):
+#   wrapper/  libcef_dll_wrapper, a static library compiled from the CEF dist
+#   helper/   dhanya-cef-helper: CEF subprocess executable
+#   host/     dhanya-cef-host: CEF's browser process, which Gecko talks to
+#             over a socket (HOST_PROTOCOL.md)
+#   stage/    copies libcef and its resources next to them
+#   .         libxul: CefBackend/CefView, which drive the host over a socket
+#             and show its frames, and ZenCefRuntime (paths, version)
+#
+# libxul never links or loads libcef.so; CEF only runs in the host and its
+# helpers, started with the first Blink tab.
+
+DIRS += [
+    "wrapper",
+    "helper",
+    "host",
+    "stage",
+]
+
+XPIDL_SOURCES += [
+    "nsIZenEngineSurface.idl",
+]
+
+XPIDL_MODULE = "zen_engines_cef"
+
+EXPORTS.mozilla += [
+    "CefBackend.h",
+]
+
+EXPORTS.mozilla.zen += [
+    "ZenCefRuntime.h",
+]
+
+SOURCES += [
+    "CefBackend.cpp",
+    "CefHost.cpp",
+    "CefHostChannel.cpp",
+    "CefHostMessages.cpp",
+    "CefView.cpp",
+    "ZenCefRuntime.cpp",
+]
+
+XPCOM_MANIFESTS += [
+    "components.conf",
+]
+
+# DhanyaHostProtocol.h / DhanyaHostIpc.h, shared with dhanya-cef-host.
+LOCAL_INCLUDES += [
+    "host",
+]
+
+if CONFIG["ZEN_CEF_VERSION"]:
+    DEFINES["ZEN_CEF_VERSION"] = '"%s"' % CONFIG["ZEN_CEF_VERSION"]
+
+include("/ipc/chromium/chromium-config.mozbuild")
+
+FINAL_LIBRARY = "xul"
+
+TEST_DIRS += [
+    "gtest",
+]
