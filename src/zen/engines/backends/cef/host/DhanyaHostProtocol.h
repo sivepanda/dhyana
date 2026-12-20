@@ -1,0 +1,682 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/*
+ * dhanya-cef-host <-> Gecko wire protocol, v2. See ../HOST_PROTOCOL.md.
+ *
+ * Included by both sides (libxul's CefBackend and dhanya-cef-host), so this
+ * file holds plain C types and constants only: nothing from Mozilla or CEF.
+ *
+ * Every datagram on the SOCK_SEQPACKET socket is
+ *
+ *     DhanyaMsgHeader | fixed body struct for the type | trailing strings
+ *
+ * - Integers and doubles are little-endian, structs are packed (no padding;
+ *   the static asserts below pin the sizes). Read them with memcpy, not by
+ *   casting the receive buffer.
+ * - A string is uint32_t byte length + that many UTF-8 bytes, no NUL.
+ *   Trailing strings follow the fixed struct in the order the comment on the
+ *   struct lists them. A body may be longer than the reader expects; readers
+ *   ignore extra bytes, so fields can be appended in a later version.
+ * - Up to DHANYA_MAX_FDS file descriptors ride along with SCM_RIGHTS.
+ * - Coordinates and sizes are CSS pixels unless a field says "device px".
+ * - Modifiers, mouse buttons and wheel delta modes use nsIZenEngineView's
+ *   constants (DHANYA_MOD_*, DHANYA_BUTTON_*, DHANYA_WHEEL_* mirror them).
+ *
+ * DhanyaHostIpc.h has a small reader/writer for these messages.
+ */
+
+#ifndef DhanyaHostProtocol_h
+#define DhanyaHostProtocol_h
+
+#include <stdint.h>
+
+#define DHANYA_HOST_PROTOCOL_VERSION 2u /* v2: device choosers */
+
+/* Largest datagram, header included. */
+#define DHANYA_MAX_MESSAGE 65536u
+/* File descriptors per message. */
+#define DHANYA_MAX_FDS 4u
+/* Dirty rects per frame message; past that the sender sends their bounds. */
+#define DHANYA_MAX_DIRTY_RECTS 64u
+/* Ring size of the dmabuf path. */
+#define DHANYA_DMABUF_RING 3u
+
+/* Command-line switches Gecko passes to dhanya-cef-host. */
+#define DHANYA_SWITCH_IPC_FD "--ipc-fd="
+#define DHANYA_SWITCH_ROOT_CACHE "--root-cache="
+#define DHANYA_SWITCH_OZONE "--ozone=" /* "x11" or "headless" */
+#define DHANYA_SWITCH_LOCALE "--locale="
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#pragma pack(push, 1)
+
+typedef struct DhanyaMsgHeader {
+  uint32_t type;   /* DhanyaMsgType */
+  uint32_t viewId; /* 0: the process itself */
+  uint32_t bodyLen;
+  uint32_t seq; /* per-direction counter, for logs only */
+} DhanyaMsgHeader;
+
+typedef enum DhanyaMsgType {
+  /* Gecko -> host */
+  DHANYA_MSG_HELLO = 1,
+  DHANYA_MSG_CREATE_VIEW = 2,
+  DHANYA_MSG_CLOSE_VIEW = 3,
+  DHANYA_MSG_LOAD_URI = 4,
+  DHANYA_MSG_GO_BACK = 5,
+  DHANYA_MSG_GO_FORWARD = 6,
+  DHANYA_MSG_STOP = 7,
+  DHANYA_MSG_RELOAD = 8,
+  DHANYA_MSG_SET_SIZE = 9,
+  DHANYA_MSG_SET_ACTIVE = 10,
+  DHANYA_MSG_SET_FOCUS = 11,
+  DHANYA_MSG_SET_ZOOM = 12,
+  DHANYA_MSG_SET_MUTED = 13,
+  DHANYA_MSG_MOUSE = 14,
+  DHANYA_MSG_WHEEL = 15,
+  DHANYA_MSG_KEY = 16,
+  DHANYA_MSG_IME_SET_COMPOSITION = 17,
+  DHANYA_MSG_IME_COMMIT = 18,
+  DHANYA_MSG_IME_CANCEL = 19,
+  DHANYA_MSG_FRAME_ACK = 20,
+  DHANYA_MSG_NEW_WINDOW_REPLY = 21,
+  DHANYA_MSG_SHUTDOWN = 22,
+  DHANYA_MSG_CONTEXT_MENU_COMMAND = 23,
+  DHANYA_MSG_DEVICE_CHOOSER_REPLY = 24,
+
+  /* host -> Gecko */
+  DHANYA_MSG_HELLO_REPLY = 0x100,
+  DHANYA_MSG_VIEW_CREATED = 0x101,
+  DHANYA_MSG_URL_CHANGED = 0x102,
+  DHANYA_MSG_TITLE_CHANGED = 0x103,
+  DHANYA_MSG_FAVICON_CHANGED = 0x104,
+  DHANYA_MSG_LOADING_STATE = 0x105,
+  DHANYA_MSG_LOAD_PROGRESS = 0x106,
+  DHANYA_MSG_LOAD_ERROR = 0x107,
+  DHANYA_MSG_HISTORY = 0x108,
+  DHANYA_MSG_CURSOR = 0x109,
+  DHANYA_MSG_STATUS = 0x10A,
+  DHANYA_MSG_AUDIO = 0x10B,
+  DHANYA_MSG_NEW_WINDOW_REQUEST = 0x10C,
+  DHANYA_MSG_RENDERER_GONE = 0x10D,
+  DHANYA_MSG_FRAME_SHM_SETUP = 0x10E, /* carries 1 fd */
+  DHANYA_MSG_FRAME_SHM = 0x10F,
+  DHANYA_MSG_FRAME_DMABUF_SETUP = 0x110, /* carries planeCount fds */
+  DHANYA_MSG_FRAME_DMABUF = 0x111,
+  DHANYA_MSG_POPUP_SHOW = 0x112,
+  DHANYA_MSG_POPUP_RECT = 0x113,
+  DHANYA_MSG_POPUP_HIDE = 0x114,
+  DHANYA_MSG_IME_RANGE = 0x115,
+  DHANYA_MSG_VIEW_CLOSED = 0x116,
+  DHANYA_MSG_CONTEXT_MENU = 0x117,
+  DHANYA_MSG_CONTEXT_MENU_CLOSED = 0x118,
+  DHANYA_MSG_DEVICE_CHOOSER_SHOW = 0x119,
+  DHANYA_MSG_DEVICE_CHOOSER_UPDATE = 0x11A,
+  DHANYA_MSG_DEVICE_CHOOSER_CLOSE = 0x11B
+} DhanyaMsgType;
+
+/* nsIZenEngineView constants. */
+#define DHANYA_MOD_SHIFT 1u
+#define DHANYA_MOD_CONTROL 2u
+#define DHANYA_MOD_ALT 4u
+#define DHANYA_MOD_META 8u
+#define DHANYA_MOD_CAPSLOCK 16u
+
+#define DHANYA_BUTTON_NONE (-1)
+#define DHANYA_BUTTON_LEFT 0
+#define DHANYA_BUTTON_MIDDLE 1
+#define DHANYA_BUTTON_RIGHT 2
+
+#define DHANYA_WHEEL_DELTA_PIXEL 0u
+#define DHANYA_WHEEL_DELTA_LINE 1u
+#define DHANYA_WHEEL_DELTA_PAGE 2u
+
+/* Frame layers. */
+#define DHANYA_LAYER_MAIN 0u
+#define DHANYA_LAYER_POPUP 1u
+
+/* DhanyaFrameShmSetup.format */
+#define DHANYA_FORMAT_BGRA8 1u /* B,G,R,A bytes; premultiplied alpha */
+
+/* ------------------------------------------------------------------ */
+/* Gecko -> host                                                       */
+/* ------------------------------------------------------------------ */
+
+/* HELLO, viewId 0. Strings: appVersion. The host answers HELLO_REPLY. */
+typedef struct DhanyaHello {
+  uint32_t protocolVersion; /* DHANYA_HOST_PROTOCOL_VERSION */
+  uint32_t geckoPid;
+} DhanyaHello;
+
+#define DHANYA_CONTEXT_PRIVATE 1u /* DhanyaCreateView.contextFlags */
+
+/*
+ * CREATE_VIEW, viewId = the new view's id (chosen by Gecko, nonzero).
+ * Strings: initial url.
+ * contextId is the container's userContextId; its data lives in
+ * <root-cache>/ctx-<contextId>. With DHANYA_CONTEXT_PRIVATE the context keeps
+ * everything in memory (one private context per contextId).
+ * The host answers VIEW_CREATED once the browser exists.
+ */
+typedef struct DhanyaCreateView {
+  double cssWidth;
+  double cssHeight;
+  double devicePixelRatio;
+  uint32_t contextId;
+  uint32_t contextFlags;    /* DHANYA_CONTEXT_* */
+  uint32_t wantsShared;     /* 1: use the dmabuf path when supported */
+  uint32_t backgroundRGBA;  /* 0xRRGGBBAA, shown before the first paint */
+  uint32_t frameRate;       /* windowless frame rate, 0 = default (60) */
+} DhanyaCreateView;
+
+/* CLOSE_VIEW, GO_BACK, GO_FORWARD, STOP, IME_CANCEL, SHUTDOWN: no body. */
+
+/* LOAD_URI: Strings: url. */
+
+typedef struct DhanyaReload {
+  uint32_t bypassCache;
+} DhanyaReload;
+
+typedef struct DhanyaSetSize {
+  double cssWidth;
+  double cssHeight;
+  double devicePixelRatio;
+} DhanyaSetSize;
+
+/* SET_ACTIVE, SET_FOCUS, SET_MUTED */
+typedef struct DhanyaBool {
+  uint32_t value;
+} DhanyaBool;
+
+/* SET_ZOOM: page zoom factor, 1.0 = 100%. */
+typedef struct DhanyaSetZoom {
+  double factor;
+} DhanyaSetZoom;
+
+typedef enum DhanyaMouseType {
+  DHANYA_MOUSE_DOWN = 0,
+  DHANYA_MOUSE_UP = 1,
+  DHANYA_MOUSE_MOVE = 2,
+  DHANYA_MOUSE_LEAVE = 3,
+  DHANYA_MOUSE_ENTER = 4
+} DhanyaMouseType;
+
+typedef struct DhanyaMouse {
+  double x;
+  double y;
+  uint32_t type; /* DhanyaMouseType */
+  int32_t button; /* DHANYA_BUTTON_* */
+  uint32_t modifiers;
+  int32_t clickCount;
+} DhanyaMouse;
+
+/* Deltas as in DOM WheelEvent: positive deltaY scrolls down. */
+typedef struct DhanyaWheel {
+  double x;
+  double y;
+  double deltaX;
+  double deltaY;
+  uint32_t deltaMode; /* DHANYA_WHEEL_DELTA_* */
+  uint32_t modifiers;
+} DhanyaWheel;
+
+typedef enum DhanyaKeyType {
+  DHANYA_KEY_DOWN = 0,
+  DHANYA_KEY_UP = 1,
+  DHANYA_KEY_PRESS = 2
+} DhanyaKeyType;
+
+/*
+ * KEY. Strings: key (DOM KeyboardEvent.key), code (DOM .code), text (the
+ * characters the key produces, empty for none).
+ * A keydown with text inserts it (the host sends Chromium RawKeyDown + Char),
+ * so Gecko must not also send a keypress for it.
+ */
+typedef struct DhanyaKey {
+  uint32_t type; /* DhanyaKeyType */
+  uint32_t keyCode; /* DOM KeyboardEvent.keyCode */
+  uint32_t modifiers;
+  uint32_t repeat;
+} DhanyaKey;
+
+/* IME_SET_COMPOSITION. Strings: text. */
+typedef struct DhanyaImeSetComposition {
+  int32_t cursor; /* caret offset in text, UTF-16 code units */
+} DhanyaImeSetComposition;
+
+/* IME_COMMIT: Strings: text. */
+
+/*
+ * FRAME_ACK: Gecko is done with a buffer (half of an shm frame, or a dmabuf
+ * ring slot) and the host may write it again. Acks for an old generation
+ * are ignored.
+ */
+typedef struct DhanyaFrameAck {
+  uint32_t layer; /* DHANYA_LAYER_* */
+  uint32_t generation;
+  uint32_t index; /* shm half (0/1) or dmabuf slot */
+} DhanyaFrameAck;
+
+/*
+ * NEW_WINDOW_REPLY, viewId = the opener.
+ * allow 0: the host closes the new window.
+ * allow 1, newViewId != 0: Gecko made a tab for it; the host binds the new
+ *   window (which keeps window.opener) to newViewId and sends VIEW_CREATED
+ *   for it. It inherits the opener's size, context and frame path until
+ *   Gecko sends SET_SIZE.
+ * allow 1, newViewId 0: open the URL in the opener's own view instead.
+ */
+typedef struct DhanyaNewWindowReply {
+  uint32_t requestId;
+  uint32_t allow;
+  uint32_t newViewId;
+} DhanyaNewWindowReply;
+
+/* DhanyaContextMenuCommand.command */
+typedef enum DhanyaContextMenuCommandId {
+  DHANYA_CM_CANCEL = 0, /* the menu closed without a choice */
+  DHANYA_CM_BACK = 1,
+  DHANYA_CM_FORWARD = 2,
+  DHANYA_CM_RELOAD = 3,
+  DHANYA_CM_STOP = 4,
+  DHANYA_CM_UNDO = 5,
+  DHANYA_CM_REDO = 6,
+  DHANYA_CM_CUT = 7,
+  DHANYA_CM_COPY = 8,
+  DHANYA_CM_PASTE = 9,
+  DHANYA_CM_PASTE_PLAIN = 10, /* paste as plain text (match style) */
+  DHANYA_CM_DELETE = 11,
+  DHANYA_CM_SELECT_ALL = 12,
+  DHANYA_CM_REPLACE_MISSPELLING = 13, /* arg: the replacement */
+  DHANYA_CM_ADD_TO_DICTIONARY = 14,   /* arg: the word (empty: misspelledWord) */
+  DHANYA_CM_VIEW_SOURCE = 15, /* host sends NEW_WINDOW_REQUEST for view-source: */
+  DHANYA_CM_INSPECT = 16      /* DevTools: accepted, does nothing yet */
+} DhanyaContextMenuCommandId;
+
+/*
+ * CONTEXT_MENU_COMMAND: Gecko's answer to CONTEXT_MENU. Strings: arg (empty
+ * when the command takes none). Edit commands run in the frame the menu was
+ * opened in. Every menu gets exactly one answer; DHANYA_CM_CANCEL when the
+ * user picked nothing or Gecko ran the item itself (open/copy/save link,
+ * copy image, ...). A command for an unknown or closed requestId is ignored;
+ * an unknown command id cancels the menu.
+ */
+typedef struct DhanyaContextMenuCommand {
+  uint32_t requestId;
+  uint32_t command; /* DhanyaContextMenuCommandId */
+} DhanyaContextMenuCommand;
+
+/* ------------------------------------------------------------------ */
+/* host -> Gecko                                                       */
+/* ------------------------------------------------------------------ */
+
+/* HELLO_REPLY. Strings: cefVersion, chromiumVersion. Then, since v2, an
+ * optional trailing uint32_t hostFeatures (DHANYA_HOST_FEATURE_*); it follows
+ * the strings so the fixed struct stays readable by older Gecko builds. */
+#define DHANYA_HOST_FEATURE_DEVICE_CHOOSER 1u /* CEF built with the patch */
+typedef struct DhanyaHelloReply {
+  uint32_t protocolVersion;
+  uint32_t sharedTextureSupported; /* dmabuf ring path is available */
+  uint32_t hostPid;
+} DhanyaHelloReply;
+
+/* VIEW_CREATED: no body. */
+
+/* VIEW_CLOSED: no body. The page closed itself (window.close()); the view
+ * id is free again and Gecko closes the tab. No reply. */
+
+/* URL_CHANGED. Strings: url. */
+typedef struct DhanyaUrlChanged {
+  uint32_t isSameDocument;
+} DhanyaUrlChanged;
+
+/* TITLE_CHANGED, CURSOR (a CSS cursor keyword), STATUS (empty clears):
+ * Strings: the text. */
+
+/* FAVICON_CHANGED. Strings: `count` urls. */
+typedef struct DhanyaCount {
+  uint32_t count;
+} DhanyaCount;
+
+typedef struct DhanyaLoadingState {
+  uint32_t loading;
+  uint32_t canGoBack;
+  uint32_t canGoForward;
+} DhanyaLoadingState;
+
+typedef struct DhanyaLoadProgress {
+  double progress; /* 0.0 .. 1.0 */
+} DhanyaLoadProgress;
+
+/* LOAD_ERROR. Strings: url, text. code is Chromium's net error (negative). */
+typedef struct DhanyaLoadError {
+  int32_t code;
+} DhanyaLoadError;
+
+/*
+ * HISTORY, sent after each commit and title change.
+ * Strings: `count` pairs of (url, title) for entries firstIndex ..
+ * firstIndex+count-1, oldest first. Normally firstIndex = 0 and count =
+ * totalCount; if the list does not fit a message the host sends a window
+ * around the current entry.
+ */
+typedef struct DhanyaHistory {
+  int32_t index; /* current entry, absolute; -1 when empty */
+  uint32_t totalCount;
+  uint32_t firstIndex;
+  uint32_t count;
+} DhanyaHistory;
+
+/* AUDIO: DhanyaBool playing. */
+
+/*
+ * NEW_WINDOW_REQUEST, viewId = the opener. Strings: url, disposition.
+ * disposition: "new-foreground-tab", "new-background-tab", "new-popup",
+ * "new-window", "current-tab", "off-the-record", ...
+ * Gecko answers NEW_WINDOW_REPLY with the same requestId.
+ */
+typedef struct DhanyaNewWindowRequest {
+  uint32_t requestId;
+  uint32_t userGesture;
+} DhanyaNewWindowRequest;
+
+typedef enum DhanyaRendererGoneStatus {
+  DHANYA_RENDERER_ABNORMAL = 0,
+  DHANYA_RENDERER_KILLED = 1,
+  DHANYA_RENDERER_CRASHED = 2,
+  DHANYA_RENDERER_OOM = 3,
+  DHANYA_RENDERER_LAUNCH_FAILED = 4
+} DhanyaRendererGoneStatus;
+
+/* RENDERER_GONE. Strings: errorString. */
+typedef struct DhanyaRendererGone {
+  uint32_t status; /* DhanyaRendererGoneStatus */
+  int32_t errorCode;
+} DhanyaRendererGone;
+
+/*
+ * FRAME_SHM_SETUP, with one memfd (sealed against shrinking; map it
+ * read-only). Sent before the first frame of a layer and on every resize.
+ * The memfd holds two halves of `halfSize` bytes; half i starts at
+ * i * halfSize. Each half is a width x height image, `stride` bytes per row.
+ * Frames of an older generation are no longer sent; Gecko drops the old
+ * mapping once it has the new one.
+ */
+typedef struct DhanyaFrameShmSetup {
+  uint32_t layer;
+  uint32_t generation;
+  uint32_t width;  /* device px */
+  uint32_t height; /* device px */
+  uint32_t stride;
+  uint32_t format; /* DHANYA_FORMAT_BGRA8 */
+  uint64_t halfSize;
+} DhanyaFrameShmSetup;
+
+typedef struct DhanyaRect {
+  int32_t x;
+  int32_t y;
+  int32_t width;
+  int32_t height;
+} DhanyaRect;
+
+/*
+ * FRAME_SHM: half `half` holds a new full frame. dirty rects (device px)
+ * are what changed since the last frame Gecko got for this layer; the rest
+ * of the image is valid too. Followed by `rectCount` DhanyaRect.
+ * Gecko answers FRAME_ACK{layer, generation, half} once it no longer reads
+ * the half.
+ */
+typedef struct DhanyaFrameShm {
+  uint32_t layer;
+  uint32_t generation;
+  uint32_t half;
+  uint32_t rectCount;
+} DhanyaFrameShm;
+
+typedef struct DhanyaPlane {
+  uint32_t stride;
+  uint32_t offset;
+} DhanyaPlane;
+
+/*
+ * FRAME_DMABUF_SETUP, one per ring slot, with planeCount dmabuf fds (one per
+ * plane, in order). ringSize slots together form the ring of a generation.
+ */
+typedef struct DhanyaFrameDmabufSetup {
+  uint32_t layer;
+  uint32_t generation;
+  uint32_t slot;
+  uint32_t ringSize;
+  uint32_t width;  /* device px */
+  uint32_t height; /* device px */
+  uint32_t fourcc; /* DRM fourcc, e.g. AR24 */
+  uint64_t modifier;
+  uint32_t planeCount;
+  DhanyaPlane planes[4];
+} DhanyaFrameDmabufSetup;
+
+/*
+ * FRAME_DMABUF: slot `slot` holds a new full frame; the GPU copy into it has
+ * finished. Followed by `rectCount` DhanyaRect, as for FRAME_SHM.
+ */
+typedef struct DhanyaFrameDmabuf {
+  uint32_t layer;
+  uint32_t generation;
+  uint32_t slot;
+  uint32_t rectCount;
+} DhanyaFrameDmabuf;
+
+/* POPUP_SHOW, POPUP_HIDE: no body. The popup layer's frames are drawn at the
+ * last POPUP_RECT while shown. */
+/* POPUP_RECT: DhanyaRectF in CSS px, relative to the view. */
+typedef struct DhanyaRectF {
+  double x;
+  double y;
+  double width;
+  double height;
+} DhanyaRectF;
+
+/* IME_RANGE: caret / composition bounds for the candidate window. */
+typedef struct DhanyaImeRange {
+  DhanyaRectF caret; /* CSS px, relative to the view */
+  uint32_t from;     /* composition range, UTF-16 units */
+  uint32_t to;
+} DhanyaImeRange;
+
+/* DhanyaContextMenu.typeFlags (values match Chromium's) */
+#define DHANYA_CM_TYPE_PAGE 1u
+#define DHANYA_CM_TYPE_FRAME 2u /* frameUrl is set (also in the main frame) */
+#define DHANYA_CM_TYPE_LINK 4u
+#define DHANYA_CM_TYPE_MEDIA 8u
+#define DHANYA_CM_TYPE_SELECTION 16u
+#define DHANYA_CM_TYPE_EDITABLE 32u
+
+/* DhanyaContextMenu.mediaType */
+#define DHANYA_CM_MEDIA_NONE 0u
+#define DHANYA_CM_MEDIA_IMAGE 1u
+#define DHANYA_CM_MEDIA_VIDEO 2u
+#define DHANYA_CM_MEDIA_AUDIO 3u
+#define DHANYA_CM_MEDIA_CANVAS 4u
+#define DHANYA_CM_MEDIA_FILE 5u
+#define DHANYA_CM_MEDIA_PLUGIN 6u
+
+/* DhanyaContextMenu.mediaFlags */
+#define DHANYA_CM_MEDIAFLAG_IN_ERROR 1u
+#define DHANYA_CM_MEDIAFLAG_PAUSED 2u
+#define DHANYA_CM_MEDIAFLAG_MUTED 4u
+#define DHANYA_CM_MEDIAFLAG_LOOP 8u
+#define DHANYA_CM_MEDIAFLAG_CAN_SAVE 16u
+#define DHANYA_CM_MEDIAFLAG_HAS_AUDIO 32u
+#define DHANYA_CM_MEDIAFLAG_CONTROLS 128u
+
+/* DhanyaContextMenu.editFlags */
+#define DHANYA_CM_EDIT_CAN_UNDO 1u
+#define DHANYA_CM_EDIT_CAN_REDO 2u
+#define DHANYA_CM_EDIT_CAN_CUT 4u
+#define DHANYA_CM_EDIT_CAN_COPY 8u
+#define DHANYA_CM_EDIT_CAN_PASTE 16u
+#define DHANYA_CM_EDIT_CAN_DELETE 32u
+#define DHANYA_CM_EDIT_CAN_SELECT_ALL 64u
+
+/* Caps on DhanyaContextMenu strings (bytes, cut on a UTF-8 boundary). A cut
+ * string sets DHANYA_CM_TRUNCATED_<field> in `truncated`. */
+#define DHANYA_CM_MAX_URL 8192u
+#define DHANYA_CM_MAX_TEXT 16384u /* selectionText */
+#define DHANYA_CM_MAX_SHORT 1024u /* titleText, misspelledWord, suggestions */
+#define DHANYA_CM_MAX_SUGGESTIONS 8u
+
+#define DHANYA_CM_TRUNCATED_LINK 1u
+#define DHANYA_CM_TRUNCATED_SRC 2u
+#define DHANYA_CM_TRUNCATED_SELECTION 4u
+#define DHANYA_CM_TRUNCATED_OTHER 8u /* title, page, frame url, spelling */
+
+/*
+ * CONTEXT_MENU: the page wants a context menu (right click, menu key,
+ * long press). x/y are in the same space as MOUSE x/y (CSS px relative to
+ * the view). Strings, in order: linkUrl, titleText (an image's title or alt
+ * text, often empty; CEF has no link text), srcUrl, pageUrl, frameUrl, selectionText,
+ * misspelledWord, then `suggestionCount` dictionary suggestions.
+ * Gecko shows its menu and answers CONTEXT_MENU_COMMAND with requestId.
+ * A newer CONTEXT_MENU replaces an unanswered one (the old one is closed
+ * with CONTEXT_MENU_CLOSED).
+ */
+typedef struct DhanyaContextMenu {
+  double x;
+  double y;
+  uint32_t requestId;
+  uint32_t typeFlags;  /* DHANYA_CM_TYPE_* */
+  uint32_t mediaType;  /* DHANYA_CM_MEDIA_* */
+  uint32_t mediaFlags; /* DHANYA_CM_MEDIAFLAG_* */
+  uint32_t editFlags;  /* DHANYA_CM_EDIT_* */
+  uint32_t isSpellcheckable;
+  uint32_t hasImageContents;
+  uint32_t truncated; /* DHANYA_CM_TRUNCATED_* */
+  uint32_t suggestionCount;
+} DhanyaContextMenu;
+
+/*
+ * CONTEXT_MENU_CLOSED: the host dropped menu requestId before Gecko answered
+ * (the view navigated, was hidden or closed, its renderer died, or a newer
+ * menu replaced it). Gecko hides its menu; no answer is needed and a late
+ * one is ignored.
+ */
+typedef struct DhanyaContextMenuClosed {
+  uint32_t requestId;
+} DhanyaContextMenuClosed;
+
+/* ------------------------------------------------------------------ */
+/* Device choosers (v2)                                                */
+/* ------------------------------------------------------------------ */
+
+/* DhanyaDeviceChooserShow.kind */
+#define DHANYA_DC_KIND_USB 0u
+#define DHANYA_DC_KIND_HID 1u
+#define DHANYA_DC_KIND_SERIAL 2u
+#define DHANYA_DC_KIND_BLUETOOTH 3u
+#define DHANYA_DC_KIND_BLUETOOTH_SCAN 4u /* allow/block; options informative */
+#define DHANYA_DC_KIND_OTHER 5u
+
+/* DhanyaDeviceOption.flags */
+#define DHANYA_DC_OPTION_PAIRED 1u
+#define DHANYA_DC_OPTION_CONNECTED 2u
+
+/* Option names are cut to this many bytes (UTF-8 boundary). */
+#define DHANYA_DC_MAX_NAME 256u
+/* SHOW carries at most this many options; the rest follow as ADD updates. */
+#define DHANYA_DC_MAX_INITIAL 64u
+
+/* One chooser option. Followed on the wire by its name string. */
+typedef struct DhanyaDeviceOption {
+  uint32_t id;     /* stable for the chooser's life; never 0 */
+  int32_t signal;  /* Bluetooth signal level 0..4, -1 = none */
+  uint32_t flags;  /* DHANYA_DC_OPTION_* */
+} DhanyaDeviceOption;
+
+/* DhanyaDeviceChooserShow.state, DHANYA_DC_UPDATE_STATE value */
+#define DHANYA_DC_STATE_ADAPTER_OFF 1u /* Bluetooth adapter is off */
+#define DHANYA_DC_STATE_SCANNING 2u    /* scanning for devices */
+#define DHANYA_DC_STATE_INITIALIZED 4u /* first enumeration finished */
+
+/*
+ * DEVICE_CHOOSER_SHOW: a page called requestDevice()/requestPort() (or
+ * Bluetooth requestLEScan()). Strings: origin (of the requesting frame),
+ * then `optionCount` times DhanyaDeviceOption + name. Gecko shows its picker
+ * and answers DEVICE_CHOOSER_REPLY exactly once, unless the host sends
+ * DEVICE_CHOOSER_CLOSE first. A view has at most one chooser at a time.
+ */
+typedef struct DhanyaDeviceChooserShow {
+  uint32_t requestId;
+  uint32_t kind;  /* DHANYA_DC_KIND_* */
+  uint32_t state; /* DHANYA_DC_STATE_* */
+  uint32_t optionCount;
+} DhanyaDeviceChooserShow;
+
+/* DhanyaDeviceChooserUpdate.op */
+#define DHANYA_DC_UPDATE_ADD 0u    /* option appended; name follows */
+#define DHANYA_DC_UPDATE_REMOVE 1u /* option.id is gone */
+#define DHANYA_DC_UPDATE_CHANGE 2u /* option.id changed; name follows */
+#define DHANYA_DC_UPDATE_STATE 3u  /* state = new DHANYA_DC_STATE_* bits */
+
+/* DEVICE_CHOOSER_UPDATE. Strings: name, for ADD and CHANGE. */
+typedef struct DhanyaDeviceChooserUpdate {
+  uint32_t requestId;
+  uint32_t op;    /* DHANYA_DC_UPDATE_* */
+  uint32_t state; /* STATE only */
+  DhanyaDeviceOption option; /* ADD, REMOVE, CHANGE */
+} DhanyaDeviceChooserUpdate;
+
+/* DEVICE_CHOOSER_CLOSE: the host dropped the chooser (the frame navigated
+ * or went away, the view closed). Gecko hides its picker; no reply. */
+typedef struct DhanyaDeviceChooserClose {
+  uint32_t requestId;
+} DhanyaDeviceChooserClose;
+
+/* DhanyaDeviceChooserReply.action */
+#define DHANYA_DC_REPLY_SELECT 0u /* grant optionId (ignored for BLUETOOTH_SCAN:
+                                     allow) */
+#define DHANYA_DC_REPLY_CANCEL 1u /* grant nothing (BLUETOOTH_SCAN: block) */
+#define DHANYA_DC_REPLY_RESCAN 2u /* scan again; the chooser stays open */
+
+/*
+ * DEVICE_CHOOSER_REPLY, Gecko -> host. SELECT and CANCEL end the chooser; a
+ * SELECT whose option is gone cancels. Replies for an unknown or ended
+ * requestId are ignored.
+ */
+typedef struct DhanyaDeviceChooserReply {
+  uint32_t requestId;
+  uint32_t action; /* DHANYA_DC_REPLY_* */
+  uint32_t optionId;
+} DhanyaDeviceChooserReply;
+
+#pragma pack(pop)
+
+#ifdef __cplusplus
+}
+#endif
+
+#if defined(__cplusplus)
+#  define DHANYA_STATIC_ASSERT(c, m) static_assert(c, m)
+#else
+#  define DHANYA_STATIC_ASSERT(c, m) _Static_assert(c, m)
+#endif
+DHANYA_STATIC_ASSERT(sizeof(DhanyaMsgHeader) == 16, "header");
+DHANYA_STATIC_ASSERT(sizeof(DhanyaCreateView) == 44, "CreateView");
+DHANYA_STATIC_ASSERT(sizeof(DhanyaMouse) == 32, "Mouse");
+DHANYA_STATIC_ASSERT(sizeof(DhanyaWheel) == 40, "Wheel");
+DHANYA_STATIC_ASSERT(sizeof(DhanyaFrameShmSetup) == 32, "FrameShmSetup");
+DHANYA_STATIC_ASSERT(sizeof(DhanyaFrameDmabufSetup) == 72, "FrameDmabufSetup");
+DHANYA_STATIC_ASSERT(sizeof(DhanyaImeRange) == 40, "ImeRange");
+DHANYA_STATIC_ASSERT(sizeof(DhanyaContextMenuCommand) == 8, "ContextMenuCommand");
+DHANYA_STATIC_ASSERT(sizeof(DhanyaContextMenu) == 52, "ContextMenu");
+DHANYA_STATIC_ASSERT(sizeof(DhanyaDeviceOption) == 12, "DeviceOption");
+DHANYA_STATIC_ASSERT(sizeof(DhanyaDeviceChooserShow) == 16, "DeviceChooserShow");
+DHANYA_STATIC_ASSERT(sizeof(DhanyaDeviceChooserUpdate) == 24, "DeviceChooserUpdate");
+DHANYA_STATIC_ASSERT(sizeof(DhanyaDeviceChooserReply) == 12, "DeviceChooserReply");
+#undef DHANYA_STATIC_ASSERT
+
+#endif /* DhanyaHostProtocol_h */

@@ -8,6 +8,8 @@ BROWSER_CHROME_MANIFESTS += [
     "compact_mode/browser.toml",
     "container_essentials/browser.toml",
     "device_sync/browser.toml",
+    "engine_tabs/browser.toml",
+    "engine_tabs_blink/browser.toml",  # dhanya
     "folders/browser.toml",
     "glance/browser.toml",
     "integrations/browser.toml",

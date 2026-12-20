@@ -1,0 +1,20 @@
+{
+  "cef": {
+    "channel": "stable",
+    "version": "158.0.7+g8900448+chromium-158.0.8127.108",
+    "chromium": "158.0.8127.108",
+    "baseUrl": "https://cef-builds.spotifycdn.com/",
+    "platforms": {
+      "linux64": {
+        "file": "cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_linux64_minimal.tar.bz2",
+        "size": 339832832,
+        "sha256": "c3000d1c405d083ecc8607908a1c211a1ea069c208a129de32d1fdf462381085"
+      },
+      "linuxarm64": {
+        "file": "cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_linuxarm64_minimal.tar.bz2",
+        "size": 435642106,
+        "sha256": "db98ffce22dc76d5cadc4a5ca3df0b861a17515d597d05112c7966511352e405"
+      }
+    }
+  }
+}

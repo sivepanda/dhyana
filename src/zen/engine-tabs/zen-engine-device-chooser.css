@@ -1,0 +1,30 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* Device picker of engine tabs; loaded by ZenEngineDeviceChooser on first use. */
+#zen-engine-device-chooser .zen-device-chooser-body { width: 22em; padding: 12px; gap: 8px; }
+#zen-engine-device-chooser .zen-device-chooser-title { font-size: 1em; font-weight: 600; margin: 0; }
+#zen-engine-device-chooser .zen-device-chooser-list { min-height: 6em; max-height: 14em; margin: 0; }
+#zen-engine-device-chooser .zen-device-chooser-item { padding: 4px 6px; gap: 6px; align-items: center; }
+#zen-engine-device-chooser .zen-device-chooser-note { opacity: 0.7; }
+#zen-engine-device-chooser .zen-device-chooser-status { gap: 6px; min-height: 2em; }
+#zen-engine-device-chooser .zen-device-chooser-status-text { flex: 1; opacity: 0.8; }
+#zen-engine-device-chooser .zen-device-chooser-spinner {
+  width: 12px; height: 12px; border-radius: 50%;
+  border: 2px solid currentColor; border-inline-end-color: transparent;
+  animation: zen-device-chooser-spin 0.8s linear infinite;
+}
+#zen-engine-device-chooser .zen-device-chooser-spinner[hidden] { display: none; }
+@keyframes zen-device-chooser-spin { to { transform: rotate(360deg); } }
+#zen-engine-device-chooser .zen-device-chooser-signal { display: inline-flex; align-items: end; gap: 1px; height: 10px; }
+#zen-engine-device-chooser .zen-device-chooser-signal > span { width: 3px; background: currentColor; opacity: 0.25; }
+#zen-engine-device-chooser .zen-device-chooser-signal > span:nth-child(1) { height: 25%; }
+#zen-engine-device-chooser .zen-device-chooser-signal > span:nth-child(2) { height: 50%; }
+#zen-engine-device-chooser .zen-device-chooser-signal > span:nth-child(3) { height: 75%; }
+#zen-engine-device-chooser .zen-device-chooser-signal > span:nth-child(4) { height: 100%; }
+#zen-engine-device-chooser .zen-device-chooser-signal[data-level="1"] > span:nth-child(-n+1),
+#zen-engine-device-chooser .zen-device-chooser-signal[data-level="2"] > span:nth-child(-n+2),
+#zen-engine-device-chooser .zen-device-chooser-signal[data-level="3"] > span:nth-child(-n+3),
+#zen-engine-device-chooser .zen-device-chooser-signal[data-level="4"] > span { opacity: 1; }
+#zen-engine-device-chooser .zen-device-chooser-buttons { gap: 8px; }
