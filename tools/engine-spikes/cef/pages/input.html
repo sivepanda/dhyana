@@ -1,0 +1,34 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>input</title>
+<style>
+ body{margin:0;font:16px sans-serif}
+ input,select{position:absolute;left:20px;width:300px;height:40px;font-size:20px;box-sizing:border-box}
+ #text{top:40px} #ime{top:120px} #sel{top:540px}
+ #scroller{position:absolute;left:20px;top:200px;width:560px;height:300px;overflow:auto;border:1px solid #888}
+ #scroller div{height:2000px;background:linear-gradient(#fff,#88f)}
+ #hover{position:absolute;left:580px;top:280px;width:80px;height:80px;background:#ccc}
+ #hover:hover{background:#f80}
+</style></head><body>
+<input id="text" placeholder="type here">
+<input id="ime" placeholder="IME here">
+<div id="scroller"><div>scroll me</div></div>
+<div id="hover">hover</div>
+<select id="sel"><option>one</option><option>two</option><option>three</option></select>
+<script>
+const L=(...a)=>console.log('EV '+a.join(' '));
+for(const id of ['text','ime']){const el=document.getElementById(id);
+ el.addEventListener('keydown',e=>L('keydown',id,'key='+e.key,'code='+e.code,'keyCode='+e.keyCode,'isComposing='+e.isComposing,'trusted='+e.isTrusted));
+ el.addEventListener('keyup',e=>L('keyup',id,'key='+e.key,'code='+e.code));
+ el.addEventListener('beforeinput',e=>L('beforeinput',id,e.inputType,JSON.stringify(e.data)));
+ el.addEventListener('input',e=>L('input',id,e.inputType,JSON.stringify(e.data),'value='+JSON.stringify(el.value)));
+ for(const t of ['compositionstart','compositionupdate','compositionend'])el.addEventListener(t,e=>L(t,id,JSON.stringify(e.data)));
+ el.addEventListener('focus',()=>L('focus',id));}
+document.addEventListener('mousedown',e=>L('mousedown',e.clientX,e.clientY,'button='+e.button,'target='+e.target.id,'trusted='+e.isTrusted));
+document.addEventListener('click',e=>L('click',e.target.id));
+document.addEventListener('wheel',e=>L('wheel','deltaY='+e.deltaY,'deltaMode='+e.deltaMode,'target='+e.target.tagName),{passive:true});
+scroller.addEventListener('scroll',()=>L('scroll','scrollTop='+scroller.scrollTop));
+hover.addEventListener('mouseenter',()=>L('mouseenter hover'));
+hover.addEventListener('mouseleave',()=>L('mouseleave hover'));
+sel.addEventListener('change',()=>L('change sel',sel.value));
+function report(tag){console.log('REPORT '+tag+' '+JSON.stringify({text:text.value,ime:ime.value,scrollTop:scroller.scrollTop,active:document.activeElement.id}))}
+</script></body></html>

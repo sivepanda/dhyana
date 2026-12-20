@@ -1,0 +1,24 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+# libcef_dll_wrapper: CEF's C++ API on top of libcef's C API, compiled from
+# the pinned distribution. The source list comes from configure, which reads
+# it from the distribution's CMakeLists.txt (see ../moz.configure). Third-party
+# code, so Gecko's STL wrappers and warnings-as-errors are off for it.
+
+Library("cef_dll_wrapper")
+
+cef_dir = CONFIG["ZEN_CEF_DIR"]
+
+SOURCES += [
+    "%" + cef_dir + "/libcef_dll/" + f for f in CONFIG["ZEN_CEF_WRAPPER_SOURCES"]
+]
+
+LOCAL_INCLUDES += ["%" + cef_dir]
+
+DEFINES["WRAPPING_CEF_SHARED"] = True
+
+DisableStlWrapping()
+AllowCompilerWarnings()
+DisableCompilerWarnings()

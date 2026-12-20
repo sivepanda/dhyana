@@ -1,0 +1,58 @@
+[      0.1] CEF 158.0.7+g8900448+chromium-158.0.8127.108 (Chromium 158.0.8127.108)
+[      0.1] XDG_SESSION_TYPE=wayland WAYLAND_DISPLAY=wayland-1 DISPLAY=:0 GDK_BACKEND=wayland
+[      0.1] options: url=https://accounts.google.com/ script=google shared_texture=1 size=1024x768 fps=60 sandbox=on busy_ms=0
+[     31.1] GDK display backend: GdkWaylandDisplay
+[     54.6] GtkGLArea is on EGL: importing dmabufs into the window's context
+[     54.6] EGL vendor=Mesa Project version=1.5
+[     54.6] EGL ext: image_dma_buf_import=1 modifiers=1  GL renderer=Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2) version=4.6 (Core Profile) Mesa 26.2.6-arch3.1
+[     55.0] frame import mode: gtk-egl
+[     63.1] browser command line: build/Release/cef_spike --spike-out=out/google-defaultua --spike-url=https://accounts.google.com/ --spike-script=google --spike-dump-frames=0 --ozone-platform=x11 --lang=en-US --log-file=out/google-defaultua/cef_debug.log --log-severity=warning --disable-signin-promo-on-avatar-pill-for-testing --disable-features=GlicActorUi,AutofillActorMode,LensOverlay,KillOnInvalidNavigationHeaders
+[    146.4] CEF context initialized
+[    153.4] browser created (id 1, runtime style alloy)
+[    835.6] address -> https://accounts.google.com/v3/signin/identifier?continue=https://accounts.google.com/&followup=https://accounts.google.com/&passive=1209600&flowName=GlifWebSignIn&flowEntry=ServiceLogin&dsh=S923627374:1797458623703608
+[    902.7] title -> Sign in - Google Accounts
+[    949.6] OnAcceleratedPaint #1 type=VIEW dirty_rects=1 since_last=0.0ms
+[    949.6]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    949.6]   plane[0] fd=170 (/dmabuf:) stride=4096 offset=0 size=4755456
+[    949.6]   extra: coded_size=947x1161 visible_rect=0,0 947x1161 content_rect=0,0 947x1161 source_size=947x1161 capture_update_rect=0,0 947x1161 timestamp=0
+[    949.7] EGL importable modifiers for AR24 (6): 0x0000000000000000 0x0100000000000001 0x0100000000000002 0x0100000000000006 0x0100000000000007(ext-only) 0x0100000000000008
+[    949.7] CEF modifier 0x0100000000000001 is in the EGL list
+[    952.4]   import into EGL/GL: OK
+[    957.1] OnAcceleratedPaint #2 type=VIEW dirty_rects=1 since_last=7.5ms
+[    957.1]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    957.1]   plane[0] fd=170 (/dmabuf:) stride=4096 offset=0 size=4755456
+[    957.1]   extra: coded_size=947x1161 visible_rect=0,0 947x1161 content_rect=0,0 947x1161 source_size=947x1161 capture_update_rect=234,285 480x584 timestamp=16666
+[    957.7]   import into EGL/GL: OK
+[    978.4] OnAcceleratedPaint #3 type=VIEW dirty_rects=1 since_last=21.3ms
+[    978.4]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    978.4]   plane[0] fd=170 (/dmabuf:) stride=4096 offset=0 size=4747264
+[    978.4]   extra: coded_size=943x1159 visible_rect=0,0 943x1159 content_rect=0,0 943x1159 source_size=943x1159 capture_update_rect=0,0 943x1159 timestamp=49998
+[    979.7]   import into EGL/GL: OK
+[   1144.0] [console] [DOM] Password field is not contained in a form: (More info: https://goo.gl/9p2vKq) %o
+[   1149.5] [console] %c%s color: red; background: yellow; font-size: 24px; WARNING!
+[   1149.6] [console] %c%s font-size: 18px; Using this console may allow attackers to impersonate you and steal your information using an attack called Self-XSS.
+Do not enter or paste code that you do not understand.
+[   1308.2] address -> https://accounts.google.com/v3/signin/identifier?continue=https://accounts.google.com/&followup=https://accounts.google.com/&passive=1209600&flowName=GlifWebSignIn&flowEntry=ServiceLogin&dsh=S923627374:1797458623703608
+[   1363.9] OnTextSelectionChanged '' 0-0
+[   1406.0] OnLoadEnd sub frame url=https://accounts.google.com/_/bscframe status=200
+[   1415.8] OnLoadEnd sub frame url=about:blank status=0
+[   1454.8] OnLoadEnd sub frame url=about:blank status=0
+[   1488.7] OnLoadEnd sub frame url=https://accounts.youtube.com/accounts/CheckConnection?pmpo=https%3A%2F%2Faccounts.google.com&v=325614179&timestamp=1797458624364 status=200
+[   1514.2] [console] No available adapters.
+[   1514.3] [console] No available adapters.
+[   1542.4] OnLoadEnd main frame url=https://accounts.google.com/v3/signin/identifier?continue=https://accounts.google.com/&followup=https://accounts.google.com/&passive=1209600&flowName=GlifWebSignIn&flowEntry=ServiceLogin&dsh=S923627374:1797458623703608 status=200
+[   1542.5] script 'google' starting
+[   1542.7] title -> Sign in - Google Accounts
+[   2043.6] [console] UAINFO {"userAgent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36","brands":[{"brand":"Not.A/Brand","version":"24"},{"brand":"Chromium","version":"158"}],"mobile":false,"platform":"Linux","high":{"architecture":"x86","bitness":"64","brands":[{"brand":"Not.A/Brand","version":"24"},{"brand":"Chromium","version":"158"}],"formFactors":["Desktop"],"fullVersionList":[{"brand":"Not.A/Brand","version":"24.0.0.0"},{"brand":"Chromium","version":"158.0.8127.108"}],"mobile":false,"model":"","platform":"Linux","platformVersion":"","uaFullVersion":"158.0.8127.108","wow64":false},"webdriver":false,"vendor":"Google Inc.","plugins":5,"pdfViewerEnabled":true,"chromeObj":"object","chromeKeys":["loadTimes","csi","app","setSyncEncryptionKeys","setClientEncryptionKeys","addTrustedSyncEncryptionRecoveryMethod"]}
+[   8083.7] saved out/google-defaultua/dmabuf-google-accounts.png (943x1159)
+[   8120.0] [console] PAGETEXT {"url":"https://accounts.google.com/v3/signin/identifier?continue=https://accounts.google.com/&followup=https://accounts.google.com/&passive=1209600&flowName=GlifWebSignIn&flowEntry=ServiceLogin&dsh=S923627374:1797458623703608","title":"Sign in - Google Accounts","text":"Loading\nSign in\nUse your Google Account\nEmail or phone\nForgot email?\nNot your computer? Use Guest mode to sign in privately. Learn more about using Guest mode\nNext\nCreate account\nEnglish (United States)\nHelp\nPrivacy\nTerms"}
+[  10042.6] GTK toplevel windows in browser process at end: 1
+[  10048.1] browser closing
+[  10048.6] OnVirtualKeyboardRequested mode=1 (text input focus changed)
+[  10050.7] pump stats over 9.9 s: schedule requests main-thread=1 other-thread=625 (delay<=0: 626); runs explicit=622 fallback=208 reentrant-skips=0; CefDoMessageLoopWork calls=830 (83.8/s)
+[  10050.7] pump timer lateness (due->run)    n=622 mean=0.117 p50=0.014 p95=0.106 p99=1.785 max=9.859 ms
+[  10050.7] pump immediate req->run           n=622 mean=0.117 p50=0.014 p95=0.106 p99=1.785 max=9.859 ms
+[  10050.7] pump CefDoMessageLoopWork duration n=830 mean=0.406 p50=0.021 p95=0.998 p99=10.006 max=41.354 ms
+[  10050.7] pump total time inside CefDoMessageLoopWork: 337.0 ms (3.40% of wall)
+[  10050.8] frames: 34 imported/uploaded; copy time mean=0.883 p50=0.743 p95=1.440 max=2.652 ms (mode gtk-egl)
+[  10136.5] clean shutdown
