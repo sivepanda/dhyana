@@ -1,0 +1,172 @@
+[      0.1] CEF 158.0.7+g8900448+chromium-158.0.8127.108 (Chromium 158.0.8127.108)
+[      0.1] XDG_SESSION_TYPE=wayland WAYLAND_DISPLAY=wayland-1 DISPLAY=:0 GDK_BACKEND=wayland
+[      0.1] options: url=http://localhost:8765/input.html script=input shared_texture=1 size=1024x768 fps=60 sandbox=on busy_ms=0
+[     28.8] GDK display backend: GdkWaylandDisplay
+[     52.2] GtkGLArea is on EGL: importing dmabufs into the window's context
+[     52.2] EGL vendor=Mesa Project version=1.5
+[     52.2] EGL ext: image_dma_buf_import=1 modifiers=1  GL renderer=Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2) version=4.6 (Core Profile) Mesa 26.2.6-arch3.1
+[     52.5] frame import mode: gtk-egl
+[     65.3] browser command line: build/Release/cef_spike --spike-out=out/input --spike-url=http://localhost:8765/input.html --spike-script=input --spike-dump-frames=0 --ozone-platform=x11 --lang=en-US --log-file=out/input/cef_debug.log --log-severity=warning --disable-signin-promo-on-avatar-pill-for-testing --disable-features=GlicActorUi,AutofillActorMode,LensOverlay,KillOnInvalidNavigationHeaders
+[    149.3] CEF context initialized
+[    155.6] browser created (id 1, runtime style alloy)
+[    421.5] address -> http://localhost:8765/input.html
+[    426.1] title -> input
+[    435.0] OnLoadEnd main frame url=http://localhost:8765/input.html status=200
+[    435.0] script 'input' starting
+[    435.1] title -> input
+[    468.0] OnAcceleratedPaint #1 type=VIEW dirty_rects=1 since_last=0.0ms
+[    468.0]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    468.0]   plane[0] fd=170 (/dmabuf:) stride=4096 offset=0 size=4755456
+[    468.0]   extra: coded_size=947x1161 visible_rect=0,0 947x1161 content_rect=0,0 947x1161 source_size=947x1161 capture_update_rect=0,0 947x1161 timestamp=0
+[    468.1] EGL importable modifiers for AR24 (6): 0x0000000000000000 0x0100000000000001 0x0100000000000002 0x0100000000000006 0x0100000000000007(ext-only) 0x0100000000000008
+[    468.1] CEF modifier 0x0100000000000001 is in the EGL list
+[    470.1]   import into EGL/GL: OK
+[    486.3] OnAcceleratedPaint #2 type=VIEW dirty_rects=1 since_last=18.3ms
+[    486.3]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    486.3]   plane[0] fd=170 (/dmabuf:) stride=4096 offset=0 size=4755456
+[    486.4]   extra: coded_size=947x1161 visible_rect=0,0 947x1161 content_rect=0,0 947x1161 source_size=943x1159 capture_update_rect=0,0 947x1161 timestamp=39960
+[    487.0]   import into EGL/GL: OK
+[    512.8] OnAcceleratedPaint #3 type=VIEW dirty_rects=1 since_last=26.5ms
+[    512.8]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    512.8]   plane[0] fd=170 (/dmabuf:) stride=4096 offset=0 size=4747264
+[    512.8]   extra: coded_size=943x1159 visible_rect=0,0 943x1159 content_rect=0,0 943x1159 source_size=943x1159 capture_update_rect=0,0 943x1159 timestamp=61018
+[    514.1]   import into EGL/GL: OK
+[   1235.7] OnCursorChange type=3
+[   1236.6] [console] EV mousedown 150 60 button=0 target=text trusted=true
+[   1237.1] [console] EV focus text
+[   1237.5] OnTextSelectionChanged '' 0-0
+[   1238.3] [console] EV click text
+[   1238.4] OnVirtualKeyboardRequested mode=0 (text input focus changed)
+[   1535.8] [console] EV keydown text key=H code=KeyH keyCode=72 isComposing=false trusted=true
+[   1536.0] [console] EV beforeinput text insertText "H"
+[   1536.3] OnTextSelectionChanged '' 1-1
+[   1536.5] [console] EV input text insertText "H" value="H"
+[   1536.5] [console] EV keyup text key=H code=KeyH
+[   1536.6] [console] EV keydown text key=i code=KeyI keyCode=73 isComposing=false trusted=true
+[   1536.6] [console] EV beforeinput text insertText "i"
+[   1537.1] OnTextSelectionChanged '' 2-2
+[   1537.1] [console] EV input text insertText "i" value="Hi"
+[   1537.1] [console] EV keyup text key=i code=KeyI
+[   1537.1] [console] EV keydown text key=  code=Space keyCode=32 isComposing=false trusted=true
+[   1537.1] [console] EV beforeinput text insertText " "
+[   1537.3] OnTextSelectionChanged '' 3-3
+[   1537.4] [console] EV input text insertText " " value="Hi "
+[   1537.4] [console] EV keyup text key=  code=Space
+[   1537.4] [console] EV keydown text key=D code=KeyD keyCode=68 isComposing=false trusted=true
+[   1537.4] [console] EV beforeinput text insertText "D"
+[   1537.4] OnTextSelectionChanged '' 4-4
+[   1537.4] [console] EV input text insertText "D" value="Hi D"
+[   1537.5] [console] EV keyup text key=D code=KeyD
+[   1537.5] [console] EV keydown text key=h code=KeyH keyCode=72 isComposing=false trusted=true
+[   1537.5] [console] EV beforeinput text insertText "h"
+[   1537.7] OnTextSelectionChanged '' 5-5
+[   1537.7] [console] EV input text insertText "h" value="Hi Dh"
+[   1537.7] [console] EV keyup text key=h code=KeyH
+[   1537.7] [console] EV keydown text key=a code=KeyA keyCode=65 isComposing=false trusted=true
+[   1537.9] [console] EV beforeinput text insertText "a"
+[   1538.2] OnTextSelectionChanged '' 6-6
+[   1538.2] [console] EV input text insertText "a" value="Hi Dha"
+[   1538.2] [console] EV keyup text key=a code=KeyA
+[   1538.3] [console] EV keydown text key=n code=KeyN keyCode=78 isComposing=false trusted=true
+[   1538.3] [console] EV beforeinput text insertText "n"
+[   1538.3] OnTextSelectionChanged '' 7-7
+[   1538.4] [console] EV input text insertText "n" value="Hi Dhan"
+[   1538.4] [console] EV keyup text key=n code=KeyN
+[   1538.4] [console] EV keydown text key=y code=KeyY keyCode=89 isComposing=false trusted=true
+[   1538.4] [console] EV beforeinput text insertText "y"
+[   1538.5] OnTextSelectionChanged '' 8-8
+[   1538.5] [console] EV input text insertText "y" value="Hi Dhany"
+[   1538.6] [console] EV keyup text key=y code=KeyY
+[   1538.6] [console] EV keydown text key=a code=KeyA keyCode=65 isComposing=false trusted=true
+[   1538.6] [console] EV beforeinput text insertText "a"
+[   1538.9] OnTextSelectionChanged '' 9-9
+[   1538.9] [console] EV input text insertText "a" value="Hi Dhanya"
+[   1538.9] [console] EV keyup text key=a code=KeyA
+[   1836.0] [console] EV keydown text key=Backspace code=Backspace keyCode=8 isComposing=false trusted=true
+[   1836.0] [console] EV beforeinput text deleteContentBackward null
+[   1836.6] OnTextSelectionChanged '' 8-8
+[   1836.6] [console] EV input text deleteContentBackward null value="Hi Dhany"
+[   1836.6] [console] EV keyup text key=Backspace code=Backspace
+[   2136.5] [console] EV keydown text key=ArrowLeft code=ArrowLeft keyCode=37 isComposing=false trusted=true
+[   2136.7] OnTextSelectionChanged '' 7-7
+[   2136.7] [console] EV keyup text key=ArrowLeft code=ArrowLeft
+[   2436.8] [console] REPORT after-keys {"text":"Hi Dhany","ime":"","scrollTop":0,"active":"text"}
+[   2736.8] [console] EV mousedown 150 140 button=0 target=ime trusted=true
+[   2737.0] [console] EV focus ime
+[   2737.3] OnTextSelectionChanged '' 0-0
+[   2737.5] [console] EV click ime
+[   2737.6] OnVirtualKeyboardRequested mode=0 (text input focus changed)
+[   3039.1] [console] EV compositionstart ime ""
+[   3039.1] [console] EV compositionupdate ime "に"
+[   3039.1] [console] EV beforeinput ime insertCompositionText "に"
+[   3050.5] [console] EV input ime insertCompositionText "に" value="に"
+[   3050.7] OnImeCompositionRangeChanged range=0-1 bounds: [24,130 20x23]
+[   3051.0] OnTextSelectionChanged '' 1-1
+[   3239.3] [console] EV compositionupdate ime "にほ"
+[   3239.3] [console] EV beforeinput ime insertCompositionText "にほ"
+[   3239.4] [console] EV input ime insertCompositionText "にほ" value="にほ"
+[   3239.6] OnImeCompositionRangeChanged range=0-2 bounds: [24,130 20x23] [44,130 20x23]
+[   3239.9] OnTextSelectionChanged '' 2-2
+[   3439.0] [console] EV compositionupdate ime "にほん"
+[   3439.1] [console] EV beforeinput ime insertCompositionText "にほん"
+[   3439.4] [console] EV input ime insertCompositionText "にほん" value="にほん"
+[   3439.4] OnImeCompositionRangeChanged range=0-3 bounds: [24,130 20x23] [44,130 20x23] [64,130 20x23]
+[   3439.8] OnTextSelectionChanged '' 3-3
+[   3779.5] saved out/input/dmabuf-ime-composing.png (943x1159)
+[   4039.2] [console] EV compositionupdate ime "日本"
+[   4039.2] [console] EV beforeinput ime insertCompositionText "日本"
+[   4041.3] OnTextSelectionChanged '' 2-2
+[   4041.4] [console] EV input ime insertCompositionText "日本" value="日本"
+[   4041.4] [console] EV compositionend ime "日本"
+[   4339.2] [console] EV compositionstart ime ""
+[   4339.3] [console] EV compositionupdate ime "ご"
+[   4339.3] [console] EV beforeinput ime insertCompositionText "ご"
+[   4339.9] OnImeCompositionRangeChanged range=2-3 bounds: [64,130 20x23]
+[   4339.9] [console] EV input ime insertCompositionText "ご" value="日本ご"
+[   4340.4] OnTextSelectionChanged '' 3-3
+[   4539.3] [console] EV compositionend ime "ご"
+[   4739.3] [console] EV compositionstart ime ""
+[   4739.3] [console] EV compositionupdate ime "xx"
+[   4739.3] [console] EV beforeinput ime insertCompositionText "xx"
+[   4740.2] [console] EV input ime insertCompositionText "xx" value="日本ごxx"
+[   4740.3] OnImeCompositionRangeChanged range=3-5 bounds: [84,130 10x23] [94,130 10x23]
+[   4740.7] OnTextSelectionChanged '' 5-5
+[   4939.4] [console] EV compositionupdate ime ""
+[   4939.4] [console] EV beforeinput ime insertCompositionText ""
+[   4939.6] [console] EV input ime insertCompositionText null value="日本ご"
+[   4939.7] [console] EV compositionend ime ""
+[   4940.1] OnTextSelectionChanged '' 3-3
+[   5239.3] [console] REPORT after-ime {"text":"Hi Dhany","ime":"日本ご","scrollTop":0,"active":"ime"}
+[   5543.2] OnCursorChange type=0
+[   5543.4] [console] EV wheel deltaY=360 deltaMode=0 target=DIV
+[   5543.4] [console] EV scroll scrollTop=7
+[   5560.5] [console] EV scroll scrollTop=31
+[   5577.1] [console] EV scroll scrollTop=70
+[   5593.5] [console] EV scroll scrollTop=122
+[   5610.2] [console] EV scroll scrollTop=180
+[   5627.3] [console] EV scroll scrollTop=232
+[   5643.8] [console] EV scroll scrollTop=270
+[   5660.0] [console] EV scroll scrollTop=293
+[   5677.1] [console] EV scroll scrollTop=300
+[   6039.6] [console] REPORT after-wheel {"text":"Hi Dhany","ime":"日本ご","scrollTop":300,"active":"ime"}
+[   6340.2] [console] EV mouseenter hover
+[   6840.2] [console] EV mouseleave hover
+[   6840.3] [console] EV mousedown 150 560 button=0 target=sel trusted=true
+[   6840.9] OnVirtualKeyboardRequested mode=1 (text input focus changed)
+[   6847.1] OnPopupShow(1) (e.g. <select> dropdown drawn as PET_POPUP)
+[   6847.2] OnPopupSize 20,580 300x95
+[   6847.7] [console] EV click sel
+[   6855.7]   POPUP dmabuf #1: 300x95 planes=1 fd=176 stride=1536 modifier=0x0100000000000001
+[   7660.2] saved out/input/dmabuf-select-popup.png (943x1159)
+[   8440.2] OnPopupShow(0) (e.g. <select> dropdown drawn as PET_POPUP)
+[   8940.3] [console] REPORT final {"text":"Hi Dhany","ime":"日本ご","scrollTop":300,"active":"sel"}
+[   9461.7] saved out/input/dmabuf-input-final.png (943x1159)
+[  10239.6] GTK toplevel windows in browser process at end: 1
+[  10242.7] browser closing
+[  10245.1] pump stats over 10.1 s: schedule requests main-thread=3 other-thread=466 (delay<=0: 468); runs explicit=456 fallback=248 reentrant-skips=0; CefDoMessageLoopWork calls=704 (69.7/s)
+[  10245.2] pump timer lateness (due->run)    n=456 mean=0.078 p50=0.013 p95=0.053 p99=1.623 max=8.422 ms
+[  10245.2] pump immediate req->run           n=456 mean=0.078 p50=0.013 p95=0.053 p99=1.623 max=8.422 ms
+[  10245.3] pump CefDoMessageLoopWork duration n=704 mean=0.466 p50=0.017 p95=0.859 p99=10.018 max=41.030 ms
+[  10245.3] pump total time inside CefDoMessageLoopWork: 328.1 ms (3.25% of wall)
+[  10245.3] frames: 34 imported/uploaded; copy time mean=0.898 p50=0.692 p95=1.984 max=3.701 ms (mode gtk-egl)
+[  10320.5] clean shutdown

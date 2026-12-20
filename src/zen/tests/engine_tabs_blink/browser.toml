@@ -1,0 +1,27 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+# Engine tabs with the real Blink backend (dhanya-cef-host), plus engine-tab
+# tests that need Zen's default prefs (window sync on). The Blink tests pass
+# trivially in builds without --enable-zen-engine-blink.
+
+[DEFAULT]
+support-files = [
+  "head.js",
+  "blink_page1.html",
+  "blink_page2.html",
+  "blink_menu.html",
+]
+prefs = [
+  "zen.engines.mock.enabled=true",
+  "zen.engines.idle-shutdown-seconds=-1",
+]
+
+["browser_blink_tab.js"]
+
+["browser_blink_context_menu.js"]
+
+["browser_blink_host_crash.js"]
+
+["browser_engine_tabs_window_sync.js"]

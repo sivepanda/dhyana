@@ -665,3 +665,16 @@ index bbb4d8828eee996a73cdc1e97d60666a609035c4..bc7a67c110ecd2ae729af69ea89e55f9
          ? UrlbarPrefs.get("maxRichResults")
          : UNLIMITED_MAX_RESULTS;
      let options = {
+@@ -6222,10 +6559,10 @@ ${
+ 
+   get #isOpenedPageInBlankTargetLoading() {
+     return (
+-      this.browserWindow.gBrowser.selectedBrowser.browsingContext.sessionHistory
++      this.browserWindow.gBrowser.selectedBrowser.browsingContext?.sessionHistory
+         ?.count === 0 &&
+       this.browserWindow.gBrowser.selectedBrowser.browsingContext
+-        .nonWebControlledLoadingURI
++        ?.nonWebControlledLoadingURI
+     );
+   }
+ 

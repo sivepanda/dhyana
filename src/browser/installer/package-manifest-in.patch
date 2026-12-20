@@ -14,3 +14,14 @@ index 83e52b260c380b8a4fdcb9146c36a048adffba68..f55844c294bc0a0e648fd6fc09f63218
  #if defined(XP_WIN)
  @BINPATH@/@DLL_PREFIX@mozwer@DLL_SUFFIX@
  #endif
+@@ -473,3 +473,9 @@ bin/libfreebl_64int_3.so
+ #if defined(BUILT_BY_MOZILLA)
+ @RESPATH@/distribution/*
+ #endif
++
++; dhanya: the Blink engine (CEF): dhanya-cef-host, dhanya-cef-helper, libcef
++; and its resources (the pattern includes locales/). See
++; src/zen/engines/backends/cef/PACKAGING.md.
++#ifdef ZEN_ENGINE_BLINK
++@BINPATH@/engines/blink/*
++#endif

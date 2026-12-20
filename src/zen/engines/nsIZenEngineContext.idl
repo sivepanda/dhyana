@@ -1,0 +1,39 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "nsISupports.idl"
+
+/**
+ * @brief The data store of one engine for one (container x private or not)
+ * pair: cookies, cache and site storage.
+ */
+[scriptable, uuid(9b8c3e3b-16b9-4269-85ab-352b8d275fc7)]
+interface nsIZenEngineContext : nsISupports {
+  /** Flags for clearData. */
+  const unsigned long CLEAR_COOKIES = 1;
+  const unsigned long CLEAR_CACHE = 2;
+  const unsigned long CLEAR_STORAGE = 4;
+  const unsigned long CLEAR_ALL = 0xFFFFFFFF;
+
+  /** @brief The container (userContextId) this context belongs to, 0 = none. */
+  readonly attribute unsigned long userContextId;
+
+  /** @brief True for the in-memory context of private windows. */
+  readonly attribute boolean isPrivate;
+
+  /**
+   * @brief Directory the engine keeps this context's data in. A void string
+   * (null in JS) when the context is private and kept in memory.
+   */
+  readonly attribute AString dataDir;
+
+  /**
+   * @brief Clears data of this context.
+   * @param flags A combination of the CLEAR_* flags.
+   * @param origin Only clear this origin's data. Empty clears every origin.
+   * @returns A promise resolved with undefined once the data is gone.
+   */
+  [implicit_jscontext]
+  Promise clearData(in unsigned long flags, [optional] in AUTF8String origin);
+};
