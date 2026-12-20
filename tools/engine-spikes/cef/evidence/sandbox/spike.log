@@ -1,0 +1,51 @@
+[      0.1] CEF 158.0.7+g8900448+chromium-158.0.8127.108 (Chromium 158.0.8127.108)
+[      0.1] XDG_SESSION_TYPE=wayland WAYLAND_DISPLAY=wayland-1 DISPLAY=:0 GDK_BACKEND=wayland
+[      0.1] options: url=chrome://sandbox script=gpu shared_texture=1 size=1024x768 fps=60 sandbox=on busy_ms=0
+[     26.8] GDK display backend: GdkWaylandDisplay
+[     51.7] GtkGLArea is on EGL: importing dmabufs into the window's context
+[     51.8] EGL vendor=Mesa Project version=1.5
+[     51.8] EGL ext: image_dma_buf_import=1 modifiers=1  GL renderer=Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2) version=4.6 (Core Profile) Mesa 26.2.6-arch3.1
+[     52.2] frame import mode: gtk-egl
+[     66.2] browser command line: build/Release/cef_spike --spike-out=out/sandbox --spike-url=chrome://sandbox --spike-script=gpu --spike-dump-frames=0 --ozone-platform=x11 --lang=en-US --log-file=out/sandbox/cef_debug.log --log-severity=warning --disable-signin-promo-on-avatar-pill-for-testing --disable-features=GlicActorUi,AutofillActorMode,LensOverlay,KillOnInvalidNavigationHeaders
+[    148.8] CEF context initialized
+[    156.6] browser created (id 1, runtime style alloy)
+[    270.3] address -> chrome://sandbox/
+[    275.2] title -> Sandbox Status
+[    287.7] OnLoadEnd main frame url=chrome://sandbox/ status=200
+[    287.7] script 'gpu' starting
+[    287.8] title -> Sandbox Status
+[    300.2] OnAcceleratedPaint #1 type=VIEW dirty_rects=1 since_last=0.0ms
+[    300.2]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    300.2]   plane[0] fd=156 (/dmabuf:) stride=4096 offset=0 size=4755456
+[    300.2]   extra: coded_size=947x1161 visible_rect=0,0 947x1161 content_rect=0,0 947x1161 source_size=947x1161 capture_update_rect=0,0 947x1161 timestamp=0
+[    300.3] EGL importable modifiers for AR24 (6): 0x0000000000000000 0x0100000000000001 0x0100000000000002 0x0100000000000006 0x0100000000000007(ext-only) 0x0100000000000008
+[    300.3] CEF modifier 0x0100000000000001 is in the EGL list
+[    302.0]   import into EGL/GL: OK
+[    302.3] OnAcceleratedPaint #2 type=VIEW dirty_rects=1 since_last=2.1ms
+[    302.3]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    302.3]   plane[0] fd=156 (/dmabuf:) stride=4096 offset=0 size=4755456
+[    302.3]   extra: coded_size=947x1161 visible_rect=0,0 947x1161 content_rect=0,0 947x1161 source_size=947x1161 capture_update_rect=8,63 406x214 timestamp=15615
+[    303.0]   import into EGL/GL: OK
+[    312.7] OnAcceleratedPaint #3 type=VIEW dirty_rects=1 since_last=10.4ms
+[    312.7]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    312.7]   plane[0] fd=168 (/dmabuf:) stride=4096 offset=0 size=4755456
+[    312.7]   extra: coded_size=947x1161 visible_rect=0,0 947x1161 content_rect=0,0 947x1161 source_size=943x1159 capture_update_rect=0,0 947x1161 timestamp=32281
+[    313.4]   import into EGL/GL: OK
+[   3289.3] [console] GPU Sandbox Status
+[   3289.4] [console] GPU Layer 1 Sandbox	Namespace
+[   3289.4] [console] GPU PID namespaces	Yes
+[   3289.4] [console] GPU Network namespaces	Yes
+[   3289.4] [console] GPU Seccomp-BPF sandbox	Yes
+[   3289.4] [console] GPU Seccomp-BPF sandbox supports TSYNC	Yes
+[   3289.4] [console] GPU Ptrace Protection with Yama LSM (Broker)	Yes
+[   3289.4] [console] GPU Ptrace Protection with Yama LSM (Non-broker)	No
+[   3289.4] [console] GPU You are adequately sandboxed.
+[   4787.8] GTK toplevel windows in browser process at end: 1
+[   4791.1] browser closing
+[   4791.7] pump stats over 4.6 s: schedule requests main-thread=1 other-thread=182 (delay<=0: 183); runs explicit=176 fallback=125 reentrant-skips=0; CefDoMessageLoopWork calls=301 (64.8/s)
+[   4791.7] pump timer lateness (due->run)    n=176 mean=0.087 p50=0.013 p95=0.397 p99=2.063 max=3.020 ms
+[   4791.7] pump immediate req->run           n=176 mean=0.087 p50=0.013 p95=0.397 p99=2.063 max=3.020 ms
+[   4791.7] pump CefDoMessageLoopWork duration n=301 mean=0.426 p50=0.011 p95=0.589 p99=10.007 max=31.101 ms
+[   4791.8] pump total time inside CefDoMessageLoopWork: 128.3 ms (2.76% of wall)
+[   4791.8] frames: 4 imported/uploaded; copy time mean=1.173 p50=1.663 p95=1.732 max=1.732 ms (mode gtk-egl)
+[   4862.6] clean shutdown

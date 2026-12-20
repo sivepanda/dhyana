@@ -1,0 +1,496 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// The Gecko half of the dhanya-cef-host protocol, against a fake host on the
+// other end of a socketpair: framing, fd passing, backpressure, EOF, and the
+// shm frame path. The real host is covered by the mochitests in
+// src/zen/tests/engine_tabs_blink/.
+
+#include <linux/memfd.h>  // MFD_CLOEXEC; the build sysroot's glibc lacks it
+#include <sys/mman.h>
+#include <sys/socket.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+#include "CefHost.h"
+#include "CefHostChannel.h"
+#include "CefHostMessages.h"
+#include "DhanyaHostIpc.h"
+#include "DhanyaHostProtocol.h"
+#include "gtest/gtest.h"
+#include "mozilla/Mutex.h"
+#include "mozilla/SpinEventLoopUntil.h"
+#include "mozilla/gfx/2D.h"
+#include "mozilla/zen/ZenCefRuntime.h"
+#include "nsString.h"
+#include "nsThreadUtils.h"
+#include "prinrval.h"
+
+using mozilla::MutexAutoLock;
+using mozilla::UniqueFileHandle;
+using mozilla::zen::ZenCefRuntime;
+using namespace zen;
+
+namespace {
+
+// The build sysroot's glibc predates memfd_create().
+int MemfdCreate(const char* aName) {
+  return int(syscall(__NR_memfd_create, aName, MFD_CLOEXEC));
+}
+
+struct SocketPair {
+  UniqueFileHandle mGecko;
+  UniqueFileHandle mHost;
+
+  SocketPair() {
+    int sv[2];
+    EXPECT_EQ(socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv), 0);
+    mGecko.reset(sv[0]);
+    mHost.reset(sv[1]);
+  }
+};
+
+/** Builds a host -> Gecko datagram the way the host does. */
+struct HostMessage {
+  uint8_t mBuf[DHANYA_MAX_MESSAGE];
+  DhanyaWriter mW;
+  uint32_t mLen = 0;
+
+  HostMessage(uint32_t aType, uint32_t aViewId) {
+    dhanya_writer_init(&mW, mBuf, sizeof mBuf, aType, aViewId);
+  }
+  template <typename T>
+  HostMessage& Struct(const T& aBody) {
+    dhanya_write_bytes(&mW, &aBody, sizeof aBody);
+    return *this;
+  }
+  HostMessage& Str(const char* aStr) {
+    dhanya_write_cstr(&mW, aStr);
+    return *this;
+  }
+  bool Send(int aFd, const int* aFds = nullptr, unsigned aCount = 0) {
+    mLen = dhanya_writer_finish(&mW, 1);
+    return mLen && dhanya_ipc_send(aFd, mBuf, mLen, aFds, aCount, 0) == 0;
+  }
+};
+
+/** Reads one Gecko -> host datagram (blocking, 5 s timeout). */
+bool ReadFromGecko(int aFd, DhanyaMsgHeader& aHeader, DhanyaReader& aReader,
+                   uint8_t* aBuf) {
+  struct timeval tv = {5, 0};
+  setsockopt(aFd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+  int fds[DHANYA_MAX_FDS];
+  unsigned nfds = 0;
+  ssize_t n = dhanya_ipc_recv(aFd, aBuf, DHANYA_MAX_MESSAGE, fds, &nfds);
+  for (unsigned i = 0; i < nfds; ++i) {
+    close(fds[i]);
+  }
+  return n > 0 && dhanya_reader_init(&aReader, aBuf, uint32_t(n), &aHeader);
+}
+
+class RecordingListener final : public CefHostChannel::Listener {
+ public:
+  void OnChannelMessage(const uint8_t* aData, size_t aLength,
+                        nsTArray<UniqueFileHandle>&& aFds) override {
+    MutexAutoLock lock(mLock);
+    mMessages.AppendElement(nsTArray<uint8_t>(aData, aLength));
+    mFdCount += aFds.Length();
+  }
+  void OnChannelClosed() override {
+    MutexAutoLock lock(mLock);
+    ++mClosed;
+  }
+
+  size_t Count() {
+    MutexAutoLock lock(mLock);
+    return mMessages.Length();
+  }
+  int Closed() {
+    MutexAutoLock lock(mLock);
+    return mClosed;
+  }
+  size_t FdCount() {
+    MutexAutoLock lock(mLock);
+    return mFdCount;
+  }
+
+ private:
+  mozilla::Mutex mLock{"RecordingListener"};
+  nsTArray<nsTArray<uint8_t>> mMessages;
+  size_t mFdCount = 0;
+  int mClosed = 0;
+};
+
+/** Waits on this thread (no event loop) for a condition set elsewhere. */
+template <typename F>
+bool WaitFor(F aCondition) {
+  for (int i = 0; i < 500; ++i) {
+    if (aCondition()) {
+      return true;
+    }
+    PR_Sleep(PR_MillisecondsToInterval(10));
+  }
+  return aCondition();
+}
+
+}  // namespace
+
+TEST(ZenCefRuntime, Basics)
+{
+  nsAutoCString version;
+  ZenCefRuntime::GetVersion(version);
+  EXPECT_NE(version.Find("chromium-"), kNotFound) << version.get();
+  nsAutoCString host;
+  EXPECT_TRUE(NS_SUCCEEDED(ZenCefRuntime::GetHostPath(host)));
+  EXPECT_NE(host.Find("dhanya-cef-host"), kNotFound) << host.get();
+  const char* ozone = ZenCefRuntime::OzonePlatform();
+  EXPECT_TRUE(!strcmp(ozone, "x11") || !strcmp(ozone, "headless")) << ozone;
+}
+
+TEST(ZenCefHost, EncodesGeckoMessages)
+{
+  uint8_t buf[DHANYA_MAX_MESSAGE];
+  DhanyaReader r;
+  DhanyaMsgHeader h;
+
+  auto load = cefhost::LoadURI(7, "https://example.org/a"_ns);
+  ASSERT_TRUE(dhanya_reader_init(&r, load.mData.Elements(),
+                                 load.mData.Length(), &h));
+  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_LOAD_URI));
+  EXPECT_EQ(h.viewId, 7u);
+  const char* s;
+  uint32_t n;
+  dhanya_read_str(&r, &s, &n);
+  EXPECT_FALSE(r.error);
+  EXPECT_EQ(nsDependentCSubstring(s, n), "https://example.org/a"_ns);
+
+  auto move = cefhost::Mouse(7, "mousemove"_ns, 1.5, 2.5, -1, 3, 0);
+  ASSERT_TRUE(move);
+  EXPECT_NE(move->mCoalesceKey, 0u) << "moves coalesce";
+  auto down = cefhost::Mouse(7, "mousedown"_ns, 1.5, 2.5, 0, 0, 1);
+  ASSERT_TRUE(down);
+  EXPECT_EQ(down->mCoalesceKey, 0u) << "clicks never coalesce";
+  ASSERT_TRUE(dhanya_reader_init(&r, down->mData.Elements(),
+                                 down->mData.Length(), &h));
+  DhanyaMouse mouse;
+  dhanya_read_struct(&r, &mouse, sizeof mouse);
+  EXPECT_EQ(mouse.type, uint32_t(DHANYA_MOUSE_DOWN));
+  EXPECT_EQ(mouse.x, 1.5);
+  EXPECT_EQ(mouse.clickCount, 1);
+  EXPECT_FALSE(cefhost::Mouse(7, "dragstart"_ns, 0, 0, 0, 0, 0));
+
+  auto key = cefhost::Key(7, "keydown"_ns, u"é"_ns, u"KeyE"_ns, 69, u"é"_ns,
+                          DHANYA_MOD_SHIFT, false);
+  ASSERT_TRUE(key);
+  ASSERT_TRUE(
+      dhanya_reader_init(&r, key->mData.Elements(), key->mData.Length(), &h));
+  DhanyaKey k;
+  dhanya_read_struct(&r, &k, sizeof k);
+  EXPECT_EQ(k.keyCode, 69u);
+  EXPECT_EQ(k.modifiers, DHANYA_MOD_SHIFT);
+  dhanya_read_str(&r, &s, &n);
+  EXPECT_EQ(nsDependentCSubstring(s, n), "\xc3\xa9"_ns) << "UTF-8 key";
+  (void)buf;
+}
+
+TEST(ZenCefHost, DecodesHostMessages)
+{
+  HostMessage hist(DHANYA_MSG_HISTORY, 3);
+  DhanyaHistory hb{1, 2, 0, 2};
+  hist.Struct(hb).Str("https://a/").Str("A").Str("https://b/").Str("B");
+  uint32_t len = dhanya_writer_finish(&hist.mW, 1);
+  cefhost::InMessage msg;
+  ASSERT_TRUE(cefhost::Decode(hist.mBuf, len, {}, msg));
+  EXPECT_EQ(msg.mKind, cefhost::InMessage::Kind::History);
+  EXPECT_EQ(msg.mViewId, 3u);
+  EXPECT_EQ(msg.mHistoryIndex, 1);
+  ASSERT_EQ(msg.mHistory.Length(), 2u);
+  EXPECT_EQ(msg.mHistory[1].mURL, "https://b/"_ns);
+  EXPECT_EQ(msg.mHistory[1].mTitle, u"B"_ns);
+
+  // A truncated body is a protocol error.
+  cefhost::InMessage bad;
+  DhanyaMsgHeader h;
+  memcpy(&h, hist.mBuf, sizeof h);
+  h.bodyLen = 8;
+  memcpy(hist.mBuf, &h, sizeof h);
+  EXPECT_FALSE(cefhost::Decode(hist.mBuf, sizeof h + 8, {}, bad));
+
+  // Unknown types from a newer host are ignored, not errors.
+  HostMessage future(0x7FFF, 1);
+  len = dhanya_writer_finish(&future.mW, 1);
+  cefhost::InMessage unknown;
+  EXPECT_TRUE(cefhost::Decode(future.mBuf, len, {}, unknown));
+  EXPECT_EQ(unknown.mKind, cefhost::InMessage::Kind::Unknown);
+}
+
+TEST(ZenCefHost, ContextMenuCodec)
+{
+  HostMessage cm(DHANYA_MSG_CONTEXT_MENU, 4);
+  DhanyaContextMenu b{};
+  b.x = 40;
+  b.y = 60.5;
+  b.requestId = 9;
+  b.typeFlags = DHANYA_CM_TYPE_PAGE | DHANYA_CM_TYPE_LINK |
+                DHANYA_CM_TYPE_EDITABLE;
+  b.mediaType = DHANYA_CM_MEDIA_IMAGE;
+  b.editFlags = DHANYA_CM_EDIT_CAN_PASTE | DHANYA_CM_EDIT_CAN_SELECT_ALL;
+  b.truncated = DHANYA_CM_TRUNCATED_SRC;
+  b.suggestionCount = 2;
+  cm.Struct(b)
+      .Str("https://l/")
+      .Str("title")
+      .Str("data:image/png,")
+      .Str("https://p/")
+      .Str("https://f/")
+      .Str("sel")
+      .Str("helo")
+      .Str("hello")
+      .Str("help");
+  uint32_t len = dhanya_writer_finish(&cm.mW, 1);
+  cefhost::InMessage msg;
+  ASSERT_TRUE(cefhost::Decode(cm.mBuf, len, {}, msg));
+  EXPECT_EQ(msg.mKind, cefhost::InMessage::Kind::ContextMenu);
+  EXPECT_EQ(msg.mRequestId, 9u);
+  EXPECT_EQ(msg.mY, 60.5);
+  EXPECT_TRUE(msg.mIsLink);
+  EXPECT_TRUE(msg.mIsEditable);
+  EXPECT_FALSE(msg.mIsSelection);
+  EXPECT_TRUE(msg.mIsImage);
+  EXPECT_TRUE(msg.mCanPaste);
+  EXPECT_FALSE(msg.mCanCopy);
+  EXPECT_TRUE(msg.mSrcTruncated);
+  EXPECT_FALSE(msg.mLinkTruncated);
+  EXPECT_EQ(msg.mLinkURL, "https://l/"_ns);
+  EXPECT_EQ(msg.mTitleText, u"title"_ns);
+  EXPECT_EQ(msg.mURL, "https://p/"_ns);
+  EXPECT_EQ(msg.mFrameURL, "https://f/"_ns);
+  EXPECT_EQ(msg.mText, u"sel"_ns);
+  EXPECT_EQ(msg.mMisspelledWord, u"helo"_ns);
+  ASSERT_EQ(msg.mSuggestions.Length(), 2u);
+  EXPECT_EQ(msg.mSuggestions[1], u"help"_ns);
+
+  HostMessage closed(DHANYA_MSG_CONTEXT_MENU_CLOSED, 4);
+  closed.Struct(DhanyaContextMenuClosed{9});
+  len = dhanya_writer_finish(&closed.mW, 1);
+  cefhost::InMessage cmsg;
+  ASSERT_TRUE(cefhost::Decode(closed.mBuf, len, {}, cmsg));
+  EXPECT_EQ(cmsg.mKind, cefhost::InMessage::Kind::ContextMenuClosed);
+  EXPECT_EQ(cmsg.mRequestId, 9u);
+
+  auto out = cefhost::ContextMenuCommand(4, 9, "replaceMisspelling"_ns,
+                                         "hello"_ns);
+  ASSERT_TRUE(out);
+  DhanyaReader r;
+  DhanyaMsgHeader h;
+  ASSERT_TRUE(dhanya_reader_init(&r, out->mData.Elements(),
+                                 out->mData.Length(), &h));
+  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_CONTEXT_MENU_COMMAND));
+  DhanyaContextMenuCommand c;
+  dhanya_read_struct(&r, &c, sizeof c);
+  EXPECT_EQ(c.requestId, 9u);
+  EXPECT_EQ(c.command, uint32_t(DHANYA_CM_REPLACE_MISSPELLING));
+  const char* s;
+  uint32_t n;
+  dhanya_read_str(&r, &s, &n);
+  EXPECT_FALSE(r.error);
+  EXPECT_EQ(nsDependentCSubstring(s, n), "hello"_ns);
+
+  auto cancel = cefhost::ContextMenuCommand(4, 9, "cancel"_ns, ""_ns);
+  ASSERT_TRUE(cancel);
+  ASSERT_TRUE(dhanya_reader_init(&r, cancel->mData.Elements(),
+                                 cancel->mData.Length(), &h));
+  dhanya_read_struct(&r, &c, sizeof c);
+  EXPECT_EQ(c.command, uint32_t(DHANYA_CM_CANCEL));
+  EXPECT_FALSE(cefhost::ContextMenuCommand(4, 9, "explode"_ns, ""_ns));
+}
+
+TEST(ZenCefHost, ChannelDeliversFdsAndReportsEOF)
+{
+  SocketPair pair;
+  RecordingListener listener;
+  RefPtr<CefHostChannel> channel =
+      CefHostChannel::Open(std::move(pair.mGecko), &listener);
+  ASSERT_TRUE(channel);
+
+  int memfd = MemfdCreate("zen-gtest");
+  ASSERT_GE(memfd, 0);
+  ASSERT_TRUE(HostMessage(DHANYA_MSG_VIEW_CREATED, 1).Send(pair.mHost.get()));
+  ASSERT_TRUE(HostMessage(DHANYA_MSG_TITLE_CHANGED, 1)
+                  .Str("hi")
+                  .Send(pair.mHost.get(), &memfd, 1));
+  close(memfd);
+  EXPECT_TRUE(WaitFor([&] { return listener.Count() == 2; }));
+  EXPECT_EQ(listener.FdCount(), 1u);
+
+  // Gecko -> host.
+  EXPECT_TRUE(channel->Send(std::move(cefhost::Stop(1).mData)));
+  uint8_t buf[DHANYA_MAX_MESSAGE];
+  DhanyaMsgHeader h;
+  DhanyaReader r;
+  ASSERT_TRUE(ReadFromGecko(pair.mHost.get(), h, r, buf));
+  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_STOP));
+
+  // The host dies: one OnChannelClosed, and sends fail afterwards.
+  pair.mHost.reset();
+  EXPECT_TRUE(WaitFor([&] { return listener.Closed() == 1; }));
+  EXPECT_TRUE(channel->IsClosed());
+  EXPECT_FALSE(channel->Send(std::move(cefhost::Stop(1).mData)));
+  channel->Close();
+  EXPECT_EQ(listener.Closed(), 1);
+}
+
+TEST(ZenCefHost, ChannelNeverBlocksAndCoalesces)
+{
+  SocketPair pair;
+  RecordingListener listener;
+  RefPtr<CefHostChannel> channel =
+      CefHostChannel::Open(std::move(pair.mGecko), &listener);
+  ASSERT_TRUE(channel);
+
+  // Fill the socket: the host doesn't read. Send() must keep returning
+  // promptly and start queueing.
+  PRIntervalTime start = PR_IntervalNow();
+  int sent = 0;
+  while (channel->QueuedForTesting() == 0 && sent < 10000) {
+    nsAutoCString url;
+    url.AppendPrintf("https://example.org/%0*d", 30000, sent);
+    auto load = cefhost::LoadURI(1, url);
+    ASSERT_TRUE(channel->Send(std::move(load.mData)));
+    ++sent;
+  }
+  EXPECT_GT(channel->QueuedForTesting(), 0u) << "after " << sent << " sends";
+  EXPECT_LT(PR_IntervalToMilliseconds(PR_IntervalNow() - start), 2000u);
+
+  // Moves replace each other while queued; clicks don't.
+  size_t queued = channel->QueuedForTesting();
+  for (int i = 0; i < 50; ++i) {
+    auto move = cefhost::Mouse(1, "mousemove"_ns, i, i, -1, 0, 0);
+    ASSERT_TRUE(channel->Send(std::move(move->mData), move->mCoalesceKey));
+  }
+  EXPECT_EQ(channel->QueuedForTesting(), queued + 1);
+  auto click = cefhost::Mouse(1, "mousedown"_ns, 1, 1, 0, 0, 1);
+  ASSERT_TRUE(channel->Send(std::move(click->mData), click->mCoalesceKey));
+  EXPECT_EQ(channel->QueuedForTesting(), queued + 2);
+
+  // The host reads everything: the queue drains in order, the last move
+  // (x = 49) right before the click.
+  uint8_t buf[DHANYA_MAX_MESSAGE];
+  DhanyaMsgHeader h;
+  DhanyaReader r;
+  double lastMoveX = -1;
+  uint32_t lastType = 0;
+  int total = 0;
+  while (ReadFromGecko(pair.mHost.get(), h, r, buf)) {
+    ++total;
+    if (h.type == DHANYA_MSG_MOUSE) {
+      DhanyaMouse m;
+      dhanya_read_struct(&r, &m, sizeof m);
+      if (m.type == DHANYA_MOUSE_MOVE) {
+        lastMoveX = m.x;
+      }
+      lastType = m.type;
+      if (m.type == DHANYA_MOUSE_DOWN) {
+        break;
+      }
+    }
+  }
+  EXPECT_EQ(total, sent + 2);
+  EXPECT_EQ(lastMoveX, 49.0);
+  EXPECT_EQ(lastType, uint32_t(DHANYA_MOUSE_DOWN));
+  EXPECT_TRUE(WaitFor([&] { return channel->QueuedForTesting() == 0; }));
+  channel->Close();
+  EXPECT_EQ(listener.Closed(), 0) << "Close() itself reports nothing";
+}
+
+TEST(ZenCefHost, ShmFramesAreCopiedAndAcked)
+{
+  SocketPair pair;
+  RefPtr<CefHost> host = CefHost::ConnectForTesting(nullptr, std::move(pair.mGecko));
+  ASSERT_TRUE(host);
+  int fd = pair.mHost.get();
+  uint8_t buf[DHANYA_MAX_MESSAGE];
+  DhanyaMsgHeader h;
+  DhanyaReader r;
+  ASSERT_TRUE(ReadFromGecko(fd, h, r, buf));
+  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_HELLO));
+  DhanyaHello hello;
+  dhanya_read_struct(&r, &hello, sizeof hello);
+  EXPECT_EQ(hello.protocolVersion, DHANYA_HOST_PROTOCOL_VERSION);
+
+  // A 4x2 frame, stride 20 (padded), two halves.
+  const uint32_t w = 4, hgt = 2, stride = 20, half = stride * hgt;
+  int memfd = MemfdCreate("dhanya-frame");
+  ASSERT_GE(memfd, 0);
+  ASSERT_EQ(ftruncate(memfd, half * 2), 0);
+  auto* map = static_cast<uint8_t*>(
+      mmap(nullptr, half * 2, PROT_READ | PROT_WRITE, MAP_SHARED, memfd, 0));
+  ASSERT_NE(map, MAP_FAILED);
+  for (uint32_t y = 0; y < hgt; ++y) {
+    for (uint32_t x = 0; x < w; ++x) {
+      uint8_t* px = map + half + y * stride + x * 4;  // half 1
+      px[0] = uint8_t(x);       // B
+      px[1] = uint8_t(y);       // G
+      px[2] = 0xC0;             // R
+      px[3] = 0xFF;             // A
+    }
+  }
+  DhanyaFrameShmSetup setup{0, 5, w, hgt, stride, DHANYA_FORMAT_BGRA8, half};
+  ASSERT_TRUE(HostMessage(DHANYA_MSG_FRAME_SHM_SETUP, 9)
+                  .Struct(setup)
+                  .Send(fd, &memfd, 1));
+  close(memfd);
+  DhanyaFrameShm frame{0, 5, 1, 1};
+  DhanyaRect dirty{0, 0, int32_t(w), int32_t(hgt)};
+  ASSERT_TRUE(
+      HostMessage(DHANYA_MSG_FRAME_SHM, 9).Struct(frame).Struct(dirty).Send(fd));
+
+  // Acked once copied, before the main thread even looks.
+  ASSERT_TRUE(ReadFromGecko(fd, h, r, buf));
+  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_FRAME_ACK));
+  EXPECT_EQ(h.viewId, 9u);
+  DhanyaFrameAck ack;
+  dhanya_read_struct(&r, &ack, sizeof ack);
+  EXPECT_EQ(ack.generation, 5u);
+  EXPECT_EQ(ack.index, 1u);
+
+  mozilla::Maybe<CefFrame> got;
+  mozilla::SpinEventLoopUntil("ZenCefHost frame"_ns, [&] {
+    got = host->TakeFrame(9, 0);
+    return got.isSome();
+  });
+  ASSERT_TRUE(got && got->mSurface);
+  EXPECT_EQ(got->mDirty.Length(), 1u);
+  RefPtr<mozilla::gfx::DataSourceSurface> data =
+      got->mSurface->GetDataSurface();
+  ASSERT_TRUE(data);
+  EXPECT_EQ(data->GetSize(), mozilla::gfx::IntSize(4, 2));
+  mozilla::gfx::DataSourceSurface::ScopedMap mapped(
+      data, mozilla::gfx::DataSourceSurface::READ);
+  ASSERT_TRUE(mapped.IsMapped());
+  const uint8_t* px = mapped.GetData() + 1 * mapped.GetStride() + 3 * 4;
+  EXPECT_EQ(px[0], 3);
+  EXPECT_EQ(px[1], 1);
+  EXPECT_EQ(px[2], 0xC0);
+  // The surface is Gecko's own copy: the host may reuse the half now.
+  memset(map + half, 0, half);
+  EXPECT_EQ(px[2], 0xC0);
+  munmap(map, half * 2);
+
+  // An old generation's frame is acked but not shown.
+  DhanyaFrameShm stale{0, 4, 0, 0};
+  ASSERT_TRUE(HostMessage(DHANYA_MSG_FRAME_SHM, 9).Struct(stale).Send(fd));
+  ASSERT_TRUE(ReadFromGecko(fd, h, r, buf));
+  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_FRAME_ACK));
+  NS_ProcessPendingEvents(nullptr);
+  EXPECT_FALSE(host->TakeFrame(9, 0));
+
+  host->Shutdown();
+  ASSERT_TRUE(ReadFromGecko(fd, h, r, buf));
+  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_SHUTDOWN));
+  int fds[DHANYA_MAX_FDS];
+  unsigned nfds = 0;
+  EXPECT_EQ(dhanya_ipc_recv(fd, buf, sizeof buf, fds, &nfds), 0)
+      << "EOF after SHUTDOWN";
+}
