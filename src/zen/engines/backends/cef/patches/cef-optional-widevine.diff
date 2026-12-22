@@ -1,0 +1,38 @@
+diff --git a/BUILD.gn b/BUILD.gn
+index 4d5ed330a..efc1883ec 100644
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -257,9 +257,6 @@ if (is_linux) {
+ # Enable support for Print Preview.
+ assert(enable_print_preview)
+ 
+-# Enable support for Widevine CDM.
+-assert(enable_widevine)
+-
+ if (is_mac || is_win) {
+   # Enable Widevine CDM host verification and storage ID.
+   assert(enable_cdm_host_verification)
+diff --git a/tools/gn_args.py b/tools/gn_args.py
+index 8124a3009..30b7f85e0 100644
+--- a/tools/gn_args.py
++++ b/tools/gn_args.py
+@@ -319,6 +319,9 @@ def GetRecommendedDefaultArgs():
+     # the computation of the CDM storage ID.
+     result['alternate_cdm_storage_id_key'] = '968b476909da4373b08903c28e859454'
+ 
++  # Enable support for Widevine CDM. Can be turned off with GN_DEFINES.
++  result['enable_widevine'] = True
++
+   if platform != 'windows':
+     # Only allow non-component Debug builds on non-Windows platforms. These
+     # builds will fail on Windows due to linker issues (running out of memory,
+@@ -364,9 +367,6 @@ def GetRequiredArgs():
+   """
+   result = {
+       'optimize_webui': True,
+-      # Enable support for Widevine CDM.
+-      'enable_widevine': True,
+-
+       # Don't use the chrome style plugin.
+       'clang_use_chrome_plugins': False,
+   }

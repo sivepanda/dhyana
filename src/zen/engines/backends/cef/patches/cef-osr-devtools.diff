@@ -1,0 +1,439 @@
+diff --git a/BUILD.gn b/BUILD.gn
+index 4d5ed330a68f6ff79f4a482755f732fbd533a872..451093602299ecee47c34629e1bc06db1f977108 100644
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -643,6 +643,8 @@ source_set("libcef_static") {
+     "libcef/browser/devtools/devtools_protocol_manager.h",
+     "libcef/browser/devtools/devtools_window_runner.cc",
+     "libcef/browser/devtools/devtools_window_runner.h",
++    "libcef/browser/devtools/devtools_osr_frontend.cc",
++    "libcef/browser/devtools/devtools_osr_frontend.h",
+     "libcef/browser/download_item_impl.cc",
+     "libcef/browser/download_item_impl.h",
+     "libcef/browser/download_manager_delegate.cc",
+diff --git a/include/cef_browser.h b/include/cef_browser.h
+index 150ffea86d4c5a456d816396627fbac6dc02a5d0..a3fe238263ce8b655b73de0e968945cf28e02f98 100644
+--- a/include/cef_browser.h
++++ b/include/cef_browser.h
+@@ -575,7 +575,10 @@ class CefBrowserHost : public virtual CefBaseRefCounted {
+   /// |client| and |settings| parameters will be ignored. If
+   /// |inspect_element_at| is non-empty then the element at the specified (x,y)
+   /// location will be inspected. The |windowInfo| parameter will be ignored if
+-  /// this browser is wrapped in a CefBrowserView.
++  /// this browser is wrapped in a CefBrowserView. If |windowInfo| enables
++  /// windowless rendering and |client| has a CefRenderHandler then the DevTools
++  /// browser is windowless and Alloy style, and
++  /// CefLifeSpanHandler::OnBeforeDevToolsPopup is not called.
+   ///
+   /*--cef(optional_param=windowInfo,optional_param=client,
+           optional_param=settings,optional_param=inspect_element_at)--*/
+diff --git a/include/internal/cef_types_runtime.h b/include/internal/cef_types_runtime.h
+index b3cc14a828e980c0e0c1639e04c871610e89e8da..f128b9bfde0ca725114daa21480a1d0fec3dbcc6 100644
+--- a/include/internal/cef_types_runtime.h
++++ b/include/internal/cef_types_runtime.h
+@@ -74,6 +74,11 @@ typedef enum {
+   CEF_RUNTIME_STYLE_ALLOY,
+ } cef_runtime_style_t;
+ 
++///
++/// Defined when CefBrowserHost::ShowDevTools supports windowless rendering.
++///
++#define CEF_HAS_OSR_DEVTOOLS 1
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/libcef/browser/devtools/devtools_osr_frontend.cc b/libcef/browser/devtools/devtools_osr_frontend.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..752115aa22a55b01023f258c4abfbe789eaafed6
+--- /dev/null
++++ b/libcef/browser/devtools/devtools_osr_frontend.cc
+@@ -0,0 +1,262 @@
++// Copyright 2026 The Chromium Embedded Framework Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "cef/libcef/browser/devtools/devtools_osr_frontend.h"
++
++#include <memory>
++#include <string>
++#include <utility>
++
++#include "base/functional/bind.h"
++#include "base/memory/raw_ptr.h"
++#include "cef/libcef/browser/alloy/alloy_browser_host_impl.h"
++#include "cef/libcef/browser/browser_info.h"
++#include "cef/libcef/browser/devtools/devtools_window_runner.h"
++#include "cef/libcef/browser/thread_util.h"
++#include "chrome/browser/browser_process.h"
++#include "chrome/browser/devtools/devtools_ui_bindings.h"
++#include "chrome/browser/devtools/devtools_window.h"
++#include "chrome/browser/profiles/profile.h"
++#include "chrome/browser/ui/webui/devtools/devtools_ui.h"
++#include "components/infobars/content/content_infobar_manager.h"
++#include "components/zoom/zoom_controller.h"
++#include "content/public/browser/child_process_security_policy.h"
++#include "content/public/browser/devtools_agent_host.h"
++#include "content/public/browser/navigation_controller.h"
++#include "content/public/browser/navigation_handle.h"
++#include "content/public/browser/page_navigator.h"
++#include "content/public/browser/render_frame_host.h"
++#include "content/public/browser/render_process_host.h"
++#include "content/public/browser/site_instance.h"
++#include "content/public/browser/web_contents.h"
++#include "content/public/browser/web_contents_observer.h"
++#include "third_party/blink/public/common/renderer_preferences/renderer_preferences.h"
++#include "url/url_constants.h"
++
++namespace {
++
++// Same frontend and target type as DevToolsWindow's kFrontendDefault. Docking
++// is up to the client, so |can_dock| is not set.
++GURL GetFrontendURL(bool elements_panel) {
++  std::string url =
++      "devtools://devtools/bundled/devtools_app.html?remoteBase=" +
++      DevToolsUI::GetRemoteBaseURL().spec() + "&targetType=tab";
++  if (elements_panel) {
++    url += "&panel=elements";
++  }
++  return DevToolsUIBindings::SanitizeFrontendURL(GURL(url));
++}
++
++// Never closes synchronously: callers may be on the stack of the bindings that
++// closing destroys.
++void PostClose(content::WebContents* frontend, bool force) {
++  if (auto browser = AlloyBrowserHostImpl::GetBrowserForContents(frontend)) {
++    CEF_POST_TASK(CEF_UIT, base::BindOnce(&AlloyBrowserHostImpl::CloseBrowser,
++                                          browser, force));
++  }
++}
++
++void InspectElement(content::WebContents* inspected, const CefPoint& point) {
++  if (!point.IsEmpty()) {
++    content::DevToolsAgentHost::GetOrCreateForTab(inspected)->InspectElement(
++        inspected->GetPrimaryMainFrame(), point.x, point.y);
++  }
++}
++
++// Connects the frontend to the inspected WebContents, which is the one
++// observed. Owned by the frontend's DevToolsUIBindings.
++class Delegate final : public DevToolsUIBindings::Delegate,
++                       public content::WebContentsObserver {
++ public:
++  Delegate(content::WebContents* inspected,
++           content::WebContents* frontend,
++           DevToolsUIBindings* bindings)
++      : content::WebContentsObserver(inspected),
++        frontend_(frontend),
++        bindings_(bindings),
++        frontend_observer_(frontend, this) {}
++
++  Delegate(const Delegate&) = delete;
++  Delegate& operator=(const Delegate&) = delete;
++
++ private:
++  // The bindings belong to the frontend's WebUI, which is replaced when the
++  // frontend reloads. Moves the delegate and the agent host along.
++  class FrontendObserver final : public content::WebContentsObserver {
++   public:
++    FrontendObserver(content::WebContents* frontend, Delegate* delegate)
++        : content::WebContentsObserver(frontend), delegate_(delegate) {}
++
++    void RenderFrameHostChanged(content::RenderFrameHost* old_host,
++                                content::RenderFrameHost* new_host) override {
++      delegate_->UpdateBindings();
++    }
++
++   private:
++    const raw_ptr<Delegate> delegate_;
++  };
++
++  void UpdateBindings() {
++    auto* new_bindings = DevToolsUIBindings::ForWebContents(frontend_);
++    if (new_bindings && new_bindings != bindings_) {
++      auto* old_bindings = bindings_.get();
++      bindings_ = new_bindings;
++      old_bindings->TransferDelegate(*new_bindings);
++    }
++  }
++
++  // content::WebContentsObserver methods:
++  void DidFinishNavigation(content::NavigationHandle* handle) override {
++    if (handle->HasCommitted() && !handle->IsSameDocument() &&
++        !DevToolsWindow::AllowDevToolsFor(
++            Profile::FromBrowserContext(frontend_->GetBrowserContext()),
++            web_contents())) {
++      PostClose(frontend_, /*force=*/true);
++    }
++  }
++
++  // DevToolsUIBindings::Delegate methods:
++  content::WebContents* GetInspectedWebContents() override {
++    return web_contents();
++  }
++  void ActivateWindow() override {
++    if (auto browser = AlloyBrowserHostImpl::GetBrowserForContents(frontend_)) {
++      browser->OnSetFocus(FOCUS_SOURCE_SYSTEM);
++    }
++  }
++  void CloseWindow() override { PostClose(frontend_, /*force=*/false); }
++  void InspectedContentsClosing() override {
++    PostClose(frontend_, /*force=*/true);
++  }
++  void RenderProcessGone(bool crashed) override {
++    if (crashed) {
++      PostClose(frontend_, /*force=*/true);
++    }
++  }
++
++  void OpenInNewTab(const std::string& url) override {
++    auto* inspected = web_contents();
++    if (!inspected) {
++      return;
++    }
++    // Same checks and attribution as DevToolsWindow::OpenInNewTab. The URL
++    // comes from content that the inspected page controls.
++    auto* frame = inspected->GetPrimaryMainFrame();
++    const int child_id = frame->GetProcess()->GetDeprecatedID();
++    GURL gurl(url);
++    if (!content::ChildProcessSecurityPolicy::GetInstance()->CanRequestURL(
++            child_id, gurl)) {
++      gurl = GURL(url::kAboutBlankURL);
++    }
++    auto params = content::OpenURLParams::CreateBrowserInitiated(
++        gurl, WindowOpenDisposition::kNewForegroundTab,
++        ui::PAGE_TRANSITION_LINK);
++    params.initiator_origin = frame->GetLastCommittedOrigin();
++    params.initiator_frame_token = frame->GetFrameToken();
++    params.initiator_process_id = child_id;
++    params.source_site_instance = frame->GetSiteInstance();
++    // Results in a call to CefRequestHandler::OnOpenURLFromTab.
++    inspected->OpenURL(params, /*navigation_handle_callback=*/{});
++  }
++
++  infobars::ContentInfoBarManager* GetInfoBarManager() override {
++    // May be nullptr, in which case the bindings deny the request.
++    return infobars::ContentInfoBarManager::FromWebContents(frontend_);
++  }
++
++  // These need a Browser window, or only apply to a docked DevToolsWindow.
++  void Inspect(scoped_refptr<content::DevToolsAgentHost> host) override {}
++  void SetInspectedPageBounds(const gfx::Rect& rect) override {}
++  void InspectElementCompleted() override {}
++  void SetIsDocked(bool is_docked) override {}
++  void OpenSearchResultsInNewTab(const std::string& query) override {}
++  void SetWhitelistedShortcuts(const std::string& message) override {}
++  void SetEyeDropperActive(bool active) override {}
++  void OpenNodeFrontend() override {}
++  void OnLoadCompleted() override {}
++  void ReadyForTest() override {}
++  void ConnectionReady() override {}
++  void SetOpenNewWindowForPopups(bool value) override {}
++  void ShowCertificateViewer(const std::string& cert_chain) override {}
++  int GetDockStateForLogging() override { return 0; }
++  int GetOpenedByForLogging() override { return 0; }
++  int GetClosedByForLogging() override { return 0; }
++
++  const raw_ptr<content::WebContents> frontend_;
++  raw_ptr<DevToolsUIBindings> bindings_;
++  FrontendObserver frontend_observer_;
++};
++
++}  // namespace
++
++namespace devtools_osr_frontend {
++
++bool IsWindowless(const CefShowDevToolsParams& params) {
++  return params.window_info_.windowless_rendering_enabled && params.client_ &&
++         params.client_->GetRenderHandler();
++}
++
++base::WeakPtr<content::WebContents> Show(CefBrowserHostBase* opener,
++                                         const CefShowDevToolsParams& params) {
++  CEF_REQUIRE_UIT();
++  auto* inspected = opener->GetWebContents();
++
++  CefBrowserCreateParams create_params;
++  create_params.client = params.client_;
++  create_params.settings = params.settings_;
++  create_params.MaybeSetWindowInfo(params.window_info_,
++                                   /*allow_alloy_style=*/true,
++                                   /*allow_chrome_style=*/false);
++  // Same profile as the inspected browser, so that DevTools for an in-memory
++  // context doesn't write to disk.
++  create_params.request_context = opener->request_context();
++  create_params.extra_info = opener->browser_info()->extra_info();
++
++  auto browser = AlloyBrowserHostImpl::Create(create_params);
++  auto* frontend = browser ? browser->GetWebContents() : nullptr;
++  if (!frontend) {
++    return nullptr;
++  }
++
++  // The bindings use PageZoom, which requires a ZoomController.
++  zoom::ZoomController::CreateForWebContents(frontend);
++  auto* prefs = frontend->GetMutableRendererPrefs();
++  prefs->can_accept_load_drops = false;
++  prefs->accept_languages = g_browser_process->GetApplicationLocale();
++  frontend->SyncRendererPrefs();
++
++  // Browser-initiated and without an initiator, otherwise the bindings won't
++  // trust the frontend. Creates the DevToolsUI and its bindings.
++  frontend->GetController().LoadURL(
++      GetFrontendURL(!params.inspect_element_at_.IsEmpty()),
++      content::Referrer(), ui::PAGE_TRANSITION_AUTO_TOPLEVEL, std::string());
++  auto* bindings = DevToolsUIBindings::ForWebContents(frontend);
++  if (!bindings) {
++    LOG(ERROR) << "Failed to load the DevTools frontend";
++    PostClose(frontend, /*force=*/true);
++    return nullptr;
++  }
++
++  InspectElement(inspected, params.inspect_element_at_);
++  bindings->SetDelegate(new Delegate(inspected, frontend, bindings));
++  bindings->AttachTo(content::DevToolsAgentHost::GetOrCreateForTab(inspected));
++  return frontend->GetWeakPtr();
++}
++
++void Focus(CefBrowserHostBase* opener,
++           content::WebContents* frontend,
++           const CefShowDevToolsParams& params) {
++  CEF_REQUIRE_UIT();
++  InspectElement(opener->GetWebContents(), params.inspect_element_at_);
++  if (auto browser = AlloyBrowserHostImpl::GetBrowserForContents(frontend)) {
++    browser->OnSetFocus(FOCUS_SOURCE_SYSTEM);
++  }
++}
++
++void Close(content::WebContents* frontend) {
++  CEF_REQUIRE_UIT();
++  PostClose(frontend, /*force=*/false);
++}
++
++}  // namespace devtools_osr_frontend
+diff --git a/libcef/browser/devtools/devtools_osr_frontend.h b/libcef/browser/devtools/devtools_osr_frontend.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..c3665d29fb24a59c98600548b13b04396b8e63f3
+--- /dev/null
++++ b/libcef/browser/devtools/devtools_osr_frontend.h
+@@ -0,0 +1,41 @@
++// Copyright 2026 The Chromium Embedded Framework Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CEF_LIBCEF_BROWSER_DEVTOOLS_DEVTOOLS_OSR_FRONTEND_H_
++#define CEF_LIBCEF_BROWSER_DEVTOOLS_DEVTOOLS_OSR_FRONTEND_H_
++#pragma once
++
++#include "base/memory/weak_ptr.h"
++
++class CefBrowserHostBase;
++struct CefShowDevToolsParams;
++
++namespace content {
++class WebContents;
++}
++
++// DevTools in a windowless (off-screen) Alloy style browser. DevToolsWindow
++// can't be used for this because it creates the frontend WebContents itself,
++// without an off-screen view, and requires a Browser window.
++namespace devtools_osr_frontend {
++
++// Returns true if |params| ask for windowless rendering.
++bool IsWindowless(const CefShowDevToolsParams& params);
++
++// Create the DevTools browser for |opener|. Returns the frontend WebContents,
++// owned by the new browser, or nullptr on failure.
++base::WeakPtr<content::WebContents> Show(CefBrowserHostBase* opener,
++                                         const CefShowDevToolsParams& params);
++
++// Focus the existing DevTools browser, and inspect the requested element.
++void Focus(CefBrowserHostBase* opener,
++           content::WebContents* frontend,
++           const CefShowDevToolsParams& params);
++
++// Close the DevTools browser. May complete asynchronously.
++void Close(content::WebContents* frontend);
++
++}  // namespace devtools_osr_frontend
++
++#endif  // CEF_LIBCEF_BROWSER_DEVTOOLS_DEVTOOLS_OSR_FRONTEND_H_
+diff --git a/libcef/browser/devtools/devtools_window_runner.cc b/libcef/browser/devtools/devtools_window_runner.cc
+index fe9cad5d5a4f3a07c2b17d1a0b7331547b90d378..d3a9982260a558d61283f488ea6d1d2991683ad0 100644
+--- a/libcef/browser/devtools/devtools_window_runner.cc
++++ b/libcef/browser/devtools/devtools_window_runner.cc
+@@ -5,9 +5,11 @@
+ #include "cef/libcef/browser/devtools/devtools_window_runner.h"
+ 
+ #include "cef/libcef/browser/chrome/chrome_browser_host_impl.h"
++#include "cef/libcef/browser/devtools/devtools_osr_frontend.h"
+ #include "cef/libcef/browser/request_context_impl.h"
+ #include "cef/libcef/browser/thread_util.h"
+ #include "chrome/browser/devtools/devtools_window.h"
++#include "content/public/browser/web_contents.h"
+ 
+ void CefDevToolsWindowRunner::ShowDevTools(
+     CefBrowserHostBase* opener,
+@@ -24,6 +26,15 @@ void CefDevToolsWindowRunner::ShowDevTools(
+     return;
+   }
+ 
++  if (osr_frontend_) {
++    devtools_osr_frontend::Focus(opener, osr_frontend_.get(), *params);
++    return;
++  }
++  if (!browser_host_ && devtools_osr_frontend::IsWindowless(*params)) {
++    osr_frontend_ = devtools_osr_frontend::Show(opener, *params);
++    return;
++  }
++
+   auto inspect_element_at = params->inspect_element_at_;
+ 
+   if (!browser_host_) {
+@@ -49,6 +60,11 @@ void CefDevToolsWindowRunner::ShowDevTools(
+ 
+ void CefDevToolsWindowRunner::CloseDevTools() {
+   CEF_REQUIRE_UIT();
++  if (osr_frontend_) {
++    devtools_osr_frontend::Close(osr_frontend_.get());
++    osr_frontend_ = nullptr;
++    return;
++  }
+   if (browser_host_) {
+     browser_host_->TryCloseBrowser();
+     browser_host_ = nullptr;
+@@ -57,7 +73,7 @@ void CefDevToolsWindowRunner::CloseDevTools() {
+ 
+ bool CefDevToolsWindowRunner::HasDevTools() {
+   CEF_REQUIRE_UIT();
+-  return !!browser_host_;
++  return browser_host_ || osr_frontend_;
+ }
+ 
+ std::unique_ptr<CefShowDevToolsParams>
+diff --git a/libcef/browser/devtools/devtools_window_runner.h b/libcef/browser/devtools/devtools_window_runner.h
+index 1e3d2da37e3b1f47c83b82f23405a10a8b310351..1bceab3cb546d8387988fdb5e5e3a088dd4b4a92 100644
+--- a/libcef/browser/devtools/devtools_window_runner.h
++++ b/libcef/browser/devtools/devtools_window_runner.h
+@@ -14,6 +14,10 @@
+ class CefBrowserHostBase;
+ class ChromeBrowserHostImpl;
+ 
++namespace content {
++class WebContents;
++}
++
+ // Parameters passed to ShowDevTools.
+ struct CefShowDevToolsParams {
+   CefShowDevToolsParams(const CefWindowInfo& windowInfo,
+@@ -54,6 +58,10 @@ class CefDevToolsWindowRunner final {
+   std::unique_ptr<CefShowDevToolsParams> pending_params_;
+ 
+   base::WeakPtr<ChromeBrowserHostImpl> browser_host_;
++
++  // The frontend of a windowless DevTools browser, used instead of
++  // |browser_host_|.
++  base::WeakPtr<content::WebContents> osr_frontend_;
+ };
+ 
+ #endif  // CEF_LIBCEF_BROWSER_DEVTOOLS_DEVTOOLS_WINDOW_RUNNER_H_

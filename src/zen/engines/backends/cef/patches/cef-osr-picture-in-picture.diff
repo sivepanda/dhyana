@@ -1,0 +1,672 @@
+diff --git a/BUILD.gn b/BUILD.gn
+index 4d5ed33..3440f6f 100644
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -731,6 +731,8 @@ source_set("libcef_static") {
+     "libcef/browser/osr/osr_accessibility_util.h",
+     "libcef/browser/osr/osr_util.cc",
+     "libcef/browser/osr/osr_util.h",
++    "libcef/browser/osr/picture_in_picture_window_osr.cc",
++    "libcef/browser/osr/picture_in_picture_window_osr.h",
+     "libcef/browser/osr/render_widget_host_view_osr.cc",
+     "libcef/browser/osr/render_widget_host_view_osr.h",
+     "libcef/browser/osr/synthetic_gesture_target_osr.cc",
+diff --git a/include/cef_browser.h b/include/cef_browser.h
+index 150ffea..570f677 100644
+--- a/include/cef_browser.h
++++ b/include/cef_browser.h
+@@ -1023,6 +1023,37 @@ class CefBrowserHost : public virtual CefBaseRefCounted {
+                                     const CefSize& min_size,
+                                     const CefSize& max_size) = 0;
+ 
++#if CEF_API_ADDED(CEF_EXPERIMENTAL)
++  ///
++  /// Move the video at |point| (in view coordinates) into picture-in-picture, as
++  /// the item in Chrome's context menu does. Only used with windowless
++  /// rendering, like the other picture-in-picture methods. See
++  /// CefRenderHandler::IsPictureInPictureSupported.
++  ///
++  /*--cef(added=experimental)--*/
++  virtual void EnterPictureInPictureAt(const CefPoint& point) = 0;
++
++  ///
++  /// Set the space available for the picture-in-picture video in pixels. Frames
++  /// have the video's aspect ratio and fit into |size|.
++  ///
++  /*--cef(added=experimental)--*/
++  virtual void SetPictureInPictureSize(const CefSize& size) = 0;
++
++  ///
++  /// Play or pause the picture-in-picture video.
++  ///
++  /*--cef(added=experimental)--*/
++  virtual void TogglePictureInPicturePlayback() = 0;
++
++  ///
++  /// End picture-in-picture. The video continues in the page unless
++  /// |pause_video| is true.
++  ///
++  /*--cef(added=experimental)--*/
++  virtual void ClosePictureInPicture(bool pause_video) = 0;
++#endif
++
+   ///
+   /// Set whether the browser's audio is muted. This method does not affect the
+   /// muting of audio output caused by capture via CefAudioHandler. Calling this
+diff --git a/include/cef_render_handler.h b/include/cef_render_handler.h
+index 66aa606..922113d 100644
+--- a/include/cef_render_handler.h
++++ b/include/cef_render_handler.h
+@@ -265,6 +265,47 @@ class CefRenderHandler : public virtual CefBaseRefCounted {
+   /*--cef()--*/
+   virtual void OnVirtualKeyboardRequested(CefRefPtr<CefBrowser> browser,
+                                           TextInputMode input_mode) {}
++
++#if CEF_API_ADDED(CEF_EXPERIMENTAL)
++  ///
++  /// Defined when picture-in-picture is supported with windowless rendering.
++  ///
++#define CEF_HAS_OSR_PICTURE_IN_PICTURE 1
++
++  ///
++  /// Return true to support video picture-in-picture for |browser|. The client
++  /// must then show the frames passed to OnPictureInPicturePaint in a window of
++  /// its own.
++  ///
++  /*--cef(added=experimental)--*/
++  virtual bool IsPictureInPictureSupported(CefRefPtr<CefBrowser> browser) {
++    return false;
++  }
++
++  ///
++  /// Called when a video enters or leaves picture-in-picture, and when |playing|
++  /// or |video_size| (the video's own size in pixels) changes in between. The
++  /// client should open its window when |active| becomes true and close it when
++  /// |active| becomes false.
++  ///
++  /*--cef(added=experimental)--*/
++  virtual void OnPictureInPictureChange(CefRefPtr<CefBrowser> browser,
++                                        bool active,
++                                        bool playing,
++                                        const CefSize& video_size) {}
++
++  ///
++  /// Called with each new frame of the picture-in-picture video. |buffer| is
++  /// |width|*|height|*4 bytes in size and represents a BGRA image with an
++  /// upper-left origin. It is only valid during this call. See
++  /// CefBrowserHost::SetPictureInPictureSize.
++  ///
++  /*--cef(added=experimental)--*/
++  virtual void OnPictureInPicturePaint(CefRefPtr<CefBrowser> browser,
++                                       const void* buffer,
++                                       int width,
++                                       int height) {}
++#endif
+ };
+ 
+ #endif  // CEF_INCLUDE_CEF_RENDER_HANDLER_H_
+diff --git a/libcef/browser/alloy/alloy_browser_host_impl.cc b/libcef/browser/alloy/alloy_browser_host_impl.cc
+index 83bbddd..8d45f88 100644
+--- a/libcef/browser/alloy/alloy_browser_host_impl.cc
++++ b/libcef/browser/alloy/alloy_browser_host_impl.cc
+@@ -23,6 +23,7 @@
+ #include "cef/libcef/browser/context.h"
+ #include "cef/libcef/browser/hang_monitor.h"
+ #include "cef/libcef/browser/media_access_query.h"
++#include "cef/libcef/browser/osr/picture_in_picture_window_osr.h"
+ #include "cef/libcef/browser/osr/osr_util.h"
+ #include "cef/libcef/browser/request_context_impl.h"
+ #include "cef/libcef/browser/thread_util.h"
+@@ -463,8 +464,14 @@ bool AlloyBrowserHostImpl::IsVisible() const {
+ }
+ 
+ bool AlloyBrowserHostImpl::IsPictureInPictureSupported() const {
+-  // Not currently supported with OSR.
+-  return !IsWindowless();
++  if (!IsWindowless()) {
++    return true;
++  }
++  // With OSR the client has to show the video.
++  auto handler = client_ ? client_->GetRenderHandler() : nullptr;
++  return handler &&
++         handler->IsPictureInPictureSupported(
++             const_cast<AlloyBrowserHostImpl*>(this));
+ }
+ 
+ void AlloyBrowserHostImpl::WindowDestroyed() {
+@@ -1123,11 +1130,22 @@ content::PictureInPictureResult AlloyBrowserHostImpl::EnterPictureInPicture(
+     return content::PictureInPictureResult::kNotSupported;
+   }
+ 
++  if (IsWindowless()) {
++    // CefPictureInPictureWindowOSR shows the video.
++    return content::PictureInPictureResult::kSuccess;
++  }
++
+   return PictureInPictureWindowManager::GetInstance()
+       ->EnterVideoPictureInPicture(web_contents);
+ }
+ 
+ void AlloyBrowserHostImpl::ExitPictureInPicture() {
++  if (IsWindowless()) {
++    if (auto* window = CefPictureInPictureWindowOSR::Get(GetWebContents())) {
++      window->CloseByUser(/*pause_video=*/false);
++    }
++    return;
++  }
+   DCHECK(IsPictureInPictureSupported());
+   PictureInPictureWindowManager::GetInstance()->ExitPictureInPicture();
+ }
+diff --git a/libcef/browser/browser_host_base.h b/libcef/browser/browser_host_base.h
+index 16b325a..8a95304 100644
+--- a/libcef/browser/browser_host_base.h
++++ b/libcef/browser/browser_host_base.h
+@@ -285,6 +285,10 @@ class CefBrowserHostBase : public CefBrowserHost,
+   bool IsRenderProcessUnresponsive() override;
+   cef_runtime_style_t GetRuntimeStyle() override;
+   void SetAxViewportCollapse(bool enabled) override;
++  void EnterPictureInPictureAt(const CefPoint& point) override;
++  void SetPictureInPictureSize(const CefSize& size) override;
++  void TogglePictureInPicturePlayback() override;
++  void ClosePictureInPicture(bool pause_video) override;
+ 
+   // CefBrowser methods:
+   bool IsValid() override;
+diff --git a/libcef/browser/chrome/chrome_content_browser_client_cef.cc b/libcef/browser/chrome/chrome_content_browser_client_cef.cc
+index f98b76b..27df19f 100644
+--- a/libcef/browser/chrome/chrome_content_browser_client_cef.cc
++++ b/libcef/browser/chrome/chrome_content_browser_client_cef.cc
+@@ -22,6 +22,7 @@
+ #include "cef/libcef/browser/net_service/login_delegate.h"
+ #include "cef/libcef/browser/net_service/proxy_url_loader_factory.h"
+ #include "cef/libcef/browser/net_service/resource_request_handler_wrapper.h"
++#include "cef/libcef/browser/osr/picture_in_picture_window_osr.h"
+ #include "cef/libcef/browser/prefs/browser_prefs.h"
+ #include "cef/libcef/browser/prefs/renderer_prefs.h"
+ #include "cef/libcef/browser/x509_certificate_impl.h"
+@@ -733,6 +734,16 @@ void ChromeContentBrowserClientCef::RegisterBrowserInterfaceBindersForFrame(
+                                                            map);
+ }
+ 
++std::unique_ptr<content::VideoOverlayWindow>
++ChromeContentBrowserClientCef::CreateWindowForVideoPictureInPicture(
++    content::VideoPictureInPictureWindowController* controller) {
++  if (auto window = CefPictureInPictureWindowOSR::MaybeCreate(controller)) {
++    return window;
++  }
++  return ChromeContentBrowserClient::CreateWindowForVideoPictureInPicture(
++      controller);
++}
++
+ std::unique_ptr<content::WebContentsViewDelegate>
+ ChromeContentBrowserClientCef::GetWebContentsViewDelegate(
+     content::WebContents* web_contents) {
+diff --git a/libcef/browser/chrome/chrome_content_browser_client_cef.h b/libcef/browser/chrome/chrome_content_browser_client_cef.h
+index adc603a..f4b7528 100644
+--- a/libcef/browser/chrome/chrome_content_browser_client_cef.h
++++ b/libcef/browser/chrome/chrome_content_browser_client_cef.h
+@@ -149,6 +149,9 @@ class ChromeContentBrowserClientCef : public ChromeContentBrowserClient {
+   void RegisterBrowserInterfaceBindersForFrame(
+       content::RenderFrameHost* render_frame_host,
+       mojo::BinderMapWithContext<content::RenderFrameHost*>* map) override;
++  std::unique_ptr<content::VideoOverlayWindow>
++  CreateWindowForVideoPictureInPicture(
++      content::VideoPictureInPictureWindowController* controller) override;
+   std::unique_ptr<content::WebContentsViewDelegate> GetWebContentsViewDelegate(
+       content::WebContents* web_contents) override;
+ 
+diff --git a/libcef/browser/osr/picture_in_picture_window_osr.cc b/libcef/browser/osr/picture_in_picture_window_osr.cc
+new file mode 100644
+index 0000000..e686bdd
+--- /dev/null
++++ b/libcef/browser/osr/picture_in_picture_window_osr.cc
+@@ -0,0 +1,313 @@
++// Copyright 2026 The Chromium Embedded Framework Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "cef/libcef/browser/osr/picture_in_picture_window_osr.h"
++
++#include <algorithm>
++#include <map>
++#include <utility>
++
++#include "base/logging.h"
++#include "base/no_destructor.h"
++#include "base/task/single_thread_task_runner.h"
++#include "cef/libcef/browser/thread_util.h"
++#include "components/viz/common/surfaces/video_capture_target.h"
++#include "components/viz/host/host_frame_sink_manager.h"
++#include "content/browser/compositor/surface_utils.h"
++#include "content/public/browser/context_factory.h"
++#include "content/public/browser/render_frame_host.h"
++#include "content/public/browser/video_picture_in_picture_window_controller.h"
++#include "content/public/browser/web_contents.h"
++#include "media/base/video_frame.h"
++#include "media/capture/mojom/video_capture_buffer.mojom.h"
++#include "third_party/blink/public/mojom/frame/media_player_action.mojom.h"
++#include "ui/compositor/compositor.h"
++#include "ui/compositor/layer_surface.h"
++
++namespace {
++
++using WindowMap =
++    std::map<content::WebContents*, CefPictureInPictureWindowOSR*>;
++
++WindowMap& GetWindows() {
++  static base::NoDestructor<WindowMap> windows;
++  return *windows;
++}
++
++}  // namespace
++
++// static
++std::unique_ptr<CefPictureInPictureWindowOSR>
++CefPictureInPictureWindowOSR::MaybeCreate(
++    content::VideoPictureInPictureWindowController* controller) {
++  CEF_REQUIRE_UIT();
++  auto host =
++      CefBrowserHostBase::GetBrowserForContents(controller->GetWebContents());
++  if (!host || !host->IsAlloyStyle() || !host->IsWindowless()) {
++    return nullptr;
++  }
++  return base::WrapUnique(new CefPictureInPictureWindowOSR(
++      controller, AlloyBrowserHostImpl::FromBaseChecked(host)));
++}
++
++// static
++CefPictureInPictureWindowOSR* CefPictureInPictureWindowOSR::Get(
++    content::WebContents* web_contents) {
++  CEF_REQUIRE_UIT();
++  auto it = GetWindows().find(web_contents);
++  return it == GetWindows().end() ? nullptr : it->second;
++}
++
++CefPictureInPictureWindowOSR::CefPictureInPictureWindowOSR(
++    content::VideoPictureInPictureWindowController* controller,
++    CefRefPtr<AlloyBrowserHostImpl> browser)
++    : controller_(controller), browser_(browser) {
++  GetWindows()[controller->GetWebContents()] = this;
++
++  layer_ = std::make_unique<ui::LayerSurface>();
++  layer_->SetFallbackBackgroundColor(SkColors::kBlack);
++
++  // As CefRenderWidgetHostViewOSR does, but with its own frame timer: the
++  // video goes on while the page itself is hidden.
++  auto* context_factory = content::GetContextFactory();
++  compositor_ = std::make_unique<ui::Compositor>(
++      context_factory->AllocateFrameSinkId(), context_factory,
++      base::SingleThreadTaskRunner::GetCurrentDefault(),
++      /*enable_pixel_canvas=*/false, /*use_external_begin_frame_control=*/false);
++  compositor_->SetAcceleratedWidget(gfx::kNullAcceleratedWidget);
++  compositor_->SetRootLayer(layer_.get());
++
++  capturer_ = content::GetHostFrameSinkManager()->CreateVideoCapturer();
++  capturer_->SetFormat(media::PIXEL_FORMAT_ARGB);
++  capturer_->SetAnimationFpsLockIn(false, 0.0);
++  capturer_->SetAutoThrottlingEnabled(false);
++  capturer_->SetMinSizeChangePeriod(base::TimeDelta());
++  capturer_->SetMinCapturePeriod(base::Hertz(60));
++  capturer_->ChangeTarget(
++      viz::VideoCaptureTarget(compositor_->frame_sink_id()),
++      /*sub_capture_target_version=*/0);
++
++  UpdateSize();
++}
++
++CefPictureInPictureWindowOSR::~CefPictureInPictureWindowOSR() {
++  std::erase_if(GetWindows(),
++                [this](const auto& entry) { return entry.second == this; });
++  Hide();
++  capturer_.reset();
++  if (surface_id_.is_valid()) {
++    compositor_->RemoveChildFrameSink(surface_id_.frame_sink_id());
++  }
++  compositor_.reset();
++}
++
++void CefPictureInPictureWindowOSR::SetMaxSize(const gfx::Size& size) {
++  if (size.IsEmpty() || size == max_size_) {
++    return;
++  }
++  max_size_ = size;
++  UpdateSize();
++  controller_->UpdateLayerBounds();
++}
++
++void CefPictureInPictureWindowOSR::TogglePlayback() {
++  if (visible_) {
++    controller_->TogglePlayPause();
++  }
++}
++
++void CefPictureInPictureWindowOSR::CloseByUser(bool pause_video) {
++  // Calls Hide().
++  controller_->Close(pause_video);
++}
++
++bool CefPictureInPictureWindowOSR::IsActive() const {
++  return false;
++}
++
++void CefPictureInPictureWindowOSR::Close() {
++  // Deletes |this|.
++  controller_->OnWindowDestroyed(/*should_pause_video=*/true);
++}
++
++void CefPictureInPictureWindowOSR::ShowInactive() {
++  if (!visible_) {
++    visible_ = true;
++    compositor_->SetVisible(true);
++    capturer_->Start(this, viz::mojom::BufferFormatPreference::kDefault);
++  }
++  NotifyState();
++}
++
++void CefPictureInPictureWindowOSR::Hide() {
++  if (visible_) {
++    visible_ = false;
++    capturer_->Stop();
++    compositor_->SetVisible(false);
++    NotifyState();
++  }
++}
++
++bool CefPictureInPictureWindowOSR::IsVisible() const {
++  return visible_;
++}
++
++gfx::Rect CefPictureInPictureWindowOSR::GetBounds() {
++  return gfx::Rect(size_);
++}
++
++void CefPictureInPictureWindowOSR::UpdateNaturalSize(
++    const gfx::Size& natural_size) {
++  if (natural_size == natural_size_) {
++    return;
++  }
++  natural_size_ = natural_size;
++  UpdateSize();
++  if (visible_) {
++    NotifyState();
++  }
++}
++
++void CefPictureInPictureWindowOSR::SetPlaybackState(
++    PlaybackState playback_state) {
++  const bool playing = playback_state == PlaybackState::kPlaying;
++  if (playing == playing_) {
++    return;
++  }
++  playing_ = playing;
++  if (visible_) {
++    NotifyState();
++  }
++}
++
++void CefPictureInPictureWindowOSR::SetSurfaceId(
++    const viz::SurfaceId& surface_id) {
++  if (surface_id_.frame_sink_id() != surface_id.frame_sink_id()) {
++    if (surface_id_.is_valid()) {
++      compositor_->RemoveChildFrameSink(surface_id_.frame_sink_id());
++    }
++    compositor_->AddChildFrameSink(surface_id.frame_sink_id());
++  }
++  surface_id_ = surface_id;
++  layer_->SetShowSurface(surface_id_, size_,
++                         cc::DeadlinePolicy::UseDefaultDeadline(),
++                         /*stretch_content_to_fill_bounds=*/true);
++}
++
++void CefPictureInPictureWindowOSR::OnFrameCaptured(
++    media::mojom::VideoBufferHandlePtr data,
++    media::mojom::VideoFrameInfoPtr info,
++    const gfx::Rect& content_rect,
++    mojo::PendingRemote<viz::mojom::FrameSinkVideoConsumerFrameCallbacks>
++        callbacks) {
++  mojo::Remote<viz::mojom::FrameSinkVideoConsumerFrameCallbacks> done(
++      std::move(callbacks));
++  auto handler = GetHandler();
++  if (visible_ && handler && info->pixel_format == media::PIXEL_FORMAT_ARGB &&
++      data->is_read_only_shmem_region()) {
++    base::ReadOnlySharedMemoryMapping mapping =
++        data->get_read_only_shmem_region().Map();
++    if (mapping.IsValid() &&
++        mapping.size() >= media::VideoFrame::AllocationSize(
++                              info->pixel_format, info->coded_size)) {
++      handler->OnPictureInPicturePaint(browser_.get(), mapping.memory(),
++                                       info->coded_size.width(),
++                                       info->coded_size.height());
++    }
++  }
++  done->Done();
++}
++
++CefRefPtr<CefRenderHandler> CefPictureInPictureWindowOSR::GetHandler() const {
++  auto client = browser_->GetClient();
++  return client ? client->GetRenderHandler() : nullptr;
++}
++
++void CefPictureInPictureWindowOSR::NotifyState() {
++  if (auto handler = GetHandler()) {
++    handler->OnPictureInPictureChange(
++        browser_.get(), visible_, playing_,
++        CefSize(natural_size_.width(), natural_size_.height()));
++  }
++}
++
++void CefPictureInPictureWindowOSR::UpdateSize() {
++  gfx::Size size = max_size_;
++  if (!natural_size_.IsEmpty()) {
++    const float scale =
++        std::min(float(max_size_.width()) / natural_size_.width(),
++                 float(max_size_.height()) / natural_size_.height());
++    size = gfx::ScaleToRoundedSize(natural_size_, scale);
++    size.SetToMax(gfx::Size(1, 1));
++  }
++  if (size == size_) {
++    return;
++  }
++  size_ = size;
++  layer_->SetBounds(gfx::Rect(size_));
++  if (surface_id_.is_valid()) {
++    layer_->SetSurfaceSize(size_);
++  }
++  local_surface_id_allocator_.GenerateId();
++  compositor_->SetScaleAndSize(
++      1.0f, size_, local_surface_id_allocator_.GetCurrentLocalSurfaceId());
++  capturer_->SetResolutionConstraints(size_, size_,
++                                      /*use_fixed_aspect_ratio=*/true);
++}
++
++// CefBrowserHost methods, here because they only concern this window.
++
++void CefBrowserHostBase::EnterPictureInPictureAt(const CefPoint& point) {
++  if (!CEF_CURRENTLY_ON_UIT()) {
++    CEF_POST_TASK(CEF_UIT,
++                  base::BindOnce(&CefBrowserHostBase::EnterPictureInPictureAt,
++                                 this, point));
++    return;
++  }
++  auto* web_contents = GetWebContents();
++  if (web_contents && IsWindowless()) {
++    web_contents->GetPrimaryMainFrame()->ExecuteMediaPlayerActionAtLocation(
++        gfx::Point(point.x, point.y),
++        blink::mojom::MediaPlayerAction(
++            blink::mojom::MediaPlayerActionType::kPictureInPicture,
++            /*enable=*/true));
++  }
++}
++
++void CefBrowserHostBase::SetPictureInPictureSize(const CefSize& size) {
++  if (!CEF_CURRENTLY_ON_UIT()) {
++    CEF_POST_TASK(CEF_UIT,
++                  base::BindOnce(&CefBrowserHostBase::SetPictureInPictureSize,
++                                 this, size));
++    return;
++  }
++  if (auto* window = CefPictureInPictureWindowOSR::Get(GetWebContents())) {
++    window->SetMaxSize(gfx::Size(size.width, size.height));
++  }
++}
++
++void CefBrowserHostBase::TogglePictureInPicturePlayback() {
++  if (!CEF_CURRENTLY_ON_UIT()) {
++    CEF_POST_TASK(
++        CEF_UIT,
++        base::BindOnce(&CefBrowserHostBase::TogglePictureInPicturePlayback,
++                       this));
++    return;
++  }
++  if (auto* window = CefPictureInPictureWindowOSR::Get(GetWebContents())) {
++    window->TogglePlayback();
++  }
++}
++
++void CefBrowserHostBase::ClosePictureInPicture(bool pause_video) {
++  if (!CEF_CURRENTLY_ON_UIT()) {
++    CEF_POST_TASK(CEF_UIT,
++                  base::BindOnce(&CefBrowserHostBase::ClosePictureInPicture,
++                                 this, pause_video));
++    return;
++  }
++  if (auto* window = CefPictureInPictureWindowOSR::Get(GetWebContents())) {
++    window->CloseByUser(pause_video);
++  }
++}
+diff --git a/libcef/browser/osr/picture_in_picture_window_osr.h b/libcef/browser/osr/picture_in_picture_window_osr.h
+new file mode 100644
+index 0000000..3cdb152
+--- /dev/null
++++ b/libcef/browser/osr/picture_in_picture_window_osr.h
+@@ -0,0 +1,130 @@
++// Copyright 2026 The Chromium Embedded Framework Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CEF_LIBCEF_BROWSER_OSR_PICTURE_IN_PICTURE_WINDOW_OSR_H_
++#define CEF_LIBCEF_BROWSER_OSR_PICTURE_IN_PICTURE_WINDOW_OSR_H_
++#pragma once
++
++#include <memory>
++#include <optional>
++#include <string>
++#include <vector>
++
++#include "base/memory/raw_ptr.h"
++#include "cef/libcef/browser/alloy/alloy_browser_host_impl.h"
++#include "components/viz/common/surfaces/parent_local_surface_id_allocator.h"
++#include "components/viz/common/surfaces/surface_id.h"
++#include "components/viz/host/client_frame_sink_video_capturer.h"
++#include "content/public/browser/overlay_window.h"
++#include "media/capture/mojom/video_capture_types.mojom.h"
++#include "ui/gfx/geometry/size.h"
++
++namespace content {
++class VideoPictureInPictureWindowController;
++}
++
++namespace ui {
++class Compositor;
++class LayerSurface;
++}  // namespace ui
++
++// The video picture-in-picture "window" of a windowless browser. Draws the
++// video surface with a compositor of its own and passes the frames to
++// CefRenderHandler. Owned by the controller.
++class CefPictureInPictureWindowOSR final
++    : public content::VideoOverlayWindow,
++      public viz::mojom::FrameSinkVideoConsumer {
++ public:
++  // Returns nullptr if the controller's WebContents is not a windowless browser.
++  static std::unique_ptr<CefPictureInPictureWindowOSR> MaybeCreate(
++      content::VideoPictureInPictureWindowController* controller);
++
++  // Returns the window of |web_contents|, or nullptr.
++  static CefPictureInPictureWindowOSR* Get(content::WebContents* web_contents);
++
++  CefPictureInPictureWindowOSR(const CefPictureInPictureWindowOSR&) = delete;
++  CefPictureInPictureWindowOSR& operator=(const CefPictureInPictureWindowOSR&) =
++      delete;
++
++  ~CefPictureInPictureWindowOSR() override;
++
++  // The space for the video, in pixels.
++  void SetMaxSize(const gfx::Size& size);
++  void TogglePlayback();
++  // May delete |this|.
++  void CloseByUser(bool pause_video);
++
++  // content::VideoOverlayWindow methods:
++  bool IsActive() const override;
++  void Close() override;
++  void ShowInactive() override;
++  void Hide() override;
++  bool IsVisible() const override;
++  gfx::Rect GetBounds() override;
++  void UpdateNaturalSize(const gfx::Size& natural_size) override;
++  void SetPlaybackState(PlaybackState playback_state) override;
++  void SetPlayPauseButtonVisibility(bool is_visible) override {}
++  void SetSkipAdButtonVisibility(bool is_visible) override {}
++  void SetNextTrackButtonVisibility(bool is_visible) override {}
++  void SetPreviousTrackButtonVisibility(bool is_visible) override {}
++  void SetHidePictureInPictureButtonVisibility(bool is_visible) override {}
++  void SetMicrophoneMuted(bool muted) override {}
++  void SetCameraState(bool turned_on) override {}
++  void SetMediaMuted(bool muted) override {}
++  void SetToggleMicrophoneButtonVisibility(bool is_visible) override {}
++  void SetToggleCameraButtonVisibility(bool is_visible) override {}
++  void SetHangUpButtonVisibility(bool is_visible) override {}
++  void SetNextSlideButtonVisibility(bool is_visible) override {}
++  void SetPreviousSlideButtonVisibility(bool is_visible) override {}
++  void SetMediaPosition(const media_session::MediaPosition& position) override {
++  }
++  void SetSourceTitle(const std::u16string& source_title) override {}
++  void SetFaviconImages(
++      const std::vector<media_session::MediaImage>& images) override {}
++  void SetSurfaceId(const viz::SurfaceId& surface_id) override;
++  void SetPlaybackControlsVisibility(bool is_visible) override {}
++  void SetImmersiveVideoOptions(
++      const content::ImmersiveOptions& options) override {}
++
++ private:
++  CefPictureInPictureWindowOSR(
++      content::VideoPictureInPictureWindowController* controller,
++      CefRefPtr<AlloyBrowserHostImpl> browser);
++
++  // viz::mojom::FrameSinkVideoConsumer methods:
++  void OnFrameCaptured(
++      media::mojom::VideoBufferHandlePtr data,
++      media::mojom::VideoFrameInfoPtr info,
++      const gfx::Rect& content_rect,
++      mojo::PendingRemote<viz::mojom::FrameSinkVideoConsumerFrameCallbacks>
++          callbacks) override;
++  void OnFrameWithEmptyRegionCapture() override {}
++  void OnStopped() override {}
++  void OnLog(const std::string& message) override {}
++  void OnNewCaptureVersion(
++      const media::CaptureVersion& capture_version) override {}
++
++  CefRefPtr<CefRenderHandler> GetHandler() const;
++  void NotifyState();
++  // Fits the video into |max_size_|, keeping its aspect ratio.
++  void UpdateSize();
++
++  const raw_ptr<content::VideoPictureInPictureWindowController> controller_;
++  const CefRefPtr<AlloyBrowserHostImpl> browser_;
++
++  gfx::Size max_size_{480, 270};
++  gfx::Size natural_size_;
++  gfx::Size size_;
++  bool visible_ = false;
++  bool playing_ = false;
++  viz::SurfaceId surface_id_;
++
++  viz::ParentLocalSurfaceIdAllocator local_surface_id_allocator_;
++  // The layer must outlive the compositor.
++  std::unique_ptr<ui::LayerSurface> layer_;
++  std::unique_ptr<ui::Compositor> compositor_;
++  std::unique_ptr<viz::ClientFrameSinkVideoCapturer> capturer_;
++};
++
++#endif  // CEF_LIBCEF_BROWSER_OSR_PICTURE_IN_PICTURE_WINDOW_OSR_H_

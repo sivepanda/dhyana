@@ -1,0 +1,3 @@
+[493381:493435:1216/170636.203249:ERROR:components/viz/service/frame_sinks/video_capture/frame_sink_video_capturer_impl.cc:939] Unable to allocate frame for first frame capture: OOM?
+[439777:439854:1216/170206.633384:ERROR:components/viz/service/frame_sinks/video_capture/frame_sink_video_capturer_impl.cc:939] Unable to allocate frame for first frame capture: OOM?
+[438738:438825:1216/170201.071765:ERROR:components/viz/service/frame_sinks/video_capture/frame_sink_video_capturer_impl.cc:939] Unable to allocate frame for first frame capture: OOM?
