@@ -1,0 +1,24 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+# Stage the CEF runtime in dist/bin/engines/blink/, next to dhanya-cef-host
+# and dhanya-cef-helper. libcef finds its resources in its own directory.
+#
+# FINAL_TARGET is explicit because the default under zen/ is dist/bin/browser/
+# (DIST_SUBDIR), while ZenCefRuntime looks in the GRE dir (dist/bin/).
+# Absolute paths outside the tree are only accepted as patterns (or .so), and
+# two patterns into one directory must differ, hence *.pak / *.dat.
+
+FINAL_TARGET = "dist/bin/engines/blink"
+
+cef_dir = CONFIG["ZEN_CEF_DIR"]
+
+FINAL_TARGET_FILES += [
+    "%" + cef_dir + "/Release/*",
+    "%" + cef_dir + "/Resources/*.dat",
+    "%" + cef_dir + "/Resources/*.pak",
+]
+FINAL_TARGET_FILES.locales += [
+    "%" + cef_dir + "/Resources/locales/*.pak",
+]

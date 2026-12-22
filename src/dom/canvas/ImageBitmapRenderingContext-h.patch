@@ -1,0 +1,15 @@
+diff --git a/dom/canvas/ImageBitmapRenderingContext.h b/dom/canvas/ImageBitmapRenderingContext.h
+index 29fe8f4..32bb5d9 100644
+--- a/dom/canvas/ImageBitmapRenderingContext.h
++++ b/dom/canvas/ImageBitmapRenderingContext.h
+@@ -59,6 +59,10 @@ class ImageBitmapRenderingContext final
+ 
+   void TransferImageBitmap(ImageBitmap& aImageBitmap, ErrorResult& aRv);
+   void TransferFromImageBitmap(ImageBitmap* aImageBitmap, ErrorResult& aRv);
++  // dhanya: shows aImage as TransferFromImageBitmap would, without an
++  // ImageBitmap. A DMABUF image is shown as it is, with no readback (Blink
++  // tabs' GPU frames).
++  void SetImageForZen(layers::Image* aImage, ErrorResult& aRv);
+ 
+   // nsICanvasRenderingContextInternal
+   virtual int32_t GetWidth() override { return mWidth; }

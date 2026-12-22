@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Blink a11y</title>
+    <style>
+      body { margin: 0; font: 20px/30px monospace; }
+      h1 { margin: 0; font-size: 20px; height: 40px; }
+    </style>
+  </head>
+  <body>
+    <main id="main">
+      <h1 id="heading">Hello heading</h1>
+      <p id="para">Some <a id="link" href="#there">linked</a> text</p>
+      <button id="button" onclick="document.title = 'clicked'">Press me</button>
+      <label for="input">Your name</label>
+      <input id="input" value="abc">
+      <input id="check" type="checkbox" aria-label="Agree" checked>
+      <input id="range" type="range" min="0" max="10" value="4" aria-label="Volume">
+      <ul id="list"><li>One</li><li>Two</li></ul>
+      <table id="table">
+        <tr><th>Head A</th><th>Head B</th></tr>
+        <tr><td>a1</td><td>b1</td></tr>
+      </table>
+      <img id="img" alt="A red dot" width="10" height="10"
+           src="data:image/gif;base64,R0lGODlhAQABAIAAAP8AAP///ywAAAAAAQABAAACAkQBADs=">
+      <iframe id="frame" title="Inner frame"
+              srcdoc="<title>Inner</title><p id=inner>Inside the frame</p>"></iframe>
+      <div id="live" aria-live="polite"></div>
+    </main>
+    <script>
+      // The test has no access to the page; it steers it through the link's
+      // fragment and the button's key handler.
+      let step = 0;
+      document.getElementById("button").addEventListener("keydown", event => {
+        if (event.key !== "n") {
+          return;
+        }
+        switch (++step) {
+          case 1:
+            document.getElementById("live").textContent = "News just in";
+            break;
+          case 2:
+            document.getElementById("button").textContent = "Pressed";
+            break;
+          case 3:
+            document.getElementById("list").firstChild.remove();
+            break;
+        }
+      });
+    </script>
+  </body>
+</html>

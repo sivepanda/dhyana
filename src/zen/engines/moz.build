@@ -1,0 +1,45 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+XPIDL_SOURCES += [
+    "nsIZenEngineBackend.idl",
+    "nsIZenEngineContext.idl",
+    "nsIZenEngineService.idl",
+    "nsIZenEngineView.idl",
+    "nsIZenEngineViewDelegate.idl",
+]
+
+XPIDL_MODULE = "zen_engines"
+
+EXPORTS.mozilla += [
+    "nsZenEngineHistoryEntry.h",
+    "nsZenEngineService.h",
+]
+
+EXPORTS.mozilla.zen += [
+    "EngineDocument.h",
+]
+
+SOURCES += [
+    "EngineDocument.cpp",
+    "nsZenEngineHistoryEntry.cpp",
+    "nsZenEngineService.cpp",
+]
+
+XPCOM_MANIFESTS += [
+    "components.conf",
+]
+
+FINAL_LIBRARY = "xul"
+
+DIRS += [
+    "backends/mock",
+]
+
+if CONFIG["ZEN_ENGINE_BLINK"]:
+    DIRS += ["backends/cef"]
+
+TEST_DIRS += [
+    "gtest",
+]

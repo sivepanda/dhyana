@@ -1,0 +1,14 @@
+diff --git a/accessible/generic/OuterDocAccessible.cpp b/accessible/generic/OuterDocAccessible.cpp
+index 094d0cd5f3faf471db9b8141bc5250f1736b0f0f..6770172160c30d753d726e43d0baf438ff165c7a 100644
+--- a/accessible/generic/OuterDocAccessible.cpp
++++ b/accessible/generic/OuterDocAccessible.cpp
+@@ -213,6 +213,9 @@ Accessible* OuterDocAccessible::ChildAtPoint(int32_t aX, int32_t aY,
+ }
+ 
+ DocAccessibleParent* OuterDocAccessible::RemoteChildDoc() const {
++  if (auto* engine = ::zen::EngineDocument::Get(GetContent())) {  // dhanya
++    return engine->Document();
++  }
+   dom::BrowserParent* tab = dom::BrowserParent::GetFrom(GetContent());
+   if (!tab) {
+     return nullptr;

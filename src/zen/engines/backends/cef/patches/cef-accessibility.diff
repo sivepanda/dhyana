@@ -1,0 +1,135 @@
+diff --git a/libcef/browser/alloy/alloy_browser_host_impl.cc b/libcef/browser/alloy/alloy_browser_host_impl.cc
+index 83bbddd..a74e1e9 100644
+--- a/libcef/browser/alloy/alloy_browser_host_impl.cc
++++ b/libcef/browser/alloy/alloy_browser_host_impl.cc
+@@ -34,8 +34,11 @@
+ #include "cef/libcef/common/values_impl.h"
+ #include "chrome/browser/file_select_helper.h"
+ #include "chrome/browser/picture_in_picture/picture_in_picture_window_manager.h"
++#include "chrome/browser/profiles/profile.h"
++#include "chrome/common/pref_names.h"
+ #include "chrome/common/webui_url_constants.h"
+ #include "components/input/native_web_keyboard_event.h"
++#include "components/prefs/pref_service.h"
+ #include "components/printing/browser/print_composite_client.h"
+ #include "components/zoom/page_zoom.h"
+ #include "content/browser/gpu/compositor_util.h"
+@@ -52,6 +55,7 @@
+ #include "content/public/common/url_constants.h"
+ #include "extensions/common/constants.h"
+ #include "net/base/net_errors.h"
++#include "third_party/blink/public/common/renderer_preferences/renderer_preferences.h"
+ #include "ui/events/base_event_utils.h"
+ 
+ using content::KeyboardEventProcessingResult;
+@@ -194,6 +198,16 @@ CefRefPtr<AlloyBrowserHostImpl> AlloyBrowserHostImpl::CreateInternal(
+       std::move(platform_delegate));
+   browser->InitializeBrowser();
+ 
++  // Chrome does this through PrefsTabHelper, which Alloy browsers don't have.
++  browser->caret_browsing_registrar_.Init(
++      Profile::FromBrowserContext(web_contents->GetBrowserContext())
++          ->GetPrefs());
++  browser->caret_browsing_registrar_.Add(
++      prefs::kCaretBrowsingEnabled,
++      base::BindRepeating(&AlloyBrowserHostImpl::UpdateCaretBrowsing,
++                          base::Unretained(browser.get())));
++  browser->UpdateCaretBrowsing();
++
+   if (!browser->CreateHostWindow()) {
+     return nullptr;
+   }
+@@ -1205,7 +1219,23 @@ void AlloyBrowserHostImpl::AccessibilityLocationChangesReceived(
+   }
+ }
+ 
++void AlloyBrowserHostImpl::UpdateCaretBrowsing() {
++  auto* contents = web_contents();
++  if (!contents) {
++    return;
++  }
++  const bool enabled = caret_browsing_registrar_.prefs()->GetBoolean(
++      prefs::kCaretBrowsingEnabled);
++  auto* renderer_prefs = contents->GetMutableRendererPrefs();
++  if (renderer_prefs->caret_browsing_enabled != enabled) {
++    renderer_prefs->caret_browsing_enabled = enabled;
++    contents->SyncRendererPrefs();
++  }
++}
++
+ void AlloyBrowserHostImpl::WebContentsDestroyed() {
++  caret_browsing_registrar_.Reset();
++
+   // In case we're notified before the CefBrowserContentsDelegate,
+   // reset it first for consistent state in DestroyWebContents.
+   if (GetWebContents()) {
+diff --git a/libcef/browser/alloy/alloy_browser_host_impl.h b/libcef/browser/alloy/alloy_browser_host_impl.h
+index 90b711d..01cd60f 100644
+--- a/libcef/browser/alloy/alloy_browser_host_impl.h
++++ b/libcef/browser/alloy/alloy_browser_host_impl.h
+@@ -21,6 +21,7 @@
+ #include "cef/libcef/browser/frame_host_impl.h"
+ #include "cef/libcef/browser/menu_manager.h"
+ #include "cef/libcef/browser/request_context_impl.h"
++#include "components/prefs/pref_change_registrar.h"
+ #include "content/public/browser/global_routing_id.h"
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/browser/web_contents_delegate.h"
+@@ -305,6 +306,8 @@ class AlloyBrowserHostImpl : public CefBrowserHostBase,
+   void StartAudioCapturer();
+   void OnRecentlyAudibleTimerFired();
+ 
++  void UpdateCaretBrowsing();
++
+   CefWindowHandle opener_window_handle_ = kNullWindowHandle;
+   const bool is_windowless_;
+   CefWindowHandle host_window_handle_ = kNullWindowHandle;
+@@ -327,6 +330,9 @@ class AlloyBrowserHostImpl : public CefBrowserHostBase,
+   // starts running when a tab stops being audible, and is canceled if it starts
+   // being audible again before it fires.
+   std::unique_ptr<base::OneShotTimer> recently_audible_timer_;
++
++  // Watches the profile's caret browsing preference.
++  PrefChangeRegistrar caret_browsing_registrar_;
+ };
+ 
+ #endif  // CEF_LIBCEF_BROWSER_ALLOY_ALLOY_BROWSER_HOST_IMPL_H_
+diff --git a/libcef/browser/osr/osr_accessibility_util.cc b/libcef/browser/osr/osr_accessibility_util.cc
+index b5f7204..9d6c893 100644
+--- a/libcef/browser/osr/osr_accessibility_util.cc
++++ b/libcef/browser/osr/osr_accessibility_util.cc
+@@ -427,10 +427,10 @@ CefRefPtr<CefDictionaryValue> ToCefValue(const ui::AXTreeData& treeData) {
+                      ToString(treeData.sel_anchor_affinity));
+   }
+   if (treeData.sel_focus_object_id != -1) {
+-    value->SetInt("sel_focus_object_id", treeData.sel_anchor_object_id);
+-    value->SetInt("sel_focus_offset", treeData.sel_anchor_offset);
++    value->SetInt("sel_focus_object_id", treeData.sel_focus_object_id);
++    value->SetInt("sel_focus_offset", treeData.sel_focus_offset);
+     value->SetString("sel_focus_affinity",
+-                     ToString(treeData.sel_anchor_affinity));
++                     ToString(treeData.sel_focus_affinity));
+   }
+ 
+   if (treeData.focus_id != -1) {
+@@ -591,7 +591,19 @@ CefRefPtr<CefValue> ParseAccessibilityLocationData(
+     const ui::AXTreeID& tree_id,
+     const ui::AXLocationAndScrollUpdates& details) {
+   CefRefPtr<CefValue> value = CefValue::Create();
+-  value->SetList(ToCefValue(tree_id, details.location_changes));
++  CefRefPtr<CefListValue> changes =
++      ToCefValue(tree_id, details.location_changes);
++  // Scrolling a container moves its children without changing their locations.
++  size_t index = changes->GetSize();
++  for (const auto& scroll : details.scroll_changes) {
++    CefRefPtr<CefDictionaryValue> change = CefDictionaryValue::Create();
++    change->SetInt("id", scroll.id);
++    change->SetString("ax_tree_id", tree_id.ToString());
++    change->SetInt("scroll_x", scroll.scroll_x);
++    change->SetInt("scroll_y", scroll.scroll_y);
++    changes->SetDictionary(index++, change);
++  }
++  value->SetList(changes);
+   return value;
+ }
+ 

@@ -1,0 +1,55 @@
+diff --git a/accessible/ipc/RemoteAccessible.cpp b/accessible/ipc/RemoteAccessible.cpp
+index b2647e2f0392af2fd28fd5a64dfb51b0e766d58d..0070cdf6e96d4a55a64302a40eec8a57cb6a5ee3 100644
+--- a/accessible/ipc/RemoteAccessible.cpp
++++ b/accessible/ipc/RemoteAccessible.cpp
+@@ -207,6 +207,13 @@ Accessible* RemoteAccessible::EmbeddedChildAt(uint32_t aChildIdx) {
+ }
+ 
+ LocalAccessible* RemoteAccessible::OuterDocOfRemoteBrowser() const {
++  if (::zen::EngineDocument* engine = mDoc->Engine()) {  // dhanya
++    dom::Element* element = engine->OwnerElement();
++    DocAccessible* doc =
++        element ? GetExistingDocAccessible(element->OwnerDoc()) : nullptr;
++    LocalAccessible* outer = doc ? doc->GetAccessible(element) : nullptr;
++    return outer && outer->IsOuterDoc() ? outer : nullptr;
++  }
+   auto* tab = mDoc->GetBrowserParent();
+   if (NS_WARN_IF(!tab)) {
+     return nullptr;
+@@ -971,7 +978,14 @@ nsRect RemoteAccessible::BoundsInAppUnits() const {
+   if (mDoc->RequestDomainsIfInactive(kNecessaryBoundsDomains)) {
+     return {};
+   }
+-  if (dom::CanonicalBrowsingContext* cbc = mDoc->GetBrowsingContext()->Top()) {
++  if (mDoc->Engine() && mDoc->mCachedFields) {  // dhanya
++    auto perPixel = mDoc->mCachedFields->GetAttribute<int32_t>(
++        CacheKey::AppUnitsPerDevPixel);
++    return LayoutDeviceIntRect::ToAppUnits(
++        Bounds(), perPixel ? *perPixel : AppUnitsPerCSSPixel());
++  }
++  dom::CanonicalBrowsingContext* bc = mDoc->GetBrowsingContext();
++  if (dom::CanonicalBrowsingContext* cbc = bc ? bc->Top() : nullptr) {
+     if (dom::BrowserParent* bp = cbc->GetBrowserParent()) {
+       DocAccessibleParent* topDoc = bp->GetTopLevelDocAccessible();
+       if (topDoc && topDoc->mCachedFields) {
+@@ -1925,7 +1939,8 @@ uint64_t RemoteAccessible::State() {
+     ApplyImplicitState(state);
+ 
+     auto* cbc = mDoc->GetBrowsingContext();
+-    if (cbc && !cbc->IsActive()) {
++    if (mDoc->Engine() ? !mDoc->Engine()->IsShown()  // dhanya
++                       : cbc && !cbc->IsActive()) {
+       // If our browsing context is _not_ active, we're in a background tab
+       // and inherently offscreen.
+       state |= states::OFFSCREEN;
+@@ -2469,6 +2484,10 @@ bool RemoteAccessible::HasPrimaryAction() const {
+ }
+ 
+ void RemoteAccessible::TakeFocus() const {
++  if (::zen::EngineDocument* engine = mDoc->Engine()) {  // dhanya
++    engine->TakeFocus(mID);
++    return;
++  }
+   (void)mDoc->SendTakeFocus(mID);
+   auto* bp = mDoc->GetBrowserParent();
+   MOZ_ASSERT(bp);

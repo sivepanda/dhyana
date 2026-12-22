@@ -1,0 +1,43 @@
+diff --git a/accessible/ipc/DocAccessibleParent.cpp b/accessible/ipc/DocAccessibleParent.cpp
+index a52b5ac6772020dc546122ca09b7f4989f7a2d80..a9a0508f7ee3eb008739ceeb3d34507b65b16a18 100644
+--- a/accessible/ipc/DocAccessibleParent.cpp
++++ b/accessible/ipc/DocAccessibleParent.cpp
+@@ -76,6 +76,9 @@ DocAccessibleParent::~DocAccessibleParent() {
+ }
+ 
+ uint64_t DocAccessibleParent::EffectiveCacheDomains() const {
++  if (mEngine) {  // dhanya: engines always fill in everything they know
++    return CacheDomain::All;
++  }
+   if (dom::CanonicalBrowsingContext* bc = GetBrowsingContext()) {
+     if (bc->Top()->GetIsPrinting()) {
+       return kPdfCacheDomains;
+@@ -127,7 +130,7 @@ already_AddRefed<DocAccessibleParent> DocAccessibleParent::New() {
+ }
+ 
+ dom::CanonicalBrowsingContext* DocAccessibleParent::GetBrowsingContext() const {
+-  if (mShutdown) {
++  if (mShutdown || !Manager()) {  // dhanya: an engine's document has none
+     return nullptr;
+   }
+   return Manager()->GetBrowsingContext();
+@@ -138,7 +141,7 @@ dom::WindowGlobalParent* DocAccessibleParent::Manager() const {
+ }
+ 
+ dom::BrowserParent* DocAccessibleParent::GetBrowserParent() const {
+-  return Manager()->GetBrowserParent();
++  return Manager() ? Manager()->GetBrowserParent() : nullptr;  // dhanya
+ }
+ 
+ mozilla::ipc::IPCResult DocAccessibleParent::ProcessShowEvent(
+@@ -1447,6 +1450,10 @@ Accessible* DocAccessibleParent::FocusedChild() {
+ }
+ 
+ void DocAccessibleParent::URL(nsACString& aURL) const {
++  if (mEngine) {  // dhanya
++    mEngine->GetDocumentURL(aURL);
++    return;
++  }
+   dom::CanonicalBrowsingContext* bc = GetBrowsingContext();
+   if (!bc) {
+     return;
