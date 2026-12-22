@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>media-ready</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  video { display: block; width: 320px; height: 180px; background: black; }
+</style>
+<!-- Click the top left: a video plays. Click below it: a tone with a media
+     session. The title says what happened last. -->
+<video id="video" muted></video>
+<script>
+  const say = text => {
+    document.title = text;
+  };
+
+  // 30 s of a 440 Hz tone (media shorter than 5 s has no media controls).
+  function tone() {
+    const rate = 8000;
+    const n = rate * 30;
+    const view = new DataView(new ArrayBuffer(44 + n));
+    const tag = (at, text) =>
+      [...text].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+    tag(0, "RIFF");
+    view.setUint32(4, 36 + n, true);
+    tag(8, "WAVEfmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true);
+    view.setUint32(28, rate, true);
+    view.setUint16(32, 1, true);
+    view.setUint16(34, 8, true);
+    tag(36, "data");
+    view.setUint32(40, n, true);
+    for (let i = 0; i < n; i++) {
+      view.setUint8(44 + i, 128 + 60 * Math.sin((i * 440 * 2 * Math.PI) / rate));
+    }
+    return new Audio(URL.createObjectURL(new Blob([view], { type: "audio/wav" })));
+  }
+
+  const audio = tone();
+  audio.onplaying = () => say("playing");
+  audio.onpause = () => say("paused");
+  const session = navigator.mediaSession;
+  session.metadata = new MediaMetadata({ title: "Tone", artist: "Dhyana" });
+  session.setActionHandler("nexttrack", () => {
+    session.metadata = new MediaMetadata({ title: "Tone two", artist: "Dhyana" });
+    say("next");
+  });
+  session.setActionHandler("seekto", d => {
+    audio.currentTime = d.seekTime;
+    say(`seek:${Math.round(d.seekTime)}`);
+  });
+
+  const video = document.getElementById("video");
+  const canvas = document.createElement("canvas");
+  canvas.width = 640;
+  canvas.height = 360;
+  video.onplaying = () => say("video-playing");
+  video.onpause = () => say("video-paused");
+  video.onenterpictureinpicture = () => say("pip-in");
+  video.onleavepictureinpicture = () => say("pip-out");
+
+  document.onclick = event => {
+    if (event.clientY > 180) {
+      audio.play().catch(e => say(`refused:${e.name}`));
+      return;
+    }
+    const ctx = canvas.getContext("2d");
+    let i = 0;
+    setInterval(() => {
+      ctx.fillStyle = "rgb(255, 136, 0)";
+      ctx.fillRect(0, 0, 640, 360);
+      ctx.fillStyle = "black";
+      ctx.fillRect(610, (i++ * 4) % 340, 20, 20);
+    }, 33);
+    video.srcObject = canvas.captureStream(30);
+    video.play();
+  };
+</script>

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- The picture-in-picture window of an engine tab. ZenEnginePip.sys.mjs
+   - fills it; looks and strings are those of toolkit's player.xhtml. -->
+<html xmlns="http://www.w3.org/1999/xhtml"
+      windowtype="Zen:EnginePictureInPicture"
+      macnativefullscreen="false"
+      macfloatsoverfullscreen="true"
+      customtitlebar="true"
+      scrolling="false">
+  <head>
+    <meta charset="utf-8"/>
+    <meta http-equiv="Content-Security-Policy" content="default-src chrome:; img-src chrome: resource:; style-src chrome: 'unsafe-inline'"/>
+    <link rel="stylesheet" href="chrome://global/skin/pictureinpicture/player.css"/>
+    <link rel="localization" href="toolkit/pictureinpicture/pictureinpicture.ftl"/>
+    <title data-l10n-id="pictureinpicture-player-title"></title>
+  </head>
+  <body>
+    <canvas id="video" style="display: block; width: 100vw; height: 100vh; object-fit: contain;"></canvas>
+    <div id="controls" dir="ltr">
+      <button id="unpip" class="control-item control-button tooltip-under-controls" data-l10n-id="pictureinpicture-unpip-btn" data-l10n-attrs="tooltip"></button>
+      <button id="close" class="control-item control-button tooltip-under-controls" data-l10n-attrs="tooltip"></button>
+      <div id="controls-bottom-gradient" class="control-item"></div>
+      <div id="controls-bottom">
+        <div class="controls-bottom-lower">
+          <div class="start-controls"></div>
+          <div class="center-controls">
+            <button id="playpause" class="control-item control-button tooltip-over-controls center-tooltip" data-l10n-attrs="tooltip"></button>
+          </div>
+          <div class="end-controls">
+            <button id="audio" class="control-item control-button tooltip-over-controls center-tooltip" data-l10n-attrs="tooltip"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

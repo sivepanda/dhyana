@@ -1,0 +1,57 @@
+[      0.1] CEF 158.0.7+g8900448+chromium-158.0.8127.108 (Chromium 158.0.8127.108)
+[      0.1] XDG_SESSION_TYPE=wayland WAYLAND_DISPLAY=wayland-1 DISPLAY=:0 GDK_BACKEND=wayland
+[      0.1] options: url=http://localhost:8765/devices.html script=devices shared_texture=1 size=1024x768 fps=60 sandbox=on busy_ms=0
+[     24.8] GDK display backend: GdkWaylandDisplay
+[     48.6] GtkGLArea is on EGL: importing dmabufs into the window's context
+[     48.7] EGL vendor=Mesa Project version=1.5
+[     48.7] EGL ext: image_dma_buf_import=1 modifiers=1  GL renderer=Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2) version=4.6 (Core Profile) Mesa 26.2.6-arch3.1
+[     49.1] frame import mode: gtk-egl
+[     58.1] browser command line: build/Release/cef_spike --spike-out=out/devices --spike-url=http://localhost:8765/devices.html --spike-script=devices --spike-dump-frames=0 --ozone-platform=x11 --lang=en-US --log-file=out/devices/cef_debug.log --log-severity=warning --disable-signin-promo-on-avatar-pill-for-testing --disable-features=GlicActorUi,AutofillActorMode,LensOverlay,KillOnInvalidNavigationHeaders
+[    170.4] CEF context initialized
+[    178.2] browser created (id 1, runtime style alloy)
+[    439.4] address -> http://localhost:8765/devices.html
+[    440.2] title -> devices
+[    444.5] OnLoadEnd main frame url=http://localhost:8765/devices.html status=200
+[    444.5] script 'devices' starting
+[    444.6] title -> devices
+[    461.2] OnAcceleratedPaint #1 type=VIEW dirty_rects=1 since_last=0.0ms
+[    461.2]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    461.2]   plane[0] fd=170 (/dmabuf:) stride=4096 offset=0 size=4755456
+[    461.2]   extra: coded_size=947x1161 visible_rect=0,0 947x1161 content_rect=0,0 947x1161 source_size=947x1161 capture_update_rect=0,0 947x1161 timestamp=0
+[    461.3] EGL importable modifiers for AR24 (6): 0x0000000000000000 0x0100000000000001 0x0100000000000002 0x0100000000000006 0x0100000000000007(ext-only) 0x0100000000000008
+[    461.3] CEF modifier 0x0100000000000001 is in the EGL list
+[    463.3]   import into EGL/GL: OK
+[    488.4] OnAcceleratedPaint #2 type=VIEW dirty_rects=1 since_last=27.2ms
+[    488.4]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    488.4]   plane[0] fd=170 (/dmabuf:) stride=4096 offset=0 size=4755456
+[    488.4]   extra: coded_size=947x1161 visible_rect=0,0 947x1161 content_rect=0,0 947x1161 source_size=943x1159 capture_update_rect=0,0 947x1161 timestamp=28704
+[    489.1]   import into EGL/GL: OK
+[    512.2] OnAcceleratedPaint #3 type=VIEW dirty_rects=1 since_last=23.8ms
+[    512.2]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    512.3]   plane[0] fd=170 (/dmabuf:) stride=4096 offset=0 size=4747264
+[    512.3]   extra: coded_size=943x1159 visible_rect=0,0 943x1159 content_rect=0,0 943x1159 source_size=943x1159 capture_update_rect=0,0 943x1159 timestamp=48643
+[    514.2]   import into EGL/GL: OK
+[   1451.2] [console] RESULT probe: {"secure":true,"origin":"http://localhost:8765","usb":true,"hid":true,"serial":true,"bluetooth":false}
+[   1457.3] [console] RESULT usb.getDevices: 0 devices
+[   1683.9] [console] RESULT serial.getPorts: 0 ports
+[   1693.2] [console] RESULT hid.getDevices: 0 devices
+[   2951.3] OnCursorChange type=0
+[   2952.1] [console] RESULT usb: called (userActivation.isActive=true)
+[   2953.3] [console] RESULT usb: REJECTED after 1ms: NotFoundError: Failed to execute 'requestDevice' on 'USB': No device selected.
+[   5951.6] [console] RESULT hid: called (userActivation.isActive=true)
+[   5952.3] [console] RESULT hid: RESOLVED after 1ms: []
+[   8951.6] [console] RESULT serial: called (userActivation.isActive=true)
+[   8952.2] [console] RESULT serial: REJECTED after 1ms: NotFoundError: Failed to execute 'requestPort' on 'Serial': No port selected by the user.
+[  11951.9] [console] RESULT bluetooth: called (userActivation.isActive=true)
+[  11951.9] [console] RESULT bluetooth: THREW TypeError: Cannot read properties of undefined (reading 'requestDevice')
+[  17451.6] [console] RESULT summary: {"usb":"rejected","hid":"resolved","serial":"rejected","bluetooth":"threw"}
+[  17991.5] saved out/devices/dmabuf-devices.png (943x1159)
+[  18951.3] GTK toplevel windows in browser process at end: 2
+[  18954.7] browser closing
+[  18955.9] pump stats over 18.8 s: schedule requests main-thread=1 other-thread=368 (delay<=0: 369); runs explicit=362 fallback=527 reentrant-skips=0; CefDoMessageLoopWork calls=889 (47.3/s)
+[  18955.9] pump timer lateness (due->run)    n=362 mean=0.076 p50=0.012 p95=0.032 p99=1.971 max=9.910 ms
+[  18955.9] pump immediate req->run           n=362 mean=0.076 p50=0.012 p95=0.032 p99=1.971 max=9.910 ms
+[  18956.0] pump CefDoMessageLoopWork duration n=889 mean=0.292 p50=0.009 p95=0.639 p99=10.004 max=39.877 ms
+[  18956.0] pump total time inside CefDoMessageLoopWork: 259.9 ms (1.38% of wall)
+[  18956.0] frames: 25 imported/uploaded; copy time mean=0.905 p50=0.693 p95=1.962 max=2.010 ms (mode gtk-egl)
+[  19307.3] clean shutdown

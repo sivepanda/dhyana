@@ -1,0 +1,30 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+[DEFAULT]
+support-files = [
+  "head.js",
+]
+prefs = [
+  "zen.engines.mock.enabled=true",
+  "zen.engines.idle-shutdown-seconds=-1",
+  "zen.window-sync.enabled=false",
+]
+
+# First, so the engine modules haven't been loaded by another test yet.
+["browser_engine_tabs_0_baseline.js"]
+
+["browser_engine_tabs_back_forward.js"]
+
+["browser_engine_tabs_drm.js"]
+
+["browser_engine_tabs_manager.js"]
+
+["browser_engine_tabs_reopen_in.js"]
+
+["browser_engine_tabs_routing.js"]
+
+["browser_engine_tabs_switch.js"]
+
+["browser_engine_tabs_urlbar_title.js"]

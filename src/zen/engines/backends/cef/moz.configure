@@ -1,0 +1,126 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+# Dhanya: Blink engine tabs through CEF. Included from src/zen/moz.configure.
+#
+# Nothing CEF-version-specific lives here: the CEF version comes from
+# engines.json (repo root), and the libcef_dll_wrapper source list is read
+# from the unpacked distribution's own libcef_dll/CMakeLists.txt.
+
+option(
+    "--enable-zen-engine-blink",
+    default=False,
+    help="Build the Blink (CEF) backend for Dhanya engine tabs",
+)
+
+
+@depends("--enable-zen-engine-blink", target)
+def zen_engine_blink(value, target):
+    if not value:
+        return None
+    if target.kernel != "Linux":
+        die("--enable-zen-engine-blink is only supported on Linux for now")
+    return True
+
+
+set_config("ZEN_ENGINE_BLINK", True, when=zen_engine_blink)
+set_define("ZEN_ENGINE_BLINK", True, when=zen_engine_blink)
+
+option(
+    "--with-zen-cef-dir",
+    nargs=1,
+    when=zen_engine_blink,
+    help="Unpacked CEF minimal distribution "
+    "(default: ../engine-deps/cef/<platform>, fetched by `npm run download`)",
+)
+
+
+@depends("--with-zen-cef-dir", target, build_environment, when=zen_engine_blink)
+@imports("os")
+@imports("re")
+@imports("json")
+@imports(_from="__builtin__", _import="open")
+def zen_cef(value, target, build_env):
+    repo = os.path.normpath(os.path.join(build_env.topsrcdir, ".."))
+    fetch_hint = "Run `npm run download:engines` (or pass --with-zen-cef-dir)."
+    if value:
+        path = os.path.abspath(value[0])
+    else:
+        platforms = {"x86_64": "linux64", "aarch64": "linuxarm64"}
+        platform = platforms.get(target.cpu)
+        if not platform:
+            die("No CEF distribution for %s; pass --with-zen-cef-dir" % target.cpu)
+        path = os.path.join(repo, "engine-deps", "cef", platform)
+    for f in ("include/cef_version.h", "libcef_dll/CMakeLists.txt", "Release/libcef.so"):
+        if not os.path.exists(os.path.join(path, f)):
+            die("CEF distribution not found at %s (missing %s). %s" % (path, f, fetch_hint))
+
+    version = None
+    if not value:
+        # The unpacked CEF must be the one engines.json pins.
+        with open(os.path.join(repo, "engines.json")) as fh:
+            version = json.load(fh)["cef"]["version"]
+        stamp = os.path.join(path, ".dhanya-engine.json")
+        have = None
+        if os.path.exists(stamp):
+            with open(stamp) as fh:
+                have = json.load(fh).get("version")
+        if have != version:
+            die(
+                "engines.json pins CEF %s but %s holds %s. %s"
+                % (version, path, have or "an unknown version", fetch_hint)
+            )
+
+    # libcef_dll_wrapper's Linux sources, as CEF's CMake build lists them.
+    with open(os.path.join(path, "libcef_dll", "CMakeLists.txt")) as fh:
+        cmake = fh.read()
+    sets = {
+        m.group(1): m.group(2).split()
+        for m in re.finditer(r"^set\((\w+)\s*\n(.*?)\)", cmake, re.M | re.S)
+    }
+    lib = re.search(r"add_library\(\$\{CEF_TARGET\}(.*?)\)", cmake, re.S)
+    if not lib:
+        die("%s/libcef_dll/CMakeLists.txt: no add_library(${CEF_TARGET} ...)" % path)
+    sources = set()
+    for name in re.findall(r"\$\{(\w+)\}", lib.group(1)):
+        items = list(sets.get(name, []))
+        if "LIBCEF_APPEND_PLATFORM_SOURCES(%s)" % name in cmake:
+            items += sets.get(name + "_LINUX", [])
+        sources.update(f for f in items if f.endswith(".cc") and not f.startswith("../"))
+    if not sources:
+        die("No libcef_dll_wrapper sources found in %s" % path)
+
+    return namespace(dir=path, version=version, wrapper_sources=sorted(sources))
+
+
+@depends(zen_cef)
+def zen_cef_dir(cef):
+    return cef.dir if cef else None
+
+
+@depends(zen_cef)
+def zen_cef_wrapper_sources(cef):
+    return cef.wrapper_sources if cef else None
+
+
+set_config("ZEN_CEF_DIR", zen_cef_dir)
+set_config("ZEN_CEF_WRAPPER_SOURCES", zen_cef_wrapper_sources)
+
+
+# The CEF version, for nsIZenEngineBackend.version before the host runs.
+@depends(zen_cef)
+@imports("re")
+@imports("os")
+@imports(_from="__builtin__", _import="open")
+def zen_cef_version(cef):
+    if not cef:
+        return None
+    if cef.version:
+        return cef.version
+    with open(os.path.join(cef.dir, "include", "cef_version.h")) as fh:
+        m = re.search(r'#define CEF_VERSION "([^"]+)"', fh.read())
+    return m.group(1) if m else None
+
+
+set_config("ZEN_CEF_VERSION", zen_cef_version)
