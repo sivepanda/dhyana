@@ -1,0 +1,20 @@
+diff --git a/gfx/layers/NativeLayerWayland.cpp b/gfx/layers/NativeLayerWayland.cpp
+index 8ee97d1..092ceaa 100644
+--- a/gfx/layers/NativeLayerWayland.cpp
++++ b/gfx/layers/NativeLayerWayland.cpp
+@@ -1354,6 +1354,15 @@ RefPtr<WaylandBuffer> NativeLayerWaylandExternal::BorrowExternalBuffer(
+     }
+   }
+ 
++  // dhanya: let go of buffers whose wl_buffer the compositor has released.
++  // Otherwise each holder keeps its surface alive until the same surface is
++  // attached again, and a producer that recycles surfaces only once nothing
++  // references them (Blink tabs' dmabuf ring) never gets any back. The
++  // wl_buffer itself stays cached for reuse.
++  for (auto& b : mExternalBuffers) {
++    b.CheckForRecycle(aSurfaceLock);
++  }
++
+   RefPtr waylandBuffer = widget::WaylandBuffer::Create(aBufferSurface);
+   for (auto& b : mExternalBuffers) {
+     if (b.CanRecycle(aSurfaceLock, aBufferSurface)) {

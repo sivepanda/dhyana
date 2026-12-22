@@ -1,0 +1,30 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>devices</title>
+<style>body{margin:0;font:14px sans-serif} button{position:absolute;left:20px;width:200px;height:40px}
+#out{position:absolute;left:260px;top:20px;white-space:pre;font:12px monospace}</style></head><body>
+<button id="usb" style="top:20px">usb.requestDevice</button>
+<button id="hid" style="top:80px">hid.requestDevice</button>
+<button id="serial" style="top:140px">serial.requestPort</button>
+<button id="bt" style="top:200px">bluetooth.requestDevice</button>
+<div id="out"></div>
+<script>
+const out=document.getElementById('out');
+const state={};
+function R(name,msg){console.log('RESULT '+name+': '+msg);out.textContent+=name+': '+msg+'\n'}
+function probe(){R('probe',JSON.stringify({secure:isSecureContext,origin:location.origin,
+ usb:'usb' in navigator,hid:'hid' in navigator,serial:'serial' in navigator,bluetooth:'bluetooth' in navigator}));
+ if(navigator.bluetooth&&navigator.bluetooth.getAvailability)navigator.bluetooth.getAvailability().then(a=>R('bluetooth.getAvailability',a),e=>R('bluetooth.getAvailability','rejected '+e.name+': '+e.message));
+ if(navigator.usb)navigator.usb.getDevices().then(d=>R('usb.getDevices',d.length+' devices'),e=>R('usb.getDevices','rejected '+e.name));
+ if(navigator.hid)navigator.hid.getDevices().then(d=>R('hid.getDevices',d.length+' devices'),e=>R('hid.getDevices','rejected '+e.name));
+ if(navigator.serial)navigator.serial.getPorts().then(d=>R('serial.getPorts',d.length+' ports'),e=>R('serial.getPorts','rejected '+e.name));}
+function run(name,fn){state[name]='pending';R(name,'called (userActivation.isActive='+navigator.userActivation.isActive+')');
+ const t0=performance.now();
+ try{Promise.resolve(fn()).then(v=>{state[name]='resolved';R(name,'RESOLVED after '+Math.round(performance.now()-t0)+'ms: '+(v&&(v.productName||v.name||JSON.stringify(v))))},
+   e=>{state[name]='rejected';R(name,'REJECTED after '+Math.round(performance.now()-t0)+'ms: '+e.name+': '+e.message)})}
+ catch(e){state[name]='threw';R(name,'THREW '+e.name+': '+e.message)}}
+usb.onclick=()=>run('usb',()=>navigator.usb.requestDevice({filters:[]}));
+hid.onclick=()=>run('hid',()=>navigator.hid.requestDevice({filters:[]}));
+serial.onclick=()=>run('serial',()=>navigator.serial.requestPort());
+bt.onclick=()=>run('bluetooth',()=>navigator.bluetooth.requestDevice({acceptAllDevices:true}));
+function summary(){R('summary',JSON.stringify(state))}
+</script></body></html>

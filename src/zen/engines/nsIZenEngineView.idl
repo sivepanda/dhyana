@@ -1,0 +1,139 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "nsISupports.idl"
+
+interface nsIZenEngineViewDelegate;
+
+/** @brief One entry of an engine view's session history. */
+[scriptable, uuid(3aa7a5e5-0330-476f-ad13-fc562f8c2f11)]
+interface nsIZenEngineHistoryEntry : nsISupports {
+  readonly attribute AUTF8String url;
+  readonly attribute AString title;
+};
+
+/** @brief Text composition input, reached through nsIZenEngineView.ime. */
+[scriptable, uuid(37b771dd-de7a-4392-9831-9e3d95b421b7)]
+interface nsIZenEngineIME : nsISupports {
+  /**
+   * @brief Sets the text being composed.
+   * @param cursor Caret offset inside the text, in UTF-16 code units.
+   */
+  void setComposition(in AString text, in long cursor);
+
+  /** @brief Ends the composition, inserting the text. */
+  void commit(in AString text);
+
+  /** @brief Ends the composition, inserting nothing. */
+  void cancel();
+};
+
+/**
+ * @brief One page shown by an engine, backing one engine tab. The
+ * <zen-engine-browser> element owns it and receives its events through the
+ * delegate.
+ *
+ * Only what the first milestones need. Later features (find, print,
+ * devtools, edit commands, POST loads) get their own interfaces that a view
+ * may additionally implement, so adding them doesn't change this one.
+ */
+[scriptable, uuid(f0260933-44b3-40fd-af3a-c2f62f30f30f)]
+interface nsIZenEngineView : nsISupports {
+  /** Modifier bits for the send* methods. */
+  const unsigned long MODIFIER_SHIFT = 1;
+  const unsigned long MODIFIER_CONTROL = 2;
+  const unsigned long MODIFIER_ALT = 4;
+  const unsigned long MODIFIER_META = 8;
+  const unsigned long MODIFIER_CAPSLOCK = 16;
+
+  /** Mouse buttons, as in DOM MouseEvent.button. */
+  const long BUTTON_NONE = -1;
+  const long BUTTON_LEFT = 0;
+  const long BUTTON_MIDDLE = 1;
+  const long BUTTON_RIGHT = 2;
+
+  /** deltaMode values for sendWheel, as in DOM WheelEvent. */
+  const unsigned long WHEEL_DELTA_PIXEL = 0;
+  const unsigned long WHEEL_DELTA_LINE = 1;
+  const unsigned long WHEEL_DELTA_PAGE = 2;
+
+  // Navigation
+
+  void loadURI(in AUTF8String uri);
+
+  void goBack();
+  void goForward();
+  void reload(in boolean bypassCache);
+  void stop();
+
+  readonly attribute boolean canGoBack;
+  readonly attribute boolean canGoForward;
+
+  /** @brief The session history, oldest first. */
+  readonly attribute Array<nsIZenEngineHistoryEntry> historyEntries;
+
+  /** @brief Index of the current entry in historyEntries, -1 when empty. */
+  readonly attribute long historyIndex;
+
+  /** @brief URL of the current entry, empty when there is none. */
+  readonly attribute AUTF8String currentURL;
+
+  /** @brief Title of the current page, empty when there is none. */
+  readonly attribute AString title;
+
+  // State and rendering
+
+  void setSize(in double cssWidth, in double cssHeight,
+               in double devicePixelRatio);
+
+  /** @brief Maps to renderLayers / background throttling. */
+  void setActive(in boolean active);
+
+  /** @brief Page zoom, 1.0 = 100%. */
+  void setZoom(in double level);
+  void setMuted(in boolean muted);
+
+  // Input. Coordinates are CSS pixels relative to the element.
+
+  /**
+   * @param type "mousedown", "mouseup", "mousemove", "mouseenter" or
+   * "mouseleave".
+   * @param button One of BUTTON_*.
+   * @param modifiers A combination of MODIFIER_*.
+   * @param clickCount 1 for a single click, 2 for a double click, ...
+   */
+  void sendMouse(in ACString type, in double x, in double y, in long button,
+                 in unsigned long modifiers, in long clickCount);
+
+  /** @param deltaMode One of WHEEL_DELTA_*. */
+  void sendWheel(in double x, in double y, in double deltaX, in double deltaY,
+                 in unsigned long deltaMode, in unsigned long modifiers);
+
+  /**
+   * @param type "keydown", "keyup" or "keypress".
+   * @param key DOM KeyboardEvent.key.
+   * @param code DOM KeyboardEvent.code.
+   * @param keyCode DOM KeyboardEvent.keyCode.
+   * @param text The characters the key produces, empty for none.
+   */
+  void sendKey(in ACString type, in AString key, in AString code,
+               in unsigned long keyCode, in AString text,
+               in unsigned long modifiers, in boolean repeat);
+
+  readonly attribute nsIZenEngineIME ime;
+
+  void setFocus(in boolean focused);
+
+  /**
+   * @brief Destroys the page. No delegate callback fires afterwards and the
+   * delegate is released.
+   */
+  void close();
+
+  /** @brief The object receiving this view's events, or null. */
+  readonly attribute nsIZenEngineViewDelegate delegate;
+
+  /** @brief Sets, or clears with null, the delegate. */
+  void setDelegate(in nsIZenEngineViewDelegate d);
+};
