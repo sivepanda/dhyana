@@ -1,0 +1,44 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "nsISupports.idl"
+
+interface nsIZenEngineBackend;
+
+/**
+ * @brief Main-process registry of the web engines that can back tabs.
+ * Contract id "@mozilla.org/zen/engine-service;1".
+ *
+ * Created on first use only. A backend is found either through an explicit
+ * registerBackend call or through its entry in the category
+ * "zen-engine-backends" (entry = engine id, value = the backend's contract
+ * id), and is only instantiated when first asked for.
+ *
+ * The pref zen.engines.<id>.enabled gates each category backend before it
+ * is instantiated. It defaults to true, except for "mock", which defaults
+ * to false. A backend that is disabled, isn't built, fails to construct, or
+ * reports available == false is simply not available.
+ */
+[scriptable, builtinclass, uuid(6a6af01e-c33a-470e-93b0-3e9594f1afc5)]
+interface nsIZenEngineService : nsISupports {
+  /**
+   * @brief Returns the backend of an engine.
+   * @param engineId "mock", "blink" or "webkit".
+   * @returns The backend, or null when the engine is unknown, not built or
+   * not available. Never throws for an unknown id.
+   */
+  nsIZenEngineBackend getBackend(in ACString engineId);
+
+  /** @brief Ids of the engines getBackend would return a backend for. */
+  readonly attribute Array<ACString> availableEngines;
+
+  /**
+   * @brief Registers a backend explicitly, taking precedence over the
+   * category entry with the same id. Meant for tests and JS backends.
+   */
+  void registerBackend(in ACString engineId, in nsIZenEngineBackend backend);
+
+  /** @brief Removes an explicit registration. No-op if there is none. */
+  void unregisterBackend(in ACString engineId);
+};

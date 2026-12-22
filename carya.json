@@ -1,0 +1,39 @@
+{
+  "version": "1.0",
+  "post-pull": [
+    {
+      "command": "npm install",
+      "working_dir": "",
+      "description": "Install npm dependencies",
+      "trigger_files": [
+        "package.json"
+      ]
+    },
+    {
+      "command": "pip install -r requirements.txt",
+      "working_dir": "",
+      "description": "Install Python dependencies",
+      "trigger_files": [
+        "requirements.txt"
+      ]
+    }
+  ],
+  "post-checkout": [
+    {
+      "command": "npm install",
+      "working_dir": "",
+      "description": "Install npm dependencies",
+      "trigger_files": [
+        "package.json"
+      ]
+    },
+    {
+      "command": "pip install -r requirements.txt",
+      "working_dir": "",
+      "description": "Install Python dependencies",
+      "trigger_files": [
+        "requirements.txt"
+      ]
+    }
+  ]
+}

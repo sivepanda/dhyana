@@ -1,0 +1,47 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "nsISupports.idl"
+
+/**
+ * @brief Test hooks of the mock engine's views. QI an nsIZenEngineView
+ * created by the "mock" backend to this interface.
+ */
+[scriptable, builtinclass, uuid(5d4312b2-46b6-48c2-a32d-850000bac563)]
+interface nsIZenEngineMockView : nsISupports {
+  /**
+   * @brief Every send* call the view received, oldest first, as a JSON
+   * array of objects. Each object has "method" ("sendMouse", "sendWheel" or
+   * "sendKey") and one key per argument, named as in nsIZenEngineView.
+   */
+  readonly attribute AString recordedInputJSON;
+
+  /** @brief Empties recordedInputJSON. */
+  void clearRecordedInput();
+
+  /**
+   * @brief Calls a delegate method synchronously, as if the engine had.
+   * @param callbackName A method name of nsIZenEngineViewDelegate, e.g.
+   * "onTitleChanged".
+   * @param argsJSON A JSON array with the method's arguments, e.g. '["Hi"]'.
+   * Request objects pass through as parsed JSON.
+   * @throws NS_ERROR_INVALID_ARG for an unknown name or arguments that
+   * aren't a JSON array; NS_ERROR_NOT_AVAILABLE when there is no delegate.
+   */
+  [implicit_jscontext]
+  void emit(in ACString callbackName, in AString argsJSON);
+
+  /**
+   * @brief Number of Promise-returning delegate calls made through emit
+   * (for asserting that one happened).
+   */
+  readonly attribute unsigned long emittedRequestCount;
+
+  /**
+   * @brief The Promise the last Promise-returning emit got back from the
+   * delegate, or undefined.
+   */
+  [implicit_jscontext]
+  readonly attribute jsval lastRequestResult;
+};
