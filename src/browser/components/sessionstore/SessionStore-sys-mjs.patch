@@ -232,7 +232,7 @@ index 0220c59617aa19abef8136a65bfcd52e319d4aaa..c8eb728425a4a2c35d44eb31095561b6
        // If sidebar command is truthy, i.e. sidebar is open, store sidebar settings
        let shouldStore = hasSaveableTabs || isLastWindow;
  
-@@ -3284,7 +3339,7 @@ class _SessionStore {
+@@ -3227,7 +3282,7 @@ class _SessionStore {
      if (!isPrivateWindow && tabState.isPrivate) {
        return;
      }
@@ -241,7 +241,7 @@ index 0220c59617aa19abef8136a65bfcd52e319d4aaa..c8eb728425a4a2c35d44eb31095561b6
        return;
      }
  
-@@ -4143,7 +4198,15 @@ class _SessionStore {
+@@ -4086,7 +4141,15 @@ class _SessionStore {
          1,
          Math.min(tabState.index, tabState.entries.length)
        );
@@ -258,7 +258,7 @@ index 0220c59617aa19abef8136a65bfcd52e319d4aaa..c8eb728425a4a2c35d44eb31095561b6
  
        if (inBackground === false) {
          aWindow.gBrowser.selectedTab = newTab;
-@@ -4638,6 +4701,8 @@ class _SessionStore {
+@@ -4581,6 +4644,8 @@ class _SessionStore {
        // Append the tab if we're opening into a different window,
        tabIndex: aSource == aTargetWindow ? pos : Infinity,
        pinned: state.pinned,
@@ -267,7 +267,7 @@ index 0220c59617aa19abef8136a65bfcd52e319d4aaa..c8eb728425a4a2c35d44eb31095561b6
        userContextId: state.userContextId,
        skipLoad: true,
        preferredRemoteType,
-@@ -5340,9 +5405,10 @@ class _SessionStore {
+@@ -5283,9 +5348,10 @@ class _SessionStore {
        if (activePageData.title && activePageData.title != activePageData.url) {
          win.gBrowser.setInitialTabTitle(tab, activePageData.title, {
            isContentTitle: true,
@@ -279,7 +279,7 @@ index 0220c59617aa19abef8136a65bfcd52e319d4aaa..c8eb728425a4a2c35d44eb31095561b6
        }
      }
  
-@@ -5816,7 +5882,7 @@ class _SessionStore {
+@@ -5759,7 +5825,7 @@ class _SessionStore {
  
      for (let i = tabbrowser.pinnedTabCount; i < tabbrowser.tabs.length; i++) {
        let tab = tabbrowser.tabs[i];
@@ -288,7 +288,7 @@ index 0220c59617aa19abef8136a65bfcd52e319d4aaa..c8eb728425a4a2c35d44eb31095561b6
          removableTabs.push(tab);
        }
      }
-@@ -5914,7 +5980,8 @@ class _SessionStore {
+@@ -5857,7 +5923,8 @@ class _SessionStore {
      for (ix in this.#windows) {
        if (
          this.#windows[ix]._restoring ||
@@ -298,7 +298,7 @@ index 0220c59617aa19abef8136a65bfcd52e319d4aaa..c8eb728425a4a2c35d44eb31095561b6
          this.#windows[ix].isMiniWindow
        ) {
          // window data is still in #statesToRestore, or the window isn't saved
-@@ -6064,11 +6131,15 @@ class _SessionStore {
+@@ -6007,11 +6074,15 @@ class _SessionStore {
      }
  
      let tabbrowser = aWindow.gBrowser;
@@ -315,7 +315,7 @@ index 0220c59617aa19abef8136a65bfcd52e319d4aaa..c8eb728425a4a2c35d44eb31095561b6
      // update the internal state data for this window
      for (let tab of tabs) {
        if (tab == aWindow.FirefoxViewHandler.tab) {
-@@ -6079,6 +6150,15 @@ class _SessionStore {
+@@ -6022,6 +6093,15 @@ class _SessionStore {
        tabsData.push(tabData);
      }
  
@@ -331,7 +331,7 @@ index 0220c59617aa19abef8136a65bfcd52e319d4aaa..c8eb728425a4a2c35d44eb31095561b6
      // update tab group state for this window
      winData.groups = [];
      for (let tabGroup of aWindow.gBrowser.tabGroups) {
-@@ -6095,7 +6175,7 @@ class _SessionStore {
+@@ -6038,7 +6118,7 @@ class _SessionStore {
      // a window is closed, point to the first item in the tab strip instead (it will never be the Firefox View tab,
      // since it's only inserted into the tab strip after it's selected).
      if (aWindow.FirefoxViewHandler.tab?.selected) {
@@ -340,7 +340,7 @@ index 0220c59617aa19abef8136a65bfcd52e319d4aaa..c8eb728425a4a2c35d44eb31095561b6
        winData.title = tabbrowser.tabs[0].label;
      }
      winData.selected = selectedIndex;
-@@ -6299,7 +6379,7 @@ class _SessionStore {
+@@ -6243,7 +6323,7 @@ class _SessionStore {
      // selectTab represents.
      let selectTab = 0;
      if (overwriteTabs) {
@@ -349,7 +349,7 @@ index 0220c59617aa19abef8136a65bfcd52e319d4aaa..c8eb728425a4a2c35d44eb31095561b6
        selectTab = Math.min(selectTab, winData.tabs.length);
      }
  
-@@ -6321,6 +6401,7 @@ class _SessionStore {
+@@ -6265,6 +6345,7 @@ class _SessionStore {
      if (overwriteTabs) {
        for (let i = tabbrowser.browsers.length - 1; i >= 0; i--) {
          if (!tabbrowser.tabs[i].selected) {
@@ -357,7 +357,7 @@ index 0220c59617aa19abef8136a65bfcd52e319d4aaa..c8eb728425a4a2c35d44eb31095561b6
            tabbrowser.removeTab(tabbrowser.tabs[i]);
          }
        }
-@@ -6330,6 +6411,11 @@ class _SessionStore {
+@@ -6274,6 +6355,11 @@ class _SessionStore {
        this.#prefBranch.getBoolPref("sessionstore.restore_tabs_lazily") &&
        this.#restore_on_demand;
  
@@ -369,7 +369,7 @@ index 0220c59617aa19abef8136a65bfcd52e319d4aaa..c8eb728425a4a2c35d44eb31095561b6
      this.#log.debug(
        `restoreWindow, will restore ${winData.tabs.length} tabs and ${
          winData.groups?.length ?? 0
-@@ -6364,6 +6450,8 @@ class _SessionStore {
+@@ -6308,6 +6394,8 @@ class _SessionStore {
          savedTabGroup => !savedGroupsToRemove.has(savedTabGroup.id)
        );
      }
@@ -378,7 +378,7 @@ index 0220c59617aa19abef8136a65bfcd52e319d4aaa..c8eb728425a4a2c35d44eb31095561b6
  
      // Move the originally open tabs to the end.
      if (initialTabs) {
-@@ -6466,6 +6554,8 @@ class _SessionStore {
+@@ -6410,6 +6498,8 @@ class _SessionStore {
      // set smoothScroll back to the original value
      arrowScrollbox.smoothScroll = smoothScroll;
  
@@ -387,7 +387,18 @@ index 0220c59617aa19abef8136a65bfcd52e319d4aaa..c8eb728425a4a2c35d44eb31095561b6
      Glean.sessionRestore.restoreWindow.stopAndAccumulate(timerId);
    }
  
-@@ -6972,6 +7062,25 @@ class _SessionStore {
+@@ -6865,7 +6955,9 @@ class _SessionStore {
+       lazy.TabAttributes.set(tab, tabData.attributes);
+     }
+ 
+-    if (isBrowserInserted) {
++    if (isBrowserInserted && tabData.extData?.["zen-engine"] && ChromeUtils.importESModule("resource:///modules/zen/enginetabs/ZenEngineRouter.sys.mjs").gZenEngineRouter.restoreTab(tab, tabData)) {
++      // An engine tab (src/zen/engine-tabs) restores itself.
++    } else if (isBrowserInserted) {
+       // Start a new epoch to discard all tab state updates relating to a
+       // previous epoch. All async messages that are still on their way to chrome
+       // will be ignored and don't override any tab data set when restoring.
+@@ -6926,6 +7018,25 @@ class _SessionStore {
  
      // Most of tabData has been restored, now continue with restoring
      // attributes that may trigger external events.
@@ -413,7 +424,7 @@ index 0220c59617aa19abef8136a65bfcd52e319d4aaa..c8eb728425a4a2c35d44eb31095561b6
  
      if (tabData.pinned) {
        tabbrowser.pinTab(tab);
-@@ -7129,6 +7238,10 @@ class _SessionStore {
+@@ -7083,6 +7194,10 @@ class _SessionStore {
        lazy.AIWindow.recordOpenWindowTelemetry(trigger);
      }
  
@@ -424,7 +435,7 @@ index 0220c59617aa19abef8136a65bfcd52e319d4aaa..c8eb728425a4a2c35d44eb31095561b6
      let promiseParts = Promise.withResolvers();
      const wasMinimized = aWindow.windowState == aWindow.STATE_MINIMIZED;
      aWindow.setTimeout(() => {
-@@ -7670,6 +7783,7 @@ class _SessionStore {
+@@ -7624,6 +7739,7 @@ class _SessionStore {
     */
    #isCmdLineEmpty(aWindow, aState) {
      var pinnedOnly =
@@ -432,7 +443,7 @@ index 0220c59617aa19abef8136a65bfcd52e319d4aaa..c8eb728425a4a2c35d44eb31095561b6
        aState.windows &&
        aState.windows.every(win => win.tabs.every(tab => tab.pinned));
  
-@@ -8026,7 +8140,7 @@ class _SessionStore {
+@@ -7980,7 +8096,7 @@ class _SessionStore {
  
        let groupsToSave = new Map();
        for (let tIndex = 0; tIndex < window.tabs.length; ) {
@@ -441,7 +452,7 @@ index 0220c59617aa19abef8136a65bfcd52e319d4aaa..c8eb728425a4a2c35d44eb31095561b6
            // Adjust window.selected
            if (tIndex + 1 < window.selected) {
              window.selected -= 1;
-@@ -8041,7 +8155,7 @@ class _SessionStore {
+@@ -7995,7 +8111,7 @@ class _SessionStore {
            );
            // We don't want to increment tIndex here.
            continue;
@@ -450,7 +461,7 @@ index 0220c59617aa19abef8136a65bfcd52e319d4aaa..c8eb728425a4a2c35d44eb31095561b6
            // Convert any open groups into saved groups.
            let groupStateToSave = window.groups.find(
              groupState => groupState.id == window.tabs[tIndex].groupId
-@@ -8624,7 +8738,6 @@ class _SessionStore {
+@@ -8578,7 +8694,6 @@ class _SessionStore {
      timer.initWithCallback(
        () => {
          if (beats <= 0) {
@@ -458,7 +469,7 @@ index 0220c59617aa19abef8136a65bfcd52e319d4aaa..c8eb728425a4a2c35d44eb31095561b6
            Glean.sessionRestore.shutdownFlushAllOutcomes.timed_out.add(1);
            deferred.resolve();
          }
-@@ -9170,6 +9283,7 @@ class _SessionStore {
+@@ -9124,6 +9239,7 @@ class _SessionStore {
      if (
        !savedTabGroupState.tabs.length ||
        this.getSavedTabGroup(savedTabGroupState.id)

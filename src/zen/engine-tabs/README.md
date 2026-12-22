@@ -1,0 +1,47 @@
+# Engine tabs
+
+The tab side of Dhanya's multi-engine tabs: a tab whose page runs in Blink,
+WebKit or the test mock instead of Gecko. The engines themselves are in
+`src/zen/engines/`; this folder is the only code that talks to them.
+
+| File | What it does |
+|---|---|
+| `ZenEngineBrowser.mjs` | `<zen-engine-browser engine="…">`, the stand-in for `<browser>`. Loaded into a window the first time that window gets an engine tab. |
+| `ZenEngineManager.sys.mjs` | Engine availability, lazy start and idle shutdown, data folders `<profile>/engines/<id>/ctx-<n>/` (in memory for private windows). |
+| `ZenEngineRouter.sys.mjs` | Per-site rules in `<profile>/zen-engine-routing.json`, switching a tab's engine in place, and the tab context menu items. |
+| `zen-engine-tabs.css` | Engine badge on tabs and placeholder styling. Optional. |
+
+## Cost when unused
+
+Nothing here loads at startup. `Tabbrowser.addTab` checks the pref
+`zen.engines.routing.enabled`, which the router sets only while rules exist,
+before it imports anything. The tab context menu imports the router the first
+time it opens. Rules are read once, at idle.
+
+## Upstream hooks
+
+All small, in existing patches:
+
+- `browser/components/tabbrowser/Tabbrowser.sys.mjs`
+  - the router hook in `addTab`, right after space routing;
+  - `zenSetTabBrowser()`, which updates the private tab ↔ browser map and the selected browser;
+  - `browsingContext?.` in `TabProgressListener.onStateChange`;
+  - `reloadWithFlags` sends engine tabs straight to the engine.
+- `browser/components/tabbrowser/content/tab-context-menu.js`: one call to `gZenEngineRouter.updateTabContextMenu()`.
+- `browser/components/urlbar/content/UrlbarInputBase.mjs`: `browsingContext?.` in `#isOpenedPageInBlankTargetLoading`.
+
+## How an engine tab is made
+
+`addTab` creates an ordinary Gecko tab but skips its load. On `TabOpen` the
+router swaps the tab's `<browser>` for a `<zen-engine-browser>` in the same
+stack, keeping the panel, `permanentKey` and the tab element, and moves the
+tab's progress listener over. "Reopen in" does the same swap at any time,
+in either direction, so a tab keeps its position, space, folder and pin.
+
+## UI
+
+- Tab context menu → **Reopen in** → each available engine.
+- **Always open <site> in <engine>**, shown when the rules would send the tab's site to another engine.
+- A small badge on engine tabs, controlled by `zen.engines.show-tab-badge` (default on). The
+  stylesheet ships as `resource:///modules/zen/enginetabs/zen-engine-tabs.css` and is loaded into a
+  window with its first engine tab.

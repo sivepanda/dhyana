@@ -1,0 +1,21 @@
+diff --git a/gfx/layers/ipc/ImageBridgeParent.cpp b/gfx/layers/ipc/ImageBridgeParent.cpp
+index c562f58..7b29576 100644
+--- a/gfx/layers/ipc/ImageBridgeParent.cpp
++++ b/gfx/layers/ipc/ImageBridgeParent.cpp
+@@ -334,6 +334,16 @@ already_AddRefed<PTextureParent> ImageBridgeParent::AllocPTextureParent(
+ #elif defined(XP_MACOSX)
+     case SurfaceDescriptor::TSurfaceDescriptorMacIOSurface:
+       break;
++#endif
++#ifdef MOZ_WIDGET_GTK
++    // dhanya: dmabufs only from the UI process's own bridge (Blink tabs'
++    // GPU frames, shown through a video's async ImageContainer so they can
++    // get a native layer). Content processes still can't send them.
++    case SurfaceDescriptor::TSurfaceDescriptorDMABuf:
++      if (this != sImageBridgeParentSingleton) {
++        return nullptr;
++      }
++      break;
+ #endif
+     default:
+       MOZ_ASSERT_UNREACHABLE("Unexpected to be called!");

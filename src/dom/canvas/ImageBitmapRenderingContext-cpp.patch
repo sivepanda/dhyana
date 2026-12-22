@@ -1,0 +1,43 @@
+diff --git a/dom/canvas/ImageBitmapRenderingContext.cpp b/dom/canvas/ImageBitmapRenderingContext.cpp
+index ad8b181..724be09 100644
+--- a/dom/canvas/ImageBitmapRenderingContext.cpp
++++ b/dom/canvas/ImageBitmapRenderingContext.cpp
+@@ -35,6 +35,12 @@ ImageBitmapRenderingContext::ClipToIntrinsicSize() {
+     return nullptr;
+   }
+ 
++  // dhanya: a DMABUF image that fits goes to the compositor as it is.
++  if (mImage->GetFormat() == ImageFormat::DMABUF &&
++      mImage->GetSize() == gfx::IntSize(mWidth, mHeight)) {
++    return do_AddRef(mImage);
++  }
++
+   // If image is larger than canvas intrinsic size, clip it to the intrinsic
+   // size.
+   RefPtr<gfx::SourceSurface> surface;
+@@ -104,6 +110,25 @@ void ImageBitmapRenderingContext::TransferFromImageBitmap(
+   Redraw(gfxRect(0, 0, mWidth, mHeight));
+ }
+ 
++// dhanya
++void ImageBitmapRenderingContext::SetImageForZen(layers::Image* aImage,
++                                                 ErrorResult& aRv) {
++  ResetBitmap();
++  mImage = aImage;
++  if (mImage) {
++    if (mCanvasElement) {
++      mCanvasElement->SetSize(mImage->GetSize(), aRv);
++    } else if (mOffscreenCanvas) {
++      mOffscreenCanvas->SetSize(mImage->GetSize(), aRv);
++    }
++    if (NS_WARN_IF(aRv.Failed())) {
++      mImage = nullptr;
++      return;
++    }
++  }
++  Redraw(gfxRect(0, 0, mWidth, mHeight));
++}
++
+ NS_IMETHODIMP
+ ImageBitmapRenderingContext::SetDimensions(int32_t aWidth, int32_t aHeight) {
+   mWidth = aWidth;
