@@ -1,0 +1,65 @@
+[    219] INIT 219 ms
+[    248] VIEW 0:http://127.0.0.1:8787/blank.html created id=1 style=2 windowless=1
+[152135:152135:1222/155751.632618:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.Properties.Get: object_path= /org/freedesktop/portal/desktop: org.freedesktop.DBus.Error.InvalidArgs: No such interface “org.freedesktop.portal.Secret”
+[    284] CEFREQ 0:http://127.0.0.1:8787/blank.html type=0 http://127.0.0.1:8787/blank.html
+[    326] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    327] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    345] VIEW 0:http://127.0.0.1:8787/blank.html loaded http://127.0.0.1:8787/blank.html status=200
+[    347] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    347] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    348] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    350] CEFREQ 0:http://127.0.0.1:8787/blank.html type=12 http://127.0.0.1:8787/favicon.ico
+[    355] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    371] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    371] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    371] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    371] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    444] VIEW 0:http://127.0.0.1:8787/blank.html paint #1 800x600 content
+[   5228] VIEW p:http://127.0.0.1:8787/page.html?vp created id=2 style=2 windowless=1
+[   5241] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=0 http://127.0.0.1:8787/page.html?vp
+[   5296] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   5297] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=3 http://127.0.0.1:8787/wrblock-early.js
+[   5298] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   5303] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   5322] VIEW p:http://127.0.0.1:8787/page.html?vp loaded http://127.0.0.1:8787/page.html?vp status=200
+[   5324] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   5329] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=12 http://127.0.0.1:8787/favicon.ico
+[   5332] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   5335] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   5338] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   5340] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   5344] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   5344] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   5347] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   5352] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   5356] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   5357] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   5360] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   5361] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   5362] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   5364] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   5375] VIEW p:http://127.0.0.1:8787/page.html?vp paint #1 800x600 content
+[   6824] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   6825] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   6834] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+Fontconfig error: Cannot load default config file: File not found
+[   6846] VIEW p:http://127.0.0.1:8787/page.html?vp error -20 ERR_BLOCKED_BY_CLIENT http://127.0.0.1:8787/blockme.html
+[   6869] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   6869] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=3 http://127.0.0.1:8787/wrblock.js
+[   6874] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=13 http://127.0.0.1:8787/wrblock.json
+[   6879] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=1 http://127.0.0.1:8787/wrblock.html
+[   6891] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   6892] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=3 http://127.0.0.1:8787/plain.js
+[   6936] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=13 http://127.0.0.1:8787/plain.json
+[   6940] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=1 http://127.0.0.1:8787/plain.html
+[   6986] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   6992] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=9 http://127.0.0.1:8787/worker.js
+[   7036] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   7036] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=13 http://127.0.0.1:8787/wrblock-w.json
+[   7036] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=13 http://127.0.0.1:8787/plain-w.json
+[   7093] CTXREQ type=13 init=http://127.0.0.1:8787 http://127.0.0.1:8787/wrblock-w.json
+[   7093] CTXREQ type=13 init=http://127.0.0.1:8787 http://127.0.0.1:8787/plain-w.json
+[   7094] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   7097] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=13 http://127.0.0.1:8787/report
+[  14223] END
+exit 0

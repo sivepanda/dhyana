@@ -1,0 +1,22 @@
+[     76] INIT 76 ms
+[     89] VIEW 0:http://127.0.0.1:8787/page.html?v0 created id=1 style=2 windowless=1
+[51077:51077:1222/155544.309139:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.Properties.Get: object_path= /org/freedesktop/portal/desktop: org.freedesktop.DBus.Error.InvalidArgs: No such interface “org.freedesktop.portal.Secret”
+[    110] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=0 http://127.0.0.1:8787/page.html?v0
+[    157] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=3 http://127.0.0.1:8787/wrblock-early.js
+[    167] VIEW 0:http://127.0.0.1:8787/page.html?v0 loaded http://127.0.0.1:8787/page.html?v0 status=200
+[    171] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=12 http://127.0.0.1:8787/favicon.ico
+[    223] VIEW 0:http://127.0.0.1:8787/page.html?v0 paint #1 800x600 content
+Fontconfig error: Cannot load default config file: File not found
+[   1679] VIEW 0:http://127.0.0.1:8787/page.html?v0 error -20 ERR_BLOCKED_BY_CLIENT http://127.0.0.1:8787/blockme.html
+[   1702] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=3 http://127.0.0.1:8787/wrblock.js
+[   1707] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/wrblock.json
+[   1713] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=1 http://127.0.0.1:8787/wrblock.html
+[   1727] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=3 http://127.0.0.1:8787/plain.js
+[   1775] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/plain.json
+[   1783] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=1 http://127.0.0.1:8787/plain.html
+[   1837] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=9 http://127.0.0.1:8787/worker.js
+[   1884] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/wrblock-w.json
+[   1884] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/plain-w.json
+[   1967] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/report
+[  15076] END
+exit 0

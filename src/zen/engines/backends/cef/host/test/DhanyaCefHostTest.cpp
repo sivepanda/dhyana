@@ -1,0 +1,1722 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// dhanya-cef-host-test: drives dhanya-cef-host over its socket the way
+// Gecko does, without Gecko. Spawns the host, loads pages, dumps frames to
+// PNG, sends input and checks the events that come back.
+//
+//   dhanya-cef-host-test --host=<dist/bin/engines/blink/dhanya-cef-host>
+//                        [--out=<dir>] [--shared] [--fences] [--offline] [--verbose]
+//
+// Exit code 0 when every check passed. Only uses DhanyaHostIpc.h, like
+// libxul would.
+
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+#include <netinet/in.h>
+#include <pthread.h>
+
+#include <functional>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "../DhanyaHostIpc.h"
+
+namespace {
+
+bool gVerbose = false;
+int gFailures = 0;
+int gChecks = 0;
+std::string gOut = ".";
+
+double Now() {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return ts.tv_sec + ts.tv_nsec / 1e9;
+}
+
+void Say(const char* aFmt, ...) {
+  va_list ap;
+  va_start(ap, aFmt);
+  fprintf(stdout, "[test] ");
+  vfprintf(stdout, aFmt, ap);
+  fprintf(stdout, "\n");
+  fflush(stdout);
+  va_end(ap);
+}
+
+bool Check(bool aOk, const char* aFmt, ...) {
+  ++gChecks;
+  char buf[1024];
+  va_list ap;
+  va_start(ap, aFmt);
+  vsnprintf(buf, sizeof buf, aFmt, ap);
+  va_end(ap);
+  fprintf(stdout, "%s %s\n", aOk ? "PASS" : "FAIL", buf);
+  fflush(stdout);
+  if (!aOk) ++gFailures;
+  return aOk;
+}
+
+// Evaluates aOk before the message arguments (which often read state the
+// wait changes).
+#define CHECK_AFTER(aOk, ...)        \
+  do {                               \
+    bool ok_ = (aOk);                \
+    Check(ok_, __VA_ARGS__);         \
+  } while (0)
+
+// --- PNG (stored deflate blocks; no zlib needed)
+
+uint32_t Crc(const uint8_t* p, size_t n, uint32_t c = 0) {
+  static uint32_t table[256];
+  if (!table[1]) {
+    for (uint32_t i = 0; i < 256; ++i) {
+      uint32_t v = i;
+      for (int k = 0; k < 8; ++k) v = v & 1 ? 0xEDB88320u ^ (v >> 1) : v >> 1;
+      table[i] = v;
+    }
+  }
+  c = ~c;
+  for (size_t i = 0; i < n; ++i) c = table[(c ^ p[i]) & 0xff] ^ (c >> 8);
+  return ~c;
+}
+
+void Be32(std::vector<uint8_t>& v, uint32_t x) {
+  v.push_back(uint8_t(x >> 24));
+  v.push_back(uint8_t(x >> 16));
+  v.push_back(uint8_t(x >> 8));
+  v.push_back(uint8_t(x));
+}
+
+void Chunk(std::vector<uint8_t>& out, const char* type,
+           const std::vector<uint8_t>& data) {
+  Be32(out, uint32_t(data.size()));
+  std::vector<uint8_t> td(type, type + 4);
+  td.insert(td.end(), data.begin(), data.end());
+  out.insert(out.end(), td.begin(), td.end());
+  Be32(out, Crc(td.data(), td.size()));
+}
+
+bool WritePng(const std::string& aPath, const uint8_t* aBgra, int aW, int aH,
+              uint32_t aStride) {
+  std::vector<uint8_t> raw;
+  raw.reserve(size_t(aW * 4 + 1) * aH);
+  for (int y = 0; y < aH; ++y) {
+    raw.push_back(0);
+    const uint8_t* row = aBgra + size_t(y) * aStride;
+    for (int x = 0; x < aW; ++x) {
+      raw.push_back(row[x * 4 + 2]);
+      raw.push_back(row[x * 4 + 1]);
+      raw.push_back(row[x * 4 + 0]);
+      raw.push_back(row[x * 4 + 3]);
+    }
+  }
+  std::vector<uint8_t> z = {0x78, 0x01};
+  size_t pos = 0;
+  while (pos < raw.size() || pos == 0) {
+    size_t n = std::min<size_t>(65535, raw.size() - pos);
+    bool last = pos + n >= raw.size();
+    z.push_back(last ? 1 : 0);
+    z.push_back(uint8_t(n));
+    z.push_back(uint8_t(n >> 8));
+    z.push_back(uint8_t(~n));
+    z.push_back(uint8_t(~n >> 8));
+    z.insert(z.end(), raw.begin() + pos, raw.begin() + pos + n);
+    pos += n;
+    if (last) break;
+  }
+  uint32_t a = 1, b = 0;
+  for (uint8_t c : raw) {
+    a = (a + c) % 65521;
+    b = (b + a) % 65521;
+  }
+  Be32(z, (b << 16) | a);
+  std::vector<uint8_t> png = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
+  std::vector<uint8_t> ihdr;
+  Be32(ihdr, uint32_t(aW));
+  Be32(ihdr, uint32_t(aH));
+  ihdr.insert(ihdr.end(), {8, 6, 0, 0, 0});
+  Chunk(png, "IHDR", ihdr);
+  Chunk(png, "IDAT", z);
+  Chunk(png, "IEND", {});
+  FILE* f = fopen(aPath.c_str(), "wb");
+  if (!f) return false;
+  fwrite(png.data(), 1, png.size(), f);
+  fclose(f);
+  return true;
+}
+
+// --- Client state
+
+struct ShmMap {
+  uint32_t generation = 0;
+  int w = 0, h = 0;
+  uint32_t stride = 0;
+  uint64_t halfSize = 0;
+  uint8_t* map = nullptr;
+  size_t mapSize = 0;
+};
+
+// linux/dma-buf.h, which old sysroots lack.
+struct DmaBufSync {
+  uint64_t flags;
+};
+#define DHANYA_DMA_BUF_SYNC_READ 1ull
+#define DHANYA_DMA_BUF_SYNC_START 0ull
+#define DHANYA_DMA_BUF_SYNC_END 4ull
+#define DHANYA_DMA_BUF_IOCTL_SYNC _IOW('b', 0, struct DmaBufSync)
+
+struct DmabufSlot {
+  int fd = -1;
+  uint32_t generation = 0;
+  uint32_t stride = 0, offset = 0;
+  uint64_t modifier = 0;
+  int w = 0, h = 0;
+  void* map = nullptr;
+  size_t mapSize = 0;
+};
+
+struct ViewState {
+  bool created = false;
+  bool closed = false;
+  std::string url;
+  bool lastSameDocument = false;
+  std::string title;
+  std::vector<std::string> titles;
+  bool loading = false, canGoBack = false, canGoForward = false;
+  int histIndex = -1;
+  uint32_t histTotal = 0;
+  std::vector<std::string> histUrls;
+  std::string cursor;
+  std::string status;
+  int rendererGone = -1;
+  std::vector<std::string> favicons;
+  bool popupShown = false;
+  int popupShows = 0;
+  double progress = 0;
+  int loadErrors = 0;
+  // Frames per layer
+  ShmMap shm[2];
+  int frames[2] = {0, 0};
+  int shmSetups[2] = {0, 0};
+  int dmabufSetups[2] = {0, 0};
+  uint32_t dmabufGen[2] = {0, 0};
+  int dmabufW = 0, dmabufH = 0;
+  uint64_t dmabufModifier = 0;
+  std::vector<uint8_t> lastFrame;  // latest main-layer frame, BGRA
+  int lastW = 0, lastH = 0;
+  int imeRanges = 0;
+  DmabufSlot slots[3];
+  int dmabufReadbacks = 0;
+  int fences = 0, fencesSignaled = 0, framesWithoutFence = 0;
+};
+
+struct ContextMenu {
+  uint32_t viewId;
+  DhanyaContextMenu m;
+  std::string linkUrl, titleText, srcUrl, pageUrl, frameUrl, selection, misspelled;
+  std::vector<std::string> suggestions;
+};
+
+struct NewWindow {
+  uint32_t opener;
+  uint32_t requestId;
+  std::string url, disposition;
+  bool gesture;
+};
+
+struct PendingAck {
+  uint32_t viewId;
+  DhanyaFrameAck ack;
+};
+
+class Client {
+ public:
+  bool Spawn(const std::string& aHost, const std::string& aRoot,
+             const char* aOzone) {
+    int sv[2];
+    if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) {
+      perror("socketpair");
+      return false;
+    }
+    mPid = fork();
+    if (mPid == 0) {
+      int fd = sv[1];
+      fcntl(fd, F_SETFD, 0);
+      std::string a1 = std::string(DHANYA_SWITCH_IPC_FD) + std::to_string(fd);
+      std::string a2 = std::string(DHANYA_SWITCH_ROOT_CACHE) + aRoot;
+      std::string a3 = std::string(DHANYA_SWITCH_OZONE) + aOzone;
+      std::string a4 = std::string(DHANYA_SWITCH_LOCALE) + "en-US";
+      execl(aHost.c_str(), aHost.c_str(), a1.c_str(), a2.c_str(), a3.c_str(),
+            a4.c_str(), (char*)nullptr);
+      perror("exec dhanya-cef-host");
+      _exit(127);
+    }
+    close(sv[1]);
+    mSock = sv[0];
+    return mPid > 0;
+  }
+
+  pid_t Pid() const { return mPid; }
+
+  void Send(uint32_t aType, uint32_t aViewId,
+            const std::function<void(DhanyaWriter&)>& aBody = nullptr) {
+    uint8_t buf[DHANYA_MAX_MESSAGE];
+    DhanyaWriter w;
+    dhanya_writer_init(&w, buf, sizeof buf, aType, aViewId);
+    if (aBody) aBody(w);
+    uint32_t len = dhanya_writer_finish(&w, ++mSeq);
+    if (!len || dhanya_ipc_send(mSock, buf, len, nullptr, 0, 0) != 0) {
+      Say("send %#x failed: %s", aType, strerror(errno));
+    }
+  }
+
+  template <typename T>
+  void SendStruct(uint32_t aType, uint32_t aViewId, const T& aBody) {
+    Send(aType, aViewId, [&](DhanyaWriter& w) { dhanya_write_struct(&w, &aBody); });
+  }
+
+  void SendStr(uint32_t aType, uint32_t aViewId, const std::string& aStr) {
+    Send(aType, aViewId,
+         [&](DhanyaWriter& w) { dhanya_write_str(&w, aStr.data(), uint32_t(aStr.size())); });
+  }
+
+  void CreateView(uint32_t aId, const std::string& aUrl, double aW, double aH,
+                  double aDpr, uint32_t aCtx, uint32_t aFlags, bool aShared) {
+    DhanyaCreateView cv{};
+    cv.cssWidth = aW;
+    cv.cssHeight = aH;
+    cv.devicePixelRatio = aDpr;
+    cv.contextId = aCtx;
+    cv.contextFlags = aFlags;
+    cv.wantsShared = aShared;
+    cv.backgroundRGBA = 0xFFFFFFFF;
+    cv.frameRate = 60;
+    Send(DHANYA_MSG_CREATE_VIEW, aId, [&](DhanyaWriter& w) {
+      dhanya_write_struct(&w, &cv);
+      dhanya_write_str(&w, aUrl.data(), uint32_t(aUrl.size()));
+    });
+  }
+
+  void Mouse(uint32_t aView, uint32_t aType, double x, double y, int aButton,
+             int aClicks = 1) {
+    DhanyaMouse m{x, y, aType, aButton, 0, aClicks};
+    SendStruct(DHANYA_MSG_MOUSE, aView, m);
+  }
+
+  void Click(uint32_t aView, double x, double y) {
+    Mouse(aView, DHANYA_MOUSE_MOVE, x, y, DHANYA_BUTTON_NONE, 0);
+    Mouse(aView, DHANYA_MOUSE_DOWN, x, y, DHANYA_BUTTON_LEFT);
+    Mouse(aView, DHANYA_MOUSE_UP, x, y, DHANYA_BUTTON_LEFT);
+  }
+
+  void RightClick(uint32_t aView, double x, double y) {
+    Mouse(aView, DHANYA_MOUSE_MOVE, x, y, DHANYA_BUTTON_NONE, 0);
+    Mouse(aView, DHANYA_MOUSE_DOWN, x, y, DHANYA_BUTTON_RIGHT);
+    Mouse(aView, DHANYA_MOUSE_UP, x, y, DHANYA_BUTTON_RIGHT);
+  }
+
+  // Right-clicks until a ContextMenu arrives (Chromium holds input until a
+  // page's first paint). Returns the menu, or nullptr.
+  const ContextMenu* OpenMenu(uint32_t aView, double x, double y) {
+    for (int attempt = 0; attempt < 5; ++attempt) {
+      size_t before = mMenus.size();
+      RightClick(aView, x, y);
+      if (WaitFor([&] { return mMenus.size() > before; }, 2, "ContextMenu")) {
+        return &mMenus.back();
+      }
+    }
+    return nullptr;
+  }
+
+  void MenuCommand(uint32_t aView, uint32_t aRequestId, uint32_t aCommand,
+                   const std::string& aArg = "") {
+    DhanyaContextMenuCommand cmd{aRequestId, aCommand};
+    Send(DHANYA_MSG_CONTEXT_MENU_COMMAND, aView, [&](DhanyaWriter& w) {
+      dhanya_write_struct(&w, &cmd);
+      dhanya_write_str(&w, aArg.data(), uint32_t(aArg.size()));
+    });
+  }
+
+  void Key(uint32_t aView, uint32_t aType, const std::string& aKey,
+           const std::string& aCode, uint32_t aKeyCode, const std::string& aText,
+           uint32_t aModifiers = 0) {
+    DhanyaKey k{aType, aKeyCode, aModifiers, 0};
+    Send(DHANYA_MSG_KEY, aView, [&](DhanyaWriter& w) {
+      dhanya_write_struct(&w, &k);
+      dhanya_write_str(&w, aKey.data(), uint32_t(aKey.size()));
+      dhanya_write_str(&w, aCode.data(), uint32_t(aCode.size()));
+      dhanya_write_str(&w, aText.data(), uint32_t(aText.size()));
+    });
+  }
+
+  // Like the frontend: printable keys carry their text on keydown.
+  void Type(uint32_t aView, const std::string& aChars) {
+    for (char c : aChars) {
+      std::string s(1, c);
+      std::string code = (c >= 'a' && c <= 'z')
+                             ? std::string("Key") + char(c - 32)
+                             : std::string("Digit") + c;
+      uint32_t kc = uint32_t(c >= 'a' && c <= 'z' ? c - 32 : c);
+      Key(aView, DHANYA_KEY_DOWN, s, code, kc, s);
+      Key(aView, DHANYA_KEY_UP, s, code, kc, "");
+    }
+  }
+
+  void Press(uint32_t aView, const std::string& aKey, uint32_t aKeyCode,
+             uint32_t aModifiers = 0) {
+    Key(aView, DHANYA_KEY_DOWN, aKey, aKey, aKeyCode, "", aModifiers);
+    Key(aView, DHANYA_KEY_UP, aKey, aKey, aKeyCode, "", aModifiers);
+  }
+
+  // Receives and handles messages until aPred or the timeout.
+  bool WaitFor(const std::function<bool()>& aPred, double aTimeout,
+               const char* aWhat) {
+    double end = Now() + aTimeout;
+    while (!aPred()) {
+      double left = end - Now();
+      if (left <= 0) {
+        Say("timed out waiting for %s", aWhat);
+        return false;
+      }
+      if (!Pump(int(left * 1000) + 1)) {
+        if (mEof) {
+          Say("host closed the socket while waiting for %s", aWhat);
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  // Handles messages for aSeconds.
+  void Drain(double aSeconds) {
+    double end = Now() + aSeconds;
+    while (Now() < end && !mEof) Pump(int((end - Now()) * 1000) + 1);
+  }
+
+  ViewState& View(uint32_t aId) { return mViews[aId]; }
+
+  bool mAutoAck = true;
+  std::vector<PendingAck> mHeldAcks;
+  std::vector<NewWindow> mNewWindows;
+  uint32_t mCaps = 0;
+  std::vector<ContextMenu> mMenus;
+  std::vector<uint32_t> mMenusClosed;
+  bool mHello = false;
+  bool mShared = false;
+  std::string mCefVersion;
+  uint32_t mHostPid = 0;
+  bool mEof = false;
+
+  void Ack(const PendingAck& a) { SendStruct(DHANYA_MSG_FRAME_ACK, a.viewId, a.ack); }
+
+  void CloseSocket() {
+    close(mSock);
+    mSock = -1;
+  }
+
+ private:
+  bool Pump(int aTimeoutMs) {
+    struct pollfd p = {mSock, POLLIN, 0};
+    int r = poll(&p, 1, aTimeoutMs);
+    if (r <= 0) return false;
+    uint8_t buf[DHANYA_MAX_MESSAGE];
+    int fds[DHANYA_MAX_FDS];
+    unsigned nfds = 0;
+    ssize_t n = dhanya_ipc_recv(mSock, buf, sizeof buf, fds, &nfds);
+    if (n <= 0) {
+      mEof = true;
+      return false;
+    }
+    DhanyaReader rd;
+    DhanyaMsgHeader h;
+    if (!dhanya_reader_init(&rd, buf, uint32_t(n), &h)) {
+      Check(false, "well-formed message from host (%zd bytes)", n);
+      for (unsigned i = 0; i < nfds; ++i) close(fds[i]);
+      return true;
+    }
+    Handle(h, rd, fds, nfds);
+    return true;
+  }
+
+  static std::string Str(DhanyaReader& r) {
+    const char* s;
+    uint32_t n;
+    dhanya_read_str(&r, &s, &n);
+    return std::string(s, n);
+  }
+
+  void Handle(const DhanyaMsgHeader& h, DhanyaReader& r, int* fds,
+              unsigned nfds) {
+    ViewState& v = mViews[h.viewId];
+    std::vector<int> fdv(fds, fds + nfds);
+    auto closeFds = [&] {
+      for (int fd : fdv) close(fd);
+      fdv.clear();
+    };
+    switch (h.type) {
+      case DHANYA_MSG_HELLO_REPLY: {
+        DhanyaHelloReply hr;
+        dhanya_read_struct(&r, &hr, sizeof hr);
+        mCefVersion = Str(r);
+        std::string chromium = Str(r);
+        if (!r.error && r.len - r.pos >= 4) dhanya_read_bytes(&r, &mCaps, 4);
+        mHello = true;
+        mShared = hr.sharedTextureSupported;
+        mHostPid = hr.hostPid;
+        Say("HelloReply: protocol %u, CEF %s, Chromium %s, shared %u, pid %u",
+            hr.protocolVersion, mCefVersion.c_str(), chromium.c_str(),
+            hr.sharedTextureSupported, hr.hostPid);
+        break;
+      }
+      case DHANYA_MSG_VIEW_CREATED:
+        v.created = true;
+        if (gVerbose) Say("view %u created", h.viewId);
+        break;
+      case DHANYA_MSG_VIEW_CLOSED:
+        v.closed = true;
+        Say("view %u closed itself", h.viewId);
+        break;
+      case DHANYA_MSG_URL_CHANGED: {
+        DhanyaUrlChanged u;
+        dhanya_read_struct(&r, &u, sizeof u);
+        v.url = Str(r);
+        v.lastSameDocument = u.isSameDocument;
+        Say("view %u url%s %s", h.viewId, u.isSameDocument ? " (same doc)" : "",
+            v.url.substr(0, 100).c_str());
+        break;
+      }
+      case DHANYA_MSG_TITLE_CHANGED:
+        v.title = Str(r);
+        v.titles.push_back(v.title);
+        Say("view %u title \"%s\"", h.viewId, v.title.c_str());
+        break;
+      case DHANYA_MSG_FAVICON_CHANGED: {
+        DhanyaCount c;
+        dhanya_read_struct(&r, &c, sizeof c);
+        v.favicons.clear();
+        for (uint32_t i = 0; i < c.count && !r.error; ++i) v.favicons.push_back(Str(r));
+        break;
+      }
+      case DHANYA_MSG_LOADING_STATE: {
+        DhanyaLoadingState s;
+        dhanya_read_struct(&r, &s, sizeof s);
+        v.loading = s.loading;
+        v.canGoBack = s.canGoBack;
+        v.canGoForward = s.canGoForward;
+        if (gVerbose) Say("view %u loading %u back %u fwd %u", h.viewId, s.loading,
+                          s.canGoBack, s.canGoForward);
+        break;
+      }
+      case DHANYA_MSG_LOAD_PROGRESS: {
+        DhanyaLoadProgress p;
+        dhanya_read_struct(&r, &p, sizeof p);
+        v.progress = p.progress;
+        break;
+      }
+      case DHANYA_MSG_LOAD_ERROR: {
+        DhanyaLoadError e;
+        dhanya_read_struct(&r, &e, sizeof e);
+        std::string url = Str(r), text = Str(r);
+        ++v.loadErrors;
+        Say("view %u load error %d %s %s", h.viewId, e.code, text.c_str(),
+            url.substr(0, 100).c_str());
+        break;
+      }
+      case DHANYA_MSG_HISTORY: {
+        DhanyaHistory hs;
+        dhanya_read_struct(&r, &hs, sizeof hs);
+        v.histIndex = hs.index;
+        v.histTotal = hs.totalCount;
+        v.histUrls.assign(hs.totalCount, std::string());
+        for (uint32_t i = 0; i < hs.count && !r.error; ++i) {
+          std::string url = Str(r);
+          Str(r);  // title
+          if (hs.firstIndex + i < v.histUrls.size()) v.histUrls[hs.firstIndex + i] = url;
+        }
+        Say("view %u history %d/%u", h.viewId, hs.index, hs.totalCount);
+        break;
+      }
+      case DHANYA_MSG_CURSOR:
+        v.cursor = Str(r);
+        if (gVerbose) Say("view %u cursor %s", h.viewId, v.cursor.c_str());
+        break;
+      case DHANYA_MSG_STATUS:
+        v.status = Str(r);
+        break;
+      case DHANYA_MSG_CONTEXT_MENU: {
+        ContextMenu cm{h.viewId, {}, {}, {}, {}, {}, {}, {}, {}, {}};
+        dhanya_read_struct(&r, &cm.m, sizeof cm.m);
+        cm.linkUrl = Str(r);
+        cm.titleText = Str(r);
+        cm.srcUrl = Str(r);
+        cm.pageUrl = Str(r);
+        cm.frameUrl = Str(r);
+        cm.selection = Str(r);
+        cm.misspelled = Str(r);
+        for (uint32_t i = 0; i < cm.m.suggestionCount && i < 64; ++i) {
+          cm.suggestions.push_back(Str(r));
+        }
+        Say("view %u context menu %u at %g,%g type %#x edit %#x link \"%s\" "
+            "sel \"%s\"%s", h.viewId, cm.m.requestId, cm.m.x, cm.m.y,
+            cm.m.typeFlags, cm.m.editFlags, cm.linkUrl.substr(0, 80).c_str(),
+            cm.selection.substr(0, 40).c_str(), r.error ? " (malformed)" : "");
+        if (r.error) Check(false, "well-formed ContextMenu");
+        mMenus.push_back(std::move(cm));
+        break;
+      }
+      case DHANYA_MSG_CONTEXT_MENU_CLOSED: {
+        DhanyaContextMenuClosed cc;
+        dhanya_read_struct(&r, &cc, sizeof cc);
+        Say("view %u context menu %u closed by the host", h.viewId, cc.requestId);
+        mMenusClosed.push_back(cc.requestId);
+        break;
+      }
+      case DHANYA_MSG_NEW_WINDOW_REQUEST: {
+        DhanyaNewWindowRequest q;
+        dhanya_read_struct(&r, &q, sizeof q);
+        NewWindow nw{h.viewId, q.requestId, Str(r), Str(r), q.userGesture != 0};
+        Say("view %u new window request %u: %s (%s, gesture %d)", h.viewId,
+            q.requestId, nw.url.c_str(), nw.disposition.c_str(), nw.gesture);
+        mNewWindows.push_back(nw);
+        break;
+      }
+      case DHANYA_MSG_RENDERER_GONE: {
+        DhanyaRendererGone g;
+        dhanya_read_struct(&r, &g, sizeof g);
+        v.rendererGone = int(g.status);
+        Say("view %u renderer gone: status %u code %d", h.viewId, g.status,
+            g.errorCode);
+        break;
+      }
+      case DHANYA_MSG_FRAME_SHM_SETUP: {
+        DhanyaFrameShmSetup s;
+        dhanya_read_struct(&r, &s, sizeof s);
+        if (s.layer > 1 || fdv.size() != 1) {
+          Check(false, "FrameShmSetup carries one fd (got %zu)", fdv.size());
+          break;
+        }
+        ShmMap& m = v.shm[s.layer];
+        if (m.map) munmap(m.map, m.mapSize);
+        m.mapSize = size_t(s.halfSize * 2);
+        void* p = mmap(nullptr, m.mapSize, PROT_READ, MAP_SHARED, fdv[0], 0);
+        m.map = p == MAP_FAILED ? nullptr : static_cast<uint8_t*>(p);
+        m.generation = s.generation;
+        m.w = int(s.width);
+        m.h = int(s.height);
+        m.stride = s.stride;
+        m.halfSize = s.halfSize;
+        ++v.shmSetups[s.layer];
+        Say("view %u layer %u shm setup gen %u %ux%u", h.viewId, s.layer,
+            s.generation, s.width, s.height);
+        break;
+      }
+      case DHANYA_MSG_FRAME_SHM: {
+        DhanyaFrameShm f;
+        dhanya_read_struct(&r, &f, sizeof f);
+        if (f.layer > 1) break;
+        ShmMap& m = v.shm[f.layer];
+        if (f.generation != m.generation || !m.map || f.half > 1) {
+          Check(false, "FrameShm matches its setup (gen %u vs %u)", f.generation,
+                m.generation);
+          break;
+        }
+        ++v.frames[f.layer];
+        if (f.layer == 0) {
+          const uint8_t* src = m.map + m.halfSize * f.half;
+          v.lastFrame.assign(src, src + size_t(m.stride) * m.h);
+          v.lastW = m.w;
+          v.lastH = m.h;
+        }
+        PendingAck a{h.viewId, {f.layer, f.generation, f.half}};
+        if (mAutoAck) {
+          Ack(a);
+        } else {
+          mHeldAcks.push_back(a);
+        }
+        break;
+      }
+      case DHANYA_MSG_FRAME_DMABUF_SETUP: {
+        DhanyaFrameDmabufSetup s;
+        dhanya_read_struct(&r, &s, sizeof s);
+        if (s.layer <= 1) {
+          ++v.dmabufSetups[s.layer];
+          v.dmabufGen[s.layer] = s.generation;
+          v.dmabufW = int(s.width);
+          v.dmabufH = int(s.height);
+          v.dmabufModifier = s.modifier;
+        }
+        if (s.layer == 0 && s.slot < 3 && !fdv.empty()) {
+          DmabufSlot& sl = v.slots[s.slot];
+          if (sl.map) munmap(sl.map, sl.mapSize);
+          if (sl.fd >= 0) close(sl.fd);
+          sl.fd = fcntl(fdv[0], F_DUPFD_CLOEXEC, 0);
+          sl.generation = s.generation;
+          sl.stride = s.planes[0].stride;
+          sl.offset = s.planes[0].offset;
+          sl.modifier = s.modifier;
+          sl.w = int(s.width);
+          sl.h = int(s.height);
+          sl.mapSize = size_t(sl.offset) + size_t(sl.stride) * sl.h;
+          void* p = mmap(nullptr, sl.mapSize, PROT_READ, MAP_SHARED, sl.fd, 0);
+          sl.map = p == MAP_FAILED ? nullptr : p;
+        }
+        Check(fdv.size() == s.planeCount && s.planeCount >= 1,
+              "FrameDmabufSetup slot %u carries %u plane fd(s)", s.slot,
+              s.planeCount);
+        if (gVerbose || s.slot == 0)
+          Say("view %u layer %u dmabuf setup gen %u slot %u/%u %ux%u fourcc %.4s "
+              "mod %016llx stride %u",
+              h.viewId, s.layer, s.generation, s.slot, s.ringSize, s.width,
+              s.height, (const char*)&s.fourcc, (unsigned long long)s.modifier,
+              s.planes[0].stride);
+        break;
+      }
+      case DHANYA_MSG_FRAME_DMABUF: {
+        DhanyaFrameDmabuf f;
+        dhanya_read_struct(&r, &f, sizeof f);
+        if (f.layer > 1) break;
+        ++v.frames[f.layer];
+        if (fdv.size() == 1) {
+          // A sync_file fence for the GPU copy: wait before reading the slot.
+          ++v.fences;
+          pollfd pf{fdv[0], POLLIN, 0};
+          if (poll(&pf, 1, 1000) == 1 && (pf.revents & POLLIN)) ++v.fencesSignaled;
+        } else {
+          if (!fdv.empty()) Check(false, "FrameDmabuf carries 0 or 1 fds (got %zu)", fdv.size());
+          ++v.framesWithoutFence;
+        }
+        if (f.layer == 0 && f.slot < 3 && v.slots[f.slot].map &&
+            v.slots[f.slot].generation == f.generation) {
+          // Read the slot back. Only a linear buffer is a plain image; a
+          // tiled one still proves the GPU copy wrote something.
+          DmabufSlot& sl = v.slots[f.slot];
+          DmaBufSync sync{DHANYA_DMA_BUF_SYNC_START | DHANYA_DMA_BUF_SYNC_READ};
+          ioctl(sl.fd, DHANYA_DMA_BUF_IOCTL_SYNC, &sync);
+          const uint8_t* base = static_cast<const uint8_t*>(sl.map) + sl.offset;
+          v.lastFrame.resize(size_t(sl.w) * sl.h * 4);
+          for (int y = 0; y < sl.h; ++y) {
+            memcpy(&v.lastFrame[size_t(y) * sl.w * 4], base + size_t(y) * sl.stride,
+                   size_t(sl.w) * 4);
+          }
+          sync.flags = DHANYA_DMA_BUF_SYNC_END | DHANYA_DMA_BUF_SYNC_READ;
+          ioctl(sl.fd, DHANYA_DMA_BUF_IOCTL_SYNC, &sync);
+          v.lastW = sl.w;
+          v.lastH = sl.h;
+          ++v.dmabufReadbacks;
+        }
+        PendingAck a{h.viewId, {f.layer, f.generation, f.slot}};
+        if (mAutoAck) {
+          Ack(a);
+        } else {
+          mHeldAcks.push_back(a);
+        }
+        break;
+      }
+      case DHANYA_MSG_POPUP_SHOW:
+        v.popupShown = true;
+        ++v.popupShows;
+        Say("view %u popup shown", h.viewId);
+        break;
+      case DHANYA_MSG_POPUP_HIDE:
+        v.popupShown = false;
+        Say("view %u popup hidden", h.viewId);
+        break;
+      case DHANYA_MSG_POPUP_RECT: {
+        DhanyaRectF rc;
+        dhanya_read_struct(&r, &rc, sizeof rc);
+        Say("view %u popup rect %.0f,%.0f %.0fx%.0f", h.viewId, rc.x, rc.y,
+            rc.width, rc.height);
+        break;
+      }
+      case DHANYA_MSG_IME_RANGE:
+        ++v.imeRanges;
+        break;
+      case DHANYA_MSG_AUDIO:
+        break;
+      default:
+        Say("unexpected message type %#x", h.type);
+        break;
+    }
+    closeFds();
+  }
+
+  int mSock = -1;
+  pid_t mPid = -1;
+  uint32_t mSeq = 0;
+  std::map<uint32_t, ViewState> mViews;
+};
+
+// --- Helpers
+
+std::string PercentEncode(const std::string& s) {
+  static const char* hex = "0123456789ABCDEF";
+  std::string o;
+  for (unsigned char c : s) {
+    if (isalnum(c) || strchr("-_.~!*'()=:/;,@$", c)) {
+      o += char(c);
+    } else {
+      o += '%';
+      o += hex[c >> 4];
+      o += hex[c & 15];
+    }
+  }
+  return o;
+}
+
+std::string DataUrl(const std::string& aHtml) {
+  return "data:text/html;charset=utf-8," + PercentEncode(aHtml);
+}
+
+bool Contains(const std::string& a, const char* b) { return a.find(b) != std::string::npos; }
+
+int DistinctColors(const std::vector<uint8_t>& aFrame) {
+  std::set<uint32_t> colors;
+  for (size_t i = 0; i + 4 <= aFrame.size() && colors.size() < 1000; i += 4 * 97) {
+    uint32_t c;
+    memcpy(&c, &aFrame[i], 4);
+    colors.insert(c);
+  }
+  return int(colors.size());
+}
+
+void DumpFrame(Client& c, uint32_t aView, const char* aName) {
+  ViewState& v = c.View(aView);
+  if (v.lastFrame.empty()) {
+    Check(false, "%s: have a frame to dump", aName);
+    return;
+  }
+  std::string path = gOut + "/" + aName;
+  bool ok = WritePng(path, v.lastFrame.data(), v.lastW, v.lastH, uint32_t(v.lastW) * 4);
+  int colors = DistinctColors(v.lastFrame);
+  Check(ok && colors > 3, "%s: %dx%d frame written to %s (%d sampled colours)",
+        aName, v.lastW, v.lastH, path.c_str(), colors);
+}
+
+std::string ReadFile(const std::string& aPath) {
+  FILE* f = fopen(aPath.c_str(), "rb");
+  if (!f) return "";
+  std::string s;
+  char buf[4096];
+  size_t n;
+  while ((n = fread(buf, 1, sizeof buf, f)) > 0) s.append(buf, n);
+  fclose(f);
+  return s;
+}
+
+// Descendants of aRoot whose command line contains aNeedle.
+std::vector<pid_t> FindDescendants(pid_t aRoot, const char* aNeedle) {
+  std::map<pid_t, pid_t> parent;
+  DIR* d = opendir("/proc");
+  if (!d) return {};
+  while (struct dirent* e = readdir(d)) {
+    pid_t pid = atoi(e->d_name);
+    if (pid <= 0) continue;
+    std::string stat = ReadFile("/proc/" + std::to_string(pid) + "/stat");
+    size_t rp = stat.rfind(')');
+    if (rp == std::string::npos) continue;
+    char state;
+    int ppid;
+    if (sscanf(stat.c_str() + rp + 1, " %c %d", &state, &ppid) == 2) parent[pid] = ppid;
+  }
+  closedir(d);
+  std::vector<pid_t> out;
+  for (auto& [pid, pp] : parent) {
+    pid_t p = pp;
+    bool under = false;
+    for (int depth = 0; depth < 10 && p > 1; ++depth) {
+      if (p == aRoot) {
+        under = true;
+        break;
+      }
+      auto it = parent.find(p);
+      p = it == parent.end() ? 0 : it->second;
+    }
+    if (!under) continue;
+    std::string cmd = ReadFile("/proc/" + std::to_string(pid) + "/cmdline");
+    for (char& ch : cmd) {
+      if (!ch) ch = ' ';
+    }
+    if (Contains(cmd, aNeedle)) out.push_back(pid);
+  }
+  return out;
+}
+
+std::string StatusField(pid_t aPid, const char* aField) {
+  std::string s = ReadFile("/proc/" + std::to_string(aPid) + "/status");
+  size_t p = s.find(std::string(aField) + ":");
+  if (p == std::string::npos) return "";
+  size_t e = s.find('\n', p);
+  std::string v = s.substr(p + strlen(aField) + 1, e - p - strlen(aField) - 1);
+  while (!v.empty() && (v[0] == ' ' || v[0] == '\t')) v.erase(0, 1);
+  return v;
+}
+
+int WaitExit(pid_t aPid, double aTimeout, double* aElapsed) {
+  double start = Now();
+  for (;;) {
+    int status;
+    pid_t r = waitpid(aPid, &status, WNOHANG);
+    if (r == aPid) {
+      *aElapsed = Now() - start;
+      return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+    }
+    if (Now() - start > aTimeout) {
+      *aElapsed = Now() - start;
+      return -1;
+    }
+    usleep(20000);
+  }
+}
+
+const char kInputPage[] = R"(<!doctype html><html><head><title>input-ready</title>
+<style>body{margin:0;font:30px sans-serif}#l{display:block;height:200px;background:#c33;color:#fff}
+#i{position:absolute;top:300px;left:20px;width:400px;height:50px;font:30px sans-serif}
+#s{position:absolute;top:420px;left:20px;font:30px sans-serif}#tall{height:4000px}</style></head>
+<body><a id=l href="#clicked" onclick="document.title='clicked'">link</a>
+<form onsubmit="document.title='submitted:'+document.getElementById('i').value;return false">
+<input id=i oninput="document.title='typed:'+this.value"></form>
+<select id=s><option>alpha<option>beta<option>gamma</select><div id=tall></div>
+<script>window.onscroll=function(){document.title='scrolled'}</script></body></html>)";
+
+const char kOpenerPage[] = R"(<!doctype html><html><head><title>opener</title>
+<style>body{margin:0}a{display:block;height:300px;background:#36c}</style></head><body>
+
+<a href="#" onclick="var w=window.open('about:blank','_blank','popup');
+if(w){w.document.title='child-of-'+document.title;}return false">open</a></body></html>)";
+
+const char kMenuPage[] = R"(<!doctype html><html><head><title>menu-ready</title>
+<style>body{margin:0;font:30px sans-serif}#l{position:absolute;top:20px;left:20px}
+#t{position:absolute;top:120px;left:20px;margin:0}
+input{position:absolute;left:20px;width:400px;height:50px;font:30px sans-serif}
+#a{top:220px}#b{top:320px}</style></head><body>
+<a id=l href="/target.html" title="tip">menu link</a>
+<p id=t>selectme words</p>
+<input id=a value="copy me"><input id=b oninput="document.title='pasted:'+this.value">
+<img id=im style="position:absolute;top:420px;left:20px;width:100px;height:100px" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==">
+</body></html>)";
+
+const char kTargetPage[] = R"(<!doctype html><html><head><title>target</title></head>
+<body>target</body></html>)";
+
+const char kCookiePage[] = R"(<!doctype html><html><head><script>
+document.title='cookie:'+document.cookie;document.cookie='p=1';</script></head>
+<body>cookie</body></html>)";
+
+const char kAnimatedPage[] = R"(<!doctype html><html><head><title>animated</title>
+<style>body{margin:0}#b{width:200px;height:200px;background:#0a0;animation:m 1s linear infinite}
+@keyframes m{from{transform:translateX(0)}to{transform:translateX(600px)}}</style></head>
+<body><div id=b></div></body></html>)";
+
+// A tiny HTTP server on 127.0.0.1 for the test pages: renderer-initiated
+// navigations (fragments, window.open) need a real origin, not data:.
+class PageServer {
+ public:
+  bool Start(std::map<std::string, std::string> aPages) {
+    mPages = std::move(aPages);
+    mFd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    struct sockaddr_in a = {};
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t len = sizeof a;
+    if (bind(mFd, (struct sockaddr*)&a, sizeof a) != 0 || listen(mFd, 16) != 0 ||
+        getsockname(mFd, (struct sockaddr*)&a, &len) != 0) {
+      return false;
+    }
+    mPort = ntohs(a.sin_port);
+    pthread_t t;
+    pthread_create(&t, nullptr, &PageServer::Run, this);
+    pthread_detach(t);
+    return true;
+  }
+  std::string Url(const char* aPath) const {
+    return "http://127.0.0.1:" + std::to_string(mPort) + aPath;
+  }
+
+ private:
+  struct Conn {
+    PageServer* server;
+    int fd;
+  };
+  // Accepts connections; one thread each, because Chromium opens idle
+  // preconnect sockets that would block a serial loop.
+  static void* Run(void* aSelf) {
+    PageServer* self = static_cast<PageServer*>(aSelf);
+    for (;;) {
+      int c = accept4(self->mFd, nullptr, nullptr, SOCK_CLOEXEC);
+      if (c < 0) continue;
+      pthread_t t;
+      pthread_create(&t, nullptr, &PageServer::Serve, new Conn{self, c});
+      pthread_detach(t);
+    }
+    return nullptr;
+  }
+  static void* Serve(void* aConn) {
+    Conn* conn = static_cast<Conn*>(aConn);
+    PageServer* self = conn->server;
+    int c = conn->fd;
+    delete conn;
+    {
+      char buf[4096];
+      ssize_t n = recv(c, buf, sizeof buf - 1, 0);
+      std::string path = "/";
+      if (n > 0) {
+        buf[n] = 0;
+        char method[16], p[1024];
+        if (sscanf(buf, "%15s %1023s", method, p) == 2) path = p;
+      }
+      auto it = self->mPages.find(path);
+      std::string body = it == self->mPages.end() ? "not found" : it->second;
+      std::string head = std::string("HTTP/1.1 ") +
+                         (it == self->mPages.end() ? "404 Not Found" : "200 OK") +
+                         "\r\nContent-Type: text/html; charset=utf-8\r\n"
+                         "Cache-Control: no-store\r\nConnection: close\r\n"
+                         "Content-Length: " + std::to_string(body.size()) + "\r\n\r\n";
+      std::string all = head + body;
+      send(c, all.data(), all.size(), MSG_NOSIGNAL);
+      close(c);
+    }
+    return nullptr;
+  }
+  int mFd = -1;
+  int mPort = 0;
+  std::map<std::string, std::string> mPages;
+};
+
+}  // namespace
+
+int main(int argc, char* argv[]) {
+  std::string host;
+  bool shared = false, offline = false, fences = false;
+  for (int i = 1; i < argc; ++i) {
+    if (!strncmp(argv[i], "--host=", 7)) host = argv[i] + 7;
+    else if (!strncmp(argv[i], "--out=", 6)) gOut = argv[i] + 6;
+    else if (!strcmp(argv[i], "--shared")) shared = true;
+    else if (!strcmp(argv[i], "--fences")) fences = true;
+    else if (!strcmp(argv[i], "--offline")) offline = true;
+    else if (!strcmp(argv[i], "--verbose")) gVerbose = true;
+  }
+  if (host.empty()) {
+    fprintf(stderr, "usage: %s --host=<dhanya-cef-host> [--out=dir] [--shared] [--fences] "
+                    "[--offline] [--verbose]\n", argv[0]);
+    return 2;
+  }
+  signal(SIGPIPE, SIG_IGN);
+  mkdir(gOut.c_str(), 0755);
+  char rootTmpl[] = "/tmp/dhanya-cef-host-test-XXXXXX";
+  std::string root = mkdtemp(rootTmpl);
+  root += "/engines/blink";
+  const char* display = getenv("DISPLAY");
+  const char* ozone = display && *display ? "x11" : "headless";
+  Say("host %s, root %s, ozone %s%s", host.c_str(), root.c_str(), ozone,
+      shared ? ", wants shared textures" : "");
+
+  PageServer pages;
+  if (!Check(pages.Start({{"/input.html", kInputPage},
+                          {"/opener.html", kOpenerPage},
+                          {"/animated.html", kAnimatedPage},
+                          {"/cookie.html", kCookiePage},
+                          {"/menu.html", kMenuPage},
+                          {"/target.html", kTargetPage},
+                          {"/favicon.ico", ""}}),
+             "local page server")) {
+    return 1;
+  }
+
+  Client c;
+  double t0 = Now();
+  if (!Check(c.Spawn(host, root, ozone), "spawn host")) return 1;
+
+  // 1. Hello
+  DhanyaHello hello{DHANYA_HOST_PROTOCOL_VERSION, uint32_t(getpid())};
+  c.Send(DHANYA_MSG_HELLO, 0, [&](DhanyaWriter& w) {
+    dhanya_write_struct(&w, &hello);
+    dhanya_write_cstr(&w, "dhanya-cef-host-test");
+    if (fences) dhanya_write_u32(&w, DHANYA_GECKO_FRAME_FENCES);
+  });
+  CHECK_AFTER(c.WaitFor([&] { return c.mHello; }, 30, "HelloReply"),
+        "HelloReply after %.0f ms", (Now() - t0) * 1000);
+  if (!c.mHello) return 1;
+  if (shared && !c.mShared) Say("host has no shared texture support; CPU path only");
+  bool useShared = shared && c.mShared;
+
+  // 2. The host's own process: no Gecko allocator or libraries.
+  {
+    std::string maps = ReadFile("/proc/" + std::to_string(c.Pid()) + "/maps");
+    Check(!maps.empty() && Contains(maps, "libcef.so"), "host maps libcef.so");
+    Check(!Contains(maps, "libxul") && !Contains(maps, "mozglue") &&
+              !Contains(maps, "jemalloc"),
+          "host maps no libxul / mozglue / jemalloc");
+  }
+
+  const uint32_t V = 1;
+  std::string first = offline ? DataUrl("<title>Example Domain</title><h1>Example "
+                                        "Domain</h1><p style='color:#a00'>offline</p>")
+                              : "https://example.com/";
+  // 3. A first page, a frame dump.
+  c.CreateView(V, first, 1024, 768, 1.0, 0, 0, useShared);
+  CHECK_AFTER(c.WaitFor([&] { return c.View(V).created; }, 20, "ViewCreated"), "ViewCreated");
+  bool loaded = c.WaitFor(
+      [&] { return c.View(V).title == "Example Domain" && !c.View(V).loading; }, 60,
+      "example.com to load");
+  Check(loaded, "example.com: title \"%s\"", c.View(V).title.c_str());
+  CHECK_AFTER(c.WaitFor([&] { return c.View(V).frames[0] > 0; }, 15, "a frame"),
+        "frames arrive (%d)", c.View(V).frames[0]);
+  c.Drain(1.0);
+  if (useShared) {
+    Check(c.View(V).dmabufSetups[0] == int(DHANYA_DMABUF_RING),
+          "dmabuf ring of %d slots, %dx%d", c.View(V).dmabufSetups[0],
+          c.View(V).dmabufW, c.View(V).dmabufH);
+    Check(c.View(V).dmabufReadbacks > 0, "dmabuf slots map and read back (%d)",
+          c.View(V).dmabufReadbacks);
+    if (fences) {
+      Check(c.View(V).fences > 0 && c.View(V).framesWithoutFence == 0,
+            "with DHANYA_GECKO_FRAME_FENCES every FrameDmabuf has a fence (%d, %d without)",
+            c.View(V).fences, c.View(V).framesWithoutFence);
+      Check(c.View(V).fencesSignaled == c.View(V).fences, "fences signal (%d of %d)",
+            c.View(V).fencesSignaled, c.View(V).fences);
+    } else {
+      Check(c.View(V).fences == 0, "no fences unless Gecko asks (%d)", c.View(V).fences);
+    }
+    if (c.View(V).dmabufModifier == 0) {
+      DumpFrame(c, V, "example-dmabuf.png");
+    } else {
+      int colors = DistinctColors(c.View(V).lastFrame);
+      Check(colors > 3, "tiled dmabuf (modifier %016llx) holds content (%d sampled values)",
+            (unsigned long long)c.View(V).dmabufModifier, colors);
+    }
+  } else {
+    Check(c.View(V).shm[0].w == 1024 && c.View(V).shm[0].h == 768,
+          "shm frame is 1024x768 (got %dx%d)", c.View(V).shm[0].w, c.View(V).shm[0].h);
+    DumpFrame(c, V, "example.png");
+  }
+  Check(c.View(V).histTotal == 1 && c.View(V).histIndex == 0, "history 0/1");
+
+  // 4. A heavier page.
+  if (!offline) {
+    c.SendStr(DHANYA_MSG_LOAD_URI, V, "https://en.wikipedia.org/wiki/Chromium_(web_browser)");
+    loaded = c.WaitFor(
+        [&] { return Contains(c.View(V).title, "Chromium") && !c.View(V).loading; },
+        90, "wikipedia to load");
+    Check(loaded, "wikipedia: title \"%s\"", c.View(V).title.c_str());
+    c.Drain(1.5);
+    if (!useShared) DumpFrame(c, V, "wikipedia.png");
+    Check(c.View(V).histTotal == 2 && c.View(V).histIndex == 1 && c.View(V).canGoBack,
+          "history 1/2 and canGoBack");
+    Check(c.View(V).progress >= 1.0, "load progress reached 1.0");
+    Check(!c.View(V).favicons.empty(), "favicon urls (%zu)", c.View(V).favicons.size());
+
+    // 5. Back.
+    c.Send(DHANYA_MSG_GO_BACK, V);
+    CHECK_AFTER(c.WaitFor(
+              [&] {
+                return Contains(c.View(V).url, "example.com") &&
+                       c.View(V).histIndex == 0 && c.View(V).canGoForward;
+              },
+              30, "GoBack"),
+          "GoBack: url %s, history %d/%u", c.View(V).url.c_str(),
+          c.View(V).histIndex, c.View(V).histTotal);
+  }
+
+  // 6. Resize with a device pixel ratio.
+  if (!useShared) {
+    int setups = c.View(V).shmSetups[0];
+    c.SendStruct(DHANYA_MSG_SET_SIZE, V, DhanyaSetSize{800, 600, 2.0});
+    CHECK_AFTER(c.WaitFor(
+              [&] {
+                return c.View(V).shmSetups[0] > setups && c.View(V).shm[0].w == 1600 &&
+                       c.View(V).shm[0].h == 1200;
+              },
+              15, "1600x1200 frames"),
+          "SetSize(800x600 @2x) -> %dx%d frames", c.View(V).shm[0].w,
+          c.View(V).shm[0].h);
+    c.Drain(0.5);
+    DumpFrame(c, V, "example-2x.png");
+    c.SendStruct(DHANYA_MSG_SET_SIZE, V, DhanyaSetSize{1024, 768, 1.0});
+    c.WaitFor([&] { return c.View(V).shm[0].w == 1024; }, 15, "1024x768 again");
+  }
+
+  // 7. Input: click a link, type into a field, IME, a <select> popup, wheel.
+  c.SendStr(DHANYA_MSG_LOAD_URI, V, pages.Url("/input.html"));
+  CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "input-ready" && !c.View(V).loading; },
+                  30, "input page"),
+        "input page loaded");
+  c.SendStruct(DHANYA_MSG_SET_FOCUS, V, DhanyaBool{1});
+  c.Drain(0.5);
+  c.Mouse(V, DHANYA_MOUSE_MOVE, 100, 100, DHANYA_BUTTON_NONE, 0);
+  c.WaitFor([&] { return c.View(V).cursor == "pointer"; }, 5, "pointer cursor");
+  Check(c.View(V).cursor == "pointer", "cursor over the link: %s", c.View(V).cursor.c_str());
+  c.Click(V, 100, 100);
+  CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "clicked"; }, 10, "click"),
+        "click on link ran its handler (title \"%s\")", c.View(V).title.c_str());
+  CHECK_AFTER(c.WaitFor([&] { return Contains(c.View(V).url, "#clicked"); }, 10, "#clicked"),
+        "link navigated to #clicked");
+  Check(c.View(V).lastSameDocument, "#clicked is a same-document navigation");
+
+  c.Click(V, 200, 325);
+  c.Drain(0.3);
+  c.Type(V, "hi");
+  CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "typed:hi"; }, 10, "typed:hi"),
+        "typing into the field (title \"%s\")", c.View(V).title.c_str());
+  c.Press(V, "Backspace", 8);
+  CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "typed:h"; }, 10, "typed:h"),
+        "Backspace (title \"%s\")", c.View(V).title.c_str());
+  c.Type(V, "i");
+  c.WaitFor([&] { return c.View(V).title == "typed:hi"; }, 10, "typed:hi again");
+  // IME: compose, then commit.
+  c.Send(DHANYA_MSG_IME_SET_COMPOSITION, V, [&](DhanyaWriter& w) {
+    DhanyaImeSetComposition sc{1};
+    dhanya_write_struct(&w, &sc);
+    dhanya_write_cstr(&w, "\xe3\x81\x82");  // あ
+  });
+  c.Drain(0.3);
+  c.SendStr(DHANYA_MSG_IME_COMMIT, V, "\xe3\x81\x82");
+  CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "typed:hi\xe3\x81\x82"; }, 10,
+                  "IME commit"),
+        "IME composition + commit (title \"%s\")", c.View(V).title.c_str());
+  Check(c.View(V).imeRanges > 0, "ImeRange events (%d)", c.View(V).imeRanges);
+  c.Press(V, "ArrowLeft", 37);
+  c.Type(V, "x");
+  CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "typed:hix\xe3\x81\x82"; }, 10,
+                        "ArrowLeft"),
+              "ArrowLeft moves the caret (title \"%s\")", c.View(V).title.c_str());
+  c.Press(V, "Enter", 13);
+  CHECK_AFTER(c.WaitFor([&] { return Contains(c.View(V).title, "submitted:"); }, 10, "submit"),
+        "Enter submits the form (title \"%s\")", c.View(V).title.c_str());
+
+  // <select>: a PET_POPUP layer.
+  int popupFrames = c.View(V).frames[1];
+  c.Click(V, 60, 440);
+  CHECK_AFTER(c.WaitFor([&] { return c.View(V).popupShown; }, 10, "popup"), "select opens a popup");
+  CHECK_AFTER(c.WaitFor([&] { return c.View(V).frames[1] > popupFrames; }, 10, "popup frames"),
+        "popup layer frames (%d)", c.View(V).frames[1] - popupFrames);
+  c.Press(V, "Escape", 27);
+  CHECK_AFTER(c.WaitFor([&] { return !c.View(V).popupShown; }, 10, "popup hide"),
+        "Escape closes the popup");
+
+  DhanyaWheel wheel{500, 600, 0, 3, DHANYA_WHEEL_DELTA_LINE, 0};
+  c.SendStruct(DHANYA_MSG_WHEEL, V, wheel);
+  CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "scrolled"; }, 10, "scroll"),
+        "wheel scrolls the page");
+
+  // 7b. Context menus: link, selection, <input>; select-all, copy, paste.
+  {
+    c.SendStr(DHANYA_MSG_LOAD_URI, V, pages.Url("/menu.html"));
+    CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "menu-ready" && !c.View(V).loading; },
+                          30, "menu page"),
+                "menu page loaded");
+    int f0 = c.View(V).frames[0];
+    c.WaitFor([&] { return c.View(V).frames[0] > f0; }, 5, "menu page frame");
+    c.Drain(0.3);
+
+    const ContextMenu* m = c.OpenMenu(V, 40, 35);
+    if (Check(m != nullptr, "right-click on a link sends ContextMenu")) {
+      ContextMenu cm = *m;
+      Check((cm.m.typeFlags & DHANYA_CM_TYPE_LINK) && (cm.m.typeFlags & DHANYA_CM_TYPE_PAGE) &&
+                Contains(cm.linkUrl, "/target.html"),
+            "link menu: type %#x, linkUrl %s", cm.m.typeFlags, cm.linkUrl.c_str());
+      Check(Contains(cm.pageUrl, "/menu.html") && Contains(cm.frameUrl, "/menu.html"),
+            "link menu: pageUrl %s, frameUrl %s", cm.pageUrl.c_str(), cm.frameUrl.c_str());
+      Check(cm.m.x == 40 && cm.m.y == 35, "menu x/y match the mouse (%g,%g)", cm.m.x, cm.m.y);
+      c.MenuCommand(V, cm.m.requestId, DHANYA_CM_CANCEL);
+      c.Drain(0.3);
+    }
+
+    // A selection: double-click a word, then right-click it.
+    c.Mouse(V, DHANYA_MOUSE_MOVE, 60, 140, DHANYA_BUTTON_NONE, 0);
+    c.Mouse(V, DHANYA_MOUSE_DOWN, 60, 140, DHANYA_BUTTON_LEFT, 1);
+    c.Mouse(V, DHANYA_MOUSE_UP, 60, 140, DHANYA_BUTTON_LEFT, 1);
+    c.Mouse(V, DHANYA_MOUSE_DOWN, 60, 140, DHANYA_BUTTON_LEFT, 2);
+    c.Mouse(V, DHANYA_MOUSE_UP, 60, 140, DHANYA_BUTTON_LEFT, 2);
+    c.Drain(0.3);
+    m = c.OpenMenu(V, 60, 140);
+    if (Check(m != nullptr, "right-click on a selection sends ContextMenu")) {
+      ContextMenu cm = *m;
+      Check((cm.m.typeFlags & DHANYA_CM_TYPE_SELECTION) && cm.selection == "selectme" &&
+                (cm.m.editFlags & DHANYA_CM_EDIT_CAN_COPY) &&
+                !(cm.m.typeFlags & DHANYA_CM_TYPE_LINK),
+            "selection menu: type %#x, edit %#x, selection \"%s\"", cm.m.typeFlags,
+            cm.m.editFlags, cm.selection.c_str());
+      c.MenuCommand(V, cm.m.requestId, DHANYA_CM_CANCEL);
+      c.Drain(0.3);
+    }
+
+    // <input>: editable; select all, copy, then paste into the other input.
+    c.Click(V, 200, 245);
+    c.Drain(0.3);
+    m = c.OpenMenu(V, 200, 245);
+    if (Check(m != nullptr, "right-click on an <input> sends ContextMenu")) {
+      ContextMenu cm = *m;
+      Check((cm.m.typeFlags & DHANYA_CM_TYPE_EDITABLE) &&
+                (cm.m.editFlags & DHANYA_CM_EDIT_CAN_SELECT_ALL),
+            "input menu: type %#x, edit %#x (editable, can select all)", cm.m.typeFlags,
+            cm.m.editFlags);
+      c.MenuCommand(V, cm.m.requestId, DHANYA_CM_SELECT_ALL);
+      c.Drain(0.3);
+    }
+    m = c.OpenMenu(V, 200, 245);
+    if (Check(m != nullptr, "second menu on the <input>")) {
+      ContextMenu cm = *m;
+      Check(cm.selection == "copy me" && (cm.m.editFlags & DHANYA_CM_EDIT_CAN_COPY),
+            "select-all selected the field (selection \"%s\", edit %#x)",
+            cm.selection.c_str(), cm.m.editFlags);
+      c.MenuCommand(V, cm.m.requestId, DHANYA_CM_COPY);
+      c.Drain(0.3);
+    }
+    c.Click(V, 200, 345);
+    c.Drain(0.3);
+    m = c.OpenMenu(V, 200, 345);
+    if (Check(m != nullptr, "menu on the empty <input>")) {
+      ContextMenu cm = *m;
+      Check(cm.m.editFlags & DHANYA_CM_EDIT_CAN_PASTE, "clipboard has the copy (edit %#x)",
+            cm.m.editFlags);
+      c.MenuCommand(V, cm.m.requestId, DHANYA_CM_PASTE);
+      CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "pasted:copy me"; }, 5, "paste"),
+                  "copy + paste through the clipboard (title \"%s\")",
+                  c.View(V).title.c_str());
+    }
+
+    // Gecko's popup takes focus: edit commands must work while unfocused.
+    {
+      c.Click(V, 300, 245);
+      c.Drain(0.3);
+      m = c.OpenMenu(V, 300, 245);
+      if (Check(m != nullptr, "menu on #a for the unfocused case")) {
+        uint32_t id = m->m.requestId;
+        c.SendStruct(DHANYA_MSG_SET_FOCUS, V, DhanyaBool{0});
+        c.MenuCommand(V, id, DHANYA_CM_SELECT_ALL);
+        c.Drain(0.3);
+        c.SendStruct(DHANYA_MSG_SET_FOCUS, V, DhanyaBool{1});
+        c.Drain(0.2);
+      }
+      m = c.OpenMenu(V, 300, 245);
+      if (Check(m != nullptr, "second menu on #a")) {
+        Check(m->selection == "copy me", "unfocused SELECT_ALL worked (selection \"%s\")",
+              m->selection.c_str());
+        uint32_t id = m->m.requestId;
+        c.SendStruct(DHANYA_MSG_SET_FOCUS, V, DhanyaBool{0});
+        c.MenuCommand(V, id, DHANYA_CM_COPY);
+        c.Drain(0.3);
+        c.SendStruct(DHANYA_MSG_SET_FOCUS, V, DhanyaBool{1});
+        c.Drain(0.2);
+      }
+      c.Click(V, 400, 345);  // caret at the end of #b's "copy me"
+      c.Drain(0.3);
+      m = c.OpenMenu(V, 400, 345);
+      if (Check(m != nullptr, "menu on #b for the unfocused paste")) {
+        uint32_t id = m->m.requestId;
+        c.SendStruct(DHANYA_MSG_SET_FOCUS, V, DhanyaBool{0});
+        c.MenuCommand(V, id, DHANYA_CM_PASTE);
+        c.Drain(0.3);
+        c.SendStruct(DHANYA_MSG_SET_FOCUS, V, DhanyaBool{1});
+        CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "pasted:copy mecopy me"; }, 5,
+                              "unfocused paste"),
+                    "copy + paste while unfocused (title \"%s\")", c.View(V).title.c_str());
+      }
+    }
+
+    // An image: media type and srcUrl.
+    m = c.OpenMenu(V, 70, 470);
+    if (Check(m != nullptr, "right-click on an <img> sends ContextMenu")) {
+      Check((m->m.typeFlags & DHANYA_CM_TYPE_MEDIA) && m->m.mediaType == DHANYA_CM_MEDIA_IMAGE &&
+                m->srcUrl.compare(0, 15, "data:image/png;") == 0,
+            "image menu: type %#x, media %u, src %.30s", m->m.typeFlags, m->m.mediaType,
+            m->srcUrl.c_str());
+      c.MenuCommand(V, m->m.requestId, DHANYA_CM_CANCEL);
+      c.Drain(0.3);
+    }
+
+    // View source goes through NEW_WINDOW_REQUEST.
+    m = c.OpenMenu(V, 600, 600);
+    if (Check(m != nullptr, "menu for view-source")) {
+      c.mNewWindows.clear();
+      c.MenuCommand(V, m->m.requestId, DHANYA_CM_VIEW_SOURCE);
+      CHECK_AFTER(c.WaitFor([&] { return !c.mNewWindows.empty(); }, 5, "view-source request"),
+                  "VIEW_SOURCE sends NewWindowRequest");
+      if (!c.mNewWindows.empty()) {
+        NewWindow nw = c.mNewWindows.back();
+        Check(nw.url.compare(0, 12, "view-source:") == 0 && Contains(nw.url, "/menu.html") &&
+                  nw.disposition == "new-foreground-tab",
+              "  ... for %s (%s)", nw.url.c_str(), nw.disposition.c_str());
+        c.SendStruct(DHANYA_MSG_NEW_WINDOW_REPLY, V, DhanyaNewWindowReply{nw.requestId, 0, 0});
+        c.mNewWindows.clear();
+      }
+      c.Drain(0.3);
+    }
+
+    // The menu key and Shift+F10, as Gecko forwards them, with focus in #b.
+    {
+      c.Click(V, 400, 345);
+      c.Drain(0.3);
+      size_t before = c.mMenus.size();
+      c.Press(V, "ContextMenu", 93);
+      CHECK_AFTER(c.WaitFor([&] { return c.mMenus.size() > before; }, 5, "menu key"),
+                  "the ContextMenu key opens a menu");
+      if (c.mMenus.size() > before) {
+        const ContextMenu& cm = c.mMenus.back();
+        Check(cm.m.typeFlags & DHANYA_CM_TYPE_EDITABLE, "  ... for the focused <input> (type %#x)",
+              cm.m.typeFlags);
+        c.MenuCommand(V, cm.m.requestId, DHANYA_CM_CANCEL);
+        c.Drain(0.3);
+      }
+      before = c.mMenus.size();
+      c.Key(V, DHANYA_KEY_DOWN, "Shift", "ShiftLeft", 16, "", DHANYA_MOD_SHIFT);
+      c.Press(V, "F10", 121, DHANYA_MOD_SHIFT);
+      c.Key(V, DHANYA_KEY_UP, "Shift", "ShiftLeft", 16, "", 0);
+      CHECK_AFTER(c.WaitFor([&] { return c.mMenus.size() > before; }, 5, "Shift+F10"),
+                  "Shift+F10 opens a menu");
+      if (c.mMenus.size() > before) {
+        c.MenuCommand(V, c.mMenus.back().m.requestId, DHANYA_CM_CANCEL);
+        c.Drain(0.3);
+      }
+    }
+
+    // A menu left open is dropped on navigation, and a late answer is ignored.
+    m = c.OpenMenu(V, 600, 600);
+    if (Check(m != nullptr, "menu on the page background")) {
+      uint32_t id = m->m.requestId;
+      Check((m->m.typeFlags & DHANYA_CM_TYPE_PAGE) &&
+                !(m->m.typeFlags & (DHANYA_CM_TYPE_LINK | DHANYA_CM_TYPE_SELECTION |
+                                    DHANYA_CM_TYPE_EDITABLE | DHANYA_CM_TYPE_MEDIA)),
+            "page menu: type %#x", m->m.typeFlags);
+      c.mMenusClosed.clear();
+      c.SendStr(DHANYA_MSG_LOAD_URI, V, pages.Url("/target.html"));
+      CHECK_AFTER(c.WaitFor(
+                      [&] {
+                        return !c.mMenusClosed.empty() && c.View(V).title == "target" &&
+                               !c.View(V).loading;
+                      },
+                      15, "ContextMenuClosed"),
+                  "navigation drops the menu (ContextMenuClosed %u)",
+                  c.mMenusClosed.empty() ? 0 : c.mMenusClosed[0]);
+      Check(c.mMenusClosed.size() == 1 && c.mMenusClosed[0] == id,
+            "  ... for the open menu %u", id);
+      c.MenuCommand(V, id, DHANYA_CM_BACK);
+      c.Drain(1.0);
+      Check(Contains(c.View(V).url, "/target.html"), "a stale BACK is ignored (url %s)",
+            c.View(V).url.c_str());
+      // A real one works.
+      f0 = c.View(V).frames[0];
+      c.WaitFor([&] { return c.View(V).frames[0] > f0; }, 5, "target frame");
+      m = c.OpenMenu(V, 300, 300);
+      if (Check(m != nullptr, "menu on the target page")) {
+        c.MenuCommand(V, m->m.requestId, DHANYA_CM_BACK);
+        CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "menu-ready"; }, 10, "back"),
+                    "BACK from the menu (title \"%s\")", c.View(V).title.c_str());
+      }
+    }
+
+    // x/y stay CSS px at 2x.
+    if (!useShared) {
+      c.SendStruct(DHANYA_MSG_SET_SIZE, V, DhanyaSetSize{1024, 768, 2.0});
+      c.WaitFor([&] { return c.View(V).shm[0].w == 2048; }, 15, "2048x1536");
+      c.Drain(0.3);
+      m = c.OpenMenu(V, 40, 35);
+      if (Check(m != nullptr, "menu at 2x")) {
+        Check(m->m.x == 40 && m->m.y == 35 && (m->m.typeFlags & DHANYA_CM_TYPE_LINK),
+              "at 2x the menu is at the mouse's CSS px (%g,%g, type %#x)", m->m.x, m->m.y,
+              m->m.typeFlags);
+        // Hiding the view drops it.
+        c.mMenusClosed.clear();
+        c.SendStruct(DHANYA_MSG_SET_ACTIVE, V, DhanyaBool{0});
+        CHECK_AFTER(c.WaitFor([&] { return !c.mMenusClosed.empty(); }, 5, "closed on hide"),
+                    "SetActive(false) drops the menu");
+        c.SendStruct(DHANYA_MSG_SET_ACTIVE, V, DhanyaBool{1});
+      }
+      c.SendStruct(DHANYA_MSG_SET_SIZE, V, DhanyaSetSize{1024, 768, 1.0});
+      c.WaitFor([&] { return c.View(V).shm[0].w == 1024; }, 15, "1024x768 again");
+    }
+  }
+
+  // 7c. DevTools: one more windowless view, Gecko's id.
+  {
+    auto showDevTools = [&](uint32_t aInspected, uint32_t aId, double aX, double aY) {
+      DhanyaShowDevTools d{};
+      d.cssWidth = 900;
+      d.cssHeight = 500;
+      d.devicePixelRatio = 1.0;
+      d.inspectX = aX;
+      d.inspectY = aY;
+      d.devtoolsViewId = aId;
+      d.wantsShared = useShared;
+      d.frameRate = 60;
+      c.SendStruct(DHANYA_MSG_SHOW_DEVTOOLS, aInspected, d);
+    };
+    Check(c.mCaps & DHANYA_CAP_DEVTOOLS, "HelloReply advertises DevTools (capabilities %#x)",
+          c.mCaps);
+    const uint32_t D = 40;
+    showDevTools(V, D, DHANYA_DEVTOOLS_NO_POINT, DHANYA_DEVTOOLS_NO_POINT);
+    CHECK_AFTER(c.WaitFor([&] { return c.View(D).created; }, 20, "DevTools ViewCreated"),
+                "ShowDevTools: ViewCreated for DevTools view %u", D);
+    CHECK_AFTER(c.WaitFor([&] { return c.View(D).frames[0] > 0; }, 20, "DevTools frames"),
+                "DevTools view sends frames (%d)", c.View(D).frames[0]);
+    if (!useShared) {
+      Check(c.View(D).shm[0].w == 900 && c.View(D).shm[0].h == 500,
+            "DevTools frames have its own size (%dx%d)", c.View(D).shm[0].w,
+            c.View(D).shm[0].h);
+    }
+    // The frontend takes a moment to draw its panels.
+    c.WaitFor([&] { return DistinctColors(c.View(D).lastFrame) > 8; }, 15, "DevTools UI");
+    c.Drain(1.0);
+    DumpFrame(c, D, "devtools.png");
+    Check(Contains(c.View(D).url, "devtools://"), "DevTools view url %s",
+          c.View(D).url.substr(0, 80).c_str());
+    Check(!c.View(V).closed && c.View(V).rendererGone < 0, "the inspected view is untouched");
+
+    // Input reaches DevTools: a click and a resize repaint it.
+    int f0 = c.View(D).frames[0];
+    c.SendStruct(DHANYA_MSG_SET_FOCUS, D, DhanyaBool{1});
+    c.Click(D, 200, 15);
+    c.SendStruct(DHANYA_MSG_SET_SIZE, D, DhanyaSetSize{700, 400, 1.0});
+    CHECK_AFTER(c.WaitFor(
+                    [&] {
+                      return c.View(D).frames[0] > f0 &&
+                             (useShared || c.View(D).shm[0].w == 700);
+                    },
+                    10, "DevTools resize"),
+                "DevTools takes input and SetSize (%dx%d)", c.View(D).shm[0].w,
+                c.View(D).shm[0].h);
+    c.SendStruct(DHANYA_MSG_SET_FOCUS, D, DhanyaBool{0});
+
+    // Again, with a point: no second view, the open one inspects.
+    showDevTools(V, D + 1, 40, 35);
+    c.Drain(1.0);
+    Check(!c.View(D + 1).created && !c.View(D).closed,
+          "a second ShowDevTools reuses the open DevTools");
+
+    c.Send(DHANYA_MSG_CLOSE_DEVTOOLS, V);
+    CHECK_AFTER(c.WaitFor([&] { return c.View(D).closed; }, 10, "DevTools closed"),
+                "CloseDevTools: ViewClosed for the DevTools view");
+    c.Drain(0.5);
+    Check(!c.View(V).closed, "  ... and the inspected view stays");
+
+    // Reopen with a new id; it inspects a point right away.
+    showDevTools(V, D + 2, 40, 35);
+    CHECK_AFTER(c.WaitFor([&] { return c.View(D + 2).created && c.View(D + 2).frames[0] > 0; },
+                          20, "DevTools again"),
+                "DevTools opens again after closing (view %u)", D + 2);
+    // CLOSE_VIEW on the DevTools id closes it too, with no ViewClosed.
+    c.Send(DHANYA_MSG_CLOSE_VIEW, D + 2);
+    c.Drain(1.0);
+    Check(!c.View(D + 2).closed, "CloseView(devtools) sends no ViewClosed");
+    showDevTools(V, D + 3, DHANYA_DEVTOOLS_NO_POINT, DHANYA_DEVTOOLS_NO_POINT);
+    CHECK_AFTER(c.WaitFor([&] { return c.View(D + 3).created; }, 20, "DevTools after CloseView"),
+                "  ... and DevTools opens again after it");
+
+    // Closing the inspected view takes DevTools with it.
+    const uint32_t I = 50;
+    c.CreateView(I, pages.Url("/menu.html"), 600, 400, 1.0, 0, DHANYA_CONTEXT_PRIVATE, useShared);
+    c.WaitFor([&] { return c.View(I).created && c.View(I).title == "menu-ready"; }, 20,
+              "private view for DevTools");
+    showDevTools(I, I + 1, DHANYA_DEVTOOLS_NO_POINT, DHANYA_DEVTOOLS_NO_POINT);
+    CHECK_AFTER(c.WaitFor([&] { return c.View(I + 1).created && c.View(I + 1).frames[0] > 0; },
+                          20, "private DevTools"),
+                "DevTools for a private view");
+    c.Send(DHANYA_MSG_CLOSE_VIEW, I);
+    CHECK_AFTER(c.WaitFor([&] { return c.View(I + 1).closed; }, 10, "DevTools follows"),
+                "closing the inspected view closes its DevTools (ViewClosed)");
+    // DevTools of view V (D+3) is still open; it goes at Shutdown.
+  }
+
+  // 8. New windows: window.open keeps its opener.
+  int framesBefore = c.View(V).frames[0];
+  c.SendStr(DHANYA_MSG_LOAD_URI, V, pages.Url("/opener.html"));
+  // Input before the page's first frame is dropped by Chromium.
+  c.WaitFor([&] {
+    return c.View(V).title == "opener" && !c.View(V).loading &&
+           c.View(V).frames[0] > framesBefore;
+  }, 30, "opener page painted");
+  c.mNewWindows.clear();
+  // Chromium holds input until the new page's first contentful paint, which
+  // can trail the first frame; retry the click a few times.
+  bool requested = false;
+  for (int attempt = 0; attempt < 5 && !requested; ++attempt) {
+    c.Click(V, 100, 100);
+    requested = c.WaitFor([&] { return !c.mNewWindows.empty(); }, 2, "NewWindowRequest");
+  }
+  Check(requested, "window.open sends NewWindowRequest");
+  if (!c.mNewWindows.empty()) {
+    NewWindow nw = c.mNewWindows.back();
+    Check(nw.gesture && nw.opener == V, "request has the opener and a user gesture");
+    const uint32_t P = 7;
+    c.SendStruct(DHANYA_MSG_NEW_WINDOW_REPLY, V, DhanyaNewWindowReply{nw.requestId, 1, P});
+    CHECK_AFTER(c.WaitFor([&] { return c.View(P).created; }, 10, "adopted view"),
+          "adopted window becomes view %u", P);
+    c.SendStruct(DHANYA_MSG_SET_SIZE, P, DhanyaSetSize{640, 480, 1.0});
+    CHECK_AFTER(c.WaitFor([&] { return c.View(P).title == "child-of-opener"; }, 10,
+                    "child title"),
+          "opener scripted the adopted window (title \"%s\")", c.View(P).title.c_str());
+    CHECK_AFTER(c.WaitFor([&] { return c.View(P).frames[0] > 0; }, 10, "adopted frames"),
+          "adopted window paints");
+    c.Send(DHANYA_MSG_CLOSE_VIEW, P);
+
+    // Deny closes it again.
+    c.mNewWindows.clear();
+    c.Click(V, 100, 100);
+    if (c.WaitFor([&] { return !c.mNewWindows.empty(); }, 10, "second request")) {
+      c.SendStruct(DHANYA_MSG_NEW_WINDOW_REPLY, V,
+                   DhanyaNewWindowReply{c.mNewWindows.back().requestId, 0, 0});
+      c.Drain(1.0);
+      Check(!c.View(8).created, "denied window is not created");
+    }
+  }
+
+  // 9. Containers and private browsing.
+  if (!offline) {
+    c.CreateView(2, "https://example.com/", 800, 600, 1.0, 5, 0, useShared);
+    c.CreateView(3, "https://example.com/", 800, 600, 1.0, 0, DHANYA_CONTEXT_PRIVATE,
+                 useShared);
+    CHECK_AFTER(c.WaitFor([&] {
+            return c.View(2).title == "Example Domain" && c.View(3).title == "Example Domain";
+          }, 60, "container views"),
+          "container (ctx 5) and private views load");
+    struct stat st;
+    Check(stat((root + "/ctx-5").c_str(), &st) == 0 && S_ISDIR(st.st_mode),
+          "container data in %s/ctx-5", root.c_str());
+    c.Send(DHANYA_MSG_CLOSE_VIEW, 2);
+    c.Send(DHANYA_MSG_CLOSE_VIEW, 3);
+  }
+
+  // 9b. A private context keeps cookies while used, and starts empty again
+  // once its last view is gone.
+  {
+    c.CreateView(4, pages.Url("/cookie.html"), 400, 300, 1.0, 0, DHANYA_CONTEXT_PRIVATE,
+                 false);
+    CHECK_AFTER(c.WaitFor([&] { return c.View(4).title == "cookie:"; }, 30, "cookie page"),
+                "private view starts without cookies (title \"%s\")",
+                c.View(4).title.c_str());
+    c.Send(DHANYA_MSG_RELOAD, 4, [&](DhanyaWriter& w) {
+      DhanyaReload rl{0};
+      dhanya_write_struct(&w, &rl);
+    });
+    CHECK_AFTER(c.WaitFor([&] { return c.View(4).title == "cookie:p=1"; }, 30, "cookie kept"),
+                "private view keeps its cookie across a reload (title \"%s\")",
+                c.View(4).title.c_str());
+    c.Send(DHANYA_MSG_CLOSE_VIEW, 4);
+    c.Drain(0.5);
+    c.CreateView(5, pages.Url("/cookie.html"), 400, 300, 1.0, 0, DHANYA_CONTEXT_PRIVATE,
+                 false);
+    CHECK_AFTER(c.WaitFor([&] { return Contains(c.View(5).title, "cookie:"); }, 30,
+                          "second private view"),
+                "a new private session has no cookies (title \"%s\")",
+                c.View(5).title.c_str());
+    Check(c.View(5).title == "cookie:", "  ... and the title is exactly \"cookie:\"");
+    c.Send(DHANYA_MSG_CLOSE_VIEW, 5);
+  }
+
+  // 10. Backpressure: stop acking while the page animates.
+  c.SendStr(DHANYA_MSG_LOAD_URI, V, pages.Url("/animated.html"));
+  c.WaitFor([&] { return c.View(V).title == "animated" && !c.View(V).loading; }, 30,
+            "animated page");
+  c.Drain(0.5);
+  c.mAutoAck = false;
+  c.mHeldAcks.clear();
+  int before = c.View(V).frames[0];
+  c.Drain(1.5);
+  int sent = c.View(V).frames[0] - before;
+  int limit = useShared ? int(DHANYA_DMABUF_RING) : 2;
+  Check(sent >= 1 && sent <= limit, "no ack: host sent %d frame(s), at most %d", sent, limit);
+  if (!c.mHeldAcks.empty()) {
+    before = c.View(V).frames[0];
+    c.Ack(c.mHeldAcks.front());
+    c.mHeldAcks.erase(c.mHeldAcks.begin());
+    CHECK_AFTER(c.WaitFor([&] { return c.View(V).frames[0] > before; }, 3, "frame after ack"),
+          "an ack releases the held frame");
+  }
+  c.mAutoAck = true;
+  for (const PendingAck& a : c.mHeldAcks) c.Ack(a);
+  c.mHeldAcks.clear();
+  c.Drain(0.5);
+
+  // 11. The renderer: sandboxed, and its death is reported.
+  {
+    std::vector<pid_t> renderers = FindDescendants(c.Pid(), "--type=renderer");
+    Check(!renderers.empty(), "found %zu renderer process(es)", renderers.size());
+    if (!renderers.empty()) {
+      std::string seccomp = StatusField(renderers[0], "Seccomp");
+      std::string nnp = StatusField(renderers[0], "NoNewPrivs");
+      Check(seccomp == "2", "renderer %d runs under seccomp-bpf (Seccomp: %s, "
+            "NoNewPrivs: %s)", renderers[0], seccomp.c_str(), nnp.c_str());
+      char a[64] = {0}, b[64] = {0};
+      readlink(("/proc/" + std::to_string(c.Pid()) + "/ns/pid").c_str(), a, 63);
+      readlink(("/proc/" + std::to_string(renderers[0]) + "/ns/pid").c_str(), b, 63);
+      Check(strcmp(a, b) != 0, "renderer has its own PID namespace (%s vs %s)", b, a);
+      for (pid_t p : renderers) kill(p, SIGKILL);
+      CHECK_AFTER(c.WaitFor([&] { return c.View(V).rendererGone >= 0; }, 10, "RendererGone"),
+            "killing the renderer sends RendererGone (status %d)", c.View(V).rendererGone);
+      Check(c.View(V).rendererGone == DHANYA_RENDERER_KILLED ||
+                c.View(V).rendererGone == DHANYA_RENDERER_CRASHED,
+            "status is killed/crashed");
+      c.View(V).title.clear();
+      c.Send(DHANYA_MSG_RELOAD, V, [&](DhanyaWriter& w) {
+        DhanyaReload rl{0};
+        dhanya_write_struct(&w, &rl);
+      });
+      CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "animated"; }, 30, "reload"),
+            "Reload brings the page back after the crash");
+    }
+  }
+
+  // 12. Shutdown.
+  {
+    c.Send(DHANYA_MSG_SHUTDOWN, 0);
+    double elapsed = 0;
+    int code = WaitExit(c.Pid(), 5, &elapsed);
+    Check(code == 0, "Shutdown: host exited with %d after %.0f ms", code, elapsed * 1000);
+    if (code < 0) kill(c.Pid(), SIGKILL);
+    c.CloseSocket();
+  }
+
+  // 13. EOF: Gecko going away takes the host with it.
+  {
+    Client c2;
+    std::string root2 = root + "-eof";
+    if (c2.Spawn(host, root2, ozone)) {
+      c2.Send(DHANYA_MSG_HELLO, 0, [&](DhanyaWriter& w) {
+        dhanya_write_struct(&w, &hello);
+        dhanya_write_cstr(&w, "eof-test");
+      });
+      c2.WaitFor([&] { return c2.mHello; }, 30, "HelloReply (2)");
+      c2.CreateView(1, DataUrl("<title>eof</title>"), 400, 300, 1, 0, 0, false);
+      c2.WaitFor([&] { return c2.View(1).title == "eof"; }, 30, "eof page");
+      std::vector<pid_t> helpers = FindDescendants(c2.Pid(), "dhanya-cef-helper");
+      c2.CloseSocket();
+      double elapsed = 0;
+      int code = WaitExit(c2.Pid(), 8, &elapsed);
+      Check(code == 0, "EOF: host exited with %d after %.0f ms", code, elapsed * 1000);
+      if (code < 0) kill(c2.Pid(), SIGKILL);
+      size_t alive = 0;
+      for (int tries = 0; tries < 20; ++tries) {
+        alive = 0;
+        for (pid_t p : helpers) alive += kill(p, 0) == 0;
+        if (!alive) break;
+        usleep(100000);
+      }
+      Check(!helpers.empty() && alive == 0,
+            "all %zu helper processes are gone after the host exits", helpers.size());
+    }
+  }
+
+  printf("\n%d/%d checks passed\n", gChecks - gFailures, gChecks);
+  return gFailures ? 1 : 0;
+}

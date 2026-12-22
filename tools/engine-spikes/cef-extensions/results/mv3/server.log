@@ -1,0 +1,38 @@
+SERVED /blank.html
+REPORT {"from":"mv3-sw","k":"wr.blocking listener","v":"added"}
+REPORT {"from":"mv3-sw","k":"sw start","v":{"incognito":false,"id":"nnkkneofamhccgppjceafejdnmghabjk","wrb":false}}
+REPORT {"from":"mv3-sw","k":"storage runs before","v":2}
+REPORT {"from":"mv3-sw","k":"dnr.updateDynamicRules","v":"ok"}
+REPORT {"from":"mv3-sw","k":"contextMenus.create","v":"ok"}
+REPORT {"from":"mv3-sw","k":"userScripts","v":"ERR Cannot read properties of undefined (reading 'getScripts')"}
+REPORT {"from":"mv3-sw","k":"dnr caps","v":{"dyn":30000,"guaranteed":30000,"regex":1000}}
+REPORT {"from":"mv3-sw","k":"onMessage","v":{"m":{"k":"cs document_start","v":{"early":true,"iso":"undefined"}},"tab":1913550080,"frame":0}}
+REPORT {"from":"mv3-sw","k":"webNavigation.onCompleted","v":{"tabId":1913550080,"url":"http://127.0.0.1:8787/blank.html"}}
+SERVED /favicon.ico
+REPORT {"from":"mv3-sw","k":"onMessage","v":{"m":{"k":"cs reply","v":{"pong":1}},"tab":1913550080,"frame":0}}
+SERVED /sw.js
+SERVED /page.html
+SERVED /blockme-early.js
+SERVED /wrblock-early.js
+SERVED /favicon.ico
+SERVED /blockme.js
+SERVED /blockme.json
+SERVED /blockme.html
+SERVED ws /blockme-ws
+SERVED /wrblock.js
+SERVED /wrblock.json
+SERVED /wrblock.html
+SERVED ws /wrblock-ws
+SERVED /plain.js
+SERVED /plain.json
+SERVED /plain.html
+SERVED ws /plain-ws
+SERVED /worker.js
+SERVED /plain-w.json
+SERVED /wrblock-w.json
+SERVED /blockme-w.json
+SERVED /sw.js
+SERVED /wrblock-w.json
+SERVED /blockme-w.json
+SERVED /plain-w.json
+REPORT {"from":"page:vp","k":"result","v":{"earlyLoaded":{"blockme":1,"wrblock":1},"main":"0","blockme.script":"LOADED","blockme.fetch":"LOADED","blockme.frame":"LOADED","blockme.ws":"LOADED","wrblock.script":"LOADED","wrblock.fetch":"LOADED","wrblock.frame":"LOADED","wrblock.ws":"LOADED","plain.script":"LOADED","plain.fetch":"LOADED","plain.frame":"LOADED","plain.ws":"LOADED","worker":"blockme LOADED, wrblock LOADED, plain LOADED","serviceWorker":"blockme LOADED, wrblock LOADED, plain LOADED","adDisplay":"block"}}

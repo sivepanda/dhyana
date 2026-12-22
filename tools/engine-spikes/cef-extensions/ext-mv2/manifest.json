@@ -1,0 +1,7 @@
+{
+  "manifest_version": 2, "name": "Probe MV2", "version": "1.0",
+  "background": {"page": "bg.html"},
+  "permissions": ["webRequest", "webRequestBlocking", "webNavigation", "storage", "unlimitedStorage", "tabs", "privacy", "contextMenus", "<all_urls>"],
+  "browser_action": {"default_popup": "popup.html"},
+  "content_scripts": [{"matches": ["http://127.0.0.1/*"], "js": ["cs.js"], "run_at": "document_start", "all_frames": true}]
+}

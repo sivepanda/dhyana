@@ -1,0 +1,29 @@
+SERVED /files/update.xml
+SERVED /page.html
+SERVED /files/ext.crx
+SERVED /blockme-early.js
+SERVED /wrblock-early.js
+SERVED /favicon.ico
+REPORT {"from":"mv3-policy","k":"start","v":["storage","webRequest","webRequestBlocking"]}
+REPORT {"from":"mv3-policy","k":"self","v":"admin"}
+SERVED /blockme.js
+SERVED /blockme.json
+SERVED /blockme.html
+SERVED ws /blockme-ws
+REPORT {"from":"mv3-policy","k":"cancelled","v":{"u":"http://127.0.0.1:8787/wrblock.js","tabId":1369729281}}
+REPORT {"from":"mv3-policy","k":"cancelled","v":{"u":"http://127.0.0.1:8787/wrblock.json","tabId":1369729281}}
+REPORT {"from":"mv3-policy","k":"cancelled","v":{"u":"http://127.0.0.1:8787/wrblock.html","tabId":1369729281}}
+REPORT {"from":"mv3-policy","k":"cancelled","v":{"u":"ws://127.0.0.1:8787/wrblock-ws","tabId":1369729281}}
+SERVED /plain.js
+SERVED /plain.json
+SERVED /plain.html
+SERVED ws /plain-ws
+SERVED /worker.js
+SERVED /blockme-w.json
+REPORT {"from":"mv3-policy","k":"cancelled","v":{"u":"http://127.0.0.1:8787/wrblock-w.json","tabId":1369729281}}
+SERVED /plain-w.json
+SERVED /sw.js
+SERVED /blockme-w.json
+REPORT {"from":"mv3-policy","k":"cancelled","v":{"u":"http://127.0.0.1:8787/wrblock-w.json","tabId":-1}}
+SERVED /plain-w.json
+REPORT {"from":"page:v0","k":"result","v":{"earlyLoaded":{"blockme":1,"wrblock":1},"main":"0","blockme.script":"LOADED","blockme.fetch":"LOADED","blockme.frame":"LOADED","blockme.ws":"LOADED","wrblock.script":"blocked","wrblock.fetch":"blocked","wrblock.frame":"blocked","wrblock.ws":"blocked","plain.script":"LOADED","plain.fetch":"LOADED","plain.frame":"LOADED","plain.ws":"LOADED","worker":"blockme LOADED, wrblock blocked, plain LOADED","serviceWorker":"blockme LOADED, wrblock blocked, plain LOADED","adDisplay":"block"}}

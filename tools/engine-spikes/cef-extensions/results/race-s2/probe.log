@@ -1,0 +1,24 @@
+[    136] INIT 136 ms
+[    148] VIEW 0:http://127.0.0.1:8787/page.html?v0 created id=1 style=2 windowless=1
+[160483:160483:1222/155812.212912:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.Properties.Get: object_path= /org/freedesktop/portal/desktop: org.freedesktop.DBus.Error.InvalidArgs: No such interface “org.freedesktop.portal.Secret”
+[    194] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=0 http://127.0.0.1:8787/page.html?v0
+[    223] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=3 http://127.0.0.1:8787/wrblock-early.js
+[    277] VIEW 0:http://127.0.0.1:8787/page.html?v0 loaded http://127.0.0.1:8787/page.html?v0 status=200
+[    280] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=12 http://127.0.0.1:8787/favicon.ico
+[    335] VIEW 0:http://127.0.0.1:8787/page.html?v0 paint #1 800x600 content
+Fontconfig error: Cannot load default config file: File not found
+[   1804] VIEW 0:http://127.0.0.1:8787/page.html?v0 error -20 ERR_BLOCKED_BY_CLIENT http://127.0.0.1:8787/blockme.html
+[   1833] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=3 http://127.0.0.1:8787/wrblock.js
+[   1838] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/wrblock.json
+[   1844] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=1 http://127.0.0.1:8787/wrblock.html
+[   1865] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=3 http://127.0.0.1:8787/plain.js
+[   1912] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/plain.json
+[   1929] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=1 http://127.0.0.1:8787/plain.html
+[   1947] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=9 http://127.0.0.1:8787/worker.js
+[   1996] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/wrblock-w.json
+[   1996] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/plain-w.json
+[   2051] CTXREQ type=13 init=http://127.0.0.1:8787 http://127.0.0.1:8787/wrblock-w.json
+[   2052] CTXREQ type=13 init=http://127.0.0.1:8787 http://127.0.0.1:8787/plain-w.json
+[   2057] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/report
+[   5137] END
+exit 0

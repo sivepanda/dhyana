@@ -1,0 +1,25 @@
+<!doctype html><title>Probe page</title><div id=ad style="height:40px;background:red">AD</div>
+<script>window.E = {};</script>
+<script src="/blockme-early.js" onload="E.blockme=1" onerror="E.blockme=0"></script>
+<script src="/wrblock-early.js" onload="E.wrblock=1" onerror="E.wrblock=0"></script>
+<script>
+const R = {earlyLoaded: E, main: document.documentElement.dataset.main || "0"};
+const q = location.search.slice(1) || "v";
+const say = v => fetch("/report", {method: "POST", body: JSON.stringify({from: "page:" + q, k: "result", v})});
+const scr = u => new Promise(r => { const s = document.createElement("script"); s.src = u; s.onload = () => r("LOADED"); s.onerror = () => r("blocked"); document.head.append(s); });
+const xhr = u => fetch(u).then(() => "LOADED", () => "blocked");
+const ws = u => new Promise(r => { const w = new WebSocket(u); w.onopen = () => { r("LOADED"); w.close(); }; w.onerror = () => r("blocked"); });
+const frm = u => new Promise(r => { const f = document.createElement("iframe"); f.src = u; f.onload = () => { try { r(f.contentDocument?.body?.innerText.includes("FRAMEOK") ? "LOADED" : "blocked"); } catch { r("blocked"); } }; document.body.append(f); });
+const wrk = () => new Promise(r => { const w = new Worker("/worker.js"); w.onmessage = e => r(e.data); w.onerror = () => r("worker refused"); });
+const sw = async () => { try { const reg = await navigator.serviceWorker.register("/sw.js"); await navigator.serviceWorker.ready; const w = reg.active; return await new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = e => r(e.data); w.postMessage(1, [c.port2]); setTimeout(() => r("timeout"), 3000); }); } catch (e) { return "ERR " + e.message; } };
+onload = async () => {
+  await new Promise(r => setTimeout(r, 1500));
+  for (const p of ["blockme", "wrblock", "plain"]) {
+    R[p + ".script"] = await scr(`/${p}.js`); R[p + ".fetch"] = await xhr(`/${p}.json`);
+    R[p + ".frame"] = await frm(`/${p}.html`); R[p + ".ws"] = await ws(`ws://127.0.0.1:8787/${p}-ws`);
+  }
+  R.worker = await wrk(); R.serviceWorker = await sw();
+  R.adDisplay = getComputedStyle(document.getElementById("ad")).display;
+  say(R);
+};
+</script>

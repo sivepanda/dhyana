@@ -1,0 +1,51 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "nsISupports.idl"
+
+/**
+ * @brief Events from an engine view. Implemented in JS by
+ * <zen-engine-browser>; engines call it on the main thread. A JS delegate
+ * may leave out methods it doesn't need; engines ignore the failure.
+ *
+ * Nullable strings are void strings in C++ and null in JS.
+ *
+ * Frames (onFrame in the spec) are delivered in C++ only and are not part of
+ * this interface. JS gets onFirstPaint instead.
+ */
+[scriptable, uuid(b0308f3d-c661-4bb1-84c8-29e9520fe19b)]
+interface nsIZenEngineViewDelegate : nsISupports {
+  /** @brief The first frame of the view has been drawn. */
+  void onFirstPaint();
+
+  void onURLChanged(in AUTF8String url, in boolean isSameDocument);
+  void onTitleChanged(in AString title);
+  void onFaviconChanged(in Array<AUTF8String> urls);
+  void onLoadingStateChanged(in boolean loading, in boolean canGoBack,
+                             in boolean canGoForward);
+
+  /** @param progress From 0.0 to 1.0. */
+  void onLoadProgress(in double progress);
+  void onLoadError(in long code, in AUTF8String url, in AString text);
+
+  /** @param cursor A CSS cursor keyword, e.g. "pointer". */
+  void onCursorChanged(in ACString cursor);
+
+  /** @param text The link-hover URL; null clears it. */
+  void onStatusMessage(in AString text);
+
+  /** @brief Drives the tab sound indicator. */
+  void onAudioStateChanged(in boolean playing);
+
+  // UI the engine needs from the browser. Returns a Promise so the browser
+  // can show its own UI first. Later requests (JS dialogs, file and device
+  // choosers, permissions, downloads, context menu, sign-in handoff) follow
+  // this pattern on a separate delegate interface.
+
+  /**
+   * @param req { url: string, disposition: string, userGesture: boolean }
+   * @returns Promise<"tab" | "popup" | "deny">
+   */
+  [implicit_jscontext] Promise onNewWindowRequest(in jsval req);
+};

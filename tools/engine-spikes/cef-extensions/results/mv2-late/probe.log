@@ -1,0 +1,25 @@
+[    133] INIT 133 ms
+[    163] VIEW 0:http://127.0.0.1:8787/blank.html created id=1 style=2 windowless=1
+[51076:51076:1222/155544.439632:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.Properties.Get: object_path= /org/freedesktop/portal/desktop: org.freedesktop.DBus.Error.InvalidArgs: No such interface “org.freedesktop.portal.Secret”
+[    191] CEFREQ 0:http://127.0.0.1:8787/blank.html type=0 http://127.0.0.1:8787/blank.html
+[    211] VIEW 0:http://127.0.0.1:8787/blank.html loaded http://127.0.0.1:8787/blank.html status=200
+[    213] CEFREQ 0:http://127.0.0.1:8787/blank.html type=12 http://127.0.0.1:8787/favicon.ico
+[    260] VIEW 0:http://127.0.0.1:8787/blank.html paint #1 800x600 content
+[51076:51076:1222/155546.440633:ERROR:cef/libcef/browser/browser_info_manager.cc:853] Timeout of new browser info response for frame 6-AFDACCD085518D85B47E0266D6EE68C7 (has_rfh=1)
+[   2198] VIEW 0:http://127.0.0.1:8787/blank.html console Uncaught (in promise) Error: Could not establish connection. Receiving end does not exist.
+[   5136] VIEW 0:http://127.0.0.1:8787/page.html?late created id=2 style=2 windowless=1
+[   5141] CEFREQ 0:http://127.0.0.1:8787/page.html?late type=0 http://127.0.0.1:8787/page.html?late
+[   5156] VIEW 0:http://127.0.0.1:8787/page.html?late loaded http://127.0.0.1:8787/page.html?late status=200
+[   5156] CEFREQ 0:http://127.0.0.1:8787/page.html?late type=12 http://127.0.0.1:8787/favicon.ico
+[   5180] VIEW 0:http://127.0.0.1:8787/page.html?late paint #1 800x600 content
+Fontconfig error: Cannot load default config file: File not found
+[   6680] VIEW 0:http://127.0.0.1:8787/page.html?late error -20 ERR_BLOCKED_BY_CLIENT http://127.0.0.1:8787/blockme.html
+[   6730] VIEW 0:http://127.0.0.1:8787/page.html?late error -20 ERR_BLOCKED_BY_CLIENT http://127.0.0.1:8787/wrblock.html
+[   6741] CEFREQ 0:http://127.0.0.1:8787/page.html?late type=3 http://127.0.0.1:8787/plain.js
+[   6752] CEFREQ 0:http://127.0.0.1:8787/page.html?late type=13 http://127.0.0.1:8787/plain.json
+[   6762] CEFREQ 0:http://127.0.0.1:8787/page.html?late type=1 http://127.0.0.1:8787/plain.html
+[   6777] VIEW 0:http://127.0.0.1:8787/page.html?late console Creating a worker from 'http://127.0.0.1:8787/worker.js' violates the following Content Security Policy directive: "worker-src 'none'". The action has been blocked.
+[   6777] VIEW 0:http://127.0.0.1:8787/page.html?late console Creating a worker from 'http://127.0.0.1:8787/sw.js' violates the following Content Security Policy directive: "worker-src 'none'". The action has been blocked.
+[   6778] CEFREQ 0:http://127.0.0.1:8787/page.html?late type=13 http://127.0.0.1:8787/report
+[  15133] END
+exit 0

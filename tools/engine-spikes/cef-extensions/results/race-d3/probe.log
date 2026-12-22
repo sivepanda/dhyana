@@ -1,0 +1,57 @@
+[    129] INIT 129 ms
+[    148] VIEW 0:http://127.0.0.1:8787/page.html?v0 created id=1 style=2 windowless=1
+[165037:165037:1222/155818.025012:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.Properties.Get: object_path= /org/freedesktop/portal/desktop: org.freedesktop.DBus.Error.InvalidArgs: No such interface “org.freedesktop.portal.Secret”
+[    179] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=0 http://127.0.0.1:8787/page.html?v0
+[    209] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=3 http://127.0.0.1:8787/blockme-early.js
+[    209] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=3 http://127.0.0.1:8787/wrblock-early.js
+[    224] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    224] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    226] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    230] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    230] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    231] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    233] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    233] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    233] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    258] VIEW 0:http://127.0.0.1:8787/page.html?v0 loaded http://127.0.0.1:8787/page.html?v0 status=200
+[    259] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    262] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=12 http://127.0.0.1:8787/favicon.ico
+[    265] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    266] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    269] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    270] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    271] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    276] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    277] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    278] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    280] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    281] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    282] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    283] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    284] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    286] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[    297] VIEW 0:http://127.0.0.1:8787/page.html?v0 paint #1 800x600 content
+[   1776] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   1786] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   1786] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+Fontconfig error: Cannot load default config file: File not found
+[   1795] VIEW 0:http://127.0.0.1:8787/page.html?v0 error -20 ERR_BLOCKED_BY_CLIENT http://127.0.0.1:8787/blockme.html
+[   1831] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   1834] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=3 http://127.0.0.1:8787/wrblock.js
+[   1839] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/wrblock.json
+[   1846] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=1 http://127.0.0.1:8787/wrblock.html
+[   1864] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   1868] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=3 http://127.0.0.1:8787/plain.js
+[   1915] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/plain.json
+[   1927] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=1 http://127.0.0.1:8787/plain.html
+[   1945] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   1948] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=9 http://127.0.0.1:8787/worker.js
+[   1994] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   1994] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/wrblock-w.json
+[   1994] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/plain-w.json
+[   2012] CTXREQ type=13 init=http://127.0.0.1:8787 http://127.0.0.1:8787/wrblock-w.json
+[   2012] CTXREQ type=13 init=http://127.0.0.1:8787 http://127.0.0.1:8787/plain-w.json
+[   2013] CTXREQ type=13 init=chrome-extension://nnkkneofamhccgppjceafejdnmghabjk http://127.0.0.1:8787/report
+[   2018] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/report
+[   5132] END
+exit 0

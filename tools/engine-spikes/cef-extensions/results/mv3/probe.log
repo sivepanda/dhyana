@@ -1,0 +1,30 @@
+[     79] INIT 79 ms
+[     91] VIEW 0:http://127.0.0.1:8787/blank.html created id=1 style=2 windowless=1
+[51082:51082:1222/155544.313523:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.Properties.Get: object_path= /org/freedesktop/portal/desktop: org.freedesktop.DBus.Error.InvalidArgs: No such interface “org.freedesktop.portal.Secret”
+[    113] CEFREQ 0:http://127.0.0.1:8787/blank.html type=0 http://127.0.0.1:8787/blank.html
+[    163] VIEW 0:http://127.0.0.1:8787/blank.html loaded http://127.0.0.1:8787/blank.html status=200
+[    165] CEFREQ 0:http://127.0.0.1:8787/blank.html type=12 http://127.0.0.1:8787/favicon.ico
+[    227] VIEW 0:http://127.0.0.1:8787/blank.html paint #1 800x600 content
+[   5083] VIEW p:http://127.0.0.1:8787/page.html?vp created id=2 style=2 windowless=1
+[   5087] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=0 http://127.0.0.1:8787/page.html?vp
+[   5106] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=3 http://127.0.0.1:8787/blockme-early.js
+[   5106] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=3 http://127.0.0.1:8787/wrblock-early.js
+[   5134] VIEW p:http://127.0.0.1:8787/page.html?vp paint #1 800x600 content
+[   5154] VIEW p:http://127.0.0.1:8787/page.html?vp loaded http://127.0.0.1:8787/page.html?vp status=200
+[   5155] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=12 http://127.0.0.1:8787/favicon.ico
+[   6658] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=3 http://127.0.0.1:8787/blockme.js
+[   6662] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=13 http://127.0.0.1:8787/blockme.json
+[   6670] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=1 http://127.0.0.1:8787/blockme.html
+[   6684] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=3 http://127.0.0.1:8787/wrblock.js
+[   6728] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=13 http://127.0.0.1:8787/wrblock.json
+[   6733] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=1 http://127.0.0.1:8787/wrblock.html
+[   6782] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=3 http://127.0.0.1:8787/plain.js
+[   6829] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=13 http://127.0.0.1:8787/plain.json
+[   6841] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=1 http://127.0.0.1:8787/plain.html
+[   6856] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=9 http://127.0.0.1:8787/worker.js
+[   6903] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=13 http://127.0.0.1:8787/blockme-w.json
+[   6903] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=13 http://127.0.0.1:8787/wrblock-w.json
+[   6903] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=13 http://127.0.0.1:8787/plain-w.json
+[   6963] CEFREQ p:http://127.0.0.1:8787/page.html?vp type=13 http://127.0.0.1:8787/report
+[  15080] END
+exit 0

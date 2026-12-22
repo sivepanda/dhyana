@@ -1,0 +1,42 @@
+[     84] INIT 84 ms
+[    102] CTXREQ type=0 init=null chrome-extension://joknnepkjkafekmopgepgglbehfmgoje/bg.html
+[    104] VIEW 0:http://127.0.0.1:8787/blank.html created id=1 style=2 windowless=1
+[182772:182772:1222/155922.052295:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.Properties.Get: object_path= /org/freedesktop/portal/desktop: org.freedesktop.DBus.Error.InvalidArgs: No such interface “org.freedesktop.portal.Secret”
+[    126] CEFREQ 0:http://127.0.0.1:8787/blank.html type=0 http://127.0.0.1:8787/blank.html
+[    147] VIEW 0:http://127.0.0.1:8787/blank.html loaded http://127.0.0.1:8787/blank.html status=200
+[    150] CEFREQ 0:http://127.0.0.1:8787/blank.html type=12 http://127.0.0.1:8787/favicon.ico
+[    205] VIEW 0:http://127.0.0.1:8787/blank.html paint #1 800x600 content
+[182772:182772:1222/155924.061500:ERROR:cef/libcef/browser/browser_info_manager.cc:853] Timeout of new browser info response for frame 6-F3D19630F27C1158D6FA6ABCD2528150 (has_rfh=1)
+[   2138] CTXREQ type=3 init=chrome-extension://joknnepkjkafekmopgepgglbehfmgoje chrome-extension://joknnepkjkafekmopgepgglbehfmgoje/bg.js
+[   2140] VIEW 0:http://127.0.0.1:8787/blank.html console Uncaught (in promise) Error: Could not establish connection. Receiving end does not exist.
+[   2142] CTXREQ type=13 init=chrome-extension://joknnepkjkafekmopgepgglbehfmgoje http://127.0.0.1:8787/report
+[   5086] VIEW 0:http://127.0.0.1:8787/page.html created id=2 style=2 windowless=1
+[   5089] CEFREQ 0:http://127.0.0.1:8787/page.html type=0 http://127.0.0.1:8787/page.html
+[   5091] CTXREQ type=13 init=chrome-extension://joknnepkjkafekmopgepgglbehfmgoje http://127.0.0.1:8787/report
+[   5095] CTXREQ type=13 init=chrome-extension://joknnepkjkafekmopgepgglbehfmgoje http://127.0.0.1:8787/report
+[   5095] CTXREQ type=13 init=chrome-extension://joknnepkjkafekmopgepgglbehfmgoje http://127.0.0.1:8787/report
+[   5099] CTXREQ type=13 init=chrome-extension://joknnepkjkafekmopgepgglbehfmgoje http://127.0.0.1:8787/report
+[   5099] CTXREQ type=13 init=chrome-extension://joknnepkjkafekmopgepgglbehfmgoje http://127.0.0.1:8787/report
+[   5099] CTXREQ type=13 init=chrome-extension://joknnepkjkafekmopgepgglbehfmgoje http://127.0.0.1:8787/report
+[   5101] VIEW 0:http://127.0.0.1:8787/page.html loaded http://127.0.0.1:8787/page.html status=200
+[   5103] CEFREQ 0:http://127.0.0.1:8787/page.html type=12 http://127.0.0.1:8787/favicon.ico
+[   5127] VIEW 0:http://127.0.0.1:8787/page.html paint #1 800x600 content
+[   6602] CTXREQ type=13 init=chrome-extension://joknnepkjkafekmopgepgglbehfmgoje http://127.0.0.1:8787/report
+[   6603] CTXREQ type=13 init=chrome-extension://joknnepkjkafekmopgepgglbehfmgoje http://127.0.0.1:8787/report
+[   6607] CTXREQ type=13 init=chrome-extension://joknnepkjkafekmopgepgglbehfmgoje http://127.0.0.1:8787/report
+Fontconfig error: Cannot load default config file: File not found
+[   6620] VIEW 0:http://127.0.0.1:8787/page.html error -20 ERR_BLOCKED_BY_CLIENT http://127.0.0.1:8787/blockme.html
+[   6644] CTXREQ type=13 init=chrome-extension://joknnepkjkafekmopgepgglbehfmgoje http://127.0.0.1:8787/report
+[   6645] CTXREQ type=13 init=chrome-extension://joknnepkjkafekmopgepgglbehfmgoje http://127.0.0.1:8787/report
+[   6646] CTXREQ type=13 init=chrome-extension://joknnepkjkafekmopgepgglbehfmgoje http://127.0.0.1:8787/report
+[   6649] CTXREQ type=13 init=chrome-extension://joknnepkjkafekmopgepgglbehfmgoje http://127.0.0.1:8787/report
+[   6652] VIEW 0:http://127.0.0.1:8787/page.html error -20 ERR_BLOCKED_BY_CLIENT http://127.0.0.1:8787/wrblock.html
+[   6658] CTXREQ type=13 init=chrome-extension://joknnepkjkafekmopgepgglbehfmgoje http://127.0.0.1:8787/report
+[   6659] CEFREQ 0:http://127.0.0.1:8787/page.html type=3 http://127.0.0.1:8787/plain.js
+[   6665] CEFREQ 0:http://127.0.0.1:8787/page.html type=13 http://127.0.0.1:8787/plain.json
+[   6669] CEFREQ 0:http://127.0.0.1:8787/page.html type=1 http://127.0.0.1:8787/plain.html
+[   6677] VIEW 0:http://127.0.0.1:8787/page.html console Creating a worker from 'http://127.0.0.1:8787/worker.js' violates the following Content Security Policy directive: "worker-src 'none'". The action has been blocked.
+[   6678] VIEW 0:http://127.0.0.1:8787/page.html console Creating a worker from 'http://127.0.0.1:8787/sw.js' violates the following Content Security Policy directive: "worker-src 'none'". The action has been blocked.
+[   6679] CEFREQ 0:http://127.0.0.1:8787/page.html type=13 http://127.0.0.1:8787/report
+[   9085] END
+exit 0

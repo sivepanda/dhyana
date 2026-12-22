@@ -1,0 +1,25 @@
+SERVED /page.html
+SERVED /blockme-early.js
+SERVED /wrblock-early.js
+SERVED /favicon.ico
+SERVED /blockme.js
+SERVED /blockme.json
+SERVED /blockme.html
+SERVED ws /blockme-ws
+SERVED /wrblock.js
+SERVED /wrblock.json
+SERVED /wrblock.html
+SERVED ws /wrblock-ws
+SERVED /plain.js
+SERVED /plain.json
+SERVED /plain.html
+SERVED ws /plain-ws
+SERVED /worker.js
+SERVED /blockme-w.json
+SERVED /wrblock-w.json
+SERVED /plain-w.json
+SERVED /sw.js
+SERVED /blockme-w.json
+SERVED /wrblock-w.json
+SERVED /plain-w.json
+REPORT {"from":"page:v0","k":"result","v":{"earlyLoaded":{"blockme":1,"wrblock":1},"main":"0","blockme.script":"LOADED","blockme.fetch":"LOADED","blockme.frame":"LOADED","blockme.ws":"LOADED","wrblock.script":"LOADED","wrblock.fetch":"LOADED","wrblock.frame":"LOADED","wrblock.ws":"LOADED","plain.script":"LOADED","plain.fetch":"LOADED","plain.frame":"LOADED","plain.ws":"LOADED","worker":"blockme LOADED, wrblock LOADED, plain LOADED","serviceWorker":"blockme LOADED, wrblock LOADED, plain LOADED","adDisplay":"block"}}

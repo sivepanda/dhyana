@@ -1,0 +1,30 @@
+[    179] INIT 179 ms
+[    213] VIEW 0:http://127.0.0.1:8787/page.html?v0 created id=1 style=2 windowless=1
+[20582:20582:1222/155450.768123:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.Properties.Get: object_path= /org/freedesktop/portal/desktop: org.freedesktop.DBus.Error.InvalidArgs: No such interface “org.freedesktop.portal.Secret”
+[    269] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=0 http://127.0.0.1:8787/page.html?v0
+[    320] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=3 http://127.0.0.1:8787/blockme-early.js
+[    320] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=3 http://127.0.0.1:8787/wrblock-early.js
+[    361] VIEW 0:http://127.0.0.1:8787/page.html?v0 loaded http://127.0.0.1:8787/page.html?v0 status=200
+[    372] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=12 http://127.0.0.1:8787/favicon.ico
+[    462] VIEW 0:http://127.0.0.1:8787/page.html?v0 paint #1 800x600 content
+[   1864] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=3 http://127.0.0.1:8787/blockme.js
+[   1867] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/blockme.json
+[   1870] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=1 http://127.0.0.1:8787/blockme.html
+[   1878] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=3 http://127.0.0.1:8787/wrblock.js
+[   1922] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/wrblock.json
+[   1927] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=1 http://127.0.0.1:8787/wrblock.html
+[   1979] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=3 http://127.0.0.1:8787/plain.js
+[   2023] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/plain.json
+[   2028] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=1 http://127.0.0.1:8787/plain.html
+[   2039] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=9 http://127.0.0.1:8787/worker.js
+[   2083] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/blockme-w.json
+[   2083] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/wrblock-w.json
+[   2083] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/plain-w.json
+[   2136] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/report
+[20582:20582:1222/155452.780647:ERROR:cef/libcef/browser/browser_info_manager.cc:853] Timeout of new browser info response for frame 6-2118CACD051C110273B0E94F2AB6C13C (has_rfh=1)
+[   2268] VIEW 0:http://127.0.0.1:8787/page.html?v0 console Uncaught (in promise) Error: Could not establish connection. Receiving end does not exist.
+[   2268] VIEW 0:http://127.0.0.1:8787/page.html?v0 console Uncaught (in promise) Error: Could not establish connection. Receiving end does not exist.
+[   2268] VIEW 0:http://127.0.0.1:8787/page.html?v0 console Uncaught (in promise) Error: Could not establish connection. Receiving end does not exist.
+[   2268] VIEW 0:http://127.0.0.1:8787/page.html?v0 console Uncaught (in promise) Error: Could not establish connection. Receiving end does not exist.
+[  14181] END
+exit 0

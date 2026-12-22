@@ -1,0 +1,29 @@
+[    158] INIT 158 ms
+[    179] VIEW 0:http://127.0.0.1:8787/page.html?v0 created id=1 style=2 windowless=1
+[    199] VIEW 0:chrome-extension://nnkkneofamhccgppjceafejdnmghabjk/popup.html created id=2 style=2 windowless=1
+[    208] CEFREQ 0:chrome-extension://nnkkneofamhccgppjceafejdnmghabjk/popup.html type=0 chrome-extension://nnkkneofamhccgppjceafejdnmghabjk/popup.html
+[20587:20587:1222/155450.769999:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.Properties.Get: object_path= /org/freedesktop/portal/desktop: org.freedesktop.DBus.Error.InvalidArgs: No such interface “org.freedesktop.portal.Secret”
+[    262] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=0 http://127.0.0.1:8787/page.html?v0
+[    299] CEFREQ 0:chrome-extension://nnkkneofamhccgppjceafejdnmghabjk/popup.html type=3 chrome-extension://nnkkneofamhccgppjceafejdnmghabjk/popup.js
+[    311] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=3 http://127.0.0.1:8787/blockme-early.js
+[    312] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=3 http://127.0.0.1:8787/wrblock-early.js
+[    324] VIEW 0:chrome-extension://nnkkneofamhccgppjceafejdnmghabjk/popup.html loaded chrome-extension://nnkkneofamhccgppjceafejdnmghabjk/popup.html status=200
+[    327] CEFREQ 0:chrome-extension://nnkkneofamhccgppjceafejdnmghabjk/popup.html type=13 http://127.0.0.1:8787/report
+[    393] VIEW 0:http://127.0.0.1:8787/page.html?v0 loaded http://127.0.0.1:8787/page.html?v0 status=200
+[    397] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=12 http://127.0.0.1:8787/favicon.ico
+[    450] VIEW 0:chrome-extension://nnkkneofamhccgppjceafejdnmghabjk/popup.html paint #1 800x600 content
+[    474] VIEW 0:http://127.0.0.1:8787/page.html?v0 paint #1 800x600 content
+Fontconfig error: Cannot load default config file: File not found
+[   1910] VIEW 0:http://127.0.0.1:8787/page.html?v0 error -20 ERR_BLOCKED_BY_CLIENT http://127.0.0.1:8787/blockme.html
+[   1930] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=3 http://127.0.0.1:8787/wrblock.js
+[   1938] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/wrblock.json
+[   1944] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=1 http://127.0.0.1:8787/wrblock.html
+[   1962] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=3 http://127.0.0.1:8787/plain.js
+[   2008] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/plain.json
+[   2013] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=1 http://127.0.0.1:8787/plain.html
+[   2060] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=9 http://127.0.0.1:8787/worker.js
+[   2103] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/wrblock-w.json
+[   2103] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/plain-w.json
+[   2155] CEFREQ 0:http://127.0.0.1:8787/page.html?v0 type=13 http://127.0.0.1:8787/report
+[  14160] END
+exit 0

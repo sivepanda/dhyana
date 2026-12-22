@@ -1,0 +1,23 @@
+SERVED /blank.html
+SERVED /favicon.ico
+REPORT {"from":"mv2-bg","k":"bg start","v":{"incognito":false}}
+SERVED /page.html
+REPORT {"from":"mv2-bg","k":"csp injected","v":"http://127.0.0.1:8787/page.html?late"}
+REPORT {"from":"mv2-bg","k":"cancelled","v":{"u":"http://127.0.0.1:8787/blockme-early.js","type":"script","tabId":40972344}}
+REPORT {"from":"mv2-bg","k":"cancelled","v":{"u":"http://127.0.0.1:8787/wrblock-early.js","type":"script","tabId":40972344}}
+REPORT {"from":"mv2-bg","k":"insertCSS","v":"Unknown error."}
+SERVED /favicon.ico
+REPORT {"from":"mv2-bg","k":"cancelled","v":{"u":"http://127.0.0.1:8787/blockme.js","type":"script","tabId":40972344}}
+REPORT {"from":"mv2-bg","k":"cancelled","v":{"u":"http://127.0.0.1:8787/blockme.json","type":"xmlhttprequest","tabId":40972344}}
+REPORT {"from":"mv2-bg","k":"cancelled","v":{"u":"http://127.0.0.1:8787/blockme.html","type":"sub_frame","tabId":40972344}}
+REPORT {"from":"mv2-bg","k":"cancelled","v":{"u":"ws://127.0.0.1:8787/blockme-ws","type":"websocket","tabId":40972344}}
+REPORT {"from":"mv2-bg","k":"cancelled","v":{"u":"http://127.0.0.1:8787/wrblock.js","type":"script","tabId":40972344}}
+REPORT {"from":"mv2-bg","k":"cancelled","v":{"u":"http://127.0.0.1:8787/wrblock.json","type":"xmlhttprequest","tabId":40972344}}
+REPORT {"from":"mv2-bg","k":"cancelled","v":{"u":"http://127.0.0.1:8787/wrblock.html","type":"sub_frame","tabId":40972344}}
+REPORT {"from":"mv2-bg","k":"cancelled","v":{"u":"ws://127.0.0.1:8787/wrblock-ws","type":"websocket","tabId":40972344}}
+SERVED /plain.js
+SERVED /plain.json
+SERVED /plain.html
+SERVED ws /plain-ws
+REPORT {"from":"mv2-bg","k":"insertCSS","v":"Unknown error."}
+REPORT {"from":"page:late","k":"result","v":{"earlyLoaded":{"blockme":0,"wrblock":0},"main":"0","blockme.script":"blocked","blockme.fetch":"blocked","blockme.frame":"blocked","blockme.ws":"blocked","wrblock.script":"blocked","wrblock.fetch":"blocked","wrblock.frame":"blocked","wrblock.ws":"blocked","plain.script":"LOADED","plain.fetch":"LOADED","plain.frame":"LOADED","plain.ws":"LOADED","worker":"worker refused","serviceWorker":"ERR Failed to register a ServiceWorker: The provided scriptURL ('http://127.0.0.1:8787/sw.js') violates the Content Security Policy.","adDisplay":"block"}}

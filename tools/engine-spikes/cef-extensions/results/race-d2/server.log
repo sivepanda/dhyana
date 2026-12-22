@@ -1,0 +1,51 @@
+SERVED /page.html
+REPORT {"from":"mv3-sw","k":"wr.blocking listener","v":"added"}
+REPORT {"from":"mv3-sw","k":"sw start","v":{"incognito":false,"id":"nnkkneofamhccgppjceafejdnmghabjk","wrb":false}}
+REPORT {"from":"mv3-sw","k":"storage runs before","v":0}
+REPORT {"from":"mv3-sw","k":"dnr.updateDynamicRules","v":"ok"}
+REPORT {"from":"mv3-sw","k":"contextMenus.create","v":"ok"}
+REPORT {"from":"mv3-sw","k":"userScripts","v":"ERR Cannot read properties of undefined (reading 'getScripts')"}
+REPORT {"from":"mv3-sw","k":"dnr caps","v":{"dyn":30000,"guaranteed":30000,"regex":1000}}
+REPORT {"from":"mv3-sw","k":"webRequest.observe","v":{"u":"http://127.0.0.1:8787/blockme-early.js","type":"script","tabId":663532935}}
+REPORT {"from":"mv3-sw","k":"onMessage","v":{"m":{"k":"cs document_start","v":{"early":true,"iso":"undefined"}},"tab":663532935,"frame":0}}
+SERVED /wrblock-early.js
+REPORT {"from":"mv3-sw","k":"onMessage","v":{"m":{"k":"cs reply","v":{"pong":1}},"tab":663532935,"frame":0}}
+REPORT {"from":"mv3-sw","k":"webNavigation.onCompleted","v":{"tabId":663532935,"url":"http://127.0.0.1:8787/page.html?v0"}}
+SERVED /favicon.ico
+REPORT {"from":"mv3-sw","k":"scripting.executeScript","v":"Probe page"}
+REPORT {"from":"mv3-sw","k":"scripting.insertCSS","v":"ok"}
+REPORT {"from":"mv3-sw","k":"tabs.sendMessage","v":"cs got hi"}
+REPORT {"from":"mv3-sw","k":"tabs.get","v":{"id":663532935,"windowId":-1,"url":"http://127.0.0.1:8787/page.html?v0","active":true}}
+REPORT {"from":"mv3-sw","k":"tabs.query all","v":0}
+REPORT {"from":"mv3-sw","k":"tabs.query active","v":0}
+REPORT {"from":"mv3-sw","k":"windows.getAll","v":0}
+REPORT {"from":"mv3-sw","k":"action.setBadgeText","v":"ok"}
+REPORT {"from":"mv3-sw","k":"action.openPopup","v":"ERR Could not find an active browser window."}
+REPORT {"from":"mv3-sw","k":"action.getBadgeText","v":"7"}
+REPORT {"from":"mv3-sw","k":"dnr.getMatchedRules","v":1}
+REPORT {"from":"mv3-sw","k":"tabs.captureVisibleTab","v":"ERR No current window"}
+REPORT {"from":"mv3-sw","k":"tabs.update muted","v":"ok"}
+REPORT {"from":"mv3-sw","k":"tabs.create","v":"ERR No current window"}
+REPORT {"from":"mv3-sw","k":"webRequest.observe","v":{"u":"http://127.0.0.1:8787/blockme.js","type":"script","tabId":663532935}}
+REPORT {"from":"mv3-sw","k":"webRequest.observe","v":{"u":"http://127.0.0.1:8787/blockme.json","type":"xmlhttprequest","tabId":663532935}}
+REPORT {"from":"mv3-sw","k":"webRequest.observe","v":{"u":"http://127.0.0.1:8787/blockme.html","type":"sub_frame","tabId":663532935}}
+REPORT {"from":"mv3-sw","k":"webRequest.observe","v":{"u":"ws://127.0.0.1:8787/blockme-ws","type":"websocket","tabId":663532935}}
+SERVED /wrblock.js
+SERVED /wrblock.json
+SERVED /wrblock.html
+SERVED ws /wrblock-ws
+REPORT {"from":"mv3-sw","k":"webRequest.observe","v":{"u":"ws://127.0.0.1:8787/wrblock-ws","type":"websocket","tabId":663532935}}
+SERVED /plain.js
+SERVED /plain.json
+SERVED /plain.html
+SERVED ws /plain-ws
+REPORT {"from":"mv3-sw","k":"webRequest.observe","v":{"u":"ws://127.0.0.1:8787/plain-ws","type":"websocket","tabId":663532935}}
+SERVED /worker.js
+REPORT {"from":"mv3-sw","k":"webRequest.observe","v":{"u":"http://127.0.0.1:8787/blockme-w.json","type":"xmlhttprequest","tabId":663532935}}
+SERVED /wrblock-w.json
+SERVED /plain-w.json
+SERVED /sw.js
+SERVED /wrblock-w.json
+SERVED /plain-w.json
+REPORT {"from":"mv3-sw","k":"webRequest.observe","v":{"u":"http://127.0.0.1:8787/blockme-w.json","type":"xmlhttprequest","tabId":-1}}
+REPORT {"from":"page:v0","k":"result","v":{"earlyLoaded":{"blockme":0,"wrblock":1},"main":"1","blockme.script":"blocked","blockme.fetch":"blocked","blockme.frame":"blocked","blockme.ws":"blocked","wrblock.script":"LOADED","wrblock.fetch":"LOADED","wrblock.frame":"LOADED","wrblock.ws":"LOADED","plain.script":"LOADED","plain.fetch":"LOADED","plain.frame":"LOADED","plain.ws":"LOADED","worker":"blockme blocked, wrblock LOADED, plain LOADED","serviceWorker":"blockme blocked, wrblock LOADED, plain LOADED","adDisplay":"none"}}

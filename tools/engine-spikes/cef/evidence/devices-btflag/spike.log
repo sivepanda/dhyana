@@ -1,0 +1,59 @@
+[      0.1] CEF 158.0.7+g8900448+chromium-158.0.8127.108 (Chromium 158.0.8127.108)
+[      0.1] XDG_SESSION_TYPE=wayland WAYLAND_DISPLAY=wayland-1 DISPLAY=:0 GDK_BACKEND=wayland
+[      0.1] options: url=http://localhost:8765/devices.html script=devices shared_texture=1 size=1024x768 fps=60 sandbox=on busy_ms=0
+[     23.8] GDK display backend: GdkWaylandDisplay
+[     46.0] GtkGLArea is on EGL: importing dmabufs into the window's context
+[     46.0] EGL vendor=Mesa Project version=1.5
+[     46.0] EGL ext: image_dma_buf_import=1 modifiers=1  GL renderer=Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2) version=4.6 (Core Profile) Mesa 26.2.6-arch3.1
+[     46.4] frame import mode: gtk-egl
+[     55.4] browser command line: build/Release/cef_spike --spike-out=out/devices-btflag --spike-url=http://localhost:8765/devices.html --spike-script=devices --spike-dump-frames=0 --ozone-platform=x11 --enable-experimental-web-platform-features --lang=en-US --log-file=out/devices-btflag/cef_debug.log --log-severity=warning --disable-signin-promo-on-avatar-pill-for-testing --disable-features=GlicActorUi,AutofillActorMode,LensOverlay,KillOnInvalidNavigationHeaders
+[    136.8] CEF context initialized
+[    144.0] browser created (id 1, runtime style alloy)
+[    392.7] address -> http://localhost:8765/devices.html
+[    393.8] title -> devices
+[    397.7] OnLoadEnd main frame url=http://localhost:8765/devices.html status=200
+[    397.7] script 'devices' starting
+[    397.8] title -> devices
+[    410.5] OnCursorChange type=0
+[    414.5] OnAcceleratedPaint #1 type=VIEW dirty_rects=1 since_last=0.0ms
+[    414.5]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    414.5]   plane[0] fd=170 (/dmabuf:) stride=4096 offset=0 size=4755456
+[    414.5]   extra: coded_size=947x1161 visible_rect=0,0 947x1161 content_rect=0,0 947x1161 source_size=947x1161 capture_update_rect=0,0 947x1161 timestamp=0
+[    414.5] EGL importable modifiers for AR24 (6): 0x0000000000000000 0x0100000000000001 0x0100000000000002 0x0100000000000006 0x0100000000000007(ext-only) 0x0100000000000008
+[    414.5] CEF modifier 0x0100000000000001 is in the EGL list
+[    415.9]   import into EGL/GL: OK
+[    438.2] OnAcceleratedPaint #2 type=VIEW dirty_rects=1 since_last=23.8ms
+[    438.2]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    438.3]   plane[0] fd=170 (/dmabuf:) stride=4096 offset=0 size=4755456
+[    438.3]   extra: coded_size=947x1161 visible_rect=0,0 947x1161 content_rect=0,0 947x1161 source_size=943x1159 capture_update_rect=0,0 947x1161 timestamp=32808
+[    439.0]   import into EGL/GL: OK
+[    468.3] OnAcceleratedPaint #3 type=VIEW dirty_rects=1 since_last=30.0ms
+[    468.3]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    468.3]   plane[0] fd=170 (/dmabuf:) stride=4096 offset=0 size=4747264
+[    468.3]   extra: coded_size=943x1159 visible_rect=0,0 943x1159 content_rect=0,0 943x1159 source_size=943x1159 capture_update_rect=0,0 943x1159 timestamp=53769
+[    469.8]   import into EGL/GL: OK
+[   1402.5] [console] RESULT probe: {"secure":true,"origin":"http://localhost:8765","usb":true,"hid":true,"serial":true,"bluetooth":true}
+[   1409.5] [console] RESULT bluetooth.getAvailability: true
+[   1409.5] [console] RESULT usb.getDevices: 0 devices
+[   1634.7] [console] RESULT hid.getDevices: 0 devices
+[   1642.6] [console] RESULT serial.getPorts: 0 ports
+[   2902.7] [console] RESULT usb: called (userActivation.isActive=true)
+[   2903.6] [console] RESULT usb: REJECTED after 1ms: NotFoundError: Failed to execute 'requestDevice' on 'USB': No device selected.
+[   5903.5] [console] RESULT hid: called (userActivation.isActive=true)
+[   5903.6] [console] RESULT hid: RESOLVED after 1ms: []
+[   8903.0] [console] RESULT serial: called (userActivation.isActive=true)
+[   8903.7] [console] RESULT serial: REJECTED after 1ms: NotFoundError: Failed to execute 'requestPort' on 'Serial': No port selected by the user.
+[  11903.2] [console] RESULT bluetooth: called (userActivation.isActive=true)
+[  11903.3] [console] Web Bluetooth is experimental on this platform. See https://github.com/WebBluetoothCG/web-bluetooth/blob/main/implementation-status.md
+[  11904.2] [console] RESULT bluetooth: REJECTED after 1ms: NotFoundError: User cancelled the requestDevice() chooser.
+[  17403.0] [console] RESULT summary: {"usb":"rejected","hid":"resolved","serial":"rejected","bluetooth":"rejected"}
+[  17939.9] saved out/devices-btflag/dmabuf-devices.png (943x1159)
+[  18902.3] GTK toplevel windows in browser process at end: 2
+[  18905.8] browser closing
+[  18907.9] pump stats over 18.8 s: schedule requests main-thread=3 other-thread=387 (delay<=0: 390); runs explicit=383 fallback=529 reentrant-skips=0; CefDoMessageLoopWork calls=912 (48.6/s)
+[  18907.9] pump timer lateness (due->run)    n=383 mean=0.100 p50=0.012 p95=0.042 p99=3.637 max=7.397 ms
+[  18907.9] pump immediate req->run           n=383 mean=0.100 p50=0.012 p95=0.042 p99=3.637 max=7.397 ms
+[  18907.9] pump CefDoMessageLoopWork duration n=912 mean=0.267 p50=0.009 p95=0.439 p99=10.002 max=37.846 ms
+[  18907.9] pump total time inside CefDoMessageLoopWork: 243.4 ms (1.30% of wall)
+[  18907.9] frames: 23 imported/uploaded; copy time mean=0.694 p50=0.621 p95=1.308 max=1.430 ms (mode gtk-egl)
+[  18983.7] clean shutdown

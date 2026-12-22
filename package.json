@@ -7,6 +7,10 @@
   },
   "type": "module",
   "scripts": {
+    "postdownload": "node scripts/fetch-engines.mjs",
+    "download:engines": "node scripts/fetch-engines.mjs",
+    "engines:bump": "node scripts/bump-engines.mjs",
+    "update:upstream": "sh scripts/dhanya-update-upstream.sh",
     "build": "surfer build",
     "build:ui": "surfer build --ui",
     "start": "cd engine && python3 ./mach run --noprofile",

@@ -1,0 +1,8 @@
+<!doctype html><title>bench</title><script>
+onload = async () => {
+  await new Promise(r => setTimeout(r, 1000));
+  const one = async n => { const t = performance.now(); for (let i = 0; i < n; i++) await fetch("/plain-b" + i + ".json"); return (performance.now() - t) / n; };
+  await one(50); const r = []; for (let k = 0; k < 4; k++) r.push(+(await one(100)).toFixed(3));
+  fetch("/report", {method: "POST", body: JSON.stringify({from: "bench", k: "ms per request", v: r.sort((a, b) => a - b)})});
+};
+</script>

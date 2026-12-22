@@ -1,0 +1,13 @@
+PROC --extension-process --type=renderer  rss=69460kB
+PROC --extension-process --type=renderer  rss=87644kB
+PROC --type=gpu-process  rss=92420kB
+PROC --type=renderer  rss=62716kB
+PROC --type=renderer  rss=89668kB
+PROC --type=renderer  rss=96440kB
+PROC --type=renderer  rss=97144kB
+PROC --type=utility --utility-sub-type=network.mojom.NetworkService  rss=82388kB
+PROC --type=utility --utility-sub-type=storage.mojom.StorageService  rss=33852kB
+PROC --type=zygote  rss=17720kB
+PROC --type=zygote  rss=61952kB
+PROC --type=zygote  rss=62016kB
+PROC browser rss=145824kB

@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3, "name": "Probe MV3", "version": "1.0",
+  "background": {"service_worker": "bg.js"},
+  "permissions": ["storage", "tabs", "scripting", "webNavigation", "webRequest", "declarativeNetRequest", "declarativeNetRequestFeedback", "contextMenus", "alarms", "userScripts", "offscreen", "notifications", "sidePanel"],
+  "host_permissions": ["<all_urls>"],
+  "action": {"default_popup": "popup.html", "default_title": "Probe"},
+  "options_page": "popup.html",
+  "commands": {"go": {"suggested_key": {"default": "Ctrl+Shift+Y"}, "description": "go"}},
+  "content_scripts": [
+    {"matches": ["http://127.0.0.1/*"], "js": ["cs.js"], "run_at": "document_start", "all_frames": true},
+    {"matches": ["http://127.0.0.1/*"], "js": ["main.js"], "run_at": "document_start", "world": "MAIN"}
+  ]
+}

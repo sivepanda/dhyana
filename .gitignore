@@ -36,3 +36,7 @@ build/signing/private_key.pem
 build/signing/private_key.p12
 
 bloat-dump.log
+
+# dhanya: prebuilt engine distributions fetched by scripts/fetch-engines.mjs
+engine-deps/
+# dhanya end
