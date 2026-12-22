@@ -1,0 +1,1379 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "HostView.h"
+
+#include <math.h>
+#include <string.h>
+
+#include <map>
+
+#include "HostAutofill.h"
+#include "HostCommon.h"
+#include "HostKeys.h"
+#include "include/cef_app.h"
+#include "include/cef_input_event_utils.h"
+#include "include/cef_navigation_entry.h"
+#include "include/wrapper/cef_helpers.h"
+
+namespace dhanya {
+
+namespace {
+
+std::map<uint32_t, CefRefPtr<HostView>> gViews;
+// Browsers created or being created and not yet closed.
+size_t gLiveBrowsers = 0;
+bool gShuttingDown = false;
+
+// Request contexts: key = contextId, private flag.
+std::map<std::pair<uint32_t, bool>, CefRefPtr<CefRequestContext>> gContexts;
+
+struct PendingRequest {
+  uint32_t openerId = 0;
+  int popupId = -1;  // -1: OnOpenURLFromTab, no CEF window
+  std::string url;
+  ViewParams params;
+  CefRefPtr<CefRequestContext> context;
+  CefRefPtr<HostView> popup;  // the hidden new window, if CEF made one
+};
+std::map<uint32_t, PendingRequest> gRequests;
+uint32_t gNextRequestId = 0;
+
+CefRefPtr<CefRequestContext> GetContext(uint32_t aId, bool aPrivate) {
+  auto key = std::make_pair(aId, aPrivate);
+  auto it = gContexts.find(key);
+  if (it != gContexts.end()) return it->second;
+  CefRefPtr<CefRequestContext> ctx;
+  if (aId == 0 && !aPrivate) {
+    // The global context's cache_path is <root>/ctx-0 (see main()).
+    ctx = CefRequestContext::GetGlobalContext();
+  } else {
+    CefRequestContextSettings s;
+    if (!aPrivate) {
+      std::string path = gConfig.rootCache + "/ctx-" + std::to_string(aId);
+      CefString(&s.cache_path) = path;
+    }
+    // An empty cache_path keeps everything in memory.
+    ctx = CefRequestContext::CreateContext(s, nullptr);
+  }
+  gContexts[key] = ctx;
+  return ctx;
+}
+
+const char* DispositionName(cef_window_open_disposition_t d) {
+  switch (d) {
+    case CEF_WOD_CURRENT_TAB: return "current-tab";
+    case CEF_WOD_SINGLETON_TAB: return "singleton-tab";
+    case CEF_WOD_NEW_FOREGROUND_TAB: return "new-foreground-tab";
+    case CEF_WOD_NEW_BACKGROUND_TAB: return "new-background-tab";
+    case CEF_WOD_NEW_POPUP: return "new-popup";
+    case CEF_WOD_NEW_WINDOW: return "new-window";
+    case CEF_WOD_SAVE_TO_DISK: return "save-to-disk";
+    case CEF_WOD_OFF_THE_RECORD: return "off-the-record";
+    case CEF_WOD_IGNORE_ACTION: return "ignore-action";
+    case CEF_WOD_SWITCH_TO_TAB: return "switch-to-tab";
+    case CEF_WOD_NEW_PICTURE_IN_PICTURE: return "new-picture-in-picture";
+    default: return "unknown";
+  }
+}
+
+const char* CursorName(cef_cursor_type_t t) {
+  switch (t) {
+    case CT_CROSS: return "crosshair";
+    case CT_HAND: return "pointer";
+    case CT_IBEAM: return "text";
+    case CT_WAIT: return "wait";
+    case CT_HELP: return "help";
+    case CT_EASTRESIZE: return "e-resize";
+    case CT_NORTHRESIZE: return "n-resize";
+    case CT_NORTHEASTRESIZE: return "ne-resize";
+    case CT_NORTHWESTRESIZE: return "nw-resize";
+    case CT_SOUTHRESIZE: return "s-resize";
+    case CT_SOUTHEASTRESIZE: return "se-resize";
+    case CT_SOUTHWESTRESIZE: return "sw-resize";
+    case CT_WESTRESIZE: return "w-resize";
+    case CT_NORTHSOUTHRESIZE: return "ns-resize";
+    case CT_EASTWESTRESIZE: return "ew-resize";
+    case CT_NORTHEASTSOUTHWESTRESIZE: return "nesw-resize";
+    case CT_NORTHWESTSOUTHEASTRESIZE: return "nwse-resize";
+    case CT_COLUMNRESIZE: return "col-resize";
+    case CT_ROWRESIZE: return "row-resize";
+    case CT_MIDDLEPANNING:
+    case CT_EASTPANNING:
+    case CT_NORTHPANNING:
+    case CT_NORTHEASTPANNING:
+    case CT_NORTHWESTPANNING:
+    case CT_SOUTHPANNING:
+    case CT_SOUTHEASTPANNING:
+    case CT_SOUTHWESTPANNING:
+    case CT_WESTPANNING:
+      return "all-scroll";
+    case CT_MOVE: return "move";
+    case CT_VERTICALTEXT: return "vertical-text";
+    case CT_CELL: return "cell";
+    case CT_CONTEXTMENU: return "context-menu";
+    case CT_ALIAS: return "alias";
+    case CT_PROGRESS: return "progress";
+    case CT_NODROP: return "no-drop";
+    case CT_COPY: return "copy";
+    case CT_NONE: return "none";
+    case CT_NOTALLOWED: return "not-allowed";
+    case CT_ZOOMIN: return "zoom-in";
+    case CT_ZOOMOUT: return "zoom-out";
+    case CT_GRAB: return "grab";
+    case CT_GRABBING: return "grabbing";
+    default: return "default";
+  }
+}
+
+std::vector<IRect> ToRects(const CefRenderHandler::RectList& aList) {
+  std::vector<IRect> out;
+  out.reserve(aList.size());
+  for (const CefRect& r : aList) out.push_back(IRect{r.x, r.y, r.width, r.height});
+  return out;
+}
+
+bool StartsWith(const std::string& s, const char* p) {
+  return s.compare(0, strlen(p), p) == 0;
+}
+bool EndsWith(const std::string& s, const char* p) {
+  size_t n = strlen(p);
+  return s.size() >= n && s.compare(s.size() - n, n, p) == 0;
+}
+
+// Chromium's pixels per wheel line (ui/events: kScrollbarPixelsPerLine).
+constexpr double kPixelsPerLine = 40.0;
+
+// A private context lives only while a view uses it, so a later private
+// window starts empty (like Gecko's private browsing). Dropping our reference
+// is enough: CEF keeps it alive for browsers still closing.
+void ReleasePrivateContext(HostView* aClosing, const ViewParams& aParams,
+                           CefRefPtr<CefRequestContext> aContext) {
+  if (!aParams.isPrivate || !aContext) return;
+  for (auto& [id, v] : gViews) {
+    if (v.get() != aClosing && v->Context() == aContext) return;
+  }
+  for (auto& [id, r] : gRequests) {
+    if (r.context == aContext && r.popup.get() != aClosing) return;
+  }
+  gContexts.erase(std::make_pair(aParams.contextId, true));
+  Log(1, "dropped private context %u", aParams.contextId);
+}
+
+void MaybeFinishShutdown() {
+  if (gShuttingDown && gLiveBrowsers == 0) {
+    Log(1, "all browsers closed");
+    CefQuitMessageLoop();
+  }
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// Registry
+
+CefRefPtr<HostView> FindView(uint32_t aViewId) {
+  auto it = gViews.find(aViewId);
+  return it == gViews.end() ? nullptr : it->second;
+}
+
+void CreateView(uint32_t aViewId, const ViewParams& aParams,
+                const std::string& aUrl) {
+  if (!aViewId || gShuttingDown) return;
+  if (gViews.count(aViewId)) {
+    Log(0, "CreateView: view %u exists", aViewId);
+    return;
+  }
+  CefRefPtr<HostView> view = new HostView(aViewId, aParams);
+  gViews[aViewId] = view;
+  view->Create(aUrl, GetContext(aParams.contextId, aParams.isPrivate));
+}
+
+void CloseView(uint32_t aViewId) {
+  auto it = gViews.find(aViewId);
+  if (it == gViews.end()) return;
+  CefRefPtr<HostView> view = it->second;
+  gViews.erase(it);
+  view->Close();
+}
+
+void CloseAllViews() {
+  gShuttingDown = true;
+  std::map<uint32_t, CefRefPtr<HostView>> views;
+  views.swap(gViews);
+  for (auto& [id, view] : views) view->Close();
+  std::map<uint32_t, PendingRequest> requests;
+  requests.swap(gRequests);
+  for (auto& [id, req] : requests) {
+    if (req.popup) req.popup->Close();
+  }
+  MaybeFinishShutdown();
+}
+
+size_t LiveBrowserCount() { return gLiveBrowsers; }
+
+void HandleNewWindowReply(uint32_t aOpenerId,
+                          const DhanyaNewWindowReply& aReply) {
+  auto it = gRequests.find(aReply.requestId);
+  if (it == gRequests.end()) {
+    // The new window (or its opener) went away before Gecko answered.
+    if (aReply.allow && aReply.newViewId && !gViews.count(aReply.newViewId)) {
+      Msg(DHANYA_MSG_VIEW_CLOSED, aReply.newViewId).Send();
+    }
+    return;
+  }
+  PendingRequest req = std::move(it->second);
+  gRequests.erase(it);
+  if (!aReply.allow) {
+    if (req.popup) req.popup->Adopt(0);
+    return;
+  }
+  if (aReply.newViewId) {
+    if (gViews.count(aReply.newViewId)) {
+      Log(0, "NewWindowReply: view %u exists", aReply.newViewId);
+      if (req.popup) req.popup->Adopt(0);
+      return;
+    }
+    if (req.popup) {
+      gViews[aReply.newViewId] = req.popup;
+      req.popup->Adopt(aReply.newViewId);
+    } else {
+      // No CEF window to adopt (OnOpenURLFromTab, or creation was aborted):
+      // a fresh browser in the opener's context.
+      CefRefPtr<HostView> view = new HostView(aReply.newViewId, req.params);
+      gViews[aReply.newViewId] = view;
+      view->Create(req.url, req.context);
+    }
+    return;
+  }
+  // Open in the opener's own view.
+  if (req.popup) req.popup->Adopt(0);
+  if (CefRefPtr<HostView> opener = FindView(aOpenerId ? aOpenerId : req.openerId)) {
+    opener->LoadURL(req.url);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// HostView
+
+HostView::HostView(uint32_t aViewId, const ViewParams& aParams)
+    : mViewId(aViewId),
+      mParams(aParams),
+      mShm{{aViewId, DHANYA_LAYER_MAIN}, {aViewId, DHANYA_LAYER_POPUP}},
+      mDmabuf{{aViewId, DHANYA_LAYER_MAIN}, {aViewId, DHANYA_LAYER_POPUP}} {
+  mShared = aParams.wantsShared && gConfig.sharedTextureSupported;
+}
+
+namespace {
+void FillSettings(CefBrowserSettings& aSettings, const ViewParams& aParams) {
+  uint32_t rate = aParams.frameRate ? aParams.frameRate : 60;
+  aSettings.windowless_frame_rate = int(rate > 240 ? 240 : rate);
+  uint32_t c = aParams.backgroundRGBA;
+  // 0xRRGGBBAA -> cef_color_t 0xAARRGGBB
+  aSettings.background_color = (c >> 8) | ((c & 0xff) << 24);
+}
+}  // namespace
+
+bool HostView::Create(const std::string& aUrl,
+                      CefRefPtr<CefRequestContext> aContext) {
+  mContext = aContext;
+  CefWindowInfo info;
+  info.SetAsWindowless(kNullWindowHandle);
+  info.shared_texture_enabled = mShared;
+  CefBrowserSettings settings;
+  FillSettings(settings, mParams);
+  ++gLiveBrowsers;
+  if (!CefBrowserHost::CreateBrowser(info, this, aUrl, settings, nullptr,
+                                     aContext)) {
+    --gLiveBrowsers;
+    Log(0, "CreateBrowser failed for view %u", mViewId);
+    return false;
+  }
+  return true;
+}
+
+void HostView::ShowDevTools(const DhanyaShowDevTools& aMsg) {
+  if (!Live()) return;
+#ifndef CEF_HAS_OSR_DEVTOOLS
+  // Not advertised (see HELLO_REPLY): refuse rather than open a CEF window.
+  Log(0, "view %u: ShowDevTools needs a CEF with CEF_HAS_OSR_DEVTOOLS", mViewId);
+  Msg(DHANYA_MSG_VIEW_CLOSED, aMsg.devtoolsViewId).Send();
+  return;
+#endif
+  CefPoint point;
+  bool hasPoint = aMsg.inspectX >= 0 && aMsg.inspectY >= 0;
+  if (hasPoint) point = CefPoint(int(lround(aMsg.inspectX)), int(lround(aMsg.inspectY)));
+  CefRefPtr<HostView> open = mDevToolsId ? FindView(mDevToolsId) : nullptr;
+  if (open && mBrowser) {
+    // Focus it and inspect the new point; the window info etc. are ignored.
+    Log(1, "view %u: DevTools %u already open%s", mViewId, mDevToolsId,
+        hasPoint ? ", inspecting" : "");
+    mBrowser->GetHost()->ShowDevTools(CefWindowInfo(), nullptr,
+                                      CefBrowserSettings(), point);
+    return;
+  }
+  uint32_t id = aMsg.devtoolsViewId;
+  if (!id || gViews.count(id) || !mBrowser || gShuttingDown) {
+    Log(0, "view %u: can't open DevTools as view %u", mViewId, id);
+    if (id && !gViews.count(id)) Msg(DHANYA_MSG_VIEW_CLOSED, id).Send();
+    return;
+  }
+  ViewParams p = mParams;
+  if (aMsg.cssWidth > 0 && aMsg.cssHeight > 0) {
+    p.cssWidth = aMsg.cssWidth;
+    p.cssHeight = aMsg.cssHeight;
+  }
+  if (aMsg.devicePixelRatio > 0) p.dpr = aMsg.devicePixelRatio;
+  p.wantsShared = aMsg.wantsShared != 0;
+  p.frameRate = aMsg.frameRate;
+  p.backgroundRGBA = 0xFFFFFFFF;
+  CefRefPtr<HostView> dev = new HostView(id, p);
+  dev->mContext = mContext;  // same (possibly in-memory) request context
+  dev->mInspectedId = mViewId;
+  gViews[id] = dev;
+  mDevToolsId = id;
+
+  CefWindowInfo info;
+  info.SetAsWindowless(kNullWindowHandle);
+  info.shared_texture_enabled = dev->mShared;
+  CefBrowserSettings settings;
+  FillSettings(settings, p);
+  ++gLiveBrowsers;
+  Log(1, "view %u: opening DevTools as view %u%s", mViewId, id,
+      hasPoint ? " (inspect)" : "");
+  mBrowser->GetHost()->ShowDevTools(info, dev, settings, point);
+}
+
+void HostView::CloseDevTools() {
+  if (!mDevToolsId) return;
+  if (mBrowser) mBrowser->GetHost()->CloseDevTools();
+  // VIEW_CLOSED follows from the DevTools view's OnBeforeClose.
+}
+
+void HostView::SetPendingWindow(uint32_t aRequestId,
+                                CefRefPtr<CefRequestContext> aCtx) {
+  mPendingRequestId = aRequestId;
+  mContext = aCtx;
+  mActive = false;
+}
+
+void HostView::Adopt(uint32_t aViewId) {
+  if (!mBrowser) {
+    mAdoptAs = aViewId;  // applied in OnAfterCreated
+    if (!aViewId) mCloseRequested = true;
+    return;
+  }
+  mPendingRequestId = 0;
+  if (!aViewId) {
+    Close();
+    return;
+  }
+  mViewId = aViewId;
+  for (int i = 0; i < 2; ++i) {
+    mShm[i].SetViewId(aViewId);
+    mDmabuf[i].SetViewId(aViewId);
+  }
+  Msg(DHANYA_MSG_VIEW_CREATED, mViewId).Send();
+  mActive = true;
+  auto host = mBrowser->GetHost();
+  host->WasHidden(false);
+  host->Invalidate(PET_VIEW);
+  // Replay what Gecko missed while the window was waiting.
+  std::string url = mBrowser->GetMainFrame()->GetURL();
+  if (!url.empty()) {
+    mLastUrl = url;
+    Msg(DHANYA_MSG_URL_CHANGED, mViewId).Struct(DhanyaUrlChanged{0}).Str(url).Send();
+  }
+  DhanyaLoadingState ls{uint32_t(mBrowser->IsLoading()),
+                        uint32_t(mBrowser->CanGoBack()),
+                        uint32_t(mBrowser->CanGoForward())};
+  Msg(DHANYA_MSG_LOADING_STATE, mViewId).Struct(ls).Send();
+  if (!mLastTitle.empty()) {
+    Msg(DHANYA_MSG_TITLE_CHANGED, mViewId).Str(mLastTitle).Send();
+  }
+  mLastHistory.clear();
+  SendHistory();
+  RescanAutofill(*this);
+}
+
+bool HostView::OnProcessMessageReceived(CefRefPtr<CefBrowser>,
+                                        CefRefPtr<CefFrame> aFrame,
+                                        CefProcessId aSource,
+                                        CefRefPtr<CefProcessMessage> aMessage) {
+  return HandleAutofillMessage(*this, aFrame, aSource, aMessage);
+}
+
+void HostView::Close() {
+  // New windows this view opened and Gecko hasn't answered for yet.
+  if (mViewId) {
+    std::vector<CefRefPtr<HostView>> orphans;
+    for (auto it = gRequests.begin(); it != gRequests.end();) {
+      if (it->second.openerId == mViewId) {
+        if (it->second.popup) orphans.push_back(it->second.popup);
+        it = gRequests.erase(it);
+      } else {
+        ++it;
+      }
+    }
+    for (auto& popup : orphans) popup->Adopt(0);
+  }
+  CancelContextMenu(false, "closed");
+  mCloseRequested = true;
+  for (int i = 0; i < 2; ++i) {
+    mShm[i].Release();
+    mDmabuf[i].Release();
+  }
+  if (mBrowser) {
+    mBrowser->GetHost()->CloseBrowser(true);
+  }
+}
+
+int HostView::DeviceW() const {
+  return int(lround(mParams.cssWidth * mParams.dpr));
+}
+int HostView::DeviceH() const {
+  return int(lround(mParams.cssHeight * mParams.dpr));
+}
+
+void HostView::LoadURL(const std::string& aUrl) {
+  if (!mBrowser) {
+    mPendingLoad = aUrl;
+    return;
+  }
+  mBrowser->GetMainFrame()->LoadURL(aUrl);
+}
+void HostView::GoBack() {
+  if (mBrowser) mBrowser->GoBack();
+}
+void HostView::GoForward() {
+  if (mBrowser) mBrowser->GoForward();
+}
+void HostView::Stop() {
+  if (mBrowser) mBrowser->StopLoad();
+}
+void HostView::Reload(bool aBypassCache) {
+  if (!mBrowser) return;
+  if (aBypassCache) {
+    mBrowser->ReloadIgnoreCache();
+  } else {
+    mBrowser->Reload();
+  }
+}
+
+void HostView::SetSize(double aW, double aH, double aDpr) {
+  if (!(aW > 0) || !(aH > 0) || !(aDpr > 0)) return;
+  bool dprChanged = aDpr != mParams.dpr;
+  mParams.cssWidth = aW;
+  mParams.cssHeight = aH;
+  mParams.dpr = aDpr;
+  if (!mBrowser) return;
+  auto host = mBrowser->GetHost();
+  if (dprChanged) host->NotifyScreenInfoChanged();
+  host->WasResized();
+}
+
+void HostView::SetActive(bool aActive) {
+  mActive = aActive;
+  if (!aActive) {
+    CancelContextMenu(true, "hidden");
+    // Free the frame buffers of a hidden view; Gecko keeps showing its last
+    // frame from its own fds. The next Paint sets up a new generation, and
+    // late acks for the old one are ignored.
+    for (auto& layer : mDmabuf) layer.Release();
+    for (auto& layer : mShm) layer.Release();
+  }
+  if (mBrowser && !mPendingRequestId) mBrowser->GetHost()->WasHidden(!aActive);
+}
+
+void HostView::SetFocus(bool aFocused) {
+  mFocused = aFocused;
+  if (mBrowser) mBrowser->GetHost()->SetFocus(aFocused);
+}
+
+void HostView::SetZoom(double aFactor) {
+  if (!(aFactor > 0)) return;
+  double level = log(aFactor) / log(1.2);
+  if (!mBrowser) {
+    mPendingZoom = level;
+    mHasPendingZoom = true;
+    return;
+  }
+  mBrowser->GetHost()->SetZoomLevel(level);
+}
+
+void HostView::SetMuted(bool aMuted) {
+  if (!mBrowser) {
+    mPendingMuted = aMuted;
+    return;
+  }
+  mBrowser->GetHost()->SetAudioMuted(aMuted);
+}
+
+uint32_t HostView::CefModifiers(uint32_t aDom) const {
+  uint32_t m = 0;
+  if (aDom & DHANYA_MOD_SHIFT) m |= EVENTFLAG_SHIFT_DOWN;
+  if (aDom & DHANYA_MOD_CONTROL) m |= EVENTFLAG_CONTROL_DOWN;
+  if (aDom & DHANYA_MOD_ALT) m |= EVENTFLAG_ALT_DOWN;
+  if (aDom & DHANYA_MOD_META) m |= EVENTFLAG_COMMAND_DOWN;
+  if (aDom & DHANYA_MOD_CAPSLOCK) m |= EVENTFLAG_CAPS_LOCK_ON;
+  return m;
+}
+
+void HostView::Mouse(const DhanyaMouse& aMouse) {
+  if (!mBrowser) return;
+  auto host = mBrowser->GetHost();
+  CefMouseEvent e;
+  e.x = int(lround(aMouse.x));
+  e.y = int(lround(aMouse.y));
+  uint32_t flag = 0;
+  CefBrowserHost::MouseButtonType type = MBT_LEFT;
+  switch (aMouse.button) {
+    case DHANYA_BUTTON_LEFT:
+      flag = EVENTFLAG_LEFT_MOUSE_BUTTON;
+      type = MBT_LEFT;
+      break;
+    case DHANYA_BUTTON_MIDDLE:
+      flag = EVENTFLAG_MIDDLE_MOUSE_BUTTON;
+      type = MBT_MIDDLE;
+      break;
+    case DHANYA_BUTTON_RIGHT:
+      flag = EVENTFLAG_RIGHT_MOUSE_BUTTON;
+      type = MBT_RIGHT;
+      break;
+    default:
+      break;
+  }
+  int clicks = aMouse.clickCount > 0 ? aMouse.clickCount : 1;
+  switch (aMouse.type) {
+    case DHANYA_MOUSE_DOWN:
+      if (!flag) return;
+      mButtons |= flag;
+      e.modifiers = CefModifiers(aMouse.modifiers) | mButtons;
+      host->SendMouseClickEvent(e, type, false, clicks);
+      break;
+    case DHANYA_MOUSE_UP:
+      if (!flag) {
+        // DOM buttons 3 and 4 are back / forward.
+        if (aMouse.button == 3) GoBack();
+        if (aMouse.button == 4) GoForward();
+        return;
+      }
+      e.modifiers = CefModifiers(aMouse.modifiers) | mButtons;
+      mButtons &= ~flag;
+      host->SendMouseClickEvent(e, type, true, clicks);
+      break;
+    case DHANYA_MOUSE_MOVE:
+    case DHANYA_MOUSE_ENTER:
+      e.modifiers = CefModifiers(aMouse.modifiers) | mButtons;
+      host->SendMouseMoveEvent(e, false);
+      break;
+    case DHANYA_MOUSE_LEAVE:
+      e.modifiers = CefModifiers(aMouse.modifiers) | mButtons;
+      host->SendMouseMoveEvent(e, true);
+      break;
+  }
+}
+
+void HostView::Wheel(const DhanyaWheel& aWheel) {
+  if (!mBrowser) return;
+  CefMouseEvent e;
+  e.x = int(lround(aWheel.x));
+  e.y = int(lround(aWheel.y));
+  e.modifiers = CefModifiers(aWheel.modifiers) | mButtons;
+  double sx = 1, sy = 1;
+  switch (aWheel.deltaMode) {
+    case DHANYA_WHEEL_DELTA_LINE:
+      sx = sy = kPixelsPerLine;
+      break;
+    case DHANYA_WHEEL_DELTA_PAGE:
+      sx = mParams.cssWidth;
+      sy = mParams.cssHeight;
+      break;
+    default:
+      e.modifiers |= EVENTFLAG_PRECISION_SCROLLING_DELTA;
+      break;
+  }
+  // DOM: positive deltaY scrolls down. Chromium: positive scrolls up.
+  int dx = int(lround(-aWheel.deltaX * sx));
+  int dy = int(lround(-aWheel.deltaY * sy));
+  if (!dx && !dy) return;
+  mBrowser->GetHost()->SendMouseWheelEvent(e, dx, dy);
+}
+
+void HostView::Key(const DhanyaKey& aKey, const std::string& aKeyName,
+                   const std::string& aCode, const std::string& aText) {
+  if (!mBrowser) return;
+  auto host = mBrowser->GetHost();
+  KeyIds ids = LookupKey(aKeyName, aCode);
+  uint32_t mods = CefModifiers(aKey.modifiers);
+  // Location flags only for the modifier keys (not ArrowLeft, BracketRight).
+  bool modifierKey = StartsWith(aCode, "Shift") || StartsWith(aCode, "Control") ||
+                     StartsWith(aCode, "Alt") || StartsWith(aCode, "Meta") ||
+                     StartsWith(aCode, "OS");
+  if (modifierKey && EndsWith(aCode, "Left")) mods |= EVENTFLAG_IS_LEFT;
+  if (modifierKey && EndsWith(aCode, "Right")) mods |= EVENTFLAG_IS_RIGHT;
+  if (StartsWith(aCode, "Numpad")) mods |= EVENTFLAG_IS_KEY_PAD;
+  if (aKey.repeat) mods |= EVENTFLAG_IS_REPEAT;
+  // Gecko's keyCode differs from Windows VK codes for some keys (; = -), so
+  // derive the VK from the DOM identity and fall back to Gecko's value.
+  int vk = CefWindowsKeyCodeFromDomCodeAndKey(ids.domCode, ids.domKey);
+  if (!vk) vk = int(aKey.keyCode);
+
+  std::string text = aText;
+  // Enter inserts "\r" (form submit, newline), as Chromium's own key
+  // conversion does; the frontend sends no text for it.
+  if (text.empty() && aKeyName == "Enter" && aKey.type != DHANYA_KEY_UP) {
+    text = "\r";
+  }
+  // SendKeyboardEvent carries at most 3 UTF-16 units of text.
+  char16_t text16[4] = {0, 0, 0, 0};
+  std::u16string all16 = CefString(text).ToString16();
+  bool textFits = !all16.empty() && all16.size() <= 3;
+  if (textFits) memcpy(text16, all16.data(), all16.size() * sizeof(char16_t));
+
+  static const bool sLegacy = getenv("DHANYA_CEF_LEGACY_KEYS") != nullptr;
+  auto send = [&](cef_key_event_type_t aType, bool aWithText) {
+    if (sLegacy) {
+      CefKeyEvent k;
+      k.type = aType;
+      k.modifiers = mods;
+      k.windows_key_code = vk;
+      k.native_key_code = int(ids.xkbKeycode);
+      k.character = aWithText ? text16[0] : 0;
+      k.unmodified_character = k.character;
+      host->SendKeyEvent(k);
+      return;
+    }
+    CefKeyboardInputEvent k;
+    k.type = aType;
+    k.modifiers = mods;
+    k.timestamp = 0;
+    k.dom_code = ids.domCode;
+    k.dom_key = ids.domKey;
+    k.windows_key_code = vk;
+    k.is_system_key = 0;
+    if (aWithText) {
+      memcpy(k.text, text16, sizeof text16);
+      memcpy(k.unmodified_text, text16, sizeof text16);
+    }
+    host->SendKeyboardEvent(k);
+  };
+
+  switch (aKey.type) {
+    case DHANYA_KEY_DOWN:
+      send(KEYEVENT_RAWKEYDOWN, textFits);
+      if (!text.empty()) {
+        if (textFits) {
+          send(KEYEVENT_CHAR, true);
+        } else {
+          host->ImeCommitText(text, CefRange::InvalidRange(), 0);
+        }
+      }
+      break;
+    case DHANYA_KEY_PRESS:
+      if (textFits) {
+        send(KEYEVENT_CHAR, true);
+      } else if (!text.empty()) {
+        host->ImeCommitText(text, CefRange::InvalidRange(), 0);
+      }
+      break;
+    case DHANYA_KEY_UP:
+      send(KEYEVENT_KEYUP, false);
+      break;
+  }
+}
+
+void HostView::ImeSetComposition(const std::string& aText, int aCursor) {
+  if (!mBrowser) return;
+  CefString text(aText);
+  int len16 = int(text.ToString16().size());
+  std::vector<CefCompositionUnderline> underlines;
+  CefCompositionUnderline u;
+  u.range = CefRange(0, uint32_t(len16));
+  u.color = 0xFF000000;
+  u.background_color = 0;
+  u.thick = 0;
+  u.style = CEF_CUS_SOLID;
+  underlines.push_back(u);
+  int cursor = aCursor < 0 ? 0 : (aCursor > len16 ? len16 : aCursor);
+  mComposing = !aText.empty();
+  mBrowser->GetHost()->ImeSetComposition(text, underlines,
+                                         CefRange::InvalidRange(),
+                                         CefRange(uint32_t(cursor), uint32_t(cursor)));
+}
+
+void HostView::ImeCommit(const std::string& aText) {
+  if (!mBrowser) return;
+  mComposing = false;
+  mBrowser->GetHost()->ImeCommitText(aText, CefRange::InvalidRange(), 0);
+}
+
+void HostView::ImeCancel() {
+  if (!mBrowser) return;
+  mComposing = false;
+  mBrowser->GetHost()->ImeCancelComposition();
+}
+
+void HostView::FrameAck(const DhanyaFrameAck& aAck) {
+  if (aAck.layer > 1) return;
+  if (mShared) {
+    if (mDmabuf[aAck.layer].Ack(aAck.generation, aAck.index) && mBrowser) {
+      mBrowser->GetHost()->Invalidate(aAck.layer ? PET_POPUP : PET_VIEW);
+    }
+  } else {
+    mShm[aAck.layer].Ack(aAck.generation, aAck.index);
+  }
+}
+
+// --- CefRenderHandler
+
+void HostView::GetViewRect(CefRefPtr<CefBrowser>, CefRect& aRect) {
+  if (mInspectedId) {
+    static int sLogged = 0;
+    if (sLogged++ < 5) Log(1, "view %u: DevTools GetViewRect", mViewId);
+  }
+  int w = int(lround(mParams.cssWidth));
+  int h = int(lround(mParams.cssHeight));
+  aRect = CefRect(0, 0, w > 0 ? w : 1, h > 0 ? h : 1);
+}
+
+bool HostView::GetScreenInfo(CefRefPtr<CefBrowser> aBrowser, CefScreenInfo& aInfo) {
+  CefRect r;
+  GetViewRect(aBrowser, r);
+  aInfo.device_scale_factor = float(mParams.dpr);
+  aInfo.rect = r;
+  aInfo.available_rect = r;
+  return true;
+}
+
+bool HostView::GetScreenPoint(CefRefPtr<CefBrowser>, int aX, int aY, int& aSX,
+                              int& aSY) {
+  // Gecko maps view coordinates to the screen when it needs to.
+  aSX = aX;
+  aSY = aY;
+  return true;
+}
+
+void HostView::OnPopupShow(CefRefPtr<CefBrowser>, bool aShow) {
+  mPopupShown = aShow;
+  if (!aShow) {
+    mShm[1].Release();
+    mDmabuf[1].Release();
+  }
+  if (Live()) Msg(aShow ? DHANYA_MSG_POPUP_SHOW : DHANYA_MSG_POPUP_HIDE, mViewId).Send();
+}
+
+void HostView::OnPopupSize(CefRefPtr<CefBrowser>, const CefRect& aRect) {
+  if (!Live()) return;
+  DhanyaRectF r{double(aRect.x), double(aRect.y), double(aRect.width),
+                double(aRect.height)};
+  Msg(DHANYA_MSG_POPUP_RECT, mViewId).Struct(r).Send();
+}
+
+void HostView::OnPaint(CefRefPtr<CefBrowser>, PaintElementType aType,
+                       const RectList& aDirty, const void* aBuffer, int aW,
+                       int aH) {
+  if (!Live()) return;
+  int layer = aType == PET_POPUP ? 1 : 0;
+  if (mInspectedId && !mShm[layer].FramesSent()) {
+    Log(1, "view %u: first DevTools paint %dx%d", mViewId, aW, aH);
+  }
+  mShm[layer].Paint(aBuffer, aW, aH, ToRects(aDirty));
+}
+
+void HostView::OnAcceleratedPaint(CefRefPtr<CefBrowser>, PaintElementType aType,
+                                  const RectList& aDirty,
+                                  const CefAcceleratedPaintInfo& aInfo) {
+  if (!Live()) return;
+  int layer = aType == PET_POPUP ? 1 : 0;
+  DmabufSource src;
+  src.width = aInfo.extra.coded_size.width;
+  src.height = aInfo.extra.coded_size.height;
+  // DRM fourccs name the little-endian word: BGRA bytes are ARGB8888.
+  src.fourcc = aInfo.format == CEF_COLOR_TYPE_RGBA_8888 ? 0x34324241u  // AB24
+                                                        : 0x34325241u;  // AR24
+  src.modifier = aInfo.modifier;
+  src.planeCount = aInfo.plane_count > 4 ? 4 : aInfo.plane_count;
+  for (int i = 0; i < src.planeCount; ++i) {
+    src.fds[i] = aInfo.planes[i].fd;
+    src.strides[i] = aInfo.planes[i].stride;
+    src.offsets[i] = aInfo.planes[i].offset;
+  }
+  mDmabuf[layer].Paint(src, ToRects(aDirty));
+}
+
+void HostView::OnImeCompositionRangeChanged(CefRefPtr<CefBrowser>,
+                                            const CefRange& aRange,
+                                            const RectList& aBounds) {
+  if (!Live() || aBounds.empty()) return;
+  int x0 = aBounds[0].x, y0 = aBounds[0].y;
+  int x1 = x0 + aBounds[0].width, y1 = y0 + aBounds[0].height;
+  for (const CefRect& r : aBounds) {
+    x0 = std::min(x0, r.x);
+    y0 = std::min(y0, r.y);
+    x1 = std::max(x1, r.x + r.width);
+    y1 = std::max(y1, r.y + r.height);
+  }
+  DhanyaImeRange m{};
+  m.caret = DhanyaRectF{double(x0), double(y0), double(x1 - x0), double(y1 - y0)};
+  m.from = aRange.from;
+  m.to = aRange.to;
+  Msg(DHANYA_MSG_IME_RANGE, mViewId).Struct(m).Send();
+}
+
+// --- CefLifeSpanHandler
+
+bool HostView::OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                             int aPopupId, const CefString& aUrl,
+                             const CefString&, cef_window_open_disposition_t aDisposition,
+                             bool aUserGesture, const CefPopupFeatures&,
+                             CefWindowInfo& aWindowInfo,
+                             CefRefPtr<CefClient>& aClient,
+                             CefBrowserSettings& aSettings,
+                             CefRefPtr<CefDictionaryValue>&, bool*) {
+  Log(1, "view %u: OnBeforePopup %s", mViewId, aUrl.ToString().c_str());
+  if (!Live() || gShuttingDown) return true;
+  uint32_t requestId = ++gNextRequestId;
+  // A hidden windowless browser that keeps window.opener; Gecko decides
+  // whether it becomes a tab (HOST_PROTOCOL.md, New windows).
+  CefRefPtr<HostView> popup = new HostView(0, mParams);
+  popup->mShared = mShared;
+  popup->SetPendingWindow(requestId, mContext);
+  aWindowInfo.SetAsWindowless(kNullWindowHandle);
+  aWindowInfo.shared_texture_enabled = mShared;
+  FillSettings(aSettings, mParams);
+  aClient = popup;
+  ++gLiveBrowsers;
+
+  PendingRequest req;
+  req.openerId = mViewId;
+  req.popupId = aPopupId;
+  req.url = aUrl.ToString();
+  req.params = mParams;
+  req.context = mContext;
+  req.popup = popup;
+  gRequests[requestId] = std::move(req);
+  SendNewWindowRequest(requestId, aUrl.ToString(), aDisposition, aUserGesture);
+  return false;
+}
+
+void HostView::OnBeforePopupAborted(CefRefPtr<CefBrowser>, int aPopupId) {
+  for (auto& [id, req] : gRequests) {
+    if (req.openerId == mViewId && req.popupId == aPopupId && req.popup) {
+      req.popup = nullptr;
+      --gLiveBrowsers;
+      MaybeFinishShutdown();
+      break;
+    }
+  }
+}
+
+void HostView::SendNewWindowRequest(uint32_t aRequestId, const std::string& aUrl,
+                                    cef_window_open_disposition_t aDisposition,
+                                    bool aGesture) {
+  DhanyaNewWindowRequest r{aRequestId, uint32_t(aGesture)};
+  Msg(DHANYA_MSG_NEW_WINDOW_REQUEST, mViewId)
+      .Struct(r)
+      .Str(aUrl.size() > 32768 ? aUrl.substr(0, 32768) : aUrl)
+      .Str(DispositionName(aDisposition))
+      .Send();
+}
+
+void HostView::OnAfterCreated(CefRefPtr<CefBrowser> aBrowser) {
+  mBrowser = aBrowser;
+  auto host = aBrowser->GetHost();
+  if (mCloseRequested) {
+    host->CloseBrowser(true);
+    return;
+  }
+  if (mPendingRequestId) {
+    if (mAdoptAs > 0) {
+      Adopt(uint32_t(mAdoptAs));
+      return;
+    }
+    host->WasHidden(true);  // until Gecko adopts it
+    return;
+  }
+  if (mInspectedId) {
+    // A DevTools frontend: CEF creates it like a shown window; make sure
+    // the windowless widget is visible, sized and painted.
+    Log(1, "view %u: DevTools browser created (inspects %u), windowless %d, "
+        "active %d, %gx%g", mViewId, mInspectedId,
+        int(host->IsWindowRenderingDisabled()), int(mActive), mParams.cssWidth,
+        mParams.cssHeight);
+    host->WasHidden(!mActive);
+    host->WasResized();
+    host->Invalidate(PET_VIEW);
+  }
+  if (mHasPendingZoom) host->SetZoomLevel(mPendingZoom);
+  if (mPendingMuted >= 0) host->SetAudioMuted(mPendingMuted != 0);
+  if (!mActive) host->WasHidden(true);
+  if (mFocused) host->SetFocus(true);
+  if (!mPendingLoad.empty()) {
+    aBrowser->GetMainFrame()->LoadURL(mPendingLoad);
+    mPendingLoad.clear();
+  }
+  if (mViewId) Msg(DHANYA_MSG_VIEW_CREATED, mViewId).Send();
+}
+
+void HostView::OnBeforeClose(CefRefPtr<CefBrowser>) {
+  if (mInspectedId) {
+    if (CefRefPtr<HostView> inspected = FindView(mInspectedId)) {
+      if (inspected->mDevToolsId == mViewId) inspected->mDevToolsId = 0;
+    }
+  }
+  CancelContextMenu(!mCloseRequested, "browser closed");
+  mBrowser = nullptr;
+  if (gLiveBrowsers) --gLiveBrowsers;
+  if (mPendingRequestId) {
+    // Closed itself (or was closed) while waiting for NEW_WINDOW_REPLY.
+    auto it = gRequests.find(mPendingRequestId);
+    if (it != gRequests.end() && it->second.popup.get() == this) gRequests.erase(it);
+    mPendingRequestId = 0;
+  }
+  ReleasePrivateContext(this, mParams, mContext);
+  // A view that closed itself (window.close()) is gone for Gecko too.
+  if (mViewId && !mCloseRequested) {
+    auto it = gViews.find(mViewId);
+    if (it != gViews.end() && it->second.get() == this) gViews.erase(it);
+    Msg(DHANYA_MSG_VIEW_CLOSED, mViewId).Send();
+  }
+  MaybeFinishShutdown();
+}
+
+// --- CefLoadHandler
+
+void HostView::OnLoadingStateChange(CefRefPtr<CefBrowser>, bool aLoading,
+                                    bool aCanGoBack, bool aCanGoForward) {
+  if (!aLoading) mCrossDocPending = false;
+  if (!Live()) return;
+  DhanyaLoadingState s{uint32_t(aLoading), uint32_t(aCanGoBack),
+                       uint32_t(aCanGoForward)};
+  Msg(DHANYA_MSG_LOADING_STATE, mViewId).Struct(s).Send();
+  SendHistory();
+}
+
+void HostView::OnLoadError(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame,
+                           ErrorCode aCode, const CefString& aText,
+                           const CefString& aUrl) {
+  if (!Live() || !aFrame->IsMain() || aCode == ERR_ABORTED) return;
+  Msg(DHANYA_MSG_LOAD_ERROR, mViewId)
+      .Struct(DhanyaLoadError{int32_t(aCode)})
+      .Str(aUrl.ToString().substr(0, 32768))
+      .Str(aText.ToString())
+      .Send();
+}
+
+// --- CefDisplayHandler
+
+void HostView::OnAddressChange(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame,
+                               const CefString& aUrl) {
+  if (!aFrame->IsMain()) return;
+  bool sameDocument = !mCrossDocPending;
+  mCrossDocPending = false;
+  std::string url = aUrl.ToString();
+  if (!Live()) return;
+  if (url == mLastUrl && sameDocument) return;
+  mLastUrl = url;
+  // data: URLs can be long; Gecko only needs to show something sane.
+  if (url.size() > 60000) url.resize(60000);
+  Msg(DHANYA_MSG_URL_CHANGED, mViewId)
+      .Struct(DhanyaUrlChanged{uint32_t(sameDocument)})
+      .Str(url)
+      .Send();
+  SendHistory();
+}
+
+void HostView::OnTitleChange(CefRefPtr<CefBrowser>, const CefString& aTitle) {
+  std::string t = aTitle.ToString();
+  if (t.size() > 8192) t.resize(8192);
+  mLastTitle = t;
+  if (!Live()) return;
+  Msg(DHANYA_MSG_TITLE_CHANGED, mViewId).Str(t).Send();
+  SendHistory();
+}
+
+void HostView::OnFaviconURLChange(CefRefPtr<CefBrowser>,
+                                  const std::vector<CefString>& aUrls) {
+  if (!Live()) return;
+  Msg msg(DHANYA_MSG_FAVICON_CHANGED, mViewId);
+  std::vector<std::string> urls;
+  size_t total = 0;
+  for (const CefString& u : aUrls) {
+    std::string s = u.ToString();
+    if (s.size() > 8192 || total + s.size() + 4 > 48000) continue;
+    total += s.size() + 4;
+    urls.push_back(std::move(s));
+  }
+  msg.Struct(DhanyaCount{uint32_t(urls.size())});
+  for (const std::string& s : urls) msg.Str(s);
+  msg.Send();
+}
+
+void HostView::OnStatusMessage(CefRefPtr<CefBrowser>, const CefString& aText) {
+  if (!Live()) return;
+  std::string t = aText.ToString();
+  if (t.size() > 8192) t.resize(8192);
+  Msg(DHANYA_MSG_STATUS, mViewId).Str(t).Send();
+}
+
+void HostView::OnLoadingProgressChange(CefRefPtr<CefBrowser>, double aProgress) {
+  if (!Live()) return;
+  Msg(DHANYA_MSG_LOAD_PROGRESS, mViewId).Struct(DhanyaLoadProgress{aProgress}).Send();
+}
+
+bool HostView::OnCursorChange(CefRefPtr<CefBrowser>, CefCursorHandle,
+                              cef_cursor_type_t aType, const CefCursorInfo&) {
+  if (!Live()) return true;
+  std::string name = CursorName(aType);
+  if (mLastCursorSet && name == mLastCursor) return true;
+  mLastCursorSet = true;
+  mLastCursor = name;
+  Msg(DHANYA_MSG_CURSOR, mViewId).Str(name).Send();
+  return true;
+}
+
+bool HostView::OnConsoleMessage(CefRefPtr<CefBrowser>, cef_log_severity_t,
+                                const CefString& aMessage,
+                                const CefString& aSource, int aLine) {
+  Log(1, "[console view %u] %s (%s:%d)", mViewId, aMessage.ToString().c_str(),
+      aSource.ToString().c_str(), aLine);
+  return true;  // keep it out of cef.log
+}
+
+// --- CefRequestHandler
+
+bool HostView::OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame,
+                              CefRefPtr<CefRequest> aRequest, bool, bool) {
+  std::string url = aRequest->GetURL().ToString();
+  // The spec's Security rules: no file:// in engine tabs (file pickers grant
+  // access to specific files later).
+  if (url.compare(0, 5, "file:") == 0) {
+    Log(0, "view %u: refused %s", mViewId, url.substr(0, 200).c_str());
+    return true;
+  }
+  if (aFrame->IsMain()) {
+    mCrossDocPending = true;
+    CancelContextMenu(true, "navigation");
+  }
+  return false;
+}
+
+bool HostView::OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                                const CefString& aUrl,
+                                cef_window_open_disposition_t aDisposition,
+                                bool aUserGesture) {
+  if (aDisposition == CEF_WOD_CURRENT_TAB) return false;
+  if (!Live()) return true;
+  // Ctrl/middle click and similar: no opener, so no CEF window yet.
+  RequestNewTab(aUrl.ToString(), aDisposition, aUserGesture);
+  return true;
+}
+
+void HostView::RequestNewTab(const std::string& aUrl,
+                             cef_window_open_disposition_t aDisposition,
+                             bool aGesture) {
+  if (!Live()) return;
+  uint32_t requestId = ++gNextRequestId;
+  PendingRequest req;
+  req.openerId = mViewId;
+  req.url = aUrl;
+  req.params = mParams;
+  req.context = mContext;
+  gRequests[requestId] = std::move(req);
+  SendNewWindowRequest(requestId, aUrl, aDisposition, aGesture);
+}
+
+void HostView::OnRenderProcessTerminated(CefRefPtr<CefBrowser>,
+                                         TerminationStatus aStatus, int aCode,
+                                         const CefString& aError) {
+  uint32_t status = DHANYA_RENDERER_ABNORMAL;
+  switch (aStatus) {
+    case TS_PROCESS_WAS_KILLED: status = DHANYA_RENDERER_KILLED; break;
+    case TS_PROCESS_CRASHED: status = DHANYA_RENDERER_CRASHED; break;
+    case TS_PROCESS_OOM: status = DHANYA_RENDERER_OOM; break;
+    case TS_LAUNCH_FAILED: status = DHANYA_RENDERER_LAUNCH_FAILED; break;
+    default: break;
+  }
+  Log(0, "view %u: renderer gone (status %d, code %d)", mViewId, int(aStatus),
+      aCode);
+  CancelContextMenu(true, "renderer gone");
+  CloseDevTools();
+  if (!Live()) return;
+  Msg(DHANYA_MSG_RENDERER_GONE, mViewId)
+      .Struct(DhanyaRendererGone{status, int32_t(aCode)})
+      .Str(aError.ToString())
+      .Send();
+}
+
+namespace {
+
+uint32_t gNextMenuId = 0;
+
+// At most aMax bytes of aStr, cut on a UTF-8 character boundary.
+std::string Capped(const std::string& aStr, size_t aMax, uint32_t aBit,
+                   uint32_t& aTruncated) {
+  if (aStr.size() <= aMax) return aStr;
+  size_t n = aMax;
+  while (n > 0 && (uint8_t(aStr[n]) & 0xC0) == 0x80) --n;
+  aTruncated |= aBit;
+  return aStr.substr(0, n);
+}
+
+}  // namespace
+
+bool HostView::RunContextMenu(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame,
+                              CefRefPtr<CefContextMenuParams> aParams,
+                              CefRefPtr<CefMenuModel> aModel,
+                              CefRefPtr<CefRunContextMenuCallback> aCallback) {
+  CancelContextMenu(true, "replaced");
+  if (aModel) {
+    std::string ids;
+    for (size_t i = 0; i < aModel->GetCount(); ++i) {
+      ids += " " + std::to_string(aModel->GetCommandIdAt(i));
+    }
+    Log(1, "view %u: CEF's default menu ids:%s", mViewId, ids.c_str());
+  }
+  if (!Live() || mPendingRequestId) {
+    aCallback->Cancel();
+    return true;
+  }
+  uint32_t truncated = 0;
+  std::vector<CefString> suggestions;
+  aParams->GetDictionarySuggestions(suggestions);
+  if (suggestions.size() > DHANYA_CM_MAX_SUGGESTIONS) {
+    suggestions.resize(DHANYA_CM_MAX_SUGGESTIONS);
+  }
+  uint32_t requestId = ++gNextMenuId;
+  if (!requestId) requestId = ++gNextMenuId;
+  std::string pageUrl = aParams->GetPageUrl().ToString();
+  std::string misspelled = aParams->GetMisspelledWord().ToString();
+
+  DhanyaContextMenu m{};
+  m.x = aParams->GetXCoord();
+  m.y = aParams->GetYCoord();
+  m.requestId = requestId;
+  m.typeFlags = uint32_t(aParams->GetTypeFlags()) & 63u;
+  m.mediaType = uint32_t(aParams->GetMediaType());
+  if (m.mediaType > DHANYA_CM_MEDIA_PLUGIN) m.mediaType = DHANYA_CM_MEDIA_NONE;
+  m.mediaFlags = uint32_t(aParams->GetMediaStateFlags()) &
+                 (DHANYA_CM_MEDIAFLAG_IN_ERROR | DHANYA_CM_MEDIAFLAG_PAUSED |
+                  DHANYA_CM_MEDIAFLAG_MUTED | DHANYA_CM_MEDIAFLAG_LOOP |
+                  DHANYA_CM_MEDIAFLAG_CAN_SAVE | DHANYA_CM_MEDIAFLAG_HAS_AUDIO |
+                  DHANYA_CM_MEDIAFLAG_CONTROLS);
+  m.editFlags = uint32_t(aParams->GetEditStateFlags()) & 127u;
+  m.isSpellcheckable = uint32_t(aParams->IsSpellCheckEnabled());
+  m.hasImageContents = uint32_t(aParams->HasImageContents());
+  m.suggestionCount = uint32_t(suggestions.size());
+
+  std::string link = Capped(aParams->GetLinkUrl().ToString(), DHANYA_CM_MAX_URL,
+                            DHANYA_CM_TRUNCATED_LINK, truncated);
+  std::string title = Capped(aParams->GetTitleText().ToString(),
+                             DHANYA_CM_MAX_SHORT, DHANYA_CM_TRUNCATED_OTHER,
+                             truncated);
+  std::string src = Capped(aParams->GetSourceUrl().ToString(),
+                           DHANYA_CM_MAX_URL, DHANYA_CM_TRUNCATED_SRC, truncated);
+  std::string page = Capped(pageUrl, DHANYA_CM_MAX_URL,
+                            DHANYA_CM_TRUNCATED_OTHER, truncated);
+  std::string frame = Capped(aParams->GetFrameUrl().ToString(),
+                             DHANYA_CM_MAX_URL, DHANYA_CM_TRUNCATED_OTHER,
+                             truncated);
+  std::string selection = Capped(aParams->GetSelectionText().ToString(),
+                                 DHANYA_CM_MAX_TEXT,
+                                 DHANYA_CM_TRUNCATED_SELECTION, truncated);
+  std::string word = Capped(misspelled, DHANYA_CM_MAX_SHORT,
+                            DHANYA_CM_TRUNCATED_OTHER, truncated);
+  std::vector<std::string> sugg;
+  for (auto& s : suggestions) {
+    sugg.push_back(Capped(s.ToString(), DHANYA_CM_MAX_SHORT,
+                          DHANYA_CM_TRUNCATED_OTHER, truncated));
+  }
+  m.truncated = truncated;
+
+  Msg msg(DHANYA_MSG_CONTEXT_MENU, mViewId);
+  msg.Struct(m).Str(link).Str(title).Str(src).Str(page).Str(frame)
+      .Str(selection).Str(word);
+  for (auto& s : sugg) msg.Str(s);
+  if (!msg.Send()) {
+    Log(0, "view %u: context menu did not fit a message", mViewId);
+    aCallback->Cancel();
+    return true;
+  }
+  Log(1, "view %u: context menu %u at %g,%g type %#x edit %#x", mViewId,
+      requestId, m.x, m.y, m.typeFlags, m.editFlags);
+  mMenuRequestId = requestId;
+  mMenuCallback = aCallback;
+  mMenuFrame = aFrame;
+  mMenuMisspelled = misspelled;
+  mMenuPageUrl = pageUrl;
+  return true;
+}
+
+void HostView::CancelContextMenu(bool aNotify, const char* aWhy) {
+  if (!mMenuRequestId) return;
+  uint32_t id = mMenuRequestId;
+  auto callback = mMenuCallback;
+  mMenuRequestId = 0;
+  mMenuCallback = nullptr;
+  mMenuFrame = nullptr;
+  Log(1, "view %u: context menu %u dropped (%s)", mViewId, id, aWhy);
+  if (callback) callback->Cancel();
+  if (aNotify && mViewId) {
+    Msg(DHANYA_MSG_CONTEXT_MENU_CLOSED, mViewId)
+        .Struct(DhanyaContextMenuClosed{id})
+        .Send();
+  }
+}
+
+void HostView::ContextMenuCommand(const DhanyaContextMenuCommand& aCmd,
+                                  const std::string& aArg) {
+  if (!mMenuRequestId || aCmd.requestId != mMenuRequestId) {
+    Log(1, "view %u: stale context menu command %u for %u", mViewId,
+        aCmd.command, aCmd.requestId);
+    return;
+  }
+  auto callback = mMenuCallback;
+  auto frame = mMenuFrame;
+  std::string misspelled = mMenuMisspelled;
+  std::string pageUrl = mMenuPageUrl;
+  mMenuRequestId = 0;
+  mMenuCallback = nullptr;
+  mMenuFrame = nullptr;
+  // Close CEF's menu state first, then act, so a command that opens another
+  // menu or navigates doesn't find this one still running.
+  if (callback) callback->Cancel();
+  if (!mBrowser) return;
+  if (!frame || !frame->IsValid()) frame = mBrowser->GetFocusedFrame();
+  if (!frame) frame = mBrowser->GetMainFrame();
+  auto host = mBrowser->GetHost();
+  Log(1, "view %u: context menu %u command %u", mViewId, aCmd.requestId,
+      aCmd.command);
+  switch (aCmd.command) {
+    case DHANYA_CM_CANCEL: break;
+    case DHANYA_CM_BACK: GoBack(); break;
+    case DHANYA_CM_FORWARD: GoForward(); break;
+    case DHANYA_CM_RELOAD: Reload(false); break;
+    case DHANYA_CM_STOP: Stop(); break;
+    case DHANYA_CM_UNDO: frame->Undo(); break;
+    case DHANYA_CM_REDO: frame->Redo(); break;
+    case DHANYA_CM_CUT: frame->Cut(); break;
+    case DHANYA_CM_COPY: frame->Copy(); break;
+    case DHANYA_CM_PASTE: frame->Paste(); break;
+    case DHANYA_CM_PASTE_PLAIN: frame->PasteAndMatchStyle(); break;
+    case DHANYA_CM_DELETE: frame->Delete(); break;
+    case DHANYA_CM_SELECT_ALL: frame->SelectAll(); break;
+    case DHANYA_CM_REPLACE_MISSPELLING:
+      if (!aArg.empty()) host->ReplaceMisspelling(aArg);
+      break;
+    case DHANYA_CM_ADD_TO_DICTIONARY: {
+      std::string word = aArg.empty() ? misspelled : aArg;
+      if (!word.empty()) host->AddWordToDictionary(word);
+      break;
+    }
+    case DHANYA_CM_VIEW_SOURCE: {
+      std::string url = frame->GetURL().ToString();
+      if (url.empty()) url = pageUrl;
+      if (!url.empty() && url.compare(0, 12, "view-source:") != 0) {
+        RequestNewTab("view-source:" + url, CEF_WOD_NEW_FOREGROUND_TAB, true);
+      }
+      break;
+    }
+    case DHANYA_CM_INSPECT:
+      Log(0, "view %u: inspect is not supported yet", mViewId);
+      break;
+    default:
+      Log(0, "view %u: unknown context menu command %u", mViewId, aCmd.command);
+      break;
+  }
+}
+
+bool HostView::OnFileDialog(CefRefPtr<CefBrowser>, FileDialogMode,
+                            const CefString&, const CefString&,
+                            const std::vector<CefString>&,
+                            const std::vector<CefString>&,
+                            const std::vector<CefString>&,
+                            CefRefPtr<CefFileDialogCallback> aCallback) {
+  aCallback->Cancel();
+  return true;
+}
+
+bool HostView::OnJSDialog(CefRefPtr<CefBrowser>, const CefString&,
+                          JSDialogType aType, const CefString&,
+                          const CefString&,
+                          CefRefPtr<CefJSDialogCallback> aCallback, bool&) {
+  // alert() is acknowledged; confirm() and prompt() are refused.
+  aCallback->Continue(aType == JSDIALOGTYPE_ALERT, CefString());
+  return true;
+}
+
+bool HostView::OnBeforeUnloadDialog(CefRefPtr<CefBrowser>, const CefString&,
+                                    bool, CefRefPtr<CefJSDialogCallback> aCallback) {
+  aCallback->Continue(true, CefString());
+  return true;
+}
+
+// --- History
+
+namespace {
+class HistoryVisitor final : public CefNavigationEntryVisitor {
+ public:
+  bool Visit(CefRefPtr<CefNavigationEntry> aEntry, bool aCurrent, int aIndex,
+             int aTotal) override {
+    std::string url = aEntry->GetURL().ToString();
+    if (url.size() > 4096) url.resize(4096);
+    std::string title = aEntry->GetTitle().ToString();
+    if (title.size() > 1024) title.resize(1024);
+    entries.emplace_back(std::move(url), std::move(title));
+    if (aCurrent) current = aIndex;
+    return true;
+  }
+  std::vector<std::pair<std::string, std::string>> entries;
+  int current = -1;
+  IMPLEMENT_REFCOUNTING(HistoryVisitor);
+};
+}  // namespace
+
+void HostView::SendHistory() {
+  if (!mBrowser || !Live()) return;
+  CefRefPtr<HistoryVisitor> v = new HistoryVisitor();
+  mBrowser->GetHost()->GetNavigationEntries(v, false);
+  const auto& e = v->entries;
+  int n = int(e.size());
+  int cur = v->current < 0 ? n - 1 : v->current;
+  // A window around the current entry that fits one message.
+  auto cost = [&](int i) { return e[size_t(i)].first.size() + e[size_t(i)].second.size() + 8; };
+  size_t budget = DHANYA_MAX_MESSAGE - 256;
+  int lo = cur, hi = cur;
+  size_t used = n ? cost(cur) : 0;
+  if (!n) lo = 0, hi = -1;
+  bool grew = true;
+  while (grew) {
+    grew = false;
+    if (lo > 0 && used + cost(lo - 1) <= budget) {
+      used += cost(--lo);
+      grew = true;
+    }
+    if (hi + 1 < n && used + cost(hi + 1) <= budget) {
+      used += cost(++hi);
+      grew = true;
+    }
+  }
+  DhanyaHistory h{n ? cur : -1, uint32_t(n), uint32_t(lo), uint32_t(hi - lo + 1)};
+  std::string key;
+  key.append(reinterpret_cast<const char*>(&h), sizeof h);
+  Msg msg(DHANYA_MSG_HISTORY, mViewId);
+  msg.Struct(h);
+  for (int i = lo; i <= hi; ++i) {
+    msg.Str(e[size_t(i)].first).Str(e[size_t(i)].second);
+    key += e[size_t(i)].first;
+    key += '\0';
+    key += e[size_t(i)].second;
+    key += '\0';
+  }
+  if (key == mLastHistory) return;
+  mLastHistory = std::move(key);
+  msg.Send();
+}
+
+}  // namespace dhanya

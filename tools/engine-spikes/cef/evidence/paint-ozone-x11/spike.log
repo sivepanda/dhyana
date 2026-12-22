@@ -1,0 +1,51 @@
+[      0.1] CEF 158.0.7+g8900448+chromium-158.0.8127.108 (Chromium 158.0.8127.108)
+[      0.1] XDG_SESSION_TYPE=wayland WAYLAND_DISPLAY=wayland-1 DISPLAY=:0 GDK_BACKEND=wayland
+[      0.1] options: url=http://localhost:8765/anim.html script=paint shared_texture=1 size=1024x768 fps=60 sandbox=on busy_ms=0
+[     56.3] GDK display backend: GdkWaylandDisplay
+[     94.6] GtkGLArea is on EGL: importing dmabufs into the window's context
+[     94.6] EGL vendor=Mesa Project version=1.5
+[     94.6] EGL ext: image_dma_buf_import=1 modifiers=1  GL renderer=Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2) version=4.6 (Core Profile) Mesa 26.2.6-arch3.1
+[     96.0] frame import mode: gtk-egl
+[    111.9] browser command line: build/Release/cef_spike --spike-out=out/paint-ozone-x11 --spike-url=http://localhost:8765/anim.html --spike-script=paint --ozone-platform=x11 --lang=en-US --log-file=out/paint-ozone-x11/cef_debug.log --log-severity=warning --disable-signin-promo-on-avatar-pill-for-testing --disable-features=GlicActorUi,AutofillActorMode,LensOverlay,KillOnInvalidNavigationHeaders
+[    201.6] CEF context initialized
+[    211.0] browser created (id 1, runtime style alloy)
+[    427.8] address -> http://localhost:8765/anim.html
+[    430.4] title -> anim
+[    438.9] OnLoadEnd main frame url=http://localhost:8765/anim.html status=200
+[    439.0] script 'paint' starting
+[    439.1] title -> anim
+[    495.0] OnAcceleratedPaint #1 type=VIEW dirty_rects=1 since_last=0.0ms
+[    495.0]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    495.0]   plane[0] fd=168 (/dmabuf:) stride=4096 offset=0 size=4755456
+[    495.0]   extra: coded_size=947x1161 visible_rect=0,0 947x1161 content_rect=0,0 947x1161 source_size=947x1161 capture_update_rect=0,0 947x1161 timestamp=0
+[    495.1] EGL importable modifiers for AR24 (6): 0x0000000000000000 0x0100000000000001 0x0100000000000002 0x0100000000000006 0x0100000000000007(ext-only) 0x0100000000000008
+[    495.1] CEF modifier 0x0100000000000001 is in the EGL list
+[    496.7]   import into EGL/GL: OK
+[    551.9] saved out/paint-ozone-x11/window-framebuffer.png (943x1159)
+[    552.5] OnAcceleratedPaint #2 type=VIEW dirty_rects=1 since_last=57.5ms
+[    552.5]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    552.5]   plane[0] fd=168 (/dmabuf:) stride=4096 offset=0 size=4755456
+[    552.5]   extra: coded_size=947x1161 visible_rect=0,0 947x1161 content_rect=0,0 947x1161 source_size=947x1161 capture_update_rect=4,300 124x120 timestamp=38447
+[    574.8] saved out/paint-ozone-x11/dmabuf-frame0.png (947x1161)
+[    574.8]   import into EGL/GL: OK
+[    575.2] OnAcceleratedPaint #3 type=VIEW dirty_rects=1 since_last=22.8ms
+[    575.2]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    575.3]   plane[0] fd=169 (/dmabuf:) stride=4096 offset=0 size=4755456
+[    575.3]   extra: coded_size=947x1161 visible_rect=0,0 947x1161 content_rect=0,0 947x1161 source_size=947x1161 capture_update_rect=8,300 124x120 timestamp=55113
+[    593.6] saved out/paint-ozone-x11/dmabuf-frame1.png (947x1161)
+[    593.7]   import into EGL/GL: OK
+[    644.7] OnCursorChange type=0
+[   1444.5] [console] FPS 56.3
+[   2444.7] [console] FPS 60.0
+[   3474.1] saved out/paint-ozone-x11/dmabuf-after-load.png (943x1159)
+[   3507.3] [console] FPS 60.0
+[   4477.7] [console] FPS 60.0
+[   5439.7] GTK toplevel windows in browser process at end: 2
+[   5444.9] browser closing
+[   5446.9] pump stats over 5.2 s: schedule requests main-thread=2 other-thread=1031 (delay<=0: 1033); runs explicit=1018 fallback=5 reentrant-skips=0; CefDoMessageLoopWork calls=1023 (195.0/s)
+[   5447.0] pump timer lateness (due->run)    n=1018 mean=0.165 p50=0.017 p95=0.046 p99=1.729 max=77.450 ms
+[   5447.1] pump immediate req->run           n=1018 mean=0.165 p50=0.017 p95=0.046 p99=1.729 max=77.450 ms
+[   5447.1] pump CefDoMessageLoopWork duration n=1023 mean=0.525 p50=0.027 p95=1.279 p99=10.007 max=26.036 ms
+[   5447.1] pump total time inside CefDoMessageLoopWork: 537.2 ms (10.24% of wall)
+[   5447.2] frames: 292 imported/uploaded; copy time mean=0.772 p50=0.676 p95=1.345 max=3.606 ms (mode gtk-egl)
+[   5539.4] clean shutdown

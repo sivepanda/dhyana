@@ -1,0 +1,106 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* Engine tabs. Mods can target `zen-engine-browser[engine]` and
+ * `.tabbrowser-tab[zen-engine]`. */
+
+zen-engine-browser {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.zen-engine-placeholder {
+  font: message-box;
+  user-select: none;
+}
+
+.zen-engine-placeholder-engine {
+  font-size: 1.4em;
+  font-weight: 600;
+  color: CanvasText;
+}
+
+.zen-engine-placeholder-url {
+  max-width: 80%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zen-engine-placeholder-status:empty {
+  display: none;
+}
+
+/* Small engine badge on the tab icon. ZenEngineRouter sets
+ * [zen-engine-badge] when zen.engines.show-tab-badge is on (default). */
+.tabbrowser-tab[zen-engine-badge] .tab-icon-stack {
+  position: relative;
+}
+
+.tabbrowser-tab[zen-engine-badge] .tab-icon-stack::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: -2px;
+  inset-block-end: -2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1px solid var(--zen-colors-tertiary, Canvas);
+  background: var(--zen-engine-badge-color, #4285f4);
+  pointer-events: none;
+}
+
+.tabbrowser-tab[zen-engine="webkit"] {
+  --zen-engine-badge-color: #1d9bf0;
+}
+
+.tabbrowser-tab[zen-engine="mock"] {
+  --zen-engine-badge-color: #9e9e9e;
+}
+
+/* dhanya: GPU (dmabuf) frames show in the video, which the compositor can
+ * put on its own native layer; CPU frames show in the canvas. Keep the video
+ * a plain rect (no transform, opacity or filter) so it stays promotable. */
+.zen-engine-placeholder[gpu-frames] > .zen-engine-surface,
+.zen-engine-placeholder:not([gpu-frames]) > .zen-engine-video {
+  display: none;
+}
+
+/* Chrome DevTools docked in a Blink tab (ZenEngineDevTools.sys.mjs). */
+zen-engine-browser > .zen-engine-devtools-splitter {
+  background: color-mix(in srgb, CanvasText 18%, Canvas);
+}
+
+zen-engine-browser[zen-devtools-dock="bottom"] > .zen-engine-devtools-splitter {
+  cursor: ns-resize;
+}
+
+zen-engine-browser[zen-devtools-dock="right"] > .zen-engine-devtools-splitter {
+  cursor: ew-resize;
+}
+
+.zen-engine-devtools-bar {
+  gap: 2px;
+  padding: 1px 4px;
+  font: message-box;
+  border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, Canvas);
+}
+
+.zen-engine-devtools-bar > button {
+  appearance: none;
+  border: none;
+  border-radius: 3px;
+  padding: 0 6px;
+  background: transparent;
+  color: CanvasText;
+  font: inherit;
+  line-height: 1.5;
+}
+
+.zen-engine-devtools-bar > button:hover,
+.zen-engine-devtools-bar > button[selected] {
+  background: color-mix(in srgb, CanvasText 12%, transparent);
+}

@@ -1,0 +1,37 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+# dhanya-cef-helper: CEF's browser_subprocess_path (renderer, GPU, utility and
+# zygote processes). Lives next to libcef.so and finds it through $ORIGIN.
+
+Program("dhanya-cef-helper")
+
+SOURCES += [
+    "AutofillRenderer.cpp",
+    "DhanyaCefHelper.cpp",
+]
+
+# The page script of passwords and autofill, as a string constant.
+GeneratedFile(
+    "AutofillContentScript.h",
+    script="embed_script.py",
+    inputs=["AutofillContent.js"],
+)
+
+cef_dir = CONFIG["ZEN_CEF_DIR"]
+
+LOCAL_INCLUDES += ["%" + cef_dir]
+
+USE_LIBS += ["cef_dll_wrapper"]
+# rpath through OS_LIBS, as in modules/libmar/verify/moz.build: LDFLAGS
+# does not escape $ORIGIN correctly (bug 1041943).
+OS_LIBS += [
+    "cef",
+    "-Wl,-rpath=\\$$ORIGIN",
+]
+LDFLAGS += ["-L" + cef_dir + "/Release"]
+
+FINAL_TARGET = "dist/bin/engines/blink"
+
+DisableStlWrapping()
