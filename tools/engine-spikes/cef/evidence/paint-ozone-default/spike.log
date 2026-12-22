@@ -1,0 +1,46 @@
+[      0.4] CEF 158.0.7+g8900448+chromium-158.0.8127.108 (Chromium 158.0.8127.108)
+[      0.4] XDG_SESSION_TYPE=wayland WAYLAND_DISPLAY=wayland-1 DISPLAY=:0 GDK_BACKEND=wayland
+[      0.4] options: url=http://localhost:8765/anim.html script=paint shared_texture=1 size=1024x768 fps=60 sandbox=on busy_ms=0
+[     43.3] GDK display backend: GdkWaylandDisplay
+[     72.1] GtkGLArea is on EGL: importing dmabufs into the window's context
+[     72.1] EGL vendor=Mesa Project version=1.5
+[     72.2] EGL ext: image_dma_buf_import=1 modifiers=1  GL renderer=Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2) version=4.6 (Core Profile) Mesa 26.2.6-arch3.1
+[     73.2] frame import mode: gtk-egl
+[     80.1] browser command line: build/Release/cef_spike --spike-url=http://localhost:8765/anim.html --spike-script=paint --spike-out=out/paint-ozone-default --spike-dump-frames=1 --lang=en-US --log-file=out/paint-ozone-default/cef_debug.log --log-severity=warning --disable-signin-promo-on-avatar-pill-for-testing --disable-features=GlicActorUi,AutofillActorMode,LensOverlay,KillOnInvalidNavigationHeaders
+[    196.1] CEF context initialized
+[    205.7] browser created (id 1, runtime style alloy)
+[    215.1] pump: long CefDoMessageLoopWork 17.62 ms
+[    253.9] pump: long CefDoMessageLoopWork 5.77 ms
+[    269.6] pump: long CefDoMessageLoopWork 11.86 ms
+[    284.7] pump: long CefDoMessageLoopWork 10.01 ms
+[    294.8] pump: long CefDoMessageLoopWork 10.00 ms
+[    401.4] pump: long CefDoMessageLoopWork 10.00 ms
+[    412.0] address -> http://localhost:8765/anim.html
+[    413.0] title -> anim
+[    420.5] OnLoadEnd main frame url=http://localhost:8765/anim.html status=200
+[    420.5] script 'paint' starting
+[    420.7] title -> anim
+[    430.4] pump: long CefDoMessageLoopWork 10.01 ms
+[    460.1] pump: long CefDoMessageLoopWork 10.00 ms
+[    621.1] pump: long CefDoMessageLoopWork 10.01 ms
+[    871.0] pump: long CefDoMessageLoopWork 10.01 ms
+[   1254.3] pump: long CefDoMessageLoopWork 10.00 ms
+[   1422.1] pump: long CefDoMessageLoopWork 11.17 ms
+[   1428.6] [console] FPS 62.1
+[   1454.3] pump: long CefDoMessageLoopWork 10.00 ms
+[   2221.2] pump: long CefDoMessageLoopWork 10.01 ms
+[   2268.7] pump: long CefDoMessageLoopWork 10.01 ms
+[   2427.9] [console] FPS 60.0
+[   3444.4] [console] FPS 60.0
+[   4444.6] [console] FPS 60.0
+[   5154.2] pump: long CefDoMessageLoopWork 10.01 ms
+[   5337.5] pump: long CefDoMessageLoopWork 10.00 ms
+[   5421.2] pump: long CefDoMessageLoopWork 10.01 ms
+[   5421.2] GTK toplevel windows in browser process at end: 1
+[   5427.1] browser closing
+[   5427.7] pump stats over 5.2 s: schedule requests main-thread=1 other-thread=790 (delay<=0: 791); runs explicit=772 fallback=1 reentrant-skips=0; CefDoMessageLoopWork calls=773 (147.8/s)
+[   5427.8] pump timer lateness (due->run)    n=772 mean=0.123 p50=0.015 p95=0.057 p99=5.321 max=10.024 ms
+[   5427.8] pump immediate req->run           n=772 mean=0.123 p50=0.015 p95=0.057 p99=5.321 max=10.024 ms
+[   5427.8] pump CefDoMessageLoopWork duration n=773 mean=0.274 p50=0.012 p95=0.167 p99=10.006 max=17.616 ms
+[   5427.8] pump total time inside CefDoMessageLoopWork: 212.0 ms (4.05% of wall)
+[   5509.8] clean shutdown

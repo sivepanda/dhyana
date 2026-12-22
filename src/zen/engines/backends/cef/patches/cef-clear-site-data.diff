@@ -1,0 +1,102 @@
+diff --git a/patch/patch.cfg b/patch/patch.cfg
+index bf9fbb4..01574d1 100644
+--- a/patch/patch.cfg
++++ b/patch/patch.cfg
+@@ -928,5 +928,10 @@ patches = [
+     # mac: Fix NOTREACHED with ViewsTextfieldTest.TextfieldKeyEvent.
+     # https://bugs.chromium.org/p/chromium/issues/detail?id=1467329
+     'name': 'keyboard_input',
++  },
++  {
++    # Dhanya: Storage.clearDataForOrigin takes "*" (every origin) and
++    # "*.example.com" (a site, also inside others), with a start time.
++    'name': 'content_clear_site_data',
+   }
+ ]
+diff --git a/patch/patches/content_clear_site_data.patch b/patch/patches/content_clear_site_data.patch
+new file mode 100644
+index 0000000..66c881e
+--- /dev/null
++++ b/patch/patches/content_clear_site_data.patch
+@@ -0,0 +1,81 @@
++diff --git content/browser/devtools/protocol/storage_handler.cc content/browser/devtools/protocol/storage_handler.cc
++--- content/browser/devtools/protocol/storage_handler.cc
+++++ content/browser/devtools/protocol/storage_handler.cc
++@@ -41,13 +41,16 @@
++ #include "content/browser/renderer_host/frame_tree_node.h"
++ #include "content/browser/renderer_host/render_frame_host_impl.h"
++ #include "content/public/browser/browser_context.h"
+++#include "content/public/browser/browsing_data_filter_builder.h"
++ #include "content/public/browser/browser_task_traits.h"
++ #include "content/public/browser/browser_thread.h"
++ #include "content/public/browser/devtools_agent_host_client.h"
++ #include "content/public/browser/render_process_host.h"
++ #include "content/public/browser/storage_partition.h"
++ #include "net/base/net_errors.h"
+++#include "net/base/registry_controlled_domains/registry_controlled_domain.h"
++ #include "net/base/schemeful_site.h"
+++#include "services/network/public/mojom/cookie_manager.mojom.h"
++ #include "services/network/public/mojom/trust_tokens.mojom.h"
++ #include "storage/browser/quota/quota_manager.h"
++ #include "storage/browser/quota/quota_manager_impl.h"
++@@ -660,6 +663,60 @@
++     return callback->sendFailure(Response::InternalError());
++   }
++ 
+++  // CEF: "*" is every origin, "*.example.com" that registrable domain,
+++  // including what it stored inside other sites and what others stored in it.
+++  if (origin == "*" || origin.starts_with("*.")) {
+++    if (!client_->IsTrusted()) {
+++      return callback->sendFailure(Response::ServerError("Permission denied"));
+++    }
+++    const uint32_t mask = GetRemoveDataMask(storage_types);
+++    if (!mask) {
+++      return callback->sendFailure(
+++          Response::InvalidParams("No valid storage type specified"));
+++    }
+++    base::Time begin;
+++    for (std::string_view type :
+++         base::SplitStringPiece(storage_types, ",", base::TRIM_WHITESPACE,
+++                                base::SPLIT_WANT_NONEMPTY)) {
+++      int64_t ms;
+++      if (type.starts_with("since=") &&
+++          base::StringToInt64(type.substr(6), &ms)) {
+++        begin = base::Time::FromMillisecondsSinceUnixEpoch(ms);
+++      }
+++    }
+++    std::unique_ptr<BrowsingDataFilterBuilder> filter;
+++    if (origin != "*") {
+++      const std::string domain = origin.substr(2);
+++      const std::string registrable =
+++          net::registry_controlled_domains::GetDomainAndRegistry(
+++              domain, net::registry_controlled_domains::
+++                          INCLUDE_PRIVATE_REGISTRIES);
+++      // The filter would match nothing for "www.example.com".
+++      if (!registrable.empty() && registrable != domain) {
+++        return callback->sendFailure(
+++            Response::InvalidParams(domain + " is not a registrable domain"));
+++      }
+++      filter = BrowsingDataFilterBuilder::Create(
+++          BrowsingDataFilterBuilder::Mode::kDelete,
+++          BrowsingDataFilterBuilder::OriginMatchingMode::kOriginAndThirdParty);
+++      filter->AddRegisterableDomain(domain);
+++    }
+++    BrowsingDataFilterBuilder* filter_ptr = filter.get();
+++    storage_partition_->ClearData(
+++        mask, filter_ptr, StoragePartition::StorageKeyPolicyMatcherFunction(),
+++        // ClearData() applies filter_ptr to everything but cookies.
+++        filter_ptr ? filter_ptr->BuildCookieDeletionFilter()
+++                   : network::mojom::CookieDeletionFilter::New(),
+++        /*perform_storage_cleanup=*/!filter_ptr, begin, base::Time::Max(),
+++        base::BindOnce(
+++            [](std::unique_ptr<BrowsingDataFilterBuilder>,
+++               std::unique_ptr<ClearDataForOriginCallback> callback) {
+++              callback->sendSuccess();
+++            },
+++            std::move(filter), std::move(callback)));
+++    return;
+++  }
+++
++   auto parsed_origin = GetOriginIfAccessible(origin);
++   if (!parsed_origin.has_value()) {
++     return callback->sendFailure(std::move(parsed_origin.error()));

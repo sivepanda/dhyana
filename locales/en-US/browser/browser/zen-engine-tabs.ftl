@@ -1,0 +1,105 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+## Page context menu of tabs that run in another engine (Blink)
+
+zen-engine-context-back =
+    .label = Back
+    .accesskey = B
+zen-engine-context-forward =
+    .label = Forward
+    .accesskey = F
+zen-engine-context-reload =
+    .label = Reload
+    .accesskey = R
+zen-engine-context-open-link =
+    .label = Open Link in New Tab
+    .accesskey = T
+zen-engine-context-open-link-gecko =
+    .label = Open Link in New Gecko Tab
+    .accesskey = G
+zen-engine-context-copy-link =
+    .label = Copy Link
+    .accesskey = L
+zen-engine-context-open-image =
+    .label = Open Image in New Tab
+    .accesskey = I
+zen-engine-context-copy-image-link =
+    .label = Copy Image Link
+    .accesskey = o
+zen-engine-context-no-suggestions =
+    .label = No Spelling Suggestions
+zen-engine-context-add-to-dictionary =
+    .label = Add to Dictionary
+    .accesskey = d
+zen-engine-context-undo =
+    .label = Undo
+    .accesskey = U
+zen-engine-context-redo =
+    .label = Redo
+    .accesskey = e
+zen-engine-context-cut =
+    .label = Cut
+    .accesskey = t
+zen-engine-context-copy =
+    .label = Copy
+    .accesskey = C
+zen-engine-context-paste =
+    .label = Paste
+    .accesskey = P
+zen-engine-context-delete =
+    .label = Delete
+    .accesskey = D
+zen-engine-context-select-all =
+    .label = Select All
+    .accesskey = A
+zen-engine-context-search =
+    .label = Search the Web for Selection
+    .accesskey = S
+zen-engine-context-reopen-gecko =
+    .label = Reopen in Gecko
+    .accesskey = n
+zen-engine-context-view-source =
+    .label = View Page Source
+    .accesskey = V
+zen-engine-context-inspect =
+    .label = Inspect
+    .accesskey = Q
+
+## Chrome DevTools docked in a Blink tab
+
+zen-engine-devtools-dock-bottom =
+    .tooltiptext = Dock to bottom
+zen-engine-devtools-dock-right =
+    .tooltiptext = Dock to right
+zen-engine-devtools-close =
+    .tooltiptext = Close DevTools
+
+## Why a page can’t open in Blink (ZenEnginePrivacy.blockReason)
+
+zen-engine-blink-blocked-toast = Opened in Gecko
+zen-engine-blink-blocked-private-window = Private windows use Gecko, because Blink can’t block trackers yet.
+zen-engine-blink-blocked-menu-private-window =
+    .label = Blink (private windows can’t use it yet)
+zen-engine-blink-blocked-trackers = Strict tracking protection needs Gecko, because Blink can’t block trackers yet.
+zen-engine-blink-blocked-menu-trackers =
+    .label = Blink (can’t block trackers yet)
+zen-engine-blink-blocked-proxy-extension = An extension controls your proxy, and Blink can’t follow it.
+zen-engine-blink-blocked-menu-proxy-extension =
+    .label = Blink (an extension controls your proxy)
+zen-engine-blink-blocked-proxy = Blink doesn’t support your proxy settings.
+zen-engine-blink-blocked-menu-proxy =
+    .label = Blink (doesn’t support your proxy settings)
+zen-engine-blink-blocked-fingerprinting = Fingerprinting resistance only works in Gecko.
+zen-engine-blink-blocked-menu-fingerprinting =
+    .label = Blink (no fingerprinting resistance)
+zen-engine-blink-blocked-javascript = JavaScript is turned off, and Blink can’t follow that setting.
+zen-engine-blink-blocked-menu-javascript =
+    .label = Blink (JavaScript is turned off)
+zen-engine-blink-blocked-cookies = All cookies are blocked, and Blink can’t follow that setting.
+zen-engine-blink-blocked-menu-cookies =
+    .label = Blink (all cookies are blocked)
+zen-engine-blink-blocked-clearing = Blink is clearing its data. Try again in a moment.
+zen-engine-blink-blocked-menu-clearing =
+    .label = Blink (clearing its data)

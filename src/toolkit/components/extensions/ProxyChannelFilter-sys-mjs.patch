@@ -1,0 +1,26 @@
+diff --git a/toolkit/components/extensions/ProxyChannelFilter.sys.mjs b/toolkit/components/extensions/ProxyChannelFilter.sys.mjs
+index 66a3aec..0943737 100644
+--- a/toolkit/components/extensions/ProxyChannelFilter.sys.mjs
++++ b/toolkit/components/extensions/ProxyChannelFilter.sys.mjs
+@@ -312,6 +312,14 @@ export class ProxyChannelFilter {
+       this /* nsIProtocolProxyChannelFilter aFilter */,
+       0 /* unsigned long aPosition */
+     );
++    ProxyChannelFilter.zenCountChanged(1); // dhanya
++  }
++
++  // dhanya: Blink tabs can't ask extensions for a proxy (ZenEnginePrivacy).
++  static zenActiveCount = 0;
++  static zenCountChanged(delta) {
++    ProxyChannelFilter.zenActiveCount += delta;
++    Services.obs.notifyObservers(null, "zen-proxy-filters-changed");
+   }
+ 
+   // Originally duplicated from WebRequest.sys.mjs with small changes.  Keep this
+@@ -457,5 +465,6 @@ export class ProxyChannelFilter {
+ 
+   destroy() {
+     lazy.ProxyService.unregisterChannelFilter(this);
++    ProxyChannelFilter.zenCountChanged(-1); // dhanya
+   }
+ }

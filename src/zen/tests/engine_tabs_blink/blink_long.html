@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Blink long</title>
+<style>
+  body { margin: 0 24px; font: 16px/1.5 sans-serif; background: #fff; }
+  p:nth-child(3n) { background: #eef; }
+  .box { display: inline-block; width: 40px; height: 40px; margin: 2px;
+         border-radius: 8px; background: linear-gradient(#36c, #c63); }
+</style>
+<body>
+<script>
+  // A long, text-heavy page: scrolling repaints most of the view.
+  let words = "lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua".split(" ");
+  let html = "";
+  for (let i = 0; i < 600; i++) {
+    let text = "";
+    for (let j = 0; j < 60; j++) {
+      text += words[(i * 7 + j * 3) % words.length] + " ";
+    }
+    html += `<p>${i}: ${text}</p>`;
+    if (i % 10 === 0) {
+      html += "<div>" + '<span class="box"></span>'.repeat(20) + "</div>";
+    }
+  }
+  document.body.innerHTML = html;
+  // Only when scrolling stops: a title change per scroll event would
+  // rename the tab every frame and make the browser UI the bottleneck.
+  addEventListener("scrollend", () => {
+    document.title = "scrolled:" + Math.round(scrollY);
+  });
+</script>
