@@ -1,0 +1,166 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "nsISupports.idl"
+
+webidl Element;
+
+/**
+ * @brief Optional extras of an engine view whose frames Gecko composites
+ * itself (Blink through dhanya-cef-host). <zen-engine-browser> QIs for it.
+ *
+ * The view pushes each frame from C++ straight into the canvases, which must
+ * already have a "bitmaprenderer" context. No per-frame JS runs.
+ */
+interface nsIZenEngineView;
+
+[scriptable, builtinclass, uuid(8e3f1a52-6c7d-4b09-a2e4-5f9b0d1c7e63)]
+interface nsIZenEngineSurface : nsISupports {
+  /**
+   * @brief Sets where frames are drawn.
+   * @param main <html:canvas> for the page (layer 0). It is sized by the
+   * frames, in device pixels; style it to fill the element.
+   * @param popup <html:canvas> for <select> popups (layer 1), or null. The
+   * view positions it (CSS px, relative to the element) and toggles its
+   * hidden attribute.
+   * @param video <html:video> for GPU (dmabuf) frames of the page, or null.
+   * They go to the compositor through its ImageContainer, as decoded video
+   * does, so the compositor can give them their own native layer (a Wayland
+   * subsurface). While they show, the view sets "gpu-frames" on the video's
+   * parent; style the canvas hidden then, and the video otherwise.
+   */
+  void attachSurface(in Element main, [optional] in Element popup,
+                     [optional] in Element video);
+
+  /** @brief Stops drawing into the canvases and releases them. */
+  void detachSurface();
+
+  /** @brief Frames presented into the main canvas so far. */
+  readonly attribute unsigned long frameCount;
+
+  /** @brief True once the engine process behind this view has gone away. */
+  readonly attribute boolean crashed;
+
+  /**
+   * @brief Frame delivery numbers since the view was made or reset, for
+   * measuring: {frames (presented, main layer), superseded (replaced before
+   * the main thread got to them), copyMs/deliverMs/presentMs {avg, max}
+   * (copy on the I/O thread; I/O thread to main thread; main-thread
+   * present), latencyMs (array: input sent -> next frame presented)}.
+   */
+  [implicit_jscontext] readonly attribute jsval frameStats;
+  void resetFrameStats();
+
+  /**
+   * @brief Answers a context menu request (nsIZenEngineContextMenuDelegate).
+   * Every request needs exactly one answer; later ones are ignored.
+   * @param requestId the request's requestId.
+   * @param command "cancel" (dismissed, or an item the browser ran itself),
+   * or a command the engine runs: "back", "forward", "reload", "stop",
+   * "undo", "redo", "cut", "copy", "paste", "pastePlain", "delete",
+   * "selectAll", "replaceMisspelling" (arg: the replacement),
+   * "addToDictionary" (arg: the word, or empty for the misspelled one) or
+   * "viewSource" (the engine asks for a new tab, onNewWindowRequest).
+   */
+  void contextMenuCommand(in unsigned long requestId, in ACString command,
+                          [optional] in AUTF8String arg);
+
+  /**
+   * @brief Opens the engine's developer tools (Chrome DevTools) for this
+   * view. They are one more view of the same engine and context: attach a
+   * surface to it and send it input like any view. If they are open
+   * already, they are focused and the same view is returned.
+   * @param inspectX, inspectY the element to inspect, CSS px relative to
+   * this view, or -1, -1 for none.
+   * @param width, height, devicePixelRatio the DevTools view's size.
+   * @return the DevTools view. It ends (onCloseRequested on its lifecycle
+   * delegate, or onCrashed) when closeDevTools() is called, this view
+   * closes or crashes, or DevTools closes itself; close() it then.
+   */
+  nsIZenEngineView showDevTools(in double inspectX, in double inspectY,
+                                in double width, in double height,
+                                in double devicePixelRatio);
+
+  /** @brief Closes the developer tools, if open. */
+  void closeDevTools();
+
+  /** @brief The open developer tools view, or null. */
+  readonly attribute nsIZenEngineView devTools;
+
+  /**
+   * @brief False once the engine says it can't show developer tools (a host
+   * built against a CEF without off-screen DevTools); showDevTools() then
+   * throws NS_ERROR_NOT_IMPLEMENTED. True before the engine has said.
+   */
+  readonly attribute boolean devToolsSupported;
+};
+
+/**
+ * @brief Optional delegate extension: the page asked for a context menu
+ * (right click, the menu key or Shift+F10). <zen-engine-browser> implements
+ * it and answers with nsIZenEngineSurface.contextMenuCommand. Engines whose
+ * delegate lacks it answer "cancel" themselves.
+ */
+[scriptable, uuid(c3a7e2d4-61f8-4b5a-8e0c-9d4b2f7a1e56)]
+interface nsIZenEngineContextMenuDelegate : nsISupports {
+  /**
+   * @param menu {requestId, x, y (CSS px, relative to the element),
+   *   pageURL, frameURL, linkURL, srcURL, titleText (the element's title or
+   *   alt text), selectionText (may be cut short),
+   *   isLink, isMedia, isImage, isSelection, isEditable,
+   *   canUndo, canRedo, canCut, canCopy, canPaste, canDelete, canSelectAll,
+   *   linkTruncated, srcTruncated (the URL was too long to pass on),
+   *   misspelledWord, suggestions (array of strings)}.
+   */
+  void onContextMenu(in jsval menu);
+
+  /**
+   * @brief The engine dropped an unanswered menu (the page navigated, the
+   * view was hidden, a newer menu replaced it). Hide it; no answer needed.
+   */
+  void onContextMenuClosed(in unsigned long requestId);
+};
+
+/**
+ * @brief Optional delegate extension for engines whose pages live in another
+ * process. <zen-engine-browser> implements it; engines QI the delegate for
+ * it. Called on the main thread.
+ */
+[scriptable, uuid(0f5b1d8a-2a43-4c9e-8f7b-7c1e4d6a9b12)]
+interface nsIZenEngineLifecycleDelegate : nsISupports {
+  /**
+   * @brief The engine process (or the page's renderer) behind the view went
+   * away. The view is dead afterwards; create a new one to show the page
+   * again.
+   * @param reason "host-exited" (the engine's browser process died),
+   * "renderer-crashed", "renderer-killed", "renderer-oom" or "protocol".
+   */
+  void onCrashed(in ACString reason);
+
+  /** @brief The page closed itself (window.close()); close the tab. */
+  void onCloseRequested();
+};
+
+/** @brief Test hooks of the Blink backend. */
+[scriptable, builtinclass, uuid(4e2b8c61-9a7d-4f35-b0c8-6d1e2f3a4b57)]
+interface nsIZenCefBackendTesting : nsISupports {
+  /** @brief pid of dhanya-cef-host, or 0 when it isn't running. */
+  readonly attribute long hostPid;
+
+  /** @brief True once the host answered Hello. */
+  readonly attribute boolean hostReady;
+
+  /** @brief Views currently open, dead ones included. */
+  readonly attribute unsigned long viewCount;
+
+  /** @brief SIGKILLs the host, as a crash would. */
+  void killHostForTesting();
+
+  /**
+   * @brief Acts as if the dmabuf path failed for this view (a view of this
+   * backend): it starts over on the shm path, and no view asks for dmabufs
+   * again this session.
+   */
+  void failSharedFramesForTesting(in nsISupports view);
+};

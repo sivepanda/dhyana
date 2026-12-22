@@ -1,0 +1,63 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "nsISupports.idl"
+
+interface nsIZenEngineContext;
+interface nsIZenEngineView;
+
+/**
+ * @brief One web engine (Blink through CEF, WebKit through WPE, or the test
+ * mock) that can back individual tabs.
+ *
+ * Backends are found by nsIZenEngineService. Each one registers itself in
+ * its own components.conf with a contract id of the form
+ * "@mozilla.org/zen/engine-backend;1?engine=<id>" and an entry
+ * "<id>" in the category "zen-engine-backends". The service creates the
+ * backend on first request only, and not at all while the pref
+ * zen.engines.<id>.enabled is false.
+ */
+[scriptable, uuid(cc6621c5-c024-47fa-9883-4486a4816b85)]
+interface nsIZenEngineBackend : nsISupports {
+  /** @brief The engine id: "mock", "blink" or "webkit". */
+  readonly attribute ACString id;
+
+  /** @brief The engine version, e.g. Chromium "143.0.7499.40". */
+  readonly attribute ACString version;
+
+  /**
+   * @brief Libraries present and not disabled by pref or policy. Must be
+   * cheap: it must not load engine libraries or start anything.
+   */
+  readonly attribute boolean available;
+
+  /**
+   * @brief Starts the engine. Called lazily, before the first view.
+   * @param profileDir The profile directory. The engine keeps its data in
+   * <profileDir>/engines/<id>/.
+   */
+  void init(in AString profileDir);
+
+  /** @brief Stops the engine. Every view must be closed first. */
+  void shutdown();
+
+  /**
+   * @brief Returns the data context for a container, creating it on first
+   * use. The same pair always returns the same object.
+   */
+  nsIZenEngineContext getContext(in unsigned long userContextId,
+                                 in boolean isPrivate);
+
+  /**
+   * @brief Creates a view, which backs one engine tab.
+   * @param ctx The data context the view uses.
+   * @param opts Optional plain object. Known keys, all optional:
+   *   { initialURL: string, width: number, height: number,
+   *     devicePixelRatio: number, active: boolean }.
+   *   Backends ignore keys they don't know.
+   */
+  [implicit_jscontext]
+  nsIZenEngineView createView(in nsIZenEngineContext ctx,
+                              [optional] in jsval opts);
+};

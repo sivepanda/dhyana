@@ -1,0 +1,1535 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/**
+ * <zen-engine-browser engine="blink|webkit|mock">
+ *
+ * Stands in for <browser> in a tab whose page runs in another engine. It
+ * implements the part of the MozBrowser API that tabbrowser, the URL bar and
+ * Zen use, on top of an nsIZenEngineView, and turns the engine's callbacks
+ * into the web progress notifications tabbrowser listens to.
+ *
+ * Loaded into each browser window (global: "current") by ZenEngineRouter.
+ *
+ * Differences from <browser> that callers must expect:
+ * - browsingContext, docShell, contentWindow and messageManager are null.
+ * - frameLoader is a stub whose remoteTab is null.
+ * - Until engine frames are composited, the content area shows a
+ *   placeholder (engine name and URL). Input is still forwarded.
+ */
+
+const { AppConstants } = ChromeUtils.importESModule(
+  "resource://gre/modules/AppConstants.sys.mjs"
+);
+const { gZenEngineManager } = ChromeUtils.importESModule(
+  "resource:///modules/zen/enginetabs/ZenEngineManager.sys.mjs"
+);
+
+// dhanya: loaded on the first context menu.
+const CONTEXT_MENU_MODULE =
+  "resource:///modules/zen/enginetabs/ZenEngineContextMenu.sys.mjs";
+// dhanya: Chrome DevTools dock, loaded on first use.
+const DEVTOOLS_MODULE =
+  "resource:///modules/zen/enginetabs/ZenEngineDevTools.sys.mjs";
+
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
+  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  gZenEngineRouter: "resource:///modules/zen/enginetabs/ZenEngineRouter.sys.mjs",
+});
+
+const {
+  STATE_START,
+  STATE_STOP,
+  STATE_IS_REQUEST,
+  STATE_IS_DOCUMENT,
+  STATE_IS_NETWORK,
+  STATE_IS_WINDOW,
+  STATE_IS_SECURE,
+  STATE_IS_INSECURE,
+  LOCATION_CHANGE_SAME_DOCUMENT,
+} = Ci.nsIWebProgressListener;
+
+const NOTIFY_FOR = {
+  onStateChange: Ci.nsIWebProgress.NOTIFY_STATE_ALL,
+  onProgressChange: Ci.nsIWebProgress.NOTIFY_PROGRESS,
+  onProgressChange64: Ci.nsIWebProgress.NOTIFY_PROGRESS,
+  onStatusChange: Ci.nsIWebProgress.NOTIFY_STATUS,
+  onSecurityChange: Ci.nsIWebProgress.NOTIFY_SECURITY,
+  onLocationChange: Ci.nsIWebProgress.NOTIFY_LOCATION,
+  onContentBlockingEvent: Ci.nsIWebProgress.NOTIFY_CONTENT_BLOCKING,
+};
+
+const TOP_LEVEL_LOAD =
+  STATE_IS_REQUEST | STATE_IS_DOCUMENT | STATE_IS_NETWORK | STATE_IS_WINDOW;
+
+// Schemes an engine may load. Everything else (file:, chrome:, about: pages
+// other than about:blank, …) stays out of engine tabs.
+const ENGINE_SCHEMES = new Set(["http", "https", "data", "blob"]);
+
+const BLANK_URI = Services.io.newURI("about:blank");
+
+function interfaceList(...names) {
+  return names.filter(name => typeof Ci[name] !== "undefined");
+}
+
+function toURI(spec) {
+  if (spec instanceof Ci.nsIURI) {
+    return spec;
+  }
+  try {
+    return Services.io.newURI(spec);
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * The engine browser's web progress. nsIWebProgress is a builtin interface,
+ * so this can't be passed where XPCOM wants one; its listeners are JS
+ * (tabbrowser's TabProgressListener, browser.js, Zen modules).
+ */
+class ZenEngineWebProgress {
+  #browser;
+  #listeners = [];
+
+  QueryInterface = ChromeUtils.generateQI(["nsIWebProgress"]);
+
+  constructor(browser) {
+    this.#browser = browser;
+  }
+
+  get isTopLevel() {
+    return true;
+  }
+
+  get isLoadingDocument() {
+    return this.#browser.isLoadingDocument;
+  }
+
+  get loadType() {
+    return 0;
+  }
+
+  get browsingContext() {
+    return null;
+  }
+
+  get DOMWindow() {
+    return null;
+  }
+
+  get target() {
+    return this.#browser;
+  }
+
+  addProgressListener(listener, mask = Ci.nsIWebProgress.NOTIFY_ALL) {
+    if (!this.#listeners.some(l => l.listener === listener)) {
+      this.#listeners.push({ listener, mask });
+    }
+  }
+
+  removeProgressListener(listener) {
+    this.#listeners = this.#listeners.filter(l => l.listener !== listener);
+  }
+
+  removeAllProgressListeners() {
+    this.#listeners = [];
+  }
+
+  notify(method, ...args) {
+    let flag = NOTIFY_FOR[method] ?? Ci.nsIWebProgress.NOTIFY_ALL;
+    for (let { listener, mask } of [...this.#listeners]) {
+      if (!(mask & flag)) {
+        continue;
+      }
+      try {
+        if (typeof listener[method] === "function") {
+          listener[method](this, ...args);
+        }
+      } catch (e) {
+        console.error(`ZenEngineWebProgress.${method}`, e);
+      }
+    }
+  }
+}
+
+/**
+ * Receives the engine's callbacks and hands them to the element. XPCOM can't
+ * wrap a DOM element as a JS-implemented interface, so the element
+ * implements the callbacks and this object forwards them.
+ */
+class ZenEngineViewDelegate {
+  #browser;
+
+  QueryInterface = ChromeUtils.generateQI(
+    // dhanya: lifecycle and context menu delegates
+    interfaceList(
+      "nsIZenEngineViewDelegate",
+      "nsIZenEngineLifecycleDelegate",
+      "nsIZenEngineContextMenuDelegate"
+    )
+  );
+
+  constructor(browser) {
+    this.#browser = browser;
+  }
+
+  detach() {
+    this.#browser = null;
+  }
+
+  static {
+    for (let name of [
+      "onFirstPaint",
+      "onURLChanged",
+      "onTitleChanged",
+      "onFaviconChanged",
+      "onLoadingStateChanged",
+      "onLoadProgress",
+      "onLoadError",
+      "onCursorChanged",
+      "onStatusMessage",
+      "onAudioStateChanged",
+      "onNewWindowRequest",
+      "onCrashed", // dhanya
+      "onCloseRequested", // dhanya
+      "onContextMenu", // dhanya
+      "onContextMenuClosed", // dhanya
+    ]) {
+      this.prototype[name] = function (...args) {
+        let browser = this.#browser;
+        if (!browser) {
+          return undefined;
+        }
+        try {
+          return browser[name](...args);
+        } catch (e) {
+          console.error(`<zen-engine-browser>.${name}`, e);
+          return undefined;
+        }
+      };
+    }
+  }
+}
+
+class nsZenEngineBrowser extends MozXULElement {
+  static #placeholderMarkup = `
+    <html:div class="zen-engine-placeholder" tabindex="-1"
+              style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 0; outline: none; background: Canvas; color: GrayText; position: relative; overflow: hidden;">
+      <html:canvas class="zen-engine-surface" hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;"/>
+      <html:canvas class="zen-engine-popup" hidden="true" style="position: absolute; pointer-events: none;"/>
+      <html:video class="zen-engine-video" hidden="true" muted="true" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; object-fit: fill;"/>
+      <html:div class="zen-engine-placeholder-engine"></html:div>
+      <html:div class="zen-engine-placeholder-url"></html:div>
+      <html:div class="zen-engine-placeholder-status"></html:div>
+    </html:div>`;
+
+  // Set by Tabbrowser.createBrowser; SessionStore keys tabs by it.
+  permanentKey = null;
+  droppedLinkHandler = null;
+  mIconURL = null;
+  lastURI = null;
+  lastLocationChange = 0;
+  registeredOpenURI = null;
+  originalURI = null;
+  initialPageLoadedFromUserAction = null;
+  initiatedFromNonWebControlled = false;
+  isNavigating = false;
+  hasContentOpener = false;
+  authPromptAbuseCounter = undefined;
+  mDestroyed = false;
+
+  #view = null;
+  #delegate = null;
+  #viewEngine = null;
+  #webProgress = new ZenEngineWebProgress(this);
+  #currentURI = BLANK_URI;
+  #documentURI = BLANK_URI;
+  #pendingURL = null;
+  #title = "";
+  #loading = false;
+  #canGoBack = false;
+  #canGoForward = false;
+  #active = false;
+  #zoom = 1;
+  #muted = false;
+  #userTypedValue = null;
+  #startedLoadSinceTyping = false;
+  #errorText = null;
+  #firstPaint = false;
+  #principalCache = null;
+  #resizeObserver = null;
+  #tabObserver = null;
+  #observedTab = null;
+  #lastSize = null;
+  #inputHandler = null;
+  #crashed = false; // dhanya
+  #devToolsUsed = false; // dhanya
+  static #devToolsKeyWindows = new WeakSet(); // dhanya
+
+  // Remote-browser code checks frameLoader.remoteTab; null reads as "no
+  // content process". Session store asks it to flush tab state, which an
+  // engine tab doesn't keep yet.
+  frameLoader = Object.freeze({
+    remoteTab: null,
+    isZenEngineStub: true,
+    requestTabStateFlush: () => Promise.resolve(true),
+  });
+
+  urlbarChangeTracker = {
+    _startedLoadSinceLastUserTyping: false,
+    startedLoad: () => {
+      this.urlbarChangeTracker._startedLoadSinceLastUserTyping = true;
+    },
+    finishedLoad: () => {
+      this.urlbarChangeTracker._startedLoadSinceLastUserTyping = false;
+    },
+    userTyped: () => {
+      this.urlbarChangeTracker._startedLoadSinceLastUserTyping = false;
+    },
+  };
+
+  connectedCallback() {
+    if (this.delayConnectedCallback()) {
+      return;
+    }
+    if (!this.querySelector(":scope > .zen-engine-placeholder")) {
+      this.appendChild(
+        MozXULElement.parseXULToFragment(nsZenEngineBrowser.#placeholderMarkup)
+      );
+      this.#attachInput();
+    }
+    // Fill the browser stack the way <browser> does, with or without the
+    // stylesheet.
+    this.style.display = "flex";
+    this.style.flex = "1";
+    this.style.minWidth = "0";
+    this.style.minHeight = "0";
+    // The placeholder handles its own tooltips; the HTML tooltip expects a
+    // content process behind it.
+    this.removeAttribute("tooltip");
+    // Same for the content context menu: it is filled from a content-process
+    // actor. Engine context menus arrive through onContextMenu instead.
+    this.removeAttribute("contextmenu");
+    this.#updatePlaceholder();
+
+    this.#resizeObserver ??= new this.documentGlobal.ResizeObserver(() =>
+      this.#updateSize()
+    );
+    this.#resizeObserver.observe(this);
+    // dhanya: the page is the placeholder; DevTools may share the element.
+    this.#resizeObserver.observe(this.#content);
+    nsZenEngineBrowser.#installDevToolsKeys(this.documentGlobal);
+    this.#ensureView();
+    this.#observeTab();
+  }
+
+  disconnectedCallback() {
+    // Moving the element (split view, glance, reopen) disconnects it for a
+    // moment; the view stays alive until destroy().
+    this.#resizeObserver?.disconnect();
+  }
+
+  // Engine and view
+  // ---------------
+
+  get zenEngine() {
+    return this.getAttribute("engine") || null;
+  }
+
+  get isZenEngineBrowser() {
+    return true;
+  }
+
+  /** The nsIZenEngineView behind this tab, for tests and Zen features. */
+  get engineView() {
+    return this.#view;
+  }
+
+  get userContextId() {
+    return parseInt(this.getAttribute("usercontextid")) || 0;
+  }
+
+  get isPrivate() {
+    return lazy.PrivateBrowsingUtils.isWindowPrivate(this.documentGlobal);
+  }
+
+  #ensureView() {
+    if (this.#view || this.mDestroyed || !this.isConnected) {
+      return this.#view;
+    }
+    let engine = this.zenEngine;
+    let dpr = this.documentGlobal.devicePixelRatio || 1;
+    let rect = this.#content.getBoundingClientRect(); // dhanya
+    try {
+      this.#view = gZenEngineManager.createView(engine, {
+        userContextId: this.userContextId,
+        isPrivate: this.isPrivate,
+        viewOptions: {
+          initialURL: this.#pendingURL || undefined,
+          width: rect.width,
+          height: rect.height,
+          devicePixelRatio: dpr,
+          active: this.#active,
+          frameRate: this.#screenRefreshRate(), // dhanya
+        },
+      });
+      this.#viewEngine = engine;
+    } catch (e) {
+      console.error(`<zen-engine-browser>: no view for "${engine}"`, e);
+      this.#errorText = `${gZenEngineManager.displayName(engine)} isn't available.`;
+      this.#updatePlaceholder();
+      return null;
+    }
+    this.#delegate = new ZenEngineViewDelegate(this);
+    this.#call("setDelegate", this.#delegate);
+    this.#attachSurface(); // dhanya
+    this.#call("setActive", this.#active);
+    if (this.#zoom !== 1) {
+      this.#call("setZoom", this.#zoom);
+    }
+    if (this.#muted) {
+      this.#call("setMuted", true);
+    }
+    this.#updateSize();
+    if (this.#pendingURL) {
+      this.#call("loadURI", this.#pendingURL);
+    }
+    return this.#view;
+  }
+
+  /** Calls a view method, tolerating an engine that lacks it. */
+  #call(method, ...args) {
+    let view = this.#view;
+    if (!view) {
+      return undefined;
+    }
+    try {
+      if (typeof view[method] !== "function") {
+        return undefined;
+      }
+      return view[method](...args);
+    } catch (e) {
+      console.error(`nsIZenEngineView.${method}`, e);
+      return undefined;
+    }
+  }
+
+  #read(property, fallback) {
+    try {
+      let value = this.#view?.[property];
+      return value === undefined ? fallback : value;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  // dhanya: engines composited by Gecko (nsIZenEngineSurface) push their
+  // frames from C++ straight into these canvases.
+  #attachSurface() {
+    let view = this.#view;
+    if (!Ci.nsIZenEngineSurface || !(view instanceof Ci.nsIZenEngineSurface)) {
+      return;
+    }
+    let canvases = [".zen-engine-surface", ".zen-engine-popup"].map(sel => {
+      let canvas = this.querySelector(sel);
+      canvas.getContext("bitmaprenderer");
+      return canvas;
+    });
+    view.attachSurface(...canvases, this.querySelector(".zen-engine-video"));
+  }
+
+  /** dhanya: shows the frames instead of the placeholder text, or back. */
+  #showSurface(painted) {
+    for (let child of this.querySelector(".zen-engine-placeholder")?.children || []) {
+      child.hidden = ["canvas", "video"].includes(child.localName)
+        ? !painted || child.classList.contains("zen-engine-popup")
+        : painted;
+    }
+  }
+
+  // dhanya: nsIZenEngineLifecycleDelegate. The engine process behind the tab is
+  // gone; the view is dead, and reload() starts a new one.
+  onCrashed(reason) {
+    let view = this.#view;
+    if (!view) {
+      return;
+    }
+    this.#view = null;
+    this.#delegate?.detach();
+    this.#delegate = null;
+    try {
+      view.close();
+    } catch (e) {}
+    gZenEngineManager.releaseView(this.#viewEngine);
+    this.#crashed = true;
+    this.#firstPaint = false;
+    this.#lastSize = null;
+    if (this.#loading) {
+      this.#loading = false;
+      this.isNavigating = false;
+      this.#notifyState(STATE_STOP | TOP_LEVEL_LOAD, Cr.NS_ERROR_FAILURE);
+    }
+    this.#pendingURL = null;
+    this.#errorText = "This tab crashed. Reload to open it again.";
+    this.#showSurface(false);
+    this.#updatePlaceholder();
+    this.#tab?.toggleAttribute("crashed", true);
+    this.dispatchEvent(
+      new this.documentGlobal.CustomEvent("ZenEngineCrashed", {
+        bubbles: true,
+        detail: { reason },
+      })
+    );
+  }
+
+  // dhanya: nsIZenEngineLifecycleDelegate. The page called window.close().
+  onCloseRequested() {
+    let tab = this.#tab;
+    if (tab) {
+      this.documentGlobal.gBrowser.removeTab(tab, { animate: true });
+    }
+  }
+
+  // dhanya: nsIZenEngineContextMenuDelegate. The page asked for its context
+  // menu; ZenEngineContextMenu shows it and answers through
+  // contextMenuCommand().
+  onContextMenu(menu) {
+    ChromeUtils.importESModule(CONTEXT_MENU_MODULE).showEngineContextMenu(
+      this,
+      menu
+    );
+  }
+
+  onContextMenuClosed(requestId) {
+    ChromeUtils.importESModule(CONTEXT_MENU_MODULE).closeEngineContextMenu(
+      this,
+      requestId
+    );
+  }
+
+  // dhanya: the refresh rate of the screen the window is on (Hz; 0 unknown).
+  #screenRefreshRate() {
+    try {
+      let win = this.documentGlobal;
+      return Cc["@mozilla.org/gfx/screenmanager;1"]
+        .getService(Ci.nsIScreenManager)
+        .screenForRect(win.screenX, win.screenY, win.outerWidth, win.outerHeight)
+        .refreshRate;
+    } catch {
+      return 0;
+    }
+  }
+
+  // dhanya: Chrome DevTools, docked in this element (ZenEngineDevTools).
+  get canShowDevTools() {
+    return (
+      !!Ci.nsIZenEngineSurface &&
+      this.#view instanceof Ci.nsIZenEngineSurface &&
+      this.#view.devToolsSupported
+    );
+  }
+
+  /** @param {object} [opts] {x, y} to inspect (CSS px), inspectMode */
+  showDevTools(opts) {
+    if (!this.canShowDevTools) {
+      return false;
+    }
+    this.#devToolsUsed = true;
+    return ChromeUtils.importESModule(DEVTOOLS_MODULE).showEngineDevTools(this, opts);
+  }
+
+  toggleDevTools(opts) {
+    if (!this.canShowDevTools) {
+      return false;
+    }
+    this.#devToolsUsed = true;
+    return ChromeUtils.importESModule(DEVTOOLS_MODULE).toggleEngineDevTools(this, opts);
+  }
+
+  closeDevTools() {
+    if (this.#devToolsUsed) {
+      ChromeUtils.importESModule(DEVTOOLS_MODULE).closeEngineDevTools(this);
+    }
+  }
+
+  /** F12, Ctrl+Shift+I, Ctrl+Shift+C (Cmd+Alt+I/C on macOS) on a Blink tab
+   * open Chrome DevTools; Firefox's toolbox can't inspect it. Gecko tabs
+   * keep Firefox DevTools. */
+  static #installDevToolsKeys(win) {
+    if (nsZenEngineBrowser.#devToolsKeyWindows.has(win)) {
+      return;
+    }
+    nsZenEngineBrowser.#devToolsKeyWindows.add(win);
+    win.addEventListener(
+      "keydown",
+      event => {
+        let browser = win.gBrowser?.selectedBrowser;
+        // Blink tabs keep the keys even when the host lacks DevTools: the
+        // toolbox would inspect the empty placeholder.
+        if (
+          !browser?.isZenEngineBrowser ||
+          !Ci.nsIZenEngineSurface ||
+          !(browser.engineView instanceof Ci.nsIZenEngineSurface)
+        ) {
+          return;
+        }
+        let mac = AppConstants.platform === "macosx";
+        let accel = mac
+          ? event.metaKey && event.altKey && !event.ctrlKey
+          : event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey;
+        let key = event.key.toLowerCase();
+        let plainF12 =
+          event.key === "F12" &&
+          !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
+        let opts;
+        if (plainF12 || (accel && key === "i")) {
+          opts = {};
+        } else if (accel && key === "c") {
+          opts = { inspectMode: true };
+        } else {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) {
+          browser.toggleDevTools(opts);
+        }
+      },
+      true
+    );
+  }
+
+  /** The page's own box: the placeholder, not DevTools next to it. */
+  get #content() {
+    return this.querySelector(":scope > .zen-engine-placeholder") || this;
+  }
+
+  // dhanya: buttons the engine saw go down and not up yet, and where.
+  #buttonsDown = new Set();
+  #lastPoint = [0, 0];
+
+  #trackButtons(event) {
+    this.#lastPoint = this.#point(event);
+    if (event.type === "mousedown") {
+      this.#buttonsDown.add(event.button);
+    } else if (event.type === "mouseup") {
+      this.#buttonsDown.delete(event.button);
+    }
+  }
+
+  #releaseButtons() {
+    for (let button of this.#buttonsDown) {
+      this.#call("sendMouse", "mouseup", ...this.#lastPoint, button, 0, 1);
+    }
+    this.#buttonsDown.clear();
+  }
+
+  // dhanya: answers a context menu request (nsIZenEngineSurface).
+  contextMenuCommand(requestId, command, arg = "") {
+    try {
+      this.#view
+        ?.QueryInterface(Ci.nsIZenEngineSurface)
+        .contextMenuCommand(requestId, command, arg);
+    } catch (e) {
+      console.error("contextMenuCommand", e);
+    }
+    // The engine raised the menu on mousedown and the popup took the mouseup:
+    // release the buttons now that the menu is answered.
+    this.#releaseButtons();
+  }
+
+  #updateSize() {
+    if (!this.#view || !this.isConnected) {
+      return;
+    }
+    let rect = this.#content.getBoundingClientRect(); // dhanya
+    let dpr = this.documentGlobal.devicePixelRatio || 1;
+    let size = `${rect.width}x${rect.height}@${dpr}`;
+    if (size === this.#lastSize || !rect.width || !rect.height) {
+      return;
+    }
+    this.#lastSize = size;
+    this.#call("setSize", rect.width, rect.height, dpr);
+  }
+
+  // The tab's "muted" attribute is the source of truth for muting, the same
+  // as for Gecko tabs (tab.toggleMuteAudio flips it).
+  #observeTab() {
+    let tab = this.documentGlobal.gBrowser?.getTabForBrowser(this);
+    if (!tab || tab === this.#observedTab) {
+      return;
+    }
+    this.#tabObserver?.disconnect();
+    this.#observedTab = tab;
+    this.#tabObserver = new this.documentGlobal.MutationObserver(() =>
+      this.#syncMuted()
+    );
+    this.#tabObserver.observe(tab, { attributeFilter: ["muted"] });
+    this.#syncMuted();
+  }
+
+  #syncMuted() {
+    let muted = !!this.#observedTab?.hasAttribute("muted");
+    if (muted !== this.#muted) {
+      this.#muted = muted;
+      this.#call("setMuted", muted);
+    }
+  }
+
+  get #tab() {
+    return this.documentGlobal.gBrowser?.getTabForBrowser(this) || null;
+  }
+
+  // Placeholder content area
+  // ------------------------
+
+  #updatePlaceholder() {
+    let engine = this.querySelector(".zen-engine-placeholder-engine");
+    if (!engine) {
+      return;
+    }
+    engine.textContent = gZenEngineManager.displayName(this.zenEngine);
+    let url = this.#pendingURL || this.#currentURI?.spec || "";
+    this.querySelector(".zen-engine-placeholder-url").textContent =
+      url === "about:blank" ? "" : url;
+    let status = this.#errorText || (this.#loading ? "Loading…" : "");
+    this.querySelector(".zen-engine-placeholder-status").textContent = status;
+  }
+
+  // Input
+  // -----
+
+  #attachInput() {
+    let target = this.querySelector(".zen-engine-placeholder");
+    this.#inputHandler = event => this.#onInput(event);
+    for (let type of [
+      "mousedown",
+      "mouseup",
+      "mousemove",
+      "contextmenu",
+      "wheel",
+      "keydown",
+      "keyup",
+      "focus",
+      "blur",
+    ]) {
+      target.addEventListener(type, this.#inputHandler);
+    }
+  }
+
+  /** nsIZenEngineView.MODIFIER_* bits for a DOM event. */
+  #modifiers(event) {
+    let View = Ci.nsIZenEngineView;
+    let bits = 0;
+    if (event.shiftKey) {
+      bits |= View.MODIFIER_SHIFT;
+    }
+    if (event.ctrlKey) {
+      bits |= View.MODIFIER_CONTROL;
+    }
+    if (event.altKey) {
+      bits |= View.MODIFIER_ALT;
+    }
+    if (event.metaKey) {
+      bits |= View.MODIFIER_META;
+    }
+    if (event.getModifierState?.("CapsLock")) {
+      bits |= View.MODIFIER_CAPSLOCK;
+    }
+    return bits;
+  }
+
+  /** CSS pixels relative to the element, as nsIZenEngineView expects. */
+  #point(event) {
+    let rect = this.#content.getBoundingClientRect(); // dhanya
+    return [event.clientX - rect.left, event.clientY - rect.top];
+  }
+
+  // Keys the browser keeps for itself, even while an engine tab is focused.
+  #isBrowserShortcut(event) {
+    let accel =
+      AppConstants.platform === "macosx" ? event.metaKey : event.ctrlKey;
+    if (accel || event.altKey || event.metaKey) {
+      // Editing shortcuts go to the page; other accelerators stay with the
+      // browser (Ctrl+T, Ctrl+W, Ctrl+L, Zen's shortcuts, …).
+      return !(
+        accel &&
+        !event.altKey &&
+        ["a", "c", "v", "x", "z", "y"].includes(event.key.toLowerCase())
+      );
+    }
+    return ["F5", "F6", "F11", "F12"].includes(event.key);
+  }
+
+  #onInput(event) {
+    if (!this.#view || typeof Ci.nsIZenEngineView === "undefined") {
+      return;
+    }
+    switch (event.type) {
+      case "mousedown":
+      case "mouseup":
+      case "mousemove": {
+        if (event.type === "mousedown") {
+          event.currentTarget.focus();
+        }
+        this.#trackButtons(event); // dhanya
+        let button =
+          event.type === "mousemove" && !event.buttons
+            ? Ci.nsIZenEngineView.BUTTON_NONE
+            : event.button;
+        this.#call(
+          "sendMouse",
+          event.type,
+          ...this.#point(event),
+          button,
+          this.#modifiers(event),
+          event.type === "mousemove" ? 0 : event.detail || 1
+        );
+        break;
+      }
+      case "contextmenu":
+        // The engine got the right-button press; it shows its own menu.
+        event.preventDefault();
+        break;
+      case "wheel":
+        this.#call(
+          "sendWheel",
+          ...this.#point(event),
+          event.deltaX,
+          event.deltaY,
+          event.deltaMode,
+          this.#modifiers(event)
+        );
+        event.preventDefault();
+        break;
+      case "keydown":
+      case "keyup": {
+        if (event.defaultPrevented || this.#isBrowserShortcut(event)) {
+          return;
+        }
+        // Printable keys carry their text on keydown; there is no separate
+        // keypress.
+        let text =
+          event.type === "keydown" &&
+          event.key.length === 1 &&
+          !event.ctrlKey &&
+          !event.metaKey
+            ? event.key
+            : "";
+        this.#call(
+          "sendKey",
+          event.type,
+          event.key,
+          event.code,
+          event.keyCode,
+          text,
+          this.#modifiers(event),
+          event.repeat
+        );
+        // Keep keys we forwarded from also reaching chrome (Space would
+        // scroll nothing, Backspace would navigate back, …).
+        if (event.type === "keydown") {
+          event.preventDefault();
+        }
+        break;
+      }
+      case "focus":
+        this.#call("setFocus", true);
+        break;
+      case "blur":
+        this.#call("setFocus", false);
+        break;
+    }
+  }
+
+  focus() {
+    let target = this.querySelector(".zen-engine-placeholder");
+    if (target) {
+      target.focus();
+    } else {
+      super.focus();
+    }
+  }
+
+  // Web progress plumbing
+  // ---------------------
+
+  get webProgress() {
+    return this.#webProgress;
+  }
+
+  addProgressListener(listener, mask) {
+    this.#webProgress.addProgressListener(listener, mask);
+  }
+
+  removeProgressListener(listener) {
+    this.#webProgress.removeProgressListener(listener);
+  }
+
+  get isLoadingDocument() {
+    return this.#loading;
+  }
+
+  /** A real, unopened channel: listeners QueryInterface it to nsIChannel. */
+  #makeRequest(spec) {
+    let uri = toURI(spec) || BLANK_URI;
+    try {
+      return lazy.NetUtil.newChannel({ uri, loadUsingSystemPrincipal: true });
+    } catch (e) {
+      return {
+        name: uri.spec,
+        URI: uri,
+        originalURI: uri,
+        status: Cr.NS_OK,
+        QueryInterface: ChromeUtils.generateQI(["nsIRequest", "nsIChannel"]),
+      };
+    }
+  }
+
+  #notifyState(flags, status = Cr.NS_OK) {
+    let spec = this.#pendingURL || this.#currentURI.spec;
+    this.#webProgress.notify(
+      "onStateChange",
+      this.#makeRequest(spec),
+      flags,
+      status
+    );
+  }
+
+  #updateBackForwardCommands() {
+    let win = this.documentGlobal;
+    if (win.gBrowser?.selectedBrowser === this) {
+      win.UpdateBackForwardCommands?.(win.gBrowser.webNavigation);
+    }
+  }
+
+  // nsIZenEngineViewDelegate (forwarded by ZenEngineViewDelegate)
+  // --------------------------------------------------------------
+
+  onFirstPaint() {
+    this.#firstPaint = true;
+    this.#showSurface(true); // dhanya
+    this.dispatchEvent(
+      new this.documentGlobal.CustomEvent("ZenEngineFirstPaint", { bubbles: true })
+    );
+  }
+
+  onLoadingStateChanged(loading, canGoBack, canGoForward) {
+    this.#canGoBack = !!canGoBack;
+    this.#canGoForward = !!canGoForward;
+    if (loading && !this.#loading) {
+      this.#loading = true;
+      this.#errorText = null;
+      this.isNavigating = true;
+      this.#notifyState(STATE_START | TOP_LEVEL_LOAD);
+    } else if (!loading && this.#loading) {
+      this.#loading = false;
+      this.isNavigating = false;
+      this.#notifyState(STATE_STOP | TOP_LEVEL_LOAD);
+      this.#pendingURL = null;
+      this.#notifySecurity();
+    }
+    this.#updatePlaceholder();
+    this.#updateBackForwardCommands();
+    this.dispatchEvent(
+      new this.documentGlobal.CustomEvent("ZenEngineLoadingStateChanged", {
+        bubbles: true,
+        detail: { loading: !!loading },
+      })
+    );
+  }
+
+  onURLChanged(url, isSameDocument) {
+    let uri = toURI(url) || BLANK_URI;
+    this.#currentURI = uri;
+    this.#principalCache = null;
+    if (!isSameDocument) {
+      this.#documentURI = uri;
+      this.#title = "";
+    }
+    let flags = isSameDocument ? LOCATION_CHANGE_SAME_DOCUMENT : 0;
+    let request = isSameDocument ? null : this.#makeRequest(uri.spec);
+    this.#webProgress.notify("onLocationChange", request, uri, flags);
+    this.#updatePlaceholder();
+    this.#updateBackForwardCommands();
+  }
+
+  onTitleChanged(title) {
+    this.#title = title || "";
+    this.dispatchEvent(
+      new this.documentGlobal.Event("pagetitlechanged", { bubbles: true })
+    );
+  }
+
+  onFaviconChanged(urls) {
+    let list = Array.isArray(urls) ? urls : Array.from(urls || []);
+    let url = list.find(Boolean);
+    let tab = this.#tab;
+    if (!tab) {
+      return;
+    }
+    let gBrowser = this.documentGlobal.gBrowser;
+    if (!url) {
+      gBrowser.setIcon(tab, "");
+      return;
+    }
+    if (/^(data|chrome|resource|about):/.test(url)) {
+      gBrowser.setIcon(tab, url);
+      return;
+    }
+    // Tabs only show local icons, so fetch remote ones into a data: URI.
+    this.#fetchIcon(url)
+      .then(dataURL => {
+        if (dataURL && this.#tab === tab) {
+          gBrowser.setIcon(tab, dataURL, url);
+        }
+      })
+      .catch(() => {});
+  }
+
+  async #fetchIcon(url) {
+    if (!/^https?:/.test(url)) {
+      return null;
+    }
+    let response = await this.documentGlobal.fetch(url, {
+      credentials: "omit",
+      cache: "force-cache",
+    });
+    if (!response.ok) {
+      return null;
+    }
+    let blob = await response.blob();
+    if (blob.size > 256 * 1024 || !blob.type.startsWith("image/")) {
+      return null;
+    }
+    return new Promise((resolve, reject) => {
+      let reader = new this.documentGlobal.FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  onLoadProgress(progress) {
+    let value = Math.round(Math.max(0, Math.min(1, progress)) * 100);
+    this.#webProgress.notify(
+      "onProgressChange",
+      this.#makeRequest(this.#pendingURL || this.#currentURI.spec),
+      value,
+      100,
+      value,
+      100
+    );
+  }
+
+  onLoadError(code, url, text) {
+    this.#errorText = text || `Couldn't load ${url || "the page"} (${code}).`;
+    if (this.#loading) {
+      this.#loading = false;
+      this.isNavigating = false;
+      this.#notifyState(STATE_STOP | TOP_LEVEL_LOAD, Cr.NS_ERROR_FAILURE);
+      this.#pendingURL = null;
+    }
+    this.#updatePlaceholder();
+  }
+
+  onCursorChanged(cursor) {
+    let target = this.querySelector(".zen-engine-placeholder");
+    if (target) {
+      target.style.cursor = cursor || "";
+    }
+  }
+
+  onStatusMessage(text) {
+    let win = this.documentGlobal;
+    if (win.gBrowser?.selectedBrowser === this) {
+      win.XULBrowserWindow?.setOverLink(text || "");
+    }
+  }
+
+  onAudioStateChanged(playing) {
+    let tab = this.#tab;
+    if (!tab || tab.hasAttribute("soundplaying") == !!playing) {
+      return;
+    }
+    tab.toggleAttribute("soundplaying", !!playing);
+    this.documentGlobal.gBrowser._tabAttrModified(tab, ["soundplaying"]);
+  }
+
+  /**
+   * Popups and target=_blank open as a new tab in the same engine, next to
+   * this one. The engine is told "deny" because the browser opened the tab
+   * itself.
+   * (window.opener doesn't survive this yet.)
+   *
+   * @param {{url: string, disposition: string, userGesture: boolean}} req
+   */
+  async onNewWindowRequest(req) {
+    let url = req?.url;
+    let gBrowser = this.documentGlobal.gBrowser;
+    let tab = this.#tab;
+    if (!url || !gBrowser || !tab) {
+      return "deny";
+    }
+    lazy.gZenEngineRouter.openTab(this.documentGlobal, url, this.zenEngine, {
+      userContextId: this.userContextId,
+      ownerTab: tab,
+      inBackground: /background/i.test(req.disposition || ""),
+      relatedToCurrent: true,
+      triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({
+        userContextId: this.userContextId,
+      }),
+    });
+    return "deny";
+  }
+
+  // MozBrowser: navigation
+  // ----------------------
+
+  #canLoad(uri) {
+    return uri && (ENGINE_SCHEMES.has(uri.scheme) || uri.spec === "about:blank");
+  }
+
+  /**
+   * @param {nsIURI|string} uri
+   * @param {object} [params] loadURIOptions; only the URL is used for now
+   */
+  loadURI(uri, params = {}) {
+    let target = toURI(uri);
+    if (!target) {
+      throw new Components.Exception(
+        "Invalid URI",
+        Cr.NS_ERROR_MALFORMED_URI
+      );
+    }
+    this.#startedLoadSinceTyping = true;
+    if (!this.#canLoad(target)) {
+      this.#errorText = `${target.scheme}: pages can't open in ${gZenEngineManager.displayName(this.zenEngine)}.`;
+      this.#updatePlaceholder();
+      return;
+    }
+    if (target.spec === "about:blank") {
+      this.#pendingURL = null;
+      this.onURLChanged("about:blank", false);
+      return;
+    }
+    this.#pendingURL = target.spec;
+    this.#errorText = null;
+    this.#updatePlaceholder();
+    if (this.#view) {
+      this.#call("loadURI", target.spec);
+    } else {
+      // Loads again once the view exists (see #ensureView).
+      this.#ensureView();
+    }
+    void params;
+  }
+
+  fixupAndLoadURIString(uriString, params = {}) {
+    let flags = Ci.nsIURIFixup.FIXUP_FLAG_NONE;
+    let loadFlags = params.loadFlags || 0;
+    if (loadFlags & Ci.nsIWebNavigation.LOAD_FLAGS_ALLOW_THIRD_PARTY_FIXUP) {
+      flags |= Ci.nsIURIFixup.FIXUP_FLAG_ALLOW_KEYWORD_LOOKUP;
+    }
+    if (loadFlags & Ci.nsIWebNavigation.LOAD_FLAGS_FIXUP_SCHEME_TYPOS) {
+      flags |= Ci.nsIURIFixup.FIXUP_FLAG_FIX_SCHEME_TYPOS;
+    }
+    if (this.isPrivate) {
+      flags |= Ci.nsIURIFixup.FIXUP_FLAG_PRIVATE_CONTEXT;
+    }
+    let uri;
+    try {
+      uri = Services.uriFixup.getFixupURIInfo(uriString, flags).preferredURI;
+    } catch (e) {
+      uri = toURI(uriString);
+    }
+    this.loadURI(uri || uriString, params);
+  }
+
+  goBack() {
+    this.#startedLoadSinceTyping = true;
+    this.#call("goBack");
+  }
+
+  goForward() {
+    this.#startedLoadSinceTyping = true;
+    this.#call("goForward");
+  }
+
+  reload() {
+    if (this.#crashed) {
+      return this.#reloadCrashed(); // dhanya
+    }
+    this.#call("reload", false);
+  }
+
+  reloadWithFlags(flags = 0) {
+    let bypass = !!(
+      flags &
+      (Ci.nsIWebNavigation.LOAD_FLAGS_BYPASS_CACHE |
+        Ci.nsIWebNavigation.LOAD_FLAGS_BYPASS_PROXY)
+    );
+    if (this.#crashed) {
+      return this.#reloadCrashed(); // dhanya
+    }
+    this.#call("reload", bypass);
+  }
+
+  // dhanya: a crashed tab reloads in a new view (and engine process).
+  #reloadCrashed() {
+    let spec = this.#currentURI?.spec;
+    this.#crashed = false;
+    this.#errorText = null;
+    this.#tab?.removeAttribute("crashed");
+    if (spec && spec !== "about:blank") {
+      this.loadURI(spec);
+    } else {
+      this.#ensureView();
+    }
+  }
+
+  stop() {
+    this.#call("stop");
+  }
+
+  get canGoBack() {
+    return !!this.#read("canGoBack", this.#canGoBack);
+  }
+
+  get canGoForward() {
+    return !!this.#read("canGoForward", this.#canGoForward);
+  }
+
+  // The back button's long-press menu and "skip unvisited entries" logic
+  // use this; engines don't track user interaction per entry.
+  get canGoBackIgnoringUserInteraction() {
+    return this.canGoBack;
+  }
+
+  gotoIndex(index) {
+    let current = this.engineHistory.index;
+    let steps = index - current;
+    for (; steps < 0; steps++) {
+      this.goBack();
+    }
+    for (; steps > 0; steps--) {
+      this.goForward();
+    }
+  }
+
+  /**
+   * The engine's history list, { entries: [{ url, title }], index }. Used to
+   * rebuild history when switching engines and by session restore.
+   */
+  get engineHistory() {
+    let entries = this.#read("historyEntries", null);
+    if (!entries) {
+      let url = this.#currentURI.spec;
+      return url === "about:blank"
+        ? { entries: [], index: -1 }
+        : { entries: [{ url, title: this.#title }], index: 0 };
+    }
+    return {
+      entries: Array.from(entries, e => ({ url: e.url, title: e.title || "" })),
+      index: this.#read("historyIndex", entries.length - 1),
+    };
+  }
+
+  get webNavigation() {
+    let browser = this;
+    return {
+      get canGoBack() {
+        return browser.canGoBack;
+      },
+      get canGoForward() {
+        return browser.canGoForward;
+      },
+      get currentURI() {
+        return browser.currentURI;
+      },
+      get document() {
+        return null;
+      },
+      get sessionHistory() {
+        return null;
+      },
+      goBack: () => browser.goBack(),
+      goForward: () => browser.goForward(),
+      reload: flags => browser.reloadWithFlags(flags),
+      stop: () => browser.stop(),
+      loadURI: (uri, params) => browser.loadURI(uri, params),
+      fixupAndLoadURIString: (uri, params) =>
+        browser.fixupAndLoadURIString(uri, params),
+      QueryInterface: ChromeUtils.generateQI(["nsIWebNavigation"]),
+    };
+  }
+
+  get userTypedValue() {
+    return this.#userTypedValue;
+  }
+
+  set userTypedValue(value) {
+    this.#userTypedValue = value;
+    this.#startedLoadSinceTyping = false;
+    this.urlbarChangeTracker.userTyped();
+  }
+
+  didStartLoadSinceLastUserTyping() {
+    return this.#startedLoadSinceTyping;
+  }
+
+  // MozBrowser: state
+  // -----------------
+
+  get currentURI() {
+    return this.#currentURI;
+  }
+
+  get documentURI() {
+    return this.#documentURI;
+  }
+
+  get contentTitle() {
+    return this.#title;
+  }
+
+  get contentPrincipal() {
+    if (!this.#principalCache) {
+      let attrs = {
+        userContextId: this.userContextId,
+        privateBrowsingId: this.isPrivate ? 1 : 0,
+      };
+      let uri = this.#currentURI;
+      this.#principalCache =
+        uri && /^https?$/.test(uri.scheme)
+          ? Services.scriptSecurityManager.createContentPrincipal(uri, attrs)
+          : Services.scriptSecurityManager.createNullPrincipal(attrs);
+    }
+    return this.#principalCache;
+  }
+
+  get contentPartitionedPrincipal() {
+    return this.contentPrincipal;
+  }
+
+  get securityUI() {
+    let secure = this.#currentURI.schemeIs("https");
+    return {
+      state: secure ? STATE_IS_SECURE : STATE_IS_INSECURE,
+      isSecureContext: secure,
+      secInfo: null,
+    };
+  }
+
+  #notifySecurity() {
+    this.#webProgress.notify(
+      "onSecurityChange",
+      null,
+      this.securityUI.state
+    );
+  }
+
+  get documentContentType() {
+    return "text/html";
+  }
+
+  get characterSet() {
+    return "UTF-8";
+  }
+
+  get mayEnableCharacterEncodingMenu() {
+    return false;
+  }
+
+  get isArticle() {
+    return false;
+  }
+
+  // Browser ids name a top-level browsing context, and engine tabs have
+  // none. 0 means "no id": callers that look a browser up by id (the URL
+  // bar's parent controller) then fall back to the selected browser.
+  get browserId() {
+    return 0;
+  }
+
+  get isRemoteBrowser() {
+    return true;
+  }
+
+  get remoteType() {
+    return this.getAttribute("remoteType") || null;
+  }
+
+  get browsingContext() {
+    return null;
+  }
+
+  get docShell() {
+    return null;
+  }
+
+  get contentWindow() {
+    return null;
+  }
+
+  get contentDocument() {
+    return null;
+  }
+
+  get messageManager() {
+    return null;
+  }
+
+  get outerWindowID() {
+    return 0;
+  }
+
+  get innerWindowID() {
+    return 0;
+  }
+
+  get hasBeforeUnload() {
+    return false;
+  }
+
+  get hasFirstPaint() {
+    return this.#firstPaint;
+  }
+
+  get docShellIsActive() {
+    return this.#active;
+  }
+
+  set docShellIsActive(active) {
+    active = !!active;
+    if (active === this.#active) {
+      return;
+    }
+    this.#active = active;
+    this.#call("setActive", active);
+    if (active) {
+      this.#observeTab();
+    }
+  }
+
+  get renderLayers() {
+    return this.#active;
+  }
+
+  set renderLayers(value) {
+    this.docShellIsActive = value;
+  }
+
+  // The placeholder is drawn by Gecko, so layers are ready whenever the view
+  // is active. (Composited engine frames will change this.)
+  get hasLayers() {
+    return this.#active;
+  }
+
+  preserveLayers() {}
+
+  // The tab switcher lowers the process priority of tabs it leaves; engines
+  // manage their own priorities through setActive.
+  deprioritize() {}
+
+  get fullZoom() {
+    return this.#zoom;
+  }
+
+  set fullZoom(level) {
+    this.#zoom = level;
+    this.#call("setZoom", level);
+  }
+
+  get textZoom() {
+    return this.#zoom;
+  }
+
+  set textZoom(level) {
+    this.fullZoom = level;
+  }
+
+  get audioMuted() {
+    return this.#muted;
+  }
+
+  mute() {
+    this.#muted = true;
+    this.#call("setMuted", true);
+  }
+
+  unmute() {
+    this.#muted = false;
+    this.#call("setMuted", false);
+  }
+
+  pauseMedia() {}
+
+  // Popup blocking happens inside the engine (onNewWindowRequest).
+  popupAndRedirectBlocker = Object.freeze({
+    getBlockedPopupCount: () => 0,
+    getBlockedPopups: async () => [],
+    isRedirectBlocked: () => false,
+    sendObserverUpdateBlockedPopupsEvent() {},
+    sendObserverUpdateBlockedRedirectEvent() {},
+  });
+
+  get isSyntheticDocument() {
+    return false;
+  }
+
+  unselectedTabHover() {}
+
+  sendMessageToActor() {}
+
+  resumeMedia() {}
+
+  stopMedia() {}
+
+  getTabBrowser() {
+    return this.documentGlobal.gBrowser;
+  }
+
+  permitUnload() {
+    return { permitUnload: true };
+  }
+
+  async asyncPermitUnload() {
+    return { permitUnload: true };
+  }
+
+  getContentBlockingEvents() {
+    return 0;
+  }
+
+  async getContentBlockingLog() {
+    return "{}";
+  }
+
+  createAboutBlankDocumentViewer() {}
+
+  construct() {}
+
+  destroy() {
+    if (this.mDestroyed) {
+      return;
+    }
+    this.mDestroyed = true;
+    this.closeDevTools(); // dhanya
+    this.#webProgress.removeAllProgressListeners();
+    this.#resizeObserver?.disconnect();
+    this.#tabObserver?.disconnect();
+    this.#delegate?.detach();
+    if (this.#view) {
+      this.#call("close");
+      this.#view = null;
+      gZenEngineManager.releaseView(this.#viewEngine);
+    }
+  }
+}
+
+customElements.define("zen-engine-browser", nsZenEngineBrowser);

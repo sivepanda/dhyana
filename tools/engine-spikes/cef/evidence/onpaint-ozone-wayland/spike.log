@@ -1,0 +1,37 @@
+[      0.1] CEF 158.0.7+g8900448+chromium-158.0.8127.108 (Chromium 158.0.8127.108)
+[      0.1] XDG_SESSION_TYPE=wayland WAYLAND_DISPLAY=wayland-1 DISPLAY=:0 GDK_BACKEND=wayland
+[      0.1] options: url=http://localhost:8765/anim.html script=paint shared_texture=0 size=1024x768 fps=60 sandbox=on busy_ms=0
+[     56.2] GDK display backend: GdkWaylandDisplay
+[     96.7] GtkGLArea is on EGL: importing dmabufs into the window's context
+[     96.7] EGL vendor=Mesa Project version=1.5
+[     96.7] EGL ext: image_dma_buf_import=1 modifiers=1  GL renderer=Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2) version=4.6 (Core Profile) Mesa 26.2.6-arch3.1
+[     97.6] frame import mode: gtk-egl
+[    107.4] browser command line: build/Release/cef_spike --spike-out=out/onpaint-ozone-wayland --spike-url=http://localhost:8765/anim.html --spike-script=paint --ozone-platform=wayland --spike-no-shared-texture --lang=en-US --log-file=out/onpaint-ozone-wayland/cef_debug.log --log-severity=warning --disable-signin-promo-on-avatar-pill-for-testing --disable-features=GlicActorUi,AutofillActorMode,LensOverlay,KillOnInvalidNavigationHeaders
+[    208.0] CEF context initialized
+[    215.9] browser created (id 1, runtime style alloy)
+[    470.0] address -> http://localhost:8765/anim.html
+[    472.5] title -> anim
+[    479.5] OnLoadEnd main frame url=http://localhost:8765/anim.html status=200
+[    479.5] script 'paint' starting
+[    479.6] title -> anim
+[    529.4] OnPaint #1 type=VIEW 947x1161 dirty_rects=1 (BGRA CPU buffer, stride=3788)
+[    533.7] OnPaint #2 type=VIEW 947x1161 dirty_rects=1 (BGRA CPU buffer, stride=3788)
+[    579.0] saved out/onpaint-ozone-wayland/onpaint-frame0.png (947x1161)
+[    613.2] saved out/onpaint-ozone-wayland/window-framebuffer.png (943x1159)
+[    625.6] OnPaint #3 type=VIEW 943x1159 dirty_rects=1 (BGRA CPU buffer, stride=3772)
+[    641.6] saved out/onpaint-ozone-wayland/onpaint-frame1.png (943x1159)
+[   1489.1] [console] FPS 59.3
+[   2485.9] [console] FPS 60.0
+[   3507.1] saved out/onpaint-ozone-wayland/onpaint-after-load.png (943x1159)
+[   3541.5] [console] FPS 60.0
+[   3885.9] OnCursorChange type=0
+[   4502.5] [console] FPS 60.0
+[   5479.8] GTK toplevel windows in browser process at end: 2
+[   5485.9] browser closing
+[   5488.3] pump stats over 5.3 s: schedule requests main-thread=1 other-thread=1072 (delay<=0: 1073); runs explicit=1066 fallback=7 reentrant-skips=0; CefDoMessageLoopWork calls=1073 (203.2/s)
+[   5488.3] pump timer lateness (due->run)    n=1066 mean=0.071 p50=0.017 p95=0.066 p99=0.920 max=9.830 ms
+[   5488.4] pump immediate req->run           n=1066 mean=0.071 p50=0.017 p95=0.066 p99=0.920 max=9.830 ms
+[   5488.4] pump CefDoMessageLoopWork duration n=1073 mean=0.863 p50=0.026 p95=3.032 p99=10.007 max=51.992 ms
+[   5488.4] pump total time inside CefDoMessageLoopWork: 926.1 ms (17.54% of wall)
+[   5488.4] frames: 295 imported/uploaded; copy time mean=1.837 p50=1.576 p95=3.149 max=5.733 ms (mode gtk-egl)
+[   5564.7] clean shutdown
