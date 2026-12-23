@@ -56,7 +56,10 @@ add_task(async function test_notification() {
   let other = BrowserTestUtils.addTab(gBrowser, "about:blank");
 
   await runAction(browser, "showNotification granted");
-  await TestUtils.waitForCondition(() => shown.length === 1, "Shown");
+  await TestUtils.waitForCondition(() => shown.length === 1, "Shown").catch(e => {
+    info(`The page says “${browser.contentTitle}”, ${shown.length} shown`);
+    throw e;
+  });
   let { alert, callbacks } = shown[0];
   Assert.equal(alert.title, "Hello");
   Assert.equal(alert.text, "from the page");

@@ -113,3 +113,30 @@ add_task(async function test_closing_releases_the_view() {
     "Closing the tab released its view"
   );
 });
+
+add_task(async function test_closing_a_window_releases_its_views() {
+  let count = gZenEngineManager.liveViewCount("mock");
+  let win = await BrowserTestUtils.openNewBrowserWindow();
+  let tabs = [0, 1].map(() =>
+    gZenEngineRouter.openTab(win, MOCK_URL_1, "mock", {})
+  );
+  win.gBrowser.selectedTab = tabs[0];
+  await TestUtils.waitForCondition(
+    () => tabs[0].linkedBrowser.engineView,
+    "The window has a view"
+  );
+  Assert.greater(
+    gZenEngineManager.liveViewCount("mock"),
+    count,
+    "Views of the new window"
+  );
+  // BrowserTestUtils.closeWindow() waits for content processes, which engine
+  // tabs don't have.
+  let closed = BrowserTestUtils.domWindowClosed(win);
+  win.close();
+  await closed;
+  await TestUtils.waitForCondition(
+    () => gZenEngineManager.liveViewCount("mock") === count,
+    "Closing the window released them"
+  );
+});

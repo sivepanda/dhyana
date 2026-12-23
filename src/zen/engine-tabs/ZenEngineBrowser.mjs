@@ -366,6 +366,7 @@ class nsZenEngineBrowser extends MozXULElement {
     // dhanya: the page is the placeholder; DevTools may share the element.
     this.#resizeObserver.observe(this.#content);
     nsZenEngineBrowser.#installDevToolsKeys(this.documentGlobal);
+    nsZenEngineBrowser.#closeViewsWith(this.documentGlobal);
     if (!this.#deferred) {
       this.#ensureView();
     }
@@ -827,6 +828,33 @@ class nsZenEngineBrowser extends MozXULElement {
   /** F12, Ctrl+Shift+I, Ctrl+Shift+C (Cmd+Alt+I/C on macOS) on a Blink tab
    * open Chrome DevTools; Firefox's toolbox can't inspect it. Gecko tabs
    * keep Firefox DevTools. */
+  static #closingWindows = new WeakSet();
+
+  /**
+   * dhanya: closes the pages with their window. Tabbrowser only destroys the
+   * browsers of tabs that close, and a view outlives its element: the page
+   * would run on, and the engine with it.
+   */
+  static #closeViewsWith(win) {
+    if (nsZenEngineBrowser.#closingWindows.has(win)) {
+      return;
+    }
+    nsZenEngineBrowser.#closingWindows.add(win);
+    win.addEventListener(
+      "unload",
+      () => {
+        for (let browser of win.document.querySelectorAll("zen-engine-browser")) {
+          try {
+            browser.destroy();
+          } catch (e) {
+            console.error(e);
+          }
+        }
+      },
+      { once: true }
+    );
+  }
+
   static #installDevToolsKeys(win) {
     if (nsZenEngineBrowser.#devToolsKeyWindows.has(win)) {
       return;
