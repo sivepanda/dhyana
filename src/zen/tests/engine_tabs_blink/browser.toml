@@ -11,6 +11,7 @@ support-files = [
   "head.js",
   "blink_page1.html",
   "blink_page2.html",
+  "blink_menu.html",
 ]
 prefs = [
   "zen.engines.mock.enabled=true",
@@ -18,6 +19,8 @@ prefs = [
 ]
 
 ["browser_blink_tab.js"]
+
+["browser_blink_context_menu.js"]
 
 ["browser_blink_host_crash.js"]
 

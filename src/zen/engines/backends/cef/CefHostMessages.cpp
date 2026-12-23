@@ -294,6 +294,42 @@ OutMessage NewWindowReply(uint32_t aViewId, uint32_t aRequestId, bool aAllow,
 
 OutMessage Shutdown() { return Empty(DHANYA_MSG_SHUTDOWN, 0); }
 
+Maybe<OutMessage> ContextMenuCommand(uint32_t aViewId, uint32_t aRequestId,
+                                     const nsACString& aCommand,
+                                     const nsACString& aArg) {
+  static constexpr struct {
+    const char* mName;
+    uint32_t mId;
+  } kNames[] = {
+      {"cancel", DHANYA_CM_CANCEL},
+      {"back", DHANYA_CM_BACK},
+      {"forward", DHANYA_CM_FORWARD},
+      {"reload", DHANYA_CM_RELOAD},
+      {"stop", DHANYA_CM_STOP},
+      {"undo", DHANYA_CM_UNDO},
+      {"redo", DHANYA_CM_REDO},
+      {"cut", DHANYA_CM_CUT},
+      {"copy", DHANYA_CM_COPY},
+      {"paste", DHANYA_CM_PASTE},
+      {"pastePlain", DHANYA_CM_PASTE_PLAIN},
+      {"delete", DHANYA_CM_DELETE},
+      {"selectAll", DHANYA_CM_SELECT_ALL},
+      {"replaceMisspelling", DHANYA_CM_REPLACE_MISSPELLING},
+      {"addToDictionary", DHANYA_CM_ADD_TO_DICTIONARY},
+      {"viewSource", DHANYA_CM_VIEW_SOURCE},
+  };
+  for (const auto& n : kNames) {
+    if (aCommand.EqualsASCII(n.mName)) {
+      DhanyaContextMenuCommand body{aRequestId, n.mId};
+      return Some(Writer(DHANYA_MSG_CONTEXT_MENU_COMMAND, aViewId)
+                      .Struct(body)
+                      .Str(aArg)
+                      .Finish());
+    }
+  }
+  return Nothing();
+}
+
 bool Decode(const uint8_t* aData, size_t aLength,
             nsTArray<UniqueFileHandle>&& aFds, InMessage& aOut) {
   using Kind = InMessage::Kind;
@@ -390,6 +426,43 @@ bool Decode(const uint8_t* aData, size_t aLength,
       r.Str(aOut.mDisposition);
       break;
     }
+    case DHANYA_MSG_CONTEXT_MENU: {
+      aOut.mKind = Kind::ContextMenu;
+      auto b = r.Struct<DhanyaContextMenu>();
+      aOut.mX = b.x;
+      aOut.mY = b.y;
+      aOut.mRequestId = b.requestId;
+      aOut.mIsLink = b.typeFlags & DHANYA_CM_TYPE_LINK;
+      aOut.mIsMedia = b.typeFlags & DHANYA_CM_TYPE_MEDIA;
+      aOut.mIsImage = b.mediaType == DHANYA_CM_MEDIA_IMAGE;
+      aOut.mIsSelection = b.typeFlags & DHANYA_CM_TYPE_SELECTION;
+      aOut.mIsEditable = b.typeFlags & DHANYA_CM_TYPE_EDITABLE;
+      aOut.mCanUndo = b.editFlags & DHANYA_CM_EDIT_CAN_UNDO;
+      aOut.mCanRedo = b.editFlags & DHANYA_CM_EDIT_CAN_REDO;
+      aOut.mCanCut = b.editFlags & DHANYA_CM_EDIT_CAN_CUT;
+      aOut.mCanCopy = b.editFlags & DHANYA_CM_EDIT_CAN_COPY;
+      aOut.mCanPaste = b.editFlags & DHANYA_CM_EDIT_CAN_PASTE;
+      aOut.mCanDelete = b.editFlags & DHANYA_CM_EDIT_CAN_DELETE;
+      aOut.mCanSelectAll = b.editFlags & DHANYA_CM_EDIT_CAN_SELECT_ALL;
+      aOut.mLinkTruncated = b.truncated & DHANYA_CM_TRUNCATED_LINK;
+      aOut.mSrcTruncated = b.truncated & DHANYA_CM_TRUNCATED_SRC;
+      r.Str(aOut.mLinkURL);
+      r.Str(aOut.mTitleText);
+      r.Str(aOut.mSrcURL);
+      r.Str(aOut.mURL);
+      r.Str(aOut.mFrameURL);
+      r.Str(aOut.mText);
+      r.Str(aOut.mMisspelledWord);
+      uint32_t count = std::min(b.suggestionCount, DHANYA_CM_MAX_SUGGESTIONS);
+      for (uint32_t i = 0; i < count && !r.Failed(); ++i) {
+        r.Str(*aOut.mSuggestions.AppendElement());
+      }
+      break;
+    }
+    case DHANYA_MSG_CONTEXT_MENU_CLOSED:
+      aOut.mKind = Kind::ContextMenuClosed;
+      aOut.mRequestId = r.Struct<DhanyaContextMenuClosed>().requestId;
+      break;
     case DHANYA_MSG_RENDERER_GONE: {
       aOut.mKind = Kind::RendererGone;
       auto b = r.Struct<DhanyaRendererGone>();

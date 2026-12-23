@@ -229,6 +229,13 @@ struct ViewState {
   int dmabufReadbacks = 0;
 };
 
+struct ContextMenu {
+  uint32_t viewId;
+  DhanyaContextMenu m;
+  std::string linkUrl, titleText, srcUrl, pageUrl, frameUrl, selection, misspelled;
+  std::vector<std::string> suggestions;
+};
+
 struct NewWindow {
   uint32_t opener;
   uint32_t requestId;
@@ -321,9 +328,38 @@ class Client {
     Mouse(aView, DHANYA_MOUSE_UP, x, y, DHANYA_BUTTON_LEFT);
   }
 
+  void RightClick(uint32_t aView, double x, double y) {
+    Mouse(aView, DHANYA_MOUSE_MOVE, x, y, DHANYA_BUTTON_NONE, 0);
+    Mouse(aView, DHANYA_MOUSE_DOWN, x, y, DHANYA_BUTTON_RIGHT);
+    Mouse(aView, DHANYA_MOUSE_UP, x, y, DHANYA_BUTTON_RIGHT);
+  }
+
+  // Right-clicks until a ContextMenu arrives (Chromium holds input until a
+  // page's first paint). Returns the menu, or nullptr.
+  const ContextMenu* OpenMenu(uint32_t aView, double x, double y) {
+    for (int attempt = 0; attempt < 5; ++attempt) {
+      size_t before = mMenus.size();
+      RightClick(aView, x, y);
+      if (WaitFor([&] { return mMenus.size() > before; }, 2, "ContextMenu")) {
+        return &mMenus.back();
+      }
+    }
+    return nullptr;
+  }
+
+  void MenuCommand(uint32_t aView, uint32_t aRequestId, uint32_t aCommand,
+                   const std::string& aArg = "") {
+    DhanyaContextMenuCommand cmd{aRequestId, aCommand};
+    Send(DHANYA_MSG_CONTEXT_MENU_COMMAND, aView, [&](DhanyaWriter& w) {
+      dhanya_write_struct(&w, &cmd);
+      dhanya_write_str(&w, aArg.data(), uint32_t(aArg.size()));
+    });
+  }
+
   void Key(uint32_t aView, uint32_t aType, const std::string& aKey,
-           const std::string& aCode, uint32_t aKeyCode, const std::string& aText) {
-    DhanyaKey k{aType, aKeyCode, 0, 0};
+           const std::string& aCode, uint32_t aKeyCode, const std::string& aText,
+           uint32_t aModifiers = 0) {
+    DhanyaKey k{aType, aKeyCode, aModifiers, 0};
     Send(DHANYA_MSG_KEY, aView, [&](DhanyaWriter& w) {
       dhanya_write_struct(&w, &k);
       dhanya_write_str(&w, aKey.data(), uint32_t(aKey.size()));
@@ -345,9 +381,10 @@ class Client {
     }
   }
 
-  void Press(uint32_t aView, const std::string& aKey, uint32_t aKeyCode) {
-    Key(aView, DHANYA_KEY_DOWN, aKey, aKey, aKeyCode, "");
-    Key(aView, DHANYA_KEY_UP, aKey, aKey, aKeyCode, "");
+  void Press(uint32_t aView, const std::string& aKey, uint32_t aKeyCode,
+             uint32_t aModifiers = 0) {
+    Key(aView, DHANYA_KEY_DOWN, aKey, aKey, aKeyCode, "", aModifiers);
+    Key(aView, DHANYA_KEY_UP, aKey, aKey, aKeyCode, "", aModifiers);
   }
 
   // Receives and handles messages until aPred or the timeout.
@@ -381,6 +418,8 @@ class Client {
   bool mAutoAck = true;
   std::vector<PendingAck> mHeldAcks;
   std::vector<NewWindow> mNewWindows;
+  std::vector<ContextMenu> mMenus;
+  std::vector<uint32_t> mMenusClosed;
   bool mHello = false;
   bool mShared = false;
   std::string mCefVersion;
@@ -522,6 +561,34 @@ class Client {
       case DHANYA_MSG_STATUS:
         v.status = Str(r);
         break;
+      case DHANYA_MSG_CONTEXT_MENU: {
+        ContextMenu cm{h.viewId, {}, {}, {}, {}, {}, {}, {}, {}, {}};
+        dhanya_read_struct(&r, &cm.m, sizeof cm.m);
+        cm.linkUrl = Str(r);
+        cm.titleText = Str(r);
+        cm.srcUrl = Str(r);
+        cm.pageUrl = Str(r);
+        cm.frameUrl = Str(r);
+        cm.selection = Str(r);
+        cm.misspelled = Str(r);
+        for (uint32_t i = 0; i < cm.m.suggestionCount && i < 64; ++i) {
+          cm.suggestions.push_back(Str(r));
+        }
+        Say("view %u context menu %u at %g,%g type %#x edit %#x link \"%s\" "
+            "sel \"%s\"%s", h.viewId, cm.m.requestId, cm.m.x, cm.m.y,
+            cm.m.typeFlags, cm.m.editFlags, cm.linkUrl.substr(0, 80).c_str(),
+            cm.selection.substr(0, 40).c_str(), r.error ? " (malformed)" : "");
+        if (r.error) Check(false, "well-formed ContextMenu");
+        mMenus.push_back(std::move(cm));
+        break;
+      }
+      case DHANYA_MSG_CONTEXT_MENU_CLOSED: {
+        DhanyaContextMenuClosed cc;
+        dhanya_read_struct(&r, &cc, sizeof cc);
+        Say("view %u context menu %u closed by the host", h.viewId, cc.requestId);
+        mMenusClosed.push_back(cc.requestId);
+        break;
+      }
       case DHANYA_MSG_NEW_WINDOW_REQUEST: {
         DhanyaNewWindowRequest q;
         dhanya_read_struct(&r, &q, sizeof q);
@@ -826,6 +893,20 @@ const char kOpenerPage[] = R"(<!doctype html><html><head><title>opener</title>
 <a href="#" onclick="var w=window.open('about:blank','_blank','popup');
 if(w){w.document.title='child-of-'+document.title;}return false">open</a></body></html>)";
 
+const char kMenuPage[] = R"(<!doctype html><html><head><title>menu-ready</title>
+<style>body{margin:0;font:30px sans-serif}#l{position:absolute;top:20px;left:20px}
+#t{position:absolute;top:120px;left:20px;margin:0}
+input{position:absolute;left:20px;width:400px;height:50px;font:30px sans-serif}
+#a{top:220px}#b{top:320px}</style></head><body>
+<a id=l href="/target.html" title="tip">menu link</a>
+<p id=t>selectme words</p>
+<input id=a value="copy me"><input id=b oninput="document.title='pasted:'+this.value">
+<img id=im style="position:absolute;top:420px;left:20px;width:100px;height:100px" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==">
+</body></html>)";
+
+const char kTargetPage[] = R"(<!doctype html><html><head><title>target</title></head>
+<body>target</body></html>)";
+
 const char kCookiePage[] = R"(<!doctype html><html><head><script>
 document.title='cookie:'+document.cookie;document.cookie='p=1';</script></head>
 <body>cookie</body></html>)";
@@ -942,6 +1023,8 @@ int main(int argc, char* argv[]) {
                           {"/opener.html", kOpenerPage},
                           {"/animated.html", kAnimatedPage},
                           {"/cookie.html", kCookiePage},
+                          {"/menu.html", kMenuPage},
+                          {"/target.html", kTargetPage},
                           {"/favicon.ico", ""}}),
              "local page server")) {
     return 1;
@@ -1112,6 +1195,235 @@ int main(int argc, char* argv[]) {
   c.SendStruct(DHANYA_MSG_WHEEL, V, wheel);
   CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "scrolled"; }, 10, "scroll"),
         "wheel scrolls the page");
+
+  // 7b. Context menus: link, selection, <input>; select-all, copy, paste.
+  {
+    c.SendStr(DHANYA_MSG_LOAD_URI, V, pages.Url("/menu.html"));
+    CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "menu-ready" && !c.View(V).loading; },
+                          30, "menu page"),
+                "menu page loaded");
+    int f0 = c.View(V).frames[0];
+    c.WaitFor([&] { return c.View(V).frames[0] > f0; }, 5, "menu page frame");
+    c.Drain(0.3);
+
+    const ContextMenu* m = c.OpenMenu(V, 40, 35);
+    if (Check(m != nullptr, "right-click on a link sends ContextMenu")) {
+      ContextMenu cm = *m;
+      Check((cm.m.typeFlags & DHANYA_CM_TYPE_LINK) && (cm.m.typeFlags & DHANYA_CM_TYPE_PAGE) &&
+                Contains(cm.linkUrl, "/target.html"),
+            "link menu: type %#x, linkUrl %s", cm.m.typeFlags, cm.linkUrl.c_str());
+      Check(Contains(cm.pageUrl, "/menu.html") && Contains(cm.frameUrl, "/menu.html"),
+            "link menu: pageUrl %s, frameUrl %s", cm.pageUrl.c_str(), cm.frameUrl.c_str());
+      Check(cm.m.x == 40 && cm.m.y == 35, "menu x/y match the mouse (%g,%g)", cm.m.x, cm.m.y);
+      c.MenuCommand(V, cm.m.requestId, DHANYA_CM_CANCEL);
+      c.Drain(0.3);
+    }
+
+    // A selection: double-click a word, then right-click it.
+    c.Mouse(V, DHANYA_MOUSE_MOVE, 60, 140, DHANYA_BUTTON_NONE, 0);
+    c.Mouse(V, DHANYA_MOUSE_DOWN, 60, 140, DHANYA_BUTTON_LEFT, 1);
+    c.Mouse(V, DHANYA_MOUSE_UP, 60, 140, DHANYA_BUTTON_LEFT, 1);
+    c.Mouse(V, DHANYA_MOUSE_DOWN, 60, 140, DHANYA_BUTTON_LEFT, 2);
+    c.Mouse(V, DHANYA_MOUSE_UP, 60, 140, DHANYA_BUTTON_LEFT, 2);
+    c.Drain(0.3);
+    m = c.OpenMenu(V, 60, 140);
+    if (Check(m != nullptr, "right-click on a selection sends ContextMenu")) {
+      ContextMenu cm = *m;
+      Check((cm.m.typeFlags & DHANYA_CM_TYPE_SELECTION) && cm.selection == "selectme" &&
+                (cm.m.editFlags & DHANYA_CM_EDIT_CAN_COPY) &&
+                !(cm.m.typeFlags & DHANYA_CM_TYPE_LINK),
+            "selection menu: type %#x, edit %#x, selection \"%s\"", cm.m.typeFlags,
+            cm.m.editFlags, cm.selection.c_str());
+      c.MenuCommand(V, cm.m.requestId, DHANYA_CM_CANCEL);
+      c.Drain(0.3);
+    }
+
+    // <input>: editable; select all, copy, then paste into the other input.
+    c.Click(V, 200, 245);
+    c.Drain(0.3);
+    m = c.OpenMenu(V, 200, 245);
+    if (Check(m != nullptr, "right-click on an <input> sends ContextMenu")) {
+      ContextMenu cm = *m;
+      Check((cm.m.typeFlags & DHANYA_CM_TYPE_EDITABLE) &&
+                (cm.m.editFlags & DHANYA_CM_EDIT_CAN_SELECT_ALL),
+            "input menu: type %#x, edit %#x (editable, can select all)", cm.m.typeFlags,
+            cm.m.editFlags);
+      c.MenuCommand(V, cm.m.requestId, DHANYA_CM_SELECT_ALL);
+      c.Drain(0.3);
+    }
+    m = c.OpenMenu(V, 200, 245);
+    if (Check(m != nullptr, "second menu on the <input>")) {
+      ContextMenu cm = *m;
+      Check(cm.selection == "copy me" && (cm.m.editFlags & DHANYA_CM_EDIT_CAN_COPY),
+            "select-all selected the field (selection \"%s\", edit %#x)",
+            cm.selection.c_str(), cm.m.editFlags);
+      c.MenuCommand(V, cm.m.requestId, DHANYA_CM_COPY);
+      c.Drain(0.3);
+    }
+    c.Click(V, 200, 345);
+    c.Drain(0.3);
+    m = c.OpenMenu(V, 200, 345);
+    if (Check(m != nullptr, "menu on the empty <input>")) {
+      ContextMenu cm = *m;
+      Check(cm.m.editFlags & DHANYA_CM_EDIT_CAN_PASTE, "clipboard has the copy (edit %#x)",
+            cm.m.editFlags);
+      c.MenuCommand(V, cm.m.requestId, DHANYA_CM_PASTE);
+      CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "pasted:copy me"; }, 5, "paste"),
+                  "copy + paste through the clipboard (title \"%s\")",
+                  c.View(V).title.c_str());
+    }
+
+    // Gecko's popup takes focus: edit commands must work while unfocused.
+    {
+      c.Click(V, 300, 245);
+      c.Drain(0.3);
+      m = c.OpenMenu(V, 300, 245);
+      if (Check(m != nullptr, "menu on #a for the unfocused case")) {
+        uint32_t id = m->m.requestId;
+        c.SendStruct(DHANYA_MSG_SET_FOCUS, V, DhanyaBool{0});
+        c.MenuCommand(V, id, DHANYA_CM_SELECT_ALL);
+        c.Drain(0.3);
+        c.SendStruct(DHANYA_MSG_SET_FOCUS, V, DhanyaBool{1});
+        c.Drain(0.2);
+      }
+      m = c.OpenMenu(V, 300, 245);
+      if (Check(m != nullptr, "second menu on #a")) {
+        Check(m->selection == "copy me", "unfocused SELECT_ALL worked (selection \"%s\")",
+              m->selection.c_str());
+        uint32_t id = m->m.requestId;
+        c.SendStruct(DHANYA_MSG_SET_FOCUS, V, DhanyaBool{0});
+        c.MenuCommand(V, id, DHANYA_CM_COPY);
+        c.Drain(0.3);
+        c.SendStruct(DHANYA_MSG_SET_FOCUS, V, DhanyaBool{1});
+        c.Drain(0.2);
+      }
+      c.Click(V, 400, 345);  // caret at the end of #b's "copy me"
+      c.Drain(0.3);
+      m = c.OpenMenu(V, 400, 345);
+      if (Check(m != nullptr, "menu on #b for the unfocused paste")) {
+        uint32_t id = m->m.requestId;
+        c.SendStruct(DHANYA_MSG_SET_FOCUS, V, DhanyaBool{0});
+        c.MenuCommand(V, id, DHANYA_CM_PASTE);
+        c.Drain(0.3);
+        c.SendStruct(DHANYA_MSG_SET_FOCUS, V, DhanyaBool{1});
+        CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "pasted:copy mecopy me"; }, 5,
+                              "unfocused paste"),
+                    "copy + paste while unfocused (title \"%s\")", c.View(V).title.c_str());
+      }
+    }
+
+    // An image: media type and srcUrl.
+    m = c.OpenMenu(V, 70, 470);
+    if (Check(m != nullptr, "right-click on an <img> sends ContextMenu")) {
+      Check((m->m.typeFlags & DHANYA_CM_TYPE_MEDIA) && m->m.mediaType == DHANYA_CM_MEDIA_IMAGE &&
+                m->srcUrl.compare(0, 15, "data:image/png;") == 0,
+            "image menu: type %#x, media %u, src %.30s", m->m.typeFlags, m->m.mediaType,
+            m->srcUrl.c_str());
+      c.MenuCommand(V, m->m.requestId, DHANYA_CM_CANCEL);
+      c.Drain(0.3);
+    }
+
+    // View source goes through NEW_WINDOW_REQUEST.
+    m = c.OpenMenu(V, 600, 600);
+    if (Check(m != nullptr, "menu for view-source")) {
+      c.mNewWindows.clear();
+      c.MenuCommand(V, m->m.requestId, DHANYA_CM_VIEW_SOURCE);
+      CHECK_AFTER(c.WaitFor([&] { return !c.mNewWindows.empty(); }, 5, "view-source request"),
+                  "VIEW_SOURCE sends NewWindowRequest");
+      if (!c.mNewWindows.empty()) {
+        NewWindow nw = c.mNewWindows.back();
+        Check(nw.url.compare(0, 12, "view-source:") == 0 && Contains(nw.url, "/menu.html") &&
+                  nw.disposition == "new-foreground-tab",
+              "  ... for %s (%s)", nw.url.c_str(), nw.disposition.c_str());
+        c.SendStruct(DHANYA_MSG_NEW_WINDOW_REPLY, V, DhanyaNewWindowReply{nw.requestId, 0, 0});
+        c.mNewWindows.clear();
+      }
+      c.Drain(0.3);
+    }
+
+    // The menu key and Shift+F10, as Gecko forwards them, with focus in #b.
+    {
+      c.Click(V, 400, 345);
+      c.Drain(0.3);
+      size_t before = c.mMenus.size();
+      c.Press(V, "ContextMenu", 93);
+      CHECK_AFTER(c.WaitFor([&] { return c.mMenus.size() > before; }, 5, "menu key"),
+                  "the ContextMenu key opens a menu");
+      if (c.mMenus.size() > before) {
+        const ContextMenu& cm = c.mMenus.back();
+        Check(cm.m.typeFlags & DHANYA_CM_TYPE_EDITABLE, "  ... for the focused <input> (type %#x)",
+              cm.m.typeFlags);
+        c.MenuCommand(V, cm.m.requestId, DHANYA_CM_CANCEL);
+        c.Drain(0.3);
+      }
+      before = c.mMenus.size();
+      c.Key(V, DHANYA_KEY_DOWN, "Shift", "ShiftLeft", 16, "", DHANYA_MOD_SHIFT);
+      c.Press(V, "F10", 121, DHANYA_MOD_SHIFT);
+      c.Key(V, DHANYA_KEY_UP, "Shift", "ShiftLeft", 16, "", 0);
+      CHECK_AFTER(c.WaitFor([&] { return c.mMenus.size() > before; }, 5, "Shift+F10"),
+                  "Shift+F10 opens a menu");
+      if (c.mMenus.size() > before) {
+        c.MenuCommand(V, c.mMenus.back().m.requestId, DHANYA_CM_CANCEL);
+        c.Drain(0.3);
+      }
+    }
+
+    // A menu left open is dropped on navigation, and a late answer is ignored.
+    m = c.OpenMenu(V, 600, 600);
+    if (Check(m != nullptr, "menu on the page background")) {
+      uint32_t id = m->m.requestId;
+      Check((m->m.typeFlags & DHANYA_CM_TYPE_PAGE) &&
+                !(m->m.typeFlags & (DHANYA_CM_TYPE_LINK | DHANYA_CM_TYPE_SELECTION |
+                                    DHANYA_CM_TYPE_EDITABLE | DHANYA_CM_TYPE_MEDIA)),
+            "page menu: type %#x", m->m.typeFlags);
+      c.mMenusClosed.clear();
+      c.SendStr(DHANYA_MSG_LOAD_URI, V, pages.Url("/target.html"));
+      CHECK_AFTER(c.WaitFor(
+                      [&] {
+                        return !c.mMenusClosed.empty() && c.View(V).title == "target" &&
+                               !c.View(V).loading;
+                      },
+                      15, "ContextMenuClosed"),
+                  "navigation drops the menu (ContextMenuClosed %u)",
+                  c.mMenusClosed.empty() ? 0 : c.mMenusClosed[0]);
+      Check(c.mMenusClosed.size() == 1 && c.mMenusClosed[0] == id,
+            "  ... for the open menu %u", id);
+      c.MenuCommand(V, id, DHANYA_CM_BACK);
+      c.Drain(1.0);
+      Check(Contains(c.View(V).url, "/target.html"), "a stale BACK is ignored (url %s)",
+            c.View(V).url.c_str());
+      // A real one works.
+      f0 = c.View(V).frames[0];
+      c.WaitFor([&] { return c.View(V).frames[0] > f0; }, 5, "target frame");
+      m = c.OpenMenu(V, 300, 300);
+      if (Check(m != nullptr, "menu on the target page")) {
+        c.MenuCommand(V, m->m.requestId, DHANYA_CM_BACK);
+        CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "menu-ready"; }, 10, "back"),
+                    "BACK from the menu (title \"%s\")", c.View(V).title.c_str());
+      }
+    }
+
+    // x/y stay CSS px at 2x.
+    if (!useShared) {
+      c.SendStruct(DHANYA_MSG_SET_SIZE, V, DhanyaSetSize{1024, 768, 2.0});
+      c.WaitFor([&] { return c.View(V).shm[0].w == 2048; }, 15, "2048x1536");
+      c.Drain(0.3);
+      m = c.OpenMenu(V, 40, 35);
+      if (Check(m != nullptr, "menu at 2x")) {
+        Check(m->m.x == 40 && m->m.y == 35 && (m->m.typeFlags & DHANYA_CM_TYPE_LINK),
+              "at 2x the menu is at the mouse's CSS px (%g,%g, type %#x)", m->m.x, m->m.y,
+              m->m.typeFlags);
+        // Hiding the view drops it.
+        c.mMenusClosed.clear();
+        c.SendStruct(DHANYA_MSG_SET_ACTIVE, V, DhanyaBool{0});
+        CHECK_AFTER(c.WaitFor([&] { return !c.mMenusClosed.empty(); }, 5, "closed on hide"),
+                    "SetActive(false) drops the menu");
+        c.SendStruct(DHANYA_MSG_SET_ACTIVE, V, DhanyaBool{1});
+      }
+      c.SendStruct(DHANYA_MSG_SET_SIZE, V, DhanyaSetSize{1024, 768, 1.0});
+      c.WaitFor([&] { return c.View(V).shm[0].w == 1024; }, 15, "1024x768 again");
+    }
+  }
 
   // 8. New windows: window.open keeps its opener.
   int framesBefore = c.View(V).frames[0];

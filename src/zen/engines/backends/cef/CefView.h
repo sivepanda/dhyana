@@ -69,6 +69,9 @@ class CefView final : public nsIZenEngineView,
   bool Draw(uint32_t aLayer);
   void UpdatePopupCanvas();
   void HandleNewWindowRequest(const cefhost::InMessage& aMsg);
+  void HandleContextMenu(const cefhost::InMessage& aMsg);
+  /** Answers the open context menu request, if any, with Cancel. */
+  void CancelContextMenu();
 
   RefPtr<CefBackend> mBackend;
   const uint32_t mId;
@@ -96,6 +99,10 @@ class CefView final : public nsIZenEngineView,
   // Popup layer, CSS px relative to the view.
   bool mPopupShown = false;
   double mPopupX = 0, mPopupY = 0, mPopupW = 0, mPopupH = 0;
+
+  /** The context menu request not answered yet. The host keeps one per
+   * view; a newer request replaces (and cancels) the older. */
+  mozilla::Maybe<uint32_t> mMenuRequest;
 
   uint32_t mFrameCount = 0;
   bool mFirstPaint = false;

@@ -289,6 +289,13 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
       if (!r.error) view->FrameAck(a);
       break;
     }
+    case DHANYA_MSG_CONTEXT_MENU_COMMAND: {
+      auto c = ReadStruct<DhanyaContextMenuCommand>(r);
+      std::string arg;
+      if (!r.error && r.pos < r.len) arg = ReadStr(r);  // arg may be omitted
+      if (!r.error) view->ContextMenuCommand(c, arg);
+      break;
+    }
     default:
       Log(0, "unknown message type %#x", aHeader.type);
       break;

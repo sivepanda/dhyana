@@ -60,6 +60,8 @@ class HostView final : public CefClient,
   void ImeCommit(const std::string& aText);
   void ImeCancel();
   void FrameAck(const DhanyaFrameAck& aAck);
+  void ContextMenuCommand(const DhanyaContextMenuCommand& aCmd,
+                          const std::string& aArg);
 
   uint32_t Id() const { return mViewId; }
   bool HasBrowser() const { return !!mBrowser; }
@@ -141,10 +143,12 @@ class HostView final : public CefClient,
                                  int aErrorCode,
                                  const CefString& aErrorString) override;
 
-  // CefContextMenuHandler: no native menu in OSR; Gecko's comes later (M5).
-  void OnBeforeContextMenu(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
-                           CefRefPtr<CefContextMenuParams>,
-                           CefRefPtr<CefMenuModel> aModel) override;
+  // CefContextMenuHandler: no native menu; Gecko draws it from CONTEXT_MENU
+  // and answers CONTEXT_MENU_COMMAND.
+  bool RunContextMenu(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame,
+                      CefRefPtr<CefContextMenuParams> aParams,
+                      CefRefPtr<CefMenuModel>,
+                      CefRefPtr<CefRunContextMenuCallback> aCallback) override;
 
   // CefDialogHandler / CefJSDialogHandler: placeholders until the M5 dialog
   // delegate exists. Never let CEF try to open native windows.
@@ -168,6 +172,11 @@ class HostView final : public CefClient,
   int DeviceW() const;
   int DeviceH() const;
   bool Live() const { return mViewId != 0 && !mCloseRequested; }
+  // Drops an unanswered context menu; tells Gecko when aNotify.
+  void CancelContextMenu(bool aNotify, const char* aWhy);
+  // A new tab for aUrl with no opener (ctrl-click, view-source).
+  void RequestNewTab(const std::string& aUrl,
+                     cef_window_open_disposition_t aDisposition, bool aGesture);
 
  public:
   // A new window (created by CEF for window.open) that Gecko adopted as
@@ -209,6 +218,13 @@ class HostView final : public CefClient,
   // to do once the browser exists if the reply came first (-1: nothing yet).
   uint32_t mPendingRequestId = 0;
   int64_t mAdoptAs = -1;
+
+  // The context menu Gecko hasn't answered yet (mMenuRequestId 0: none).
+  uint32_t mMenuRequestId = 0;
+  CefRefPtr<CefRunContextMenuCallback> mMenuCallback;
+  CefRefPtr<CefFrame> mMenuFrame;
+  std::string mMenuMisspelled;
+  std::string mMenuPageUrl;
 
   IMPLEMENT_REFCOUNTING(HostView);
 };

@@ -86,6 +86,7 @@ typedef enum DhanyaMsgType {
   DHANYA_MSG_FRAME_ACK = 20,
   DHANYA_MSG_NEW_WINDOW_REPLY = 21,
   DHANYA_MSG_SHUTDOWN = 22,
+  DHANYA_MSG_CONTEXT_MENU_COMMAND = 23,
 
   /* host -> Gecko */
   DHANYA_MSG_HELLO_REPLY = 0x100,
@@ -110,7 +111,9 @@ typedef enum DhanyaMsgType {
   DHANYA_MSG_POPUP_RECT = 0x113,
   DHANYA_MSG_POPUP_HIDE = 0x114,
   DHANYA_MSG_IME_RANGE = 0x115,
-  DHANYA_MSG_VIEW_CLOSED = 0x116
+  DHANYA_MSG_VIEW_CLOSED = 0x116,
+  DHANYA_MSG_CONTEXT_MENU = 0x117,
+  DHANYA_MSG_CONTEXT_MENU_CLOSED = 0x118
 } DhanyaMsgType;
 
 /* nsIZenEngineView constants. */
@@ -269,6 +272,40 @@ typedef struct DhanyaNewWindowReply {
   uint32_t allow;
   uint32_t newViewId;
 } DhanyaNewWindowReply;
+
+/* DhanyaContextMenuCommand.command */
+typedef enum DhanyaContextMenuCommandId {
+  DHANYA_CM_CANCEL = 0, /* the menu closed without a choice */
+  DHANYA_CM_BACK = 1,
+  DHANYA_CM_FORWARD = 2,
+  DHANYA_CM_RELOAD = 3,
+  DHANYA_CM_STOP = 4,
+  DHANYA_CM_UNDO = 5,
+  DHANYA_CM_REDO = 6,
+  DHANYA_CM_CUT = 7,
+  DHANYA_CM_COPY = 8,
+  DHANYA_CM_PASTE = 9,
+  DHANYA_CM_PASTE_PLAIN = 10, /* paste as plain text (match style) */
+  DHANYA_CM_DELETE = 11,
+  DHANYA_CM_SELECT_ALL = 12,
+  DHANYA_CM_REPLACE_MISSPELLING = 13, /* arg: the replacement */
+  DHANYA_CM_ADD_TO_DICTIONARY = 14,   /* arg: the word (empty: misspelledWord) */
+  DHANYA_CM_VIEW_SOURCE = 15, /* host sends NEW_WINDOW_REQUEST for view-source: */
+  DHANYA_CM_INSPECT = 16      /* DevTools: accepted, does nothing yet */
+} DhanyaContextMenuCommandId;
+
+/*
+ * CONTEXT_MENU_COMMAND: Gecko's answer to CONTEXT_MENU. Strings: arg (empty
+ * when the command takes none). Edit commands run in the frame the menu was
+ * opened in. Every menu gets exactly one answer; DHANYA_CM_CANCEL when the
+ * user picked nothing or Gecko ran the item itself (open/copy/save link,
+ * copy image, ...). A command for an unknown or closed requestId is ignored;
+ * an unknown command id cancels the menu.
+ */
+typedef struct DhanyaContextMenuCommand {
+  uint32_t requestId;
+  uint32_t command; /* DhanyaContextMenuCommandId */
+} DhanyaContextMenuCommand;
 
 /* ------------------------------------------------------------------ */
 /* host -> Gecko                                                       */
@@ -444,6 +481,87 @@ typedef struct DhanyaImeRange {
   uint32_t to;
 } DhanyaImeRange;
 
+/* DhanyaContextMenu.typeFlags (values match Chromium's) */
+#define DHANYA_CM_TYPE_PAGE 1u
+#define DHANYA_CM_TYPE_FRAME 2u /* frameUrl is set (also in the main frame) */
+#define DHANYA_CM_TYPE_LINK 4u
+#define DHANYA_CM_TYPE_MEDIA 8u
+#define DHANYA_CM_TYPE_SELECTION 16u
+#define DHANYA_CM_TYPE_EDITABLE 32u
+
+/* DhanyaContextMenu.mediaType */
+#define DHANYA_CM_MEDIA_NONE 0u
+#define DHANYA_CM_MEDIA_IMAGE 1u
+#define DHANYA_CM_MEDIA_VIDEO 2u
+#define DHANYA_CM_MEDIA_AUDIO 3u
+#define DHANYA_CM_MEDIA_CANVAS 4u
+#define DHANYA_CM_MEDIA_FILE 5u
+#define DHANYA_CM_MEDIA_PLUGIN 6u
+
+/* DhanyaContextMenu.mediaFlags */
+#define DHANYA_CM_MEDIAFLAG_IN_ERROR 1u
+#define DHANYA_CM_MEDIAFLAG_PAUSED 2u
+#define DHANYA_CM_MEDIAFLAG_MUTED 4u
+#define DHANYA_CM_MEDIAFLAG_LOOP 8u
+#define DHANYA_CM_MEDIAFLAG_CAN_SAVE 16u
+#define DHANYA_CM_MEDIAFLAG_HAS_AUDIO 32u
+#define DHANYA_CM_MEDIAFLAG_CONTROLS 128u
+
+/* DhanyaContextMenu.editFlags */
+#define DHANYA_CM_EDIT_CAN_UNDO 1u
+#define DHANYA_CM_EDIT_CAN_REDO 2u
+#define DHANYA_CM_EDIT_CAN_CUT 4u
+#define DHANYA_CM_EDIT_CAN_COPY 8u
+#define DHANYA_CM_EDIT_CAN_PASTE 16u
+#define DHANYA_CM_EDIT_CAN_DELETE 32u
+#define DHANYA_CM_EDIT_CAN_SELECT_ALL 64u
+
+/* Caps on DhanyaContextMenu strings (bytes, cut on a UTF-8 boundary). A cut
+ * string sets DHANYA_CM_TRUNCATED_<field> in `truncated`. */
+#define DHANYA_CM_MAX_URL 8192u
+#define DHANYA_CM_MAX_TEXT 16384u /* selectionText */
+#define DHANYA_CM_MAX_SHORT 1024u /* titleText, misspelledWord, suggestions */
+#define DHANYA_CM_MAX_SUGGESTIONS 8u
+
+#define DHANYA_CM_TRUNCATED_LINK 1u
+#define DHANYA_CM_TRUNCATED_SRC 2u
+#define DHANYA_CM_TRUNCATED_SELECTION 4u
+#define DHANYA_CM_TRUNCATED_OTHER 8u /* title, page, frame url, spelling */
+
+/*
+ * CONTEXT_MENU: the page wants a context menu (right click, menu key,
+ * long press). x/y are in the same space as MOUSE x/y (CSS px relative to
+ * the view). Strings, in order: linkUrl, titleText (an image's title or alt
+ * text, often empty; CEF has no link text), srcUrl, pageUrl, frameUrl, selectionText,
+ * misspelledWord, then `suggestionCount` dictionary suggestions.
+ * Gecko shows its menu and answers CONTEXT_MENU_COMMAND with requestId.
+ * A newer CONTEXT_MENU replaces an unanswered one (the old one is closed
+ * with CONTEXT_MENU_CLOSED).
+ */
+typedef struct DhanyaContextMenu {
+  double x;
+  double y;
+  uint32_t requestId;
+  uint32_t typeFlags;  /* DHANYA_CM_TYPE_* */
+  uint32_t mediaType;  /* DHANYA_CM_MEDIA_* */
+  uint32_t mediaFlags; /* DHANYA_CM_MEDIAFLAG_* */
+  uint32_t editFlags;  /* DHANYA_CM_EDIT_* */
+  uint32_t isSpellcheckable;
+  uint32_t hasImageContents;
+  uint32_t truncated; /* DHANYA_CM_TRUNCATED_* */
+  uint32_t suggestionCount;
+} DhanyaContextMenu;
+
+/*
+ * CONTEXT_MENU_CLOSED: the host dropped menu requestId before Gecko answered
+ * (the view navigated, was hidden or closed, its renderer died, or a newer
+ * menu replaced it). Gecko hides its menu; no answer is needed and a late
+ * one is ignored.
+ */
+typedef struct DhanyaContextMenuClosed {
+  uint32_t requestId;
+} DhanyaContextMenuClosed;
+
 #pragma pack(pop)
 
 #ifdef __cplusplus
@@ -462,6 +580,8 @@ DHANYA_STATIC_ASSERT(sizeof(DhanyaWheel) == 40, "Wheel");
 DHANYA_STATIC_ASSERT(sizeof(DhanyaFrameShmSetup) == 32, "FrameShmSetup");
 DHANYA_STATIC_ASSERT(sizeof(DhanyaFrameDmabufSetup) == 72, "FrameDmabufSetup");
 DHANYA_STATIC_ASSERT(sizeof(DhanyaImeRange) == 40, "ImeRange");
+DHANYA_STATIC_ASSERT(sizeof(DhanyaContextMenuCommand) == 8, "ContextMenuCommand");
+DHANYA_STATIC_ASSERT(sizeof(DhanyaContextMenu) == 52, "ContextMenu");
 #undef DHANYA_STATIC_ASSERT
 
 #endif /* DhanyaHostProtocol_h */

@@ -26,6 +26,10 @@ const { gZenEngineManager } = ChromeUtils.importESModule(
   "resource:///modules/zen/enginetabs/ZenEngineManager.sys.mjs"
 );
 
+// dhanya: loaded on the first context menu.
+const CONTEXT_MENU_MODULE =
+  "resource:///modules/zen/enginetabs/ZenEngineContextMenu.sys.mjs";
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
@@ -158,7 +162,12 @@ class ZenEngineViewDelegate {
   #browser;
 
   QueryInterface = ChromeUtils.generateQI(
-    interfaceList("nsIZenEngineViewDelegate", "nsIZenEngineLifecycleDelegate") // dhanya
+    // dhanya: lifecycle and context menu delegates
+    interfaceList(
+      "nsIZenEngineViewDelegate",
+      "nsIZenEngineLifecycleDelegate",
+      "nsIZenEngineContextMenuDelegate"
+    )
   );
 
   constructor(browser) {
@@ -184,6 +193,8 @@ class ZenEngineViewDelegate {
       "onNewWindowRequest",
       "onCrashed", // dhanya
       "onCloseRequested", // dhanya
+      "onContextMenu", // dhanya
+      "onContextMenuClosed", // dhanya
     ]) {
       this.prototype[name] = function (...args) {
         let browser = this.#browser;
@@ -473,6 +484,57 @@ class nsZenEngineBrowser extends MozXULElement {
     }
   }
 
+  // dhanya: nsIZenEngineContextMenuDelegate. The page asked for its context
+  // menu; ZenEngineContextMenu shows it and answers through
+  // contextMenuCommand().
+  onContextMenu(menu) {
+    ChromeUtils.importESModule(CONTEXT_MENU_MODULE).showEngineContextMenu(
+      this,
+      menu
+    );
+  }
+
+  onContextMenuClosed(requestId) {
+    ChromeUtils.importESModule(CONTEXT_MENU_MODULE).closeEngineContextMenu(
+      this,
+      requestId
+    );
+  }
+
+  // dhanya: buttons the engine saw go down and not up yet, and where.
+  #buttonsDown = new Set();
+  #lastPoint = [0, 0];
+
+  #trackButtons(event) {
+    this.#lastPoint = this.#point(event);
+    if (event.type === "mousedown") {
+      this.#buttonsDown.add(event.button);
+    } else if (event.type === "mouseup") {
+      this.#buttonsDown.delete(event.button);
+    }
+  }
+
+  #releaseButtons() {
+    for (let button of this.#buttonsDown) {
+      this.#call("sendMouse", "mouseup", ...this.#lastPoint, button, 0, 1);
+    }
+    this.#buttonsDown.clear();
+  }
+
+  // dhanya: answers a context menu request (nsIZenEngineSurface).
+  contextMenuCommand(requestId, command, arg = "") {
+    try {
+      this.#view
+        ?.QueryInterface(Ci.nsIZenEngineSurface)
+        .contextMenuCommand(requestId, command, arg);
+    } catch (e) {
+      console.error("contextMenuCommand", e);
+    }
+    // The engine raised the menu on mousedown and the popup took the mouseup:
+    // release the buttons now that the menu is answered.
+    this.#releaseButtons();
+  }
+
   #updateSize() {
     if (!this.#view || !this.isConnected) {
       return;
@@ -607,6 +669,7 @@ class nsZenEngineBrowser extends MozXULElement {
         if (event.type === "mousedown") {
           event.currentTarget.focus();
         }
+        this.#trackButtons(event); // dhanya
         let button =
           event.type === "mousemove" && !event.buttons
             ? Ci.nsIZenEngineView.BUTTON_NONE

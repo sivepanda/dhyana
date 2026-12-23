@@ -6,6 +6,7 @@
 
 #include "CefBackend.h"
 #include "CefHostMessages.h"
+#include "js/Array.h"
 #include "js/PropertyAndElement.h"
 #include "jsapi.h"
 #include "mozilla/Logging.h"
@@ -246,6 +247,11 @@ CefView::SendMouse(const nsACString& aType, double aX, double aY,
   auto msg = cefhost::Mouse(mId, aType, aX, aY, aButton, aModifiers,
                             aClickCount);
   NS_ENSURE_TRUE(msg, NS_ERROR_INVALID_ARG);
+  if (aType.EqualsLiteral("mousedown")) {
+    // A press in the page means the menu is gone. Its own answer can still
+    // be a tick away, and CEF ignores clicks while a menu is pending.
+    CancelContextMenu();
+  }
   Send(std::move(*msg));
   return NS_OK;
 }
@@ -266,6 +272,9 @@ CefView::SendKey(const nsACString& aType, const nsAString& aKey,
   auto msg = cefhost::Key(mId, aType, aKey, aCode, aKeyCode, aText,
                           aModifiers, aRepeat);
   NS_ENSURE_TRUE(msg, NS_ERROR_INVALID_ARG);
+  if (aType.EqualsLiteral("keydown")) {
+    CancelContextMenu();  // as for mousedown
+  }
   Send(std::move(*msg));
   return NS_OK;
 }
@@ -306,6 +315,7 @@ CefView::Close() {
   if (mClosed) {
     return NS_OK;
   }
+  CancelContextMenu();
   Send(cefhost::CloseView(mId));
   mClosed = true;
   mDelegate = nullptr;
@@ -368,6 +378,34 @@ NS_IMETHODIMP
 CefView::GetCrashed(bool* aCrashed) {
   *aCrashed = mDead;
   return NS_OK;
+}
+
+NS_IMETHODIMP
+CefView::ContextMenuCommand(uint32_t aRequestId, const nsACString& aCommand,
+                            const nsACString& aArg) {
+  auto msg = cefhost::ContextMenuCommand(mId, aRequestId, aCommand, aArg);
+  NS_ENSURE_TRUE(msg, NS_ERROR_INVALID_ARG);
+  if (mMenuRequest != mozilla::Some(aRequestId)) {
+    VIEW_LOG("view %u: late context menu answer %u (%s)", mId, aRequestId,
+             PromiseFlatCString(aCommand).get());
+    return NS_OK;  // already answered, dropped, or replaced by a newer menu
+  }
+  VIEW_LOG("view %u: context menu %u -> %s", mId, aRequestId,
+           PromiseFlatCString(aCommand).get());
+  mMenuRequest.reset();
+  if (Alive()) {
+    Send(std::move(*msg));
+  }
+  return NS_OK;
+}
+
+void CefView::CancelContextMenu() {
+  if (mMenuRequest && Alive()) {
+    VIEW_LOG("view %u: context menu %u -> cancel", mId, *mMenuRequest);
+    Send(*cefhost::ContextMenuCommand(mId, *mMenuRequest, "cancel"_ns,
+                                      ""_ns));
+  }
+  mMenuRequest.reset();
 }
 
 bool CefView::Draw(uint32_t aLayer) {
@@ -527,11 +565,25 @@ void CefView::HandleMessage(cefhost::InMessage& aMsg) {
     case Kind::NewWindowRequest:
       HandleNewWindowRequest(aMsg);
       break;
+    case Kind::ContextMenu:
+      HandleContextMenu(aMsg);
+      break;
+    case Kind::ContextMenuClosed:
+      VIEW_LOG("view %u: host closed context menu %u", mId, aMsg.mRequestId);
+      if (mMenuRequest == mozilla::Some(aMsg.mRequestId)) {
+        mMenuRequest.reset();
+        if (nsCOMPtr<nsIZenEngineContextMenuDelegate> menu =
+                do_QueryInterface(d)) {
+          menu->OnContextMenuClosed(aMsg.mRequestId);
+        }
+      }
+      break;
     case Kind::RendererGone:
       OnCrashed(aMsg.mReason);
       break;
     case Kind::ViewClosed:
       // The host already dropped the browser; nothing to send back.
+      mMenuRequest.reset();
       mDead = true;
       if (nsCOMPtr<nsIZenEngineLifecycleDelegate> life = do_QueryInterface(d)) {
         life->OnCloseRequested();
@@ -593,12 +645,95 @@ void CefView::HandleNewWindowRequest(const cefhost::InMessage& aMsg) {
   (void)d->OnNewWindowRequest(reqVal, cx, getter_AddRefs(result));
 }
 
+static bool DefineString(JSContext* aCx, JS::Handle<JSObject*> aObj,
+                         const char* aName, const nsAString& aValue) {
+  JS::Rooted<JS::Value> v(aCx);
+  return xpc::NonVoidStringToJsval(aCx, aValue, &v) &&
+         JS_DefineProperty(aCx, aObj, aName, v, JSPROP_ENUMERATE);
+}
+
+static bool DefineString(JSContext* aCx, JS::Handle<JSObject*> aObj,
+                         const char* aName, const nsACString& aValue) {
+  return DefineString(aCx, aObj, aName, NS_ConvertUTF8toUTF16(aValue));
+}
+
+static bool DefineValue(JSContext* aCx, JS::Handle<JSObject*> aObj,
+                        const char* aName, JS::Value aValue) {
+  JS::Rooted<JS::Value> v(aCx, aValue);
+  return JS_DefineProperty(aCx, aObj, aName, v, JSPROP_ENUMERATE);
+}
+
+void CefView::HandleContextMenu(const cefhost::InMessage& aMsg) {
+  // The host already dropped an older one (with ContextMenuClosed).
+  VIEW_LOG("view %u: context menu %u at %g,%g", mId, aMsg.mRequestId, aMsg.mX,
+           aMsg.mY);
+  mMenuRequest = mozilla::Some(aMsg.mRequestId);
+  nsCOMPtr<nsIZenEngineContextMenuDelegate> menu =
+      do_QueryInterface(mDelegate);
+  if (!menu) {
+    CancelContextMenu();
+    return;
+  }
+  AutoJSAPI jsapi;
+  if (!jsapi.Init(xpc::PrivilegedJunkScope())) {
+    CancelContextMenu();
+    return;
+  }
+  JSContext* cx = jsapi.cx();
+  JS::Rooted<JSObject*> obj(cx, JS_NewPlainObject(cx));
+  JS::Rooted<JSObject*> suggestions(
+      cx, JS::NewArrayObject(cx, aMsg.mSuggestions.Length()));
+  bool ok = obj && suggestions;
+  for (uint32_t i = 0; ok && i < aMsg.mSuggestions.Length(); ++i) {
+    JS::Rooted<JS::Value> v(cx);
+    ok = xpc::NonVoidStringToJsval(cx, aMsg.mSuggestions[i], &v) &&
+         JS_DefineElement(cx, suggestions, i, v, JSPROP_ENUMERATE);
+  }
+  ok = ok &&
+       DefineValue(cx, obj, "requestId", JS::NumberValue(aMsg.mRequestId)) &&
+       DefineValue(cx, obj, "x", JS::NumberValue(aMsg.mX)) &&
+       DefineValue(cx, obj, "y", JS::NumberValue(aMsg.mY)) &&
+       DefineString(cx, obj, "pageURL", aMsg.mURL) &&
+       DefineString(cx, obj, "frameURL", aMsg.mFrameURL) &&
+       DefineString(cx, obj, "linkURL", aMsg.mLinkURL) &&
+       DefineString(cx, obj, "titleText", aMsg.mTitleText) &&
+       DefineString(cx, obj, "srcURL", aMsg.mSrcURL) &&
+       DefineString(cx, obj, "selectionText", aMsg.mText) &&
+       DefineString(cx, obj, "misspelledWord", aMsg.mMisspelledWord) &&
+       DefineValue(cx, obj, "suggestions", JS::ObjectValue(*suggestions));
+  const struct {
+    const char* mName;
+    bool mValue;
+  } flags[] = {
+      {"isLink", aMsg.mIsLink},       {"isMedia", aMsg.mIsMedia},
+      {"isImage", aMsg.mIsImage},     {"isSelection", aMsg.mIsSelection},
+      {"isEditable", aMsg.mIsEditable}, {"canUndo", aMsg.mCanUndo},
+      {"canRedo", aMsg.mCanRedo},     {"canCut", aMsg.mCanCut},
+      {"canCopy", aMsg.mCanCopy},     {"canPaste", aMsg.mCanPaste},
+      {"canDelete", aMsg.mCanDelete}, {"canSelectAll", aMsg.mCanSelectAll},
+      {"linkTruncated", aMsg.mLinkTruncated},
+      {"srcTruncated", aMsg.mSrcTruncated},
+  };
+  for (const auto& f : flags) {
+    ok = ok && DefineValue(cx, obj, f.mName, JS::BooleanValue(f.mValue));
+  }
+  if (!ok) {
+    CancelContextMenu();
+    return;
+  }
+  JS::Rooted<JS::Value> val(cx, JS::ObjectValue(*obj));
+  if (NS_FAILED(menu->OnContextMenu(val))) {
+    CancelContextMenu();
+  }
+}
+
 void CefView::OnCrashed(const nsACString& aReason) {
   if (!Alive()) {
     return;
   }
   VIEW_LOG("view %u crashed: %s", mId, PromiseFlatCString(aReason).get());
   // A renderer crash leaves the host running: free the browser there.
+  CancelContextMenu();
   Send(cefhost::CloseView(mId));
   mDead = true;
   nsCOMPtr<nsIZenEngineViewDelegate> d = mDelegate;

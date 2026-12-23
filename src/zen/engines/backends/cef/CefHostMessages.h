@@ -60,6 +60,15 @@ OutMessage NewWindowReply(uint32_t aViewId, uint32_t aRequestId, bool aAllow,
                           uint32_t aNewViewId);
 OutMessage Shutdown();
 
+/** An answer to a context menu, by its nsIZenEngineSurface name ("cancel",
+ * "copy", "replaceMisspelling", …). aArg: the replacement word, or the word
+ * to add to the dictionary.
+ * @return Nothing for an unknown command name. */
+mozilla::Maybe<OutMessage> ContextMenuCommand(uint32_t aViewId,
+                                              uint32_t aRequestId,
+                                              const nsACString& aCommand,
+                                              const nsACString& aArg);
+
 constexpr uint32_t kLayerMain = 0;
 constexpr uint32_t kLayerPopup = 1;
 constexpr uint32_t kLayerCount = 2;
@@ -100,6 +109,8 @@ struct InMessage {
     PopupRect,
     PopupHide,
     ImeRange,
+    ContextMenu,
+    ContextMenuClosed,
   };
 
   Kind mKind = Kind::Unknown;
@@ -158,7 +169,25 @@ struct InMessage {
   nsTArray<Rect> mDirty;
   nsTArray<mozilla::UniqueFileHandle> mFds;
 
-  // PopupRect, ImeRange (caret)
+  // ContextMenu (mRequestId, mX/mY: the click point, mURL: the page URL,
+  // mText: the selection), ContextMenuClosed (mRequestId)
+  bool mIsLink = false;
+  bool mIsMedia = false;
+  bool mIsImage = false;
+  bool mIsSelection = false;
+  bool mIsEditable = false;
+  bool mCanUndo = false, mCanRedo = false, mCanCut = false, mCanCopy = false,
+       mCanPaste = false, mCanDelete = false, mCanSelectAll = false;
+  /** Cut to the protocol's size cap: don't open or copy them. */
+  bool mLinkTruncated = false, mSrcTruncated = false;
+  nsCString mLinkURL;
+  nsCString mSrcURL;
+  nsCString mFrameURL;
+  nsString mTitleText;  // the element's title or alt text
+  nsString mMisspelledWord;
+  nsTArray<nsString> mSuggestions;
+
+  // PopupRect, ImeRange (caret), ContextMenu (point)
   double mX = 0, mY = 0, mRectWidth = 0, mRectHeight = 0;
 };
 

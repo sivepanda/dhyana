@@ -351,6 +351,7 @@ void HostView::Close() {
     }
     for (auto& popup : orphans) popup->Adopt(0);
   }
+  CancelContextMenu(false, "closed");
   mCloseRequested = true;
   for (int i = 0; i < 2; ++i) {
     mShm[i].Release();
@@ -407,6 +408,7 @@ void HostView::SetSize(double aW, double aH, double aDpr) {
 
 void HostView::SetActive(bool aActive) {
   mActive = aActive;
+  if (!aActive) CancelContextMenu(true, "hidden");
   if (mBrowser && !mPendingRequestId) mBrowser->GetHost()->WasHidden(!aActive);
 }
 
@@ -824,6 +826,7 @@ void HostView::OnAfterCreated(CefRefPtr<CefBrowser> aBrowser) {
 }
 
 void HostView::OnBeforeClose(CefRefPtr<CefBrowser>) {
+  CancelContextMenu(!mCloseRequested, "browser closed");
   mBrowser = nullptr;
   if (gLiveBrowsers) --gLiveBrowsers;
   if (mPendingRequestId) {
@@ -953,7 +956,10 @@ bool HostView::OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame,
     Log(0, "view %u: refused %s", mViewId, url.substr(0, 200).c_str());
     return true;
   }
-  if (aFrame->IsMain()) mCrossDocPending = true;
+  if (aFrame->IsMain()) {
+    mCrossDocPending = true;
+    CancelContextMenu(true, "navigation");
+  }
   return false;
 }
 
@@ -964,15 +970,22 @@ bool HostView::OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
   if (aDisposition == CEF_WOD_CURRENT_TAB) return false;
   if (!Live()) return true;
   // Ctrl/middle click and similar: no opener, so no CEF window yet.
+  RequestNewTab(aUrl.ToString(), aDisposition, aUserGesture);
+  return true;
+}
+
+void HostView::RequestNewTab(const std::string& aUrl,
+                             cef_window_open_disposition_t aDisposition,
+                             bool aGesture) {
+  if (!Live()) return;
   uint32_t requestId = ++gNextRequestId;
   PendingRequest req;
   req.openerId = mViewId;
-  req.url = aUrl.ToString();
+  req.url = aUrl;
   req.params = mParams;
   req.context = mContext;
   gRequests[requestId] = std::move(req);
-  SendNewWindowRequest(requestId, aUrl.ToString(), aDisposition, aUserGesture);
-  return true;
+  SendNewWindowRequest(requestId, aUrl, aDisposition, aGesture);
 }
 
 void HostView::OnRenderProcessTerminated(CefRefPtr<CefBrowser>,
@@ -988,6 +1001,7 @@ void HostView::OnRenderProcessTerminated(CefRefPtr<CefBrowser>,
   }
   Log(0, "view %u: renderer gone (status %d, code %d)", mViewId, int(aStatus),
       aCode);
+  CancelContextMenu(true, "renderer gone");
   if (!Live()) return;
   Msg(DHANYA_MSG_RENDERER_GONE, mViewId)
       .Struct(DhanyaRendererGone{status, int32_t(aCode)})
@@ -995,10 +1009,185 @@ void HostView::OnRenderProcessTerminated(CefRefPtr<CefBrowser>,
       .Send();
 }
 
-void HostView::OnBeforeContextMenu(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
-                                   CefRefPtr<CefContextMenuParams>,
-                                   CefRefPtr<CefMenuModel> aModel) {
-  aModel->Clear();
+namespace {
+
+uint32_t gNextMenuId = 0;
+
+// At most aMax bytes of aStr, cut on a UTF-8 character boundary.
+std::string Capped(const std::string& aStr, size_t aMax, uint32_t aBit,
+                   uint32_t& aTruncated) {
+  if (aStr.size() <= aMax) return aStr;
+  size_t n = aMax;
+  while (n > 0 && (uint8_t(aStr[n]) & 0xC0) == 0x80) --n;
+  aTruncated |= aBit;
+  return aStr.substr(0, n);
+}
+
+}  // namespace
+
+bool HostView::RunContextMenu(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame,
+                              CefRefPtr<CefContextMenuParams> aParams,
+                              CefRefPtr<CefMenuModel> aModel,
+                              CefRefPtr<CefRunContextMenuCallback> aCallback) {
+  CancelContextMenu(true, "replaced");
+  if (aModel) {
+    std::string ids;
+    for (size_t i = 0; i < aModel->GetCount(); ++i) {
+      ids += " " + std::to_string(aModel->GetCommandIdAt(i));
+    }
+    Log(1, "view %u: CEF's default menu ids:%s", mViewId, ids.c_str());
+  }
+  if (!Live() || mPendingRequestId) {
+    aCallback->Cancel();
+    return true;
+  }
+  uint32_t truncated = 0;
+  std::vector<CefString> suggestions;
+  aParams->GetDictionarySuggestions(suggestions);
+  if (suggestions.size() > DHANYA_CM_MAX_SUGGESTIONS) {
+    suggestions.resize(DHANYA_CM_MAX_SUGGESTIONS);
+  }
+  uint32_t requestId = ++gNextMenuId;
+  if (!requestId) requestId = ++gNextMenuId;
+  std::string pageUrl = aParams->GetPageUrl().ToString();
+  std::string misspelled = aParams->GetMisspelledWord().ToString();
+
+  DhanyaContextMenu m{};
+  m.x = aParams->GetXCoord();
+  m.y = aParams->GetYCoord();
+  m.requestId = requestId;
+  m.typeFlags = uint32_t(aParams->GetTypeFlags()) & 63u;
+  m.mediaType = uint32_t(aParams->GetMediaType());
+  if (m.mediaType > DHANYA_CM_MEDIA_PLUGIN) m.mediaType = DHANYA_CM_MEDIA_NONE;
+  m.mediaFlags = uint32_t(aParams->GetMediaStateFlags()) &
+                 (DHANYA_CM_MEDIAFLAG_IN_ERROR | DHANYA_CM_MEDIAFLAG_PAUSED |
+                  DHANYA_CM_MEDIAFLAG_MUTED | DHANYA_CM_MEDIAFLAG_LOOP |
+                  DHANYA_CM_MEDIAFLAG_CAN_SAVE | DHANYA_CM_MEDIAFLAG_HAS_AUDIO |
+                  DHANYA_CM_MEDIAFLAG_CONTROLS);
+  m.editFlags = uint32_t(aParams->GetEditStateFlags()) & 127u;
+  m.isSpellcheckable = uint32_t(aParams->IsSpellCheckEnabled());
+  m.hasImageContents = uint32_t(aParams->HasImageContents());
+  m.suggestionCount = uint32_t(suggestions.size());
+
+  std::string link = Capped(aParams->GetLinkUrl().ToString(), DHANYA_CM_MAX_URL,
+                            DHANYA_CM_TRUNCATED_LINK, truncated);
+  std::string title = Capped(aParams->GetTitleText().ToString(),
+                             DHANYA_CM_MAX_SHORT, DHANYA_CM_TRUNCATED_OTHER,
+                             truncated);
+  std::string src = Capped(aParams->GetSourceUrl().ToString(),
+                           DHANYA_CM_MAX_URL, DHANYA_CM_TRUNCATED_SRC, truncated);
+  std::string page = Capped(pageUrl, DHANYA_CM_MAX_URL,
+                            DHANYA_CM_TRUNCATED_OTHER, truncated);
+  std::string frame = Capped(aParams->GetFrameUrl().ToString(),
+                             DHANYA_CM_MAX_URL, DHANYA_CM_TRUNCATED_OTHER,
+                             truncated);
+  std::string selection = Capped(aParams->GetSelectionText().ToString(),
+                                 DHANYA_CM_MAX_TEXT,
+                                 DHANYA_CM_TRUNCATED_SELECTION, truncated);
+  std::string word = Capped(misspelled, DHANYA_CM_MAX_SHORT,
+                            DHANYA_CM_TRUNCATED_OTHER, truncated);
+  std::vector<std::string> sugg;
+  for (auto& s : suggestions) {
+    sugg.push_back(Capped(s.ToString(), DHANYA_CM_MAX_SHORT,
+                          DHANYA_CM_TRUNCATED_OTHER, truncated));
+  }
+  m.truncated = truncated;
+
+  Msg msg(DHANYA_MSG_CONTEXT_MENU, mViewId);
+  msg.Struct(m).Str(link).Str(title).Str(src).Str(page).Str(frame)
+      .Str(selection).Str(word);
+  for (auto& s : sugg) msg.Str(s);
+  if (!msg.Send()) {
+    Log(0, "view %u: context menu did not fit a message", mViewId);
+    aCallback->Cancel();
+    return true;
+  }
+  Log(1, "view %u: context menu %u at %g,%g type %#x edit %#x", mViewId,
+      requestId, m.x, m.y, m.typeFlags, m.editFlags);
+  mMenuRequestId = requestId;
+  mMenuCallback = aCallback;
+  mMenuFrame = aFrame;
+  mMenuMisspelled = misspelled;
+  mMenuPageUrl = pageUrl;
+  return true;
+}
+
+void HostView::CancelContextMenu(bool aNotify, const char* aWhy) {
+  if (!mMenuRequestId) return;
+  uint32_t id = mMenuRequestId;
+  auto callback = mMenuCallback;
+  mMenuRequestId = 0;
+  mMenuCallback = nullptr;
+  mMenuFrame = nullptr;
+  Log(1, "view %u: context menu %u dropped (%s)", mViewId, id, aWhy);
+  if (callback) callback->Cancel();
+  if (aNotify && mViewId) {
+    Msg(DHANYA_MSG_CONTEXT_MENU_CLOSED, mViewId)
+        .Struct(DhanyaContextMenuClosed{id})
+        .Send();
+  }
+}
+
+void HostView::ContextMenuCommand(const DhanyaContextMenuCommand& aCmd,
+                                  const std::string& aArg) {
+  if (!mMenuRequestId || aCmd.requestId != mMenuRequestId) {
+    Log(1, "view %u: stale context menu command %u for %u", mViewId,
+        aCmd.command, aCmd.requestId);
+    return;
+  }
+  auto callback = mMenuCallback;
+  auto frame = mMenuFrame;
+  std::string misspelled = mMenuMisspelled;
+  std::string pageUrl = mMenuPageUrl;
+  mMenuRequestId = 0;
+  mMenuCallback = nullptr;
+  mMenuFrame = nullptr;
+  // Close CEF's menu state first, then act, so a command that opens another
+  // menu or navigates doesn't find this one still running.
+  if (callback) callback->Cancel();
+  if (!mBrowser) return;
+  if (!frame || !frame->IsValid()) frame = mBrowser->GetFocusedFrame();
+  if (!frame) frame = mBrowser->GetMainFrame();
+  auto host = mBrowser->GetHost();
+  Log(1, "view %u: context menu %u command %u", mViewId, aCmd.requestId,
+      aCmd.command);
+  switch (aCmd.command) {
+    case DHANYA_CM_CANCEL: break;
+    case DHANYA_CM_BACK: GoBack(); break;
+    case DHANYA_CM_FORWARD: GoForward(); break;
+    case DHANYA_CM_RELOAD: Reload(false); break;
+    case DHANYA_CM_STOP: Stop(); break;
+    case DHANYA_CM_UNDO: frame->Undo(); break;
+    case DHANYA_CM_REDO: frame->Redo(); break;
+    case DHANYA_CM_CUT: frame->Cut(); break;
+    case DHANYA_CM_COPY: frame->Copy(); break;
+    case DHANYA_CM_PASTE: frame->Paste(); break;
+    case DHANYA_CM_PASTE_PLAIN: frame->PasteAndMatchStyle(); break;
+    case DHANYA_CM_DELETE: frame->Delete(); break;
+    case DHANYA_CM_SELECT_ALL: frame->SelectAll(); break;
+    case DHANYA_CM_REPLACE_MISSPELLING:
+      if (!aArg.empty()) host->ReplaceMisspelling(aArg);
+      break;
+    case DHANYA_CM_ADD_TO_DICTIONARY: {
+      std::string word = aArg.empty() ? misspelled : aArg;
+      if (!word.empty()) host->AddWordToDictionary(word);
+      break;
+    }
+    case DHANYA_CM_VIEW_SOURCE: {
+      std::string url = frame->GetURL().ToString();
+      if (url.empty()) url = pageUrl;
+      if (!url.empty() && url.compare(0, 12, "view-source:") != 0) {
+        RequestNewTab("view-source:" + url, CEF_WOD_NEW_FOREGROUND_TAB, true);
+      }
+      break;
+    }
+    case DHANYA_CM_INSPECT:
+      Log(0, "view %u: inspect is not supported yet", mViewId);
+      break;
+    default:
+      Log(0, "view %u: unknown context menu command %u", mViewId, aCmd.command);
+      break;
+  }
 }
 
 bool HostView::OnFileDialog(CefRefPtr<CefBrowser>, FileDialogMode,

@@ -225,6 +225,87 @@ TEST(ZenCefHost, DecodesHostMessages)
   EXPECT_EQ(unknown.mKind, cefhost::InMessage::Kind::Unknown);
 }
 
+TEST(ZenCefHost, ContextMenuCodec)
+{
+  HostMessage cm(DHANYA_MSG_CONTEXT_MENU, 4);
+  DhanyaContextMenu b{};
+  b.x = 40;
+  b.y = 60.5;
+  b.requestId = 9;
+  b.typeFlags = DHANYA_CM_TYPE_PAGE | DHANYA_CM_TYPE_LINK |
+                DHANYA_CM_TYPE_EDITABLE;
+  b.mediaType = DHANYA_CM_MEDIA_IMAGE;
+  b.editFlags = DHANYA_CM_EDIT_CAN_PASTE | DHANYA_CM_EDIT_CAN_SELECT_ALL;
+  b.truncated = DHANYA_CM_TRUNCATED_SRC;
+  b.suggestionCount = 2;
+  cm.Struct(b)
+      .Str("https://l/")
+      .Str("title")
+      .Str("data:image/png,")
+      .Str("https://p/")
+      .Str("https://f/")
+      .Str("sel")
+      .Str("helo")
+      .Str("hello")
+      .Str("help");
+  uint32_t len = dhanya_writer_finish(&cm.mW, 1);
+  cefhost::InMessage msg;
+  ASSERT_TRUE(cefhost::Decode(cm.mBuf, len, {}, msg));
+  EXPECT_EQ(msg.mKind, cefhost::InMessage::Kind::ContextMenu);
+  EXPECT_EQ(msg.mRequestId, 9u);
+  EXPECT_EQ(msg.mY, 60.5);
+  EXPECT_TRUE(msg.mIsLink);
+  EXPECT_TRUE(msg.mIsEditable);
+  EXPECT_FALSE(msg.mIsSelection);
+  EXPECT_TRUE(msg.mIsImage);
+  EXPECT_TRUE(msg.mCanPaste);
+  EXPECT_FALSE(msg.mCanCopy);
+  EXPECT_TRUE(msg.mSrcTruncated);
+  EXPECT_FALSE(msg.mLinkTruncated);
+  EXPECT_EQ(msg.mLinkURL, "https://l/"_ns);
+  EXPECT_EQ(msg.mTitleText, u"title"_ns);
+  EXPECT_EQ(msg.mURL, "https://p/"_ns);
+  EXPECT_EQ(msg.mFrameURL, "https://f/"_ns);
+  EXPECT_EQ(msg.mText, u"sel"_ns);
+  EXPECT_EQ(msg.mMisspelledWord, u"helo"_ns);
+  ASSERT_EQ(msg.mSuggestions.Length(), 2u);
+  EXPECT_EQ(msg.mSuggestions[1], u"help"_ns);
+
+  HostMessage closed(DHANYA_MSG_CONTEXT_MENU_CLOSED, 4);
+  closed.Struct(DhanyaContextMenuClosed{9});
+  len = dhanya_writer_finish(&closed.mW, 1);
+  cefhost::InMessage cmsg;
+  ASSERT_TRUE(cefhost::Decode(closed.mBuf, len, {}, cmsg));
+  EXPECT_EQ(cmsg.mKind, cefhost::InMessage::Kind::ContextMenuClosed);
+  EXPECT_EQ(cmsg.mRequestId, 9u);
+
+  auto out = cefhost::ContextMenuCommand(4, 9, "replaceMisspelling"_ns,
+                                         "hello"_ns);
+  ASSERT_TRUE(out);
+  DhanyaReader r;
+  DhanyaMsgHeader h;
+  ASSERT_TRUE(dhanya_reader_init(&r, out->mData.Elements(),
+                                 out->mData.Length(), &h));
+  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_CONTEXT_MENU_COMMAND));
+  DhanyaContextMenuCommand c;
+  dhanya_read_struct(&r, &c, sizeof c);
+  EXPECT_EQ(c.requestId, 9u);
+  EXPECT_EQ(c.command, uint32_t(DHANYA_CM_REPLACE_MISSPELLING));
+  const char* s;
+  uint32_t n;
+  dhanya_read_str(&r, &s, &n);
+  EXPECT_FALSE(r.error);
+  EXPECT_EQ(nsDependentCSubstring(s, n), "hello"_ns);
+
+  auto cancel = cefhost::ContextMenuCommand(4, 9, "cancel"_ns, ""_ns);
+  ASSERT_TRUE(cancel);
+  ASSERT_TRUE(dhanya_reader_init(&r, cancel->mData.Elements(),
+                                 cancel->mData.Length(), &h));
+  dhanya_read_struct(&r, &c, sizeof c);
+  EXPECT_EQ(c.command, uint32_t(DHANYA_CM_CANCEL));
+  EXPECT_FALSE(cefhost::ContextMenuCommand(4, 9, "explode"_ns, ""_ns));
+}
+
 TEST(ZenCefHost, ChannelDeliversFdsAndReportsEOF)
 {
   SocketPair pair;

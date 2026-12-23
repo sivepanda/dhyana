@@ -13,7 +13,7 @@ webidl Element;
  * The view pushes each frame from C++ straight into the canvases, which must
  * already have a "bitmaprenderer" context. No per-frame JS runs.
  */
-[scriptable, builtinclass, uuid(5d2c8f0e-7f4a-4f31-9a63-1f3b9f1e2a40)]
+[scriptable, builtinclass, uuid(8e1f4a52-3b6d-4c09-9d7e-2a5c1f0b6e83)]
 interface nsIZenEngineSurface : nsISupports {
   /**
    * @brief Sets where frames are drawn.
@@ -33,6 +33,46 @@ interface nsIZenEngineSurface : nsISupports {
 
   /** @brief True once the engine process behind this view has gone away. */
   readonly attribute boolean crashed;
+
+  /**
+   * @brief Answers a context menu request (nsIZenEngineContextMenuDelegate).
+   * Every request needs exactly one answer; later ones are ignored.
+   * @param requestId the request's requestId.
+   * @param command "cancel" (dismissed, or an item the browser ran itself),
+   * or a command the engine runs: "back", "forward", "reload", "stop",
+   * "undo", "redo", "cut", "copy", "paste", "pastePlain", "delete",
+   * "selectAll", "replaceMisspelling" (arg: the replacement),
+   * "addToDictionary" (arg: the word, or empty for the misspelled one) or
+   * "viewSource" (the engine asks for a new tab, onNewWindowRequest).
+   */
+  void contextMenuCommand(in unsigned long requestId, in ACString command,
+                          [optional] in AUTF8String arg);
+};
+
+/**
+ * @brief Optional delegate extension: the page asked for a context menu
+ * (right click, the menu key or Shift+F10). <zen-engine-browser> implements
+ * it and answers with nsIZenEngineSurface.contextMenuCommand. Engines whose
+ * delegate lacks it answer "cancel" themselves.
+ */
+[scriptable, uuid(c3a7e2d4-61f8-4b5a-8e0c-9d4b2f7a1e56)]
+interface nsIZenEngineContextMenuDelegate : nsISupports {
+  /**
+   * @param menu {requestId, x, y (CSS px, relative to the element),
+   *   pageURL, frameURL, linkURL, srcURL, titleText (the element's title or
+   *   alt text), selectionText (may be cut short),
+   *   isLink, isMedia, isImage, isSelection, isEditable,
+   *   canUndo, canRedo, canCut, canCopy, canPaste, canDelete, canSelectAll,
+   *   linkTruncated, srcTruncated (the URL was too long to pass on),
+   *   misspelledWord, suggestions (array of strings)}.
+   */
+  void onContextMenu(in jsval menu);
+
+  /**
+   * @brief The engine dropped an unanswered menu (the page navigated, the
+   * view was hidden, a newer menu replaced it). Hide it; no answer needed.
+   */
+  void onContextMenuClosed(in unsigned long requestId);
 };
 
 /**

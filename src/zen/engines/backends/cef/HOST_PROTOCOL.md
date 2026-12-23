@@ -63,6 +63,7 @@ this file in the same commit as both sides.
 | `ImeSetComposition` / `ImeCommit` / `ImeCancel` | text, cursor |
 | `FrameAck` | ring index or shm generation, released by the compositor |
 | `NewWindowReply` | requestId, allow, plus the new viewId to adopt (0 means open in the same tab). See New windows. |
+| `ContextMenuCommand` | requestId, command (or cancel), string arg. See Context menus. |
 | `Shutdown` | — |
 
 Coordinates and sizes are CSS pixels and modifiers use `nsIZenEngineView`'s
@@ -91,6 +92,8 @@ constants, exactly as the IDL has them.
 | `FrameDmabufSetup` / `FrameDmabuf` | see Frames |
 | `PopupShow` / `PopupRect` / `PopupHide` | popup layer rect (CSS px) |
 | `ImeRange` | composition caret rect, for the IME candidate window |
+| `ContextMenu` | requestId, x, y, type/media/edit flags, link/src/page/frame URLs, title text, selection, spelling. See Context menus. |
+| `ContextMenuClosed` | requestId: the host dropped an unanswered menu; Gecko hides it |
 
 Every delegate callback in `nsIZenEngineViewDelegate` maps 1:1 onto one of
 these messages. `onFirstPaint` fires on the first frame message for a view.
@@ -145,6 +148,40 @@ new window (windowless, hidden, same request context) and sends
   size and frame path until Gecko sends `SetSize`.
 - allow with 0: the host closes the new window and loads the URL in the
   opener's view.
+
+## Context menus
+
+The host builds no native menu. On a context menu, it sends `ContextMenu`
+with what was clicked and keeps CEF's menu callback until Gecko answers. Gecko
+draws its own menu and answers `ContextMenuCommand` exactly once per
+requestId, with the chosen command or `cancel`.
+
+- **Commands the host runs:** back, forward, reload, stop; undo, redo, cut,
+  copy, paste, paste-as-plain-text, delete, select-all (in the frame the menu
+  was opened in); replace-misspelling (arg: the word) and add-to-dictionary.
+- **view-source:** the host sends `NewWindowRequest` for
+  `view-source:<frame or page url>` with disposition `new-foreground-tab`. On
+  allow it opens a fresh browser, as for a ctrl-click. (CEF's own
+  `ViewSource()` writes a temp file and opens a text editor, so it isn't used.)
+- **inspect:** accepted, does nothing yet (DevTools needs its own OSR view).
+- **Gecko-side, answered with `cancel`:** open link in a new tab or window,
+  copy link, save link, copy and save image, and anything else that needs only
+  the URLs. CEF 158 has no clipboard or copy-image API, so the host cannot do
+  copy-link or copy-image. Gecko copies the link URL itself, and copies the
+  image from `srcUrl`.
+- **linkText isn't available.** CEF doesn't expose the link's text, only an
+  image's `title`/`alt` (`titleText`, usually empty). The `frame` type bit
+  means frameUrl is set; it is set in the main frame too.
+- **Cut strings:** strings are cut to the `DHANYA_CM_MAX_*` sizes, for
+  example a long selection or a `data:` image URL. The `truncated` bits say
+  which ones were cut.
+- **When the host drops a menu:** a pending menu is cancelled if the view
+  starts a cross-document navigation, is hidden (`SetActive(false)`), closes,
+  loses its renderer, or gets a newer menu. The host then sends
+  `ContextMenuClosed`. `SetFocus(false)` does not cancel, because Gecko's
+  popup takes focus.
+- **Stale and unknown commands:** a command for an unknown or closed
+  requestId is ignored. An unknown command id cancels the menu.
 
 ## Other host policy
 
