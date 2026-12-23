@@ -104,18 +104,27 @@ step_patch() {
   cd "$CEF"
   [[ "$(git rev-parse HEAD)" == "$COMMIT"* ]] || die "$CEF is not at $COMMIT; run the download step"
   # Written once the wrappers match the patches, so a failed run is resumed.
-  local p stamp="$SRC/.dhanya-patched"
+  local p f index stamp="$SRC/.dhanya-patched"
+  # Patches change the same places, so none can be checked or taken out alone:
+  # make the patched tree in an index of its own and copy what is different.
+  index="$(mktemp -u)"
+  export GIT_INDEX_FILE="$index"
+  git read-tree HEAD
   for p in "$PATCHES"/*.diff; do
-    if git apply --check "$p" 2>/dev/null; then
-      git apply "$p"
-      rm -f "$stamp"
-      log "applied $(basename "$p")"
-    elif git apply --check -R "$p" 2>/dev/null; then
-      log "$(basename "$p") is already applied"
-    else
+    git apply --cached "$p" 2>/dev/null ||
       die "$(basename "$p") does not apply to CEF $COMMIT; see UPDATING.md"
-    fi
   done
+  git update-index -q --refresh >/dev/null || true
+  while IFS= read -r -d '' f; do
+    git checkout-index -f -- "$f"
+    rm -f "$stamp"
+    log "updated $f"
+  done < <(git diff-files --name-only -z)
+  while IFS= read -r f; do
+    log "note: $f is not from the patches"
+  done < <(git ls-files --others --exclude-standard)
+  unset GIT_INDEX_FILE
+  rm -f "$index"
   # Everything below touches files, which costs a rebuild: only when needed.
   local want; want="$(cat "$PATCHES"/*.diff "$GN_ENV_DEV" | sha256sum)"
   if [[ "$(cat "$stamp" 2>/dev/null)" != "$want" || ! -f "../out/$DEV_OUT/build.ninja" ]]; then
