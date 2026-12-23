@@ -192,6 +192,9 @@ export const gZenEnginePrint = {
             "resource:///modules/zen/enginetabs/ZenEnginePrintChild.sys.mjs",
         },
         messageManagerGroups: ["zen-engine-print"],
+        remoteTypes: ["file"],
+        // It has no parent side: a file process can't send it anything.
+        safeForUntrustedWebProcess: true,
       });
     }
     let viewer = win.document.createXULElement("browser");
@@ -240,7 +243,7 @@ export const gZenEnginePrint = {
   // Saving
   // ------
 
-  /** Ctrl+S: as HTML (the source) or as a PDF. */
+  /** Save page: as HTML (the source) or as a PDF. */
   async save(browser) {
     let win = browser.documentGlobal;
     let picker = Cc["@mozilla.org/filepicker;1"].createInstance(
