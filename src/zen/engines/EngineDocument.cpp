@@ -43,7 +43,14 @@ EngineDocument* EngineDocument::Lookup(const nsIContent* aContent) {
 
 EngineDocument* EngineDocument::LookupFocused() {
   nsIContent* focused = nsFocusManager::GetFocusedElementStatic();
-  return focused ? Lookup(focused) : nullptr;
+  // The element may have the field for input methods inside, which gets the
+  // focus while the page's own text field has it.
+  for (; focused; focused = focused->GetParent()) {
+    if (EngineDocument* doc = Lookup(focused)) {
+      return doc;
+    }
+  }
+  return nullptr;
 }
 
 }  // namespace zen

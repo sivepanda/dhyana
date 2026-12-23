@@ -251,9 +251,9 @@ async function testFocusAndText(browser) {
   );
   byId(doc, "input").takeFocus();
   await focused;
-  Assert.equal(
-    document.activeElement,
-    placeholderOf(browser),
+  // The page's element, or the field for input methods inside it.
+  Assert.ok(
+    placeholderOf(browser).contains(document.activeElement),
     "takeFocus focuses the tab too"
   );
   Assert.equal(service.getAccessibleFor(document).focusedChild?.id, "input",

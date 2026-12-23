@@ -62,7 +62,7 @@ class EngineDocument {
   static EngineDocument* Get(const nsIContent* aContent) {
     return sCount ? Lookup(aContent) : nullptr;
   }
-  /** The one whose element has the DOM focus of the active window. */
+  /** The one whose element has, or holds, the active window's DOM focus. */
   static EngineDocument* GetFocused() {
     return sCount ? LookupFocused() : nullptr;
   }

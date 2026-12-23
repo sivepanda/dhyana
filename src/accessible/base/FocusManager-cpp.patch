@@ -31,7 +31,7 @@ index a82672d9a349f1ba10f1a0ce00ac606387fde682..29857f5f79072e3ee044a11979661dd0
      // element in another content process should now have the focus.
 -    if (EventStateManager::IsRemoteTarget(focusedElm)) {
 +    if (EventStateManager::IsRemoteTarget(focusedElm) ||
-+        ::zen::EngineDocument::Get(focusedElm)) {  // dhanya
++        ::zen::EngineDocument::GetFocused()) {  // dhanya
        return nullptr;
      }
      return focusedElm;
