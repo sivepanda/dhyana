@@ -1,0 +1,15 @@
+# Dhanya: unattended Zen and CEF updates (scripts/dhanya-update.py). User unit;
+# started by dhanya-update.timer. See src/zen/engines/backends/cef/UPDATING.md.
+[Unit]
+Description=Merge new Zen commits and CEF releases into Dhanya, build and test
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/files/dev/projects/dhanya-update/repo/scripts/dhanya-update.py
+# 1: an update needs attention (conflict, failed build or test). See the report.
+SuccessExitStatus=1
+Nice=19
+IOSchedulingClass=idle
+CPUWeight=20

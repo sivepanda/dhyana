@@ -7,7 +7,106 @@ Dhanya has two moving parts upstream:
 - **Zen**, the browser Dhanya is forked from. Zen moves the Firefox base
   itself through its `surfer.json`.
 
-Each update is one command plus a build.
+Each update is one command plus a build. On the build host, one command does
+both sides without anyone there, builds and tests included.
+
+## Unattended updates: `scripts/dhanya-update.py`
+
+```bash
+npm run update:auto
+```
+
+Run it on terra. For each side it:
+
+1. **Checks** for a new Zen release (published, not a prerelease) and for a new
+   stable CEF. With nothing new it stops within seconds.
+2. **Makes a branch** in its own clone, `~/files/dev/projects/dhanya-update/repo`:
+   `update/zen-<release>-on-<base commit>` or `update/cef-<version>-on-<base commit>`.
+   It never touches another working tree, `dhanya-base` or anyone's build tree.
+3. **Checks the patches**, all of them, and lists every one that fails.
+4. **Builds and tests** through `dhanya-build`, in the trees `upd-zen` and `upd-cef`.
+   Tests that fail are run again, and then without the update (tree
+   `upd-base`), so the report separates new failures from flaky and old ones.
+5. **Reports** in `~/files/dev/projects/dhanya-update/reports/latest.md`; `--status`
+   prints it. It has the new commits, failing patches and their files, build and
+   test results, and the `git fetch` line that gets the branch.
+
+Zen and CEF don't wait for each other's success: each has its own branch, tree
+and result. An outcome is reported once, then left alone until upstream or the
+base branch moves. `--force` retries it.
+
+### What it does with each side
+
+**Zen.** The newest release becomes one commit with one parent,
+`chore(zen): update to <release>`; releases skipped on the way are listed in the
+report. Zen's history never comes in, so `zen-base.json` records the last Zen
+commit we took, and git merges against that one. The commit updates the file.
+That is why a conflict you settled once doesn't return, as it would after
+`git merge --squash`. Never edit the file by hand. Then Firefox, if Zen moved it: the new source is downloaded,
+checked and put into the build tree, changing only the files that differ. A
+`.patch` that both Zen and Dhanya changed is merged as Firefox source and
+diffed again, because as text it conflicts on every shifted line number. Edits
+that really overlap are reported as a conflict, with the code.
+
+**CEF.** One commit, `build(cef): update to <version>`, with all its pins.
+`engines:bump`, then a build with stock CEF, which is enough to ship a
+security update. After that it rebuilds the patched CEF with
+`build-patched-cef.sh` (release configuration, hours), pins it and tests again.
+If a CEF patch doesn't apply, the stock result is still there and the report
+names the patch and the files.
+
+### When it reports a conflict
+
+The update is left open in the worktree the report names. Resolve the files there
+and `git add` them, then finish the commit and let it build and test:
+
+```bash
+git cherry-pick --continue
+```
+
+```bash
+npm run update:auto -- zen --force
+```
+
+### Being a good neighbour
+
+Everything runs at the lowest priority. Before each build or test it waits until
+nobody uses or waits for the host; after 6 hours (`--max-wait`) it gives up until
+next time. Once it has the build slot, others queue behind that one job. `--queue`
+skips the waiting and takes a place in the queue.
+
+### Options
+
+- `zen` or `cef`: only that side.
+- `--dry-run`: trial merge and patch checks, no build and no branch.
+- `--push`: push a branch that is ready. `--pr`: also open a pull request. Off by
+  default. **A push publishes everything the base branch contains**, also
+  commits that were never pushed before.
+- `--no-cef-build`: stop after the stock CEF.
+- `--zen-release <tag>`, `--cef <version>`: take these instead of the newest.
+- `--set-base <branch>`: which branch to update, remembered in `config.json`. It
+  is `origin/<branch>`, or a branch in the updater's own clone if origin has none.
+- `--help` has the rest.
+
+The exit status is 0 for nothing new or ready, 1 if something needs a person, and
+2 if the updater couldn't finish and will try again.
+
+### Every night
+
+The timer is not installed by default. This enables it, on terra:
+
+```bash
+systemctl --user link ~/files/dev/projects/dhanya-update/repo/scripts/systemd/dhanya-update.service && systemctl --user enable --now ~/files/dev/projects/dhanya-update/repo/scripts/systemd/dhanya-update.timer
+```
+
+It runs at 02:30 from the updater's clone, which follows the base branch, so
+the updater updates itself too. To stop it:
+
+```bash
+systemctl --user disable --now dhanya-update.timer
+```
+
+The rest of this file is how to do each update by hand.
 
 ## CEF: `npm run engines:bump`
 
@@ -116,32 +215,27 @@ If a patch no longer applies, fix it in the CEF checkout
 `patch/patches/chrome_browser_device_chooser.patch`, which CEF's
 `tools/patcher.py --resave` can refresh.
 
-## Zen base: `npm run update:upstream`
+## Zen base: `npm run update:auto -- zen --no-build`
+
+Zen is always taken with the updater, also by hand. With `--no-build` it only
+makes the commit, which works on any machine with a clone of this repository:
 
 ```bash
-npm run update:upstream
+npm run update:auto -- zen --no-build
 ```
 
-`scripts/dhanya-update-upstream.sh`:
-
-1. Refuses to run with uncommitted tracked changes.
-2. Adds the `upstream` remote (`https://github.com/zen-browser/desktop.git`)
-   if it's missing, and fetches `dev`.
-3. Merges `upstream/dev` into the current branch.
-4. On conflicts it lists them and flags the files that carry Dhanya changes
-   (`DHANYA`), then stops for you to resolve them.
-5. Tells you what to run next. If Zen moved the Firefox base (`surfer.json`),
-   that is `npm run download`, `npm run import`, `npm run build`. Otherwise
-   it's `npm run import` and `npm run build`.
-
-It never pushes.
+It clones into `~/files/dev/projects/dhanya-update`; `DHANYA_UPDATE_DIR` puts it
+elsewhere. Don't use `git merge` or `git merge --squash` on Zen: the first brings
+in its history, the second its old conflicts at every update. If Zen moved the
+Firefox base (`surfer.json`), build with `npm run download`, `npm run import`,
+`npm run build`, otherwise with the last two.
 
 ### Keeping upstream merges clean
 
 Dhanya's changes are laid out so Zen merges rarely conflict:
 
 - **New files over edits.** Dhanya code lives in its own files:
-  `engines.json`, `scripts/*engines*.mjs`, `scripts/dhanya-update-upstream.sh`,
+  `engines.json`, `scripts/*engines*.mjs`, `scripts/dhanya-update.py`, `zen-base.json`,
   `src/zen/engines/**`.
 - **Edits to Zen's files are appended blocks** marked `# dhanya` …
   `# dhanya end`, never changes in Zen's own lines:
@@ -151,7 +245,7 @@ Dhanya's changes are laid out so Zen merges rarely conflict:
   - `.gitignore`: `engine-deps/`.
 - **`package.json`** can't hold comments. Dhanya's scripts are the first
   entries of `"scripts"` (`postdownload`, `download:engines`, `engines:bump`,
-  `update:upstream`), added without touching Zen's lines. `postdownload` is
+  `update:auto`), added without touching Zen's lines. `postdownload` is
   how `npm run download` fetches CEF after surfer's download, without
   changing Zen's `download` script.
 - Code identifiers keep Zen's naming (`ZenCefRuntime`, `ZEN_ENGINE_BLINK`,
@@ -165,7 +259,7 @@ change and the Dhanya block after it.
 Merge Zen first, then bump CEF, then build once:
 
 ```bash
-npm run update:upstream
+npm run update:auto -- zen --no-build
 ```
 
 ```bash

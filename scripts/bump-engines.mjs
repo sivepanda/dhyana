@@ -12,6 +12,8 @@
 //   npm run engines:bump                      # newest CEF for Chrome stable
 //   npm run engines:bump -- --dry-run         # only show what it would pick
 //   npm run engines:bump -- --cef 158.0.7+g8900448+chromium-158.0.8127.108
+//   node scripts/bump-engines.mjs --json      # only print what it would pick, for
+//                                             # scripts (dhanya-update.py)
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -33,9 +35,10 @@ const CHROME_STABLE =
   'https://versionhistory.googleapis.com/v1/chrome/platforms/linux/channels/stable/versions?pageSize=1';
 
 function parseArgs(argv) {
-  const args = { dryRun: false, cef: null };
+  const args = { dryRun: false, cef: null, json: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--dry-run') args.dryRun = true;
+    else if (argv[i] === '--json') args.json = true;
     else if (argv[i] === '--cef') args.cef = argv[++i];
     else fail(`unknown argument ${argv[i]}`);
   }
@@ -85,6 +88,19 @@ async function main() {
     choice = pickCef(index.linux64.versions, chrome);
   }
   const { pick, match } = choice;
+  if (args.json) {
+    // Last line of the output. `newer` is false for the pinned or an older CEF.
+    console.log(
+      JSON.stringify({
+        pinned: pins.cef.version,
+        pick: pick.cef_version,
+        newer: cmp(pick.cef_version, pins.cef.version) > 0,
+        match,
+        chrome,
+      })
+    );
+    return;
+  }
   log(`Chrome stable (Linux): ${chrome}`);
   log(`CEF pick: ${pick.cef_version} (Chromium ${pick.chromium_version})`);
   if (match === 'milestone') log('note: no CEF build on that exact Chrome yet; same milestone used');
