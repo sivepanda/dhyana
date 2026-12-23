@@ -117,8 +117,9 @@ function startSite() {
 }
 
 const popup = () => document.getElementById("PopupAutoComplete");
+const isPopupOpen = () => popup().state == "open";
 const rows = () =>
-  popup().open ? [...popup().richlistbox.children].filter(r => !r.collapsed) : [];
+  isPopupOpen() ? [...popup().richlistbox.children].filter(r => !r.collapsed) : [];
 const row = i => ({ x: 100, y: 25 + i * 40 });
 
 function clickAt(browser, { x, y }, win = window) {
@@ -332,7 +333,7 @@ blinkTask(async function test_choose_from_popup() {
   EventUtils.synthesizeKey("KEY_ArrowDown");
   EventUtils.synthesizeKey("KEY_Enter");
   await waitForTitle(browser, "user=bob&pass=made-up-2", "Filled by key");
-  Assert.ok(!popup().open, "The popup closed");
+  Assert.ok(!isPopupOpen(), "The popup closed");
   await removeTab(tab);
 
   info("Typing filters, a click fills");
@@ -391,7 +392,7 @@ blinkTask(async function test_cross_origin_frames() {
   await settle();
   clickAt(browser, inFrame);
   await settle();
-  Assert.ok(!popup().open, "No popup");
+  Assert.ok(!isPopupOpen(), "No popup");
   Assert.equal(browser.contentTitle, "user=&pass=", "Not filled");
   await removeTab(tab);
 });
@@ -402,7 +403,7 @@ blinkTask(async function test_page_cannot_act_for_the_user() {
   let tab = await open(siteA + "/fake");
   await waitForTitle(tab.linkedBrowser, "faked", "The page tried");
   await settle();
-  Assert.ok(!popup().open, "Script events open no popup");
+  Assert.ok(!isPopupOpen(), "Script events open no popup");
   Assert.ok(
     !notification("password", tab.linkedBrowser),
     "Values the user didn't type aren't offered for saving"
@@ -454,7 +455,7 @@ blinkTask(async function test_private_window() {
   await settle();
   Assert.ok(!notification("password", browser), "No doorhanger");
   Assert.equal((await logins()).length, 1, "Nothing was saved");
-  await BrowserTestUtils.closeWindow(win);
+  await closeEngineWindow(win);
 });
 
 blinkTask(async function test_address() {

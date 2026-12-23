@@ -80,6 +80,16 @@ async function blinkAsksForPermissions() {
   return true;
 }
 
+/**
+ * Closes a window with engine tabs. BrowserTestUtils.closeWindow() would wait
+ * for a last message from each tab's content process; these have none.
+ */
+async function closeEngineWindow(win) {
+  let closed = BrowserTestUtils.domWindowClosed(win);
+  win.close();
+  await closed;
+}
+
 /** Waits for the page's URL (and title, if given) in the engine tab. */
 async function waitForPage(browser, url, title) {
   await TestUtils.waitForCondition(
