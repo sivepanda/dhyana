@@ -30,7 +30,13 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   GECKO: "resource:///modules/zen/enginetabs/ZenEngineManager.sys.mjs",
   KNOWN_ENGINES: "resource:///modules/zen/enginetabs/ZenEngineManager.sys.mjs",
+  ENGINE_TAB_VALUE: "resource:///modules/zen/enginetabs/ZenEngineHistory.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  SessionStore: "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
+  TabStateCache:
+    "moz-src:///browser/components/sessionstore/TabStateCache.sys.mjs",
+  historyFromTabData:
+    "resource:///modules/zen/enginetabs/ZenEngineHistory.sys.mjs",
   UrlbarProviderOpenTabs:
     "moz-src:///browser/components/urlbar/UrlbarProviderOpenTabs.sys.mjs",
   gZenEngineManager:
@@ -375,15 +381,103 @@ class nsZenEngineRouter {
     }
     tab.documentGlobal.gBrowser.insertBrowser(tab);
     let url = tab.linkedBrowser.currentURI?.spec || "about:blank";
-    return this.#switchTab(tab, engine, url);
+    return this.#switchTab(tab, engine, url, this.#historyOf(tab.linkedBrowser, url));
   }
 
-  #switchTab(tab, engine, url) {
+  /** A browser's history as { entries: [{url, title}], index }. */
+  #historyOf(browser, url) {
+    let history = browser.zenEngine
+      ? browser.engineHistory
+      : lazy.historyFromTabData(
+          lazy.TabStateCache.get(browser.permanentKey)?.history
+        );
+    if (!history.entries.length && url && url !== "about:blank") {
+      history = { entries: [{ url, title: "" }], index: 0 };
+    }
+    return history;
+  }
+
+  /**
+   * Tabbrowser.discardBrowser calls this for engine tabs, after its own
+   * checks. The tab keeps its browser and panel; only the engine view is
+   * closed, and it comes back when the tab is shown. (A lazy tab would have
+   * to swap browsers in the middle of a tab switch.)
+   */
+  discardTab(tab, { renderDiscarded = false, skipOnClose = false } = {}) {
+    let browser = tab.linkedBrowser;
+    if (!browser.zenUnload?.()) {
+      return false;
+    }
+    let win = tab.documentGlobal;
+    let attrs = ["busy", "progress", "soundplaying"].filter(a => tab.hasAttribute(a));
+    for (let attr of attrs) {
+      tab.removeAttribute(attr);
+    }
+    tab.setAttribute("pending", "true");
+    tab.toggleAttribute("discarded", renderDiscarded);
+    tab.toggleAttribute("discarded-skip-on-close", skipOnClose);
+    win.gBrowser._tabAttrModified(tab, ["pending", ...attrs]);
+    tab.dispatchEvent(new win.CustomEvent("TabBrowserDiscarded", { bubbles: true }));
+    return true;
+  }
+
+  /**
+   * SessionStore's #restoreTab calls this for a tab saved as an engine tab
+   * (custom tab value "zen-engine"), once the tab has a browser. The tab gets
+   * an engine browser with the saved history, but no view: the engine starts
+   * when the tab is shown. Returns false to let session store restore the
+   * tab in Gecko, e.g. when the engine isn't available.
+   */
+  restoreTab(tab, tabData) {
+    let engine = tabData?.extData?.[lazy.ENGINE_TAB_VALUE];
+    if (
+      !engine ||
+      engine === lazy.GECKO ||
+      !lazy.gZenEngineManager.isAvailable(engine)
+    ) {
+      return false;
+    }
+    let { entries, index } = lazy.historyFromTabData(tabData);
+    if (!entries.length) {
+      return false;
+    }
+    let win = tab.documentGlobal;
+    let browser = this.#createEngineBrowser(win, engine, tab.userContextId);
+    browser.zenRestoreHistory(entries, index);
+    this.#swapBrowser(tab, browser);
+    // SessionStore restores attributes, pin and space after this returns.
+    Promise.resolve().then(() => {
+      if (!tab.isConnected) {
+        return;
+      }
+      if (tab.linkedBrowser == browser) {
+        win.gBrowser.setTabTitle(tab);
+      }
+      for (let type of ["SSTabRestoring", "SSTabRestored"]) {
+        let event = win.document.createEvent("Events");
+        event.initEvent(type, true, false);
+        tab.dispatchEvent(event);
+      }
+    });
+    return true;
+  }
+
+  #switchTab(tab, engine, url, history = null) {
     let win = tab.documentGlobal;
     let newBrowser =
       engine === lazy.GECKO
         ? this.#createGeckoBrowser(win, url, tab.userContextId)
         : this.#createEngineBrowser(win, engine, tab.userContextId);
+    if (engine === lazy.GECKO) {
+      // No longer an engine tab for session restore.
+      try {
+        lazy.SessionStore.deleteCustomTabValue(tab, lazy.ENGINE_TAB_VALUE);
+      } catch (e) {}
+    } else if (history?.entries.length) {
+      // The new engine gets the history; it loads the current entry.
+      newBrowser.zenRestoreHistory(history.entries, history.index);
+      url = null;
+    }
     this.#swapBrowser(tab, newBrowser);
     if (url && url !== "about:blank") {
       newBrowser.fixupAndLoadURIString(url, {

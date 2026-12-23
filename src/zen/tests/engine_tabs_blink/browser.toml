@@ -34,5 +34,9 @@ prefs = [
 
 ["browser_engine_tabs_window_sync.js"]
 
+["browser_blink_session_restore.js"]
+
+["browser_blink_unload.js"]
+
 # Last: it turns the dmabuf path off for the rest of the session.
 ["browser_blink_gpu_fallback.js"]

@@ -38,6 +38,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   gZenEngineRouter: "resource:///modules/zen/enginetabs/ZenEngineRouter.sys.mjs",
+  ZenEngineHistory: "resource:///modules/zen/enginetabs/ZenEngineHistory.sys.mjs", // dhanya
 });
 
 const {
@@ -267,17 +268,28 @@ class nsZenEngineBrowser extends MozXULElement {
   #lastSize = null;
   #inputHandler = null;
   #crashed = false; // dhanya
+  // dhanya: back/forward and session store data (ZenEngineHistory.sys.mjs).
+  #historyState = null;
+  // dhanya: restored or unloaded: no view until the tab is shown.
+  #deferred = false;
   #devToolsUsed = false; // dhanya
   static #devToolsKeyWindows = new WeakSet(); // dhanya
 
   // Remote-browser code checks frameLoader.remoteTab; null reads as "no
-  // content process". Session store asks it to flush tab state, which an
-  // engine tab doesn't keep yet.
+  // content process". Session store asks it to flush tab state: engine tabs
+  // write theirs on every change, so flushing writes it once more.
   frameLoader = Object.freeze({
     remoteTab: null,
     isZenEngineStub: true,
-    requestTabStateFlush: () => Promise.resolve(true),
+    requestTabStateFlush: () => {
+      this.#history.persist();
+      return Promise.resolve(true);
+    },
   });
+
+  get #history() {
+    return (this.#historyState ??= new lazy.ZenEngineHistory(this));
+  }
 
   urlbarChangeTracker = {
     _startedLoadSinceLastUserTyping: false,
@@ -323,7 +335,9 @@ class nsZenEngineBrowser extends MozXULElement {
     // dhanya: the page is the placeholder; DevTools may share the element.
     this.#resizeObserver.observe(this.#content);
     nsZenEngineBrowser.#installDevToolsKeys(this.documentGlobal);
-    this.#ensureView();
+    if (!this.#deferred) {
+      this.#ensureView();
+    }
     this.#observeTab();
   }
 
@@ -361,6 +375,7 @@ class nsZenEngineBrowser extends MozXULElement {
     if (this.#view || this.mDestroyed || !this.isConnected) {
       return this.#view;
     }
+    this.#deferred = false; // dhanya
     let engine = this.zenEngine;
     let dpr = this.documentGlobal.devicePixelRatio || 1;
     let rect = this.#content.getBoundingClientRect(); // dhanya
@@ -397,6 +412,14 @@ class nsZenEngineBrowser extends MozXULElement {
     this.#updateSize();
     if (this.#pendingURL) {
       this.#call("loadURI", this.#pendingURL);
+    }
+    // dhanya: a restored or unloaded tab is loaded now.
+    let tab = this.#tab;
+    if (tab?.hasAttribute("pending") || tab?.hasAttribute("discarded")) {
+      tab.removeAttribute("pending");
+      tab.removeAttribute("discarded");
+      tab.removeAttribute("discarded-skip-on-close");
+      this.documentGlobal.gBrowser._tabAttrModified(tab, ["pending", "discarded"]);
     }
     return this.#view;
   }
@@ -458,6 +481,7 @@ class nsZenEngineBrowser extends MozXULElement {
     if (!view) {
       return;
     }
+    this.#history.freeze(); // dhanya: keep the history for the reload
     this.#view = null;
     this.#delegate?.detach();
     this.#delegate = null;
@@ -932,6 +956,7 @@ class nsZenEngineBrowser extends MozXULElement {
       this.#notifyState(STATE_STOP | TOP_LEVEL_LOAD);
       this.#pendingURL = null;
       this.#notifySecurity();
+      this.#history.persist(); // dhanya
     }
     this.#updatePlaceholder();
     this.#updateBackForwardCommands();
@@ -951,15 +976,18 @@ class nsZenEngineBrowser extends MozXULElement {
       this.#documentURI = uri;
       this.#title = "";
     }
+    this.#history.onURLChanged(isSameDocument); // dhanya
     let flags = isSameDocument ? LOCATION_CHANGE_SAME_DOCUMENT : 0;
     let request = isSameDocument ? null : this.#makeRequest(uri.spec);
     this.#webProgress.notify("onLocationChange", request, uri, flags);
     this.#updatePlaceholder();
     this.#updateBackForwardCommands();
+    this.#history.persist(); // dhanya
   }
 
   onTitleChanged(title) {
     this.#title = title || "";
+    this.#history.persist(); // dhanya
     this.dispatchEvent(
       new this.documentGlobal.Event("pagetitlechanged", { bubbles: true })
     );
@@ -1152,18 +1180,19 @@ class nsZenEngineBrowser extends MozXULElement {
 
   goBack() {
     this.#startedLoadSinceTyping = true;
-    this.#call("goBack");
+    this.#history.goBack(); // dhanya
   }
 
   goForward() {
     this.#startedLoadSinceTyping = true;
-    this.#call("goForward");
+    this.#history.goForward(); // dhanya
   }
 
   reload() {
     if (this.#crashed) {
       return this.#reloadCrashed(); // dhanya
     }
+    this.#history.expectReload(); // dhanya
     this.#call("reload", false);
   }
 
@@ -1176,32 +1205,32 @@ class nsZenEngineBrowser extends MozXULElement {
     if (this.#crashed) {
       return this.#reloadCrashed(); // dhanya
     }
+    this.#history.expectReload(); // dhanya
     this.#call("reload", bypass);
   }
 
   // dhanya: a crashed tab reloads in a new view (and engine process).
   #reloadCrashed() {
-    let spec = this.#currentURI?.spec;
     this.#crashed = false;
     this.#errorText = null;
     this.#tab?.removeAttribute("crashed");
-    if (spec && spec !== "about:blank") {
-      this.loadURI(spec);
-    } else {
-      this.#ensureView();
-    }
+    // The new view loads the current entry; the rest of the history is kept.
+    this.#pendingURL = this.#history.freeze()?.url || null;
+    this.#ensureView();
   }
 
   stop() {
     this.#call("stop");
   }
 
+  // dhanya: the logical history (ZenEngineHistory), which also covers
+  // entries kept from before the view was created.
   get canGoBack() {
-    return !!this.#read("canGoBack", this.#canGoBack);
+    return this.#history.canGoBack;
   }
 
   get canGoForward() {
-    return !!this.#read("canGoForward", this.#canGoForward);
+    return this.#history.canGoForward;
   }
 
   // The back button's long-press menu and "skip unvisited entries" logic
@@ -1222,21 +1251,80 @@ class nsZenEngineBrowser extends MozXULElement {
   }
 
   /**
-   * The engine's history list, { entries: [{ url, title }], index }. Used to
-   * rebuild history when switching engines and by session restore.
+   * The tab's history, { entries: [{ url, title }], index }. Used to rebuild
+   * history when switching engines and by session restore.
    */
   get engineHistory() {
-    let entries = this.#read("historyEntries", null);
-    if (!entries) {
-      let url = this.#currentURI.spec;
-      return url === "about:blank"
-        ? { entries: [], index: -1 }
-        : { entries: [{ url, title: this.#title }], index: 0 };
+    return this.#history.state; // dhanya
+  }
+
+  /** dhanya: ZenEngineHistory's internal state, for tests. */
+  get zenHistoryDebug() {
+    return this.#history.debugState;
+  }
+
+  /**
+   * dhanya: gives a view-less browser its history. No view is created until
+   * the tab is shown; then it loads entries[index] and keeps the rest.
+   */
+  zenRestoreHistory(entries, index) {
+    let current = this.#history.rebase(entries, index);
+    this.#deferred = !this.#view;
+    this.#pendingURL = current?.url || null;
+    if (current) {
+      this.#currentURI = toURI(current.url) || BLANK_URI;
+      this.#documentURI = this.#currentURI;
+      this.#title = current.title;
+      this.#principalCache = null;
     }
-    return {
-      entries: Array.from(entries, e => ({ url: e.url, title: e.title || "" })),
-      index: this.#read("historyIndex", entries.length - 1),
-    };
+    this.#updatePlaceholder();
+    if (this.#view && current) {
+      this.#call("loadURI", current.url);
+    }
+  }
+
+  /**
+   * dhanya: unloads the tab: closes the view and keeps the history, title and
+   * favicon. The view comes back when the tab is shown. Returns false if
+   * there was no view.
+   */
+  zenUnload() {
+    let view = this.#view;
+    if (!view) {
+      return false;
+    }
+    this.#pendingURL = this.#history.freeze()?.url || null;
+    this.#history.persist();
+    this.#view = null;
+    this.#delegate?.detach();
+    this.#delegate = null;
+    try {
+      view.close();
+    } catch (e) {}
+    gZenEngineManager.releaseView(this.#viewEngine);
+    this.#deferred = true;
+    this.#active = false;
+    this.#firstPaint = false;
+    this.#lastSize = null;
+    if (this.#loading) {
+      this.#loading = false;
+      this.isNavigating = false;
+      this.#notifyState(STATE_STOP | TOP_LEVEL_LOAD, Cr.NS_BINDING_ABORTED);
+    }
+    this.#showSurface(false);
+    this.#updatePlaceholder();
+    return true;
+  }
+
+  /** dhanya: ZenEngineHistory loads a kept entry. */
+  zenLoadHistoryEntry(url) {
+    this.#startedLoadSinceTyping = true;
+    this.#pendingURL = url;
+    if (this.#view) {
+      this.#call("loadURI", url);
+    } else {
+      this.#ensureView();
+    }
   }
 
   get webNavigation() {
@@ -1406,13 +1494,16 @@ class nsZenEngineBrowser extends MozXULElement {
 
   set docShellIsActive(active) {
     active = !!active;
-    if (active === this.#active) {
+    if (active === this.#active && !(active && this.#deferred)) {
       return;
     }
     this.#active = active;
     this.#call("setActive", active);
     if (active) {
       this.#observeTab();
+      if (this.#deferred) {
+        this.#ensureView(); // dhanya: a restored or unloaded tab is shown
+      }
     }
   }
 
