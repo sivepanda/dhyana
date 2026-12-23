@@ -1,0 +1,45 @@
+diff --git a/patch/patch.cfg b/patch/patch.cfg
+index bf9fbb4..e0941e2 100644
+--- a/patch/patch.cfg
++++ b/patch/patch.cfg
+@@ -299,6 +299,10 @@ patches = [
+     # https://github.com/chromiumembedded/cef/issues/2969
+     'name': 'chrome_browser_context_menus',
+   },
++  {
++    # Dhyana: pages can't loosen the referrer policy for other origins.
++    'name': 'blink_referrer_policy_cap',
++  },
+   {
+     # Support DevTools windows with Chrome runtime Alloy style OSR.
+     # https://github.com/chromiumembedded/cef/issues/3681
+diff --git a/patch/patches/blink_referrer_policy_cap.patch b/patch/patches/blink_referrer_policy_cap.patch
+new file mode 100644
+index 0000000..f462194
+--- /dev/null
++++ b/patch/patches/blink_referrer_policy_cap.patch
+@@ -0,0 +1,24 @@
++diff --git third_party/blink/renderer/platform/weborigin/security_policy.cc third_party/blink/renderer/platform/weborigin/security_policy.cc
++index d7acbca..f131bcf 100644
++--- third_party/blink/renderer/platform/weborigin/security_policy.cc
+++++ third_party/blink/renderer/platform/weborigin/security_policy.cc
++@@ -111,6 +111,19 @@ Referrer SecurityPolicy::GenerateReferrer(
++   network::mojom::ReferrerPolicy referrer_policy_no_default =
++       ReferrerUtils::MojoReferrerPolicyResolveDefault(referrer_policy);
++ 
+++  // A page can't ask for more than the default policy sends: other origins get
+++  // the origin at most, also after a redirect and in document.referrer.
+++  // Firefox does the same for other sites
+++  // (network.http.referer.disallowCrossSiteRelaxingDefault).
+++  if (referrer_policy_no_default == network::mojom::ReferrerPolicy::kAlways ||
+++      referrer_policy_no_default ==
+++          network::mojom::ReferrerPolicy::kNoReferrerWhenDowngrade ||
+++      referrer_policy_no_default ==
+++          network::mojom::ReferrerPolicy::kOriginWhenCrossOrigin) {
+++    referrer_policy_no_default =
+++        network::mojom::ReferrerPolicy::kStrictOriginWhenCrossOrigin;
+++  }
+++
++   if (!referrer_url.IsValid())
++     return Referrer(Referrer::NoReferrer(), referrer_policy_no_default);
++ 

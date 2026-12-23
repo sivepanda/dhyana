@@ -22,6 +22,7 @@ They end in `.diff`, not `.patch`: `npm run import` applies every
 | `cef-notifications.diff` | `CEF_HAS_NOTIFICATION_HANDLER` | `CefNotificationHandler`, from `CefBrowserProcessHandler::GetNotificationHandler`: the client shows web notifications |
 | `cef-optional-widevine.diff` | none | lets `enable_widevine=false` build; CEF insists on true |
 | `cef-private-fingerprinting.diff` | none (the host passes a switch) | canvas noise and a rounded `navigator.hardwareConcurrency` in private windows, as in Firefox |
+| `cef-referrer-policy.diff` | none | pages can't loosen the referrer policy for other origins (`unsafe-url` and the like), as Firefox does for other sites |
 | `cef-request-checks.diff` | `CEF_HAS_REQUEST_CHECKS` | `CefRequest::GetTopFrameOrigin` and `CefRequestContextHandler::OnBeforeConnection` for WebSocket and WebTransport (tracker blocking) |
 | `cef-windowless-dialogs.diff` | `CEF_HAS_WINDOWLESS_DIALOGS` | windowless browsers ask the client instead of crashing on Chromium's dialogs |
 
