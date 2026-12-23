@@ -134,12 +134,17 @@ npm run build
    index's SHA-1, computes the SHA-256, and rewrites `engines.json`. It
    never moves to an older CEF unless you pass `--cef <version>`.
 4. Prints the old and new CEF and Chromium versions and the new hashes.
+5. Warns if the new Chromium wants newer spelling dictionaries than
+   `dictionaries/` has. The version is part of the file name, and with an old
+   name Chromium downloads the file from Google again. Take the new files from
+   `third_party/hunspell_dictionaries` of that Chromium and change the names in
+   `stage/moz.build`. The host test fails until then.
 
 Then `npm run download:engines` unpacks the new CEF into `engine-deps/`.
 It also makes the next build reconfigure, which is when the wrapper's source
 list is reread from the new distribution's `libcef_dll/CMakeLists.txt`.
 
-Nothing else needs editing. `engines.json` is the only file in the repo with
+Nothing else needs editing, unless step 5 warned. `engines.json` is the only file in the repo with
 CEF-version-specific content: no CEF version strings or file lists live in
 `moz.build`, `moz.configure` or C++. Configure refuses to build if the
 unpacked CEF doesn't match `engines.json`.

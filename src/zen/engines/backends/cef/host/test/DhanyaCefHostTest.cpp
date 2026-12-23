@@ -15,6 +15,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdarg.h>
@@ -394,7 +395,7 @@ bool ReadAxStream(const std::string& aBytes, ViewState& aView) {
 class Client {
  public:
   bool Spawn(const std::string& aHost, const std::string& aRoot,
-             const char* aOzone) {
+             const char* aOzone, const char* aLocale = "en-US") {
     int sv[2];
     if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) {
       perror("socketpair");
@@ -407,7 +408,7 @@ class Client {
       std::string a1 = std::string(DHANYA_SWITCH_IPC_FD) + std::to_string(fd);
       std::string a2 = std::string(DHANYA_SWITCH_ROOT_CACHE) + aRoot;
       std::string a3 = std::string(DHANYA_SWITCH_OZONE) + aOzone;
-      std::string a4 = std::string(DHANYA_SWITCH_LOCALE) + "en-US";
+      std::string a4 = std::string(DHANYA_SWITCH_LOCALE) + aLocale;
       execl(aHost.c_str(), aHost.c_str(), a1.c_str(), a2.c_str(), a3.c_str(),
             a4.c_str(), (char*)nullptr);
       perror("exec dhanya-cef-host");
@@ -1089,6 +1090,21 @@ std::string ReadFile(const std::string& aPath) {
 }
 
 // Descendants of aRoot whose command line contains aNeedle.
+// The spelling dictionary the process keeps open, or "".
+std::string OpenDictionary(pid_t aPid) {
+  std::string dir = "/proc/" + std::to_string(aPid) + "/fd", found;
+  DIR* d = opendir(dir.c_str());
+  if (!d) return "";
+  while (dirent* e = readdir(d)) {
+    char path[PATH_MAX];
+    ssize_t n = readlink((dir + "/" + e->d_name).c_str(), path, sizeof path);
+    std::string target(path, n > 0 ? size_t(n) : 0);
+    if (Contains(target, ".bdic")) found = target;
+  }
+  closedir(d);
+  return found;
+}
+
 std::vector<pid_t> FindDescendants(pid_t aRoot, const char* aNeedle) {
   std::map<pid_t, pid_t> parent;
   DIR* d = opendir("/proc");
@@ -1674,6 +1690,15 @@ int main(int argc, char* argv[]) {
   CHECK_AFTER(c.WaitFor([&] { return c.View(V).frames[0] > 0; }, 15, "a frame"),
         "frames arrive (%d)", c.View(V).frames[0]);
   c.Drain(1.0);
+  // The file name has a version. If Chromium looks for another one, it asks
+  // Google for it: update ../dictionaries (UPDATING.md).
+  {
+    std::string opened;
+    c.WaitFor([&] { return !(opened = OpenDictionary(c.Pid())).empty(); }, 10,
+              "the spelling dictionary");
+    Check(Contains(opened, "/engines/blink/Dictionaries/en-US-"),
+          "Chromium uses our spelling dictionary (%s)", opened.c_str());
+  }
   if (useShared) {
     Check(c.View(V).dmabufSetups[0] == int(DHANYA_DMABUF_RING),
           "dmabuf ring of %d slots, %dx%d", c.View(V).dmabufSetups[0],
@@ -2547,6 +2572,32 @@ int main(int argc, char* argv[]) {
     Check(code == 0, "Shutdown: host exited with %d after %.0f ms", code, elapsed * 1000);
     if (code < 0) kill(c.Pid(), SIGKILL);
     c.CloseSocket();
+  }
+
+  // 12b. A language without a dictionary: none is wanted, so none is fetched.
+  {
+    Client c3;
+    std::string root3 = root + "-de";
+    if (c3.Spawn(host, root3, ozone, "de")) {
+      c3.Send(DHANYA_MSG_HELLO, 0, [&](DhanyaWriter& w) {
+        dhanya_write_struct(&w, &hello);
+        dhanya_write_cstr(&w, "spelling-test");
+      });
+      c3.WaitFor([&] { return c3.mHello; }, 30, "HelloReply (3)");
+      c3.CreateView(1, DataUrl("<title>de</title>"), 400, 300, 1, 0, 0, false);
+      c3.WaitFor([&] { return c3.View(1).title == "de"; }, 30, "German page");
+      c3.Drain(1.0);
+      std::string opened = OpenDictionary(c3.Pid());
+      c3.Send(DHANYA_MSG_SHUTDOWN, 0);
+      double elapsed = 0;
+      if (WaitExit(c3.Pid(), 8, &elapsed) < 0) kill(c3.Pid(), SIGKILL);
+      c3.CloseSocket();
+      std::string prefs = ReadFile(root3 + "/ctx-0/Preferences");
+      if (prefs.empty()) prefs = ReadFile(root3 + "/Default/Preferences");
+      Check(!prefs.empty() && !Contains(prefs, "\"dictionaries\":[\""),
+            "no dictionary is wanted for German");
+      Check(opened.empty(), "and English isn't used for it (%s)", opened.c_str());
+    }
   }
 
   // 13. EOF: Gecko going away takes the host with it.

@@ -39,6 +39,7 @@
 #include "HostFrames.h"
 #include "HostPolicy.h"
 #include "HostPrivacy.h"
+#include "HostSpelling.h"
 #include "HostUI.h"
 #include "HostNotifications.h"
 #include "HostView.h"
@@ -672,6 +673,7 @@ int main(int argc, char* argv[]) {
 
   if (!ReadStartupMessages()) return 5;
   WaitForPreviousHost();
+  InstallDictionary();
 
   std::thread writer(WriterThread);
   writer.detach();

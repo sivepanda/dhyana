@@ -7,6 +7,7 @@
 #include <stdlib.h>
 
 #include "HostCommon.h"
+#include "HostSpelling.h"
 #include "include/cef_values.h"
 
 namespace dhanya {
@@ -105,6 +106,14 @@ std::vector<Pref> ProfilePrefs(bool aPrivate) {
   CefRefPtr<CefValue> denied = CefValue::Create();
   denied->SetList(all);
   p.push_back({"extensions.install.denylist", denied});
+  // Only what InstallDictionary put in place. Chromium downloads the others.
+  CefRefPtr<CefListValue> languages = CefListValue::Create();
+  if (!SpellingLanguage().empty()) languages->SetString(0, SpellingLanguage());
+  CefRefPtr<CefValue> dictionaries = CefValue::Create();
+  dictionaries->SetList(languages);
+  p.push_back({"spellcheck.dictionaries", dictionaries, false});
+  // An older setting. Chromium moves it to the list if that is empty.
+  p.push_back({"spellcheck.dictionary", Str(""), false});
   // Fixed: Zen has its own version of these, or doesn't have them at all.
   for (const char* off :
        {"history.saving_disabled!", "credentials_enable_service",

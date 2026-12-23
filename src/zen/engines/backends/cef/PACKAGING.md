@@ -23,6 +23,7 @@ engine component" that can later move to a separate download (see the spec's
 | `libvk_swiftshader.so`, `libvulkan.so.1`, `vk_swiftshader_icd.json` | CEF `Release/` | Software GL/Vulkan fallback for the GPU process. |
 | `v8_context_snapshot.bin` | CEF `Release/` | Must sit next to `libcef.so`. |
 | `icudtl.dat`, `resources.pak`, `chrome_100_percent.pak`, `chrome_200_percent.pak` | CEF `Resources/` | `resources_dir_path` points here. |
+| `dictionaries/` | `dictionaries/` here | Spelling dictionaries for en-US and en-GB from Chromium's `third_party/hunspell_dictionaries`, with their licences. The host copies the one it needs into the profile, because Chromium would otherwise download it from Google. |
 | `locales/*.pak` | CEF `Resources/locales/` | `locales_dir_path` points here. Could be trimmed to Dhanya's shipped locales plus `en-US`. |
 
 libxul itself has no `DT_NEEDED` on `libcef.so`, so Gecko content processes
@@ -71,7 +72,11 @@ alone; see `UPDATING.md`.
    (WebUSB/HID/serial) also needs `--device=all`.
 5. **Licences.** Ship CEF's `LICENSE.txt` and `CREDITS.html` (Chromium third
    party notices, from the distribution root) next to the engine, and teach
-   `surfer license-check` to accept the BSD licence for them.
+   `surfer license-check` to accept the BSD licence for them. The spelling
+   dictionaries are done: they come from SCOWL, under permissive licences that
+   ask for their notices to be passed on. `dictionaries/README_en_*.txt` has
+   them and ships next to the files. Most of Chromium's other dictionaries are
+   under the GPL, LGPL or MPL: check before adding one.
 6. **Symbols / crash reports.** CEF crashes are not reported through Gecko's
    crash reporter. If we want them, use CEF's `crash_reporter.cfg` support
    (separate work).

@@ -22,6 +22,7 @@ SOURCES += [
     "HostNotifications.cpp",
     "HostPolicy.cpp",
     "HostPrivacy.cpp",
+    "HostSpelling.cpp",
     "HostUI.cpp",
     "HostView.cpp",
 ]

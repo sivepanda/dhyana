@@ -19,6 +19,14 @@ FINAL_TARGET_FILES += [
     "%" + cef_dir + "/Resources/*.dat",
     "%" + cef_dir + "/Resources/*.pak",
 ]
+# Spelling dictionaries, so that Chromium doesn't get them from Google
+# (host/HostSpelling.cpp), with their licences.
+FINAL_TARGET_FILES.dictionaries += [
+    "../dictionaries/en-GB-10-2.bdic",
+    "../dictionaries/en-US-10-2.bdic",
+    "../dictionaries/README_en_GB.txt",
+    "../dictionaries/README_en_US.txt",
+]
 FINAL_TARGET_FILES.locales += [
     "%" + cef_dir + "/Resources/locales/*.pak",
 ]

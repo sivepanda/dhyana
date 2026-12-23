@@ -22,6 +22,7 @@ import {
   CACHE,
   CEF_PLATFORMS,
   ENGINES_JSON,
+  ROOT,
   cefUrl,
   download,
   fetchJson,
@@ -31,6 +32,7 @@ import {
 
 const { log, fail } = logger('engines:bump');
 const CEF_INDEX = 'https://cef-builds.spotifycdn.com/index.json';
+const CHROMIUM_SRC = 'https://chromium.googlesource.com/chromium/src/+/refs/tags';
 const CHROME_STABLE =
   'https://versionhistory.googleapis.com/v1/chrome/platforms/linux/channels/stable/versions?pageSize=1';
 
@@ -69,6 +71,28 @@ function pickCef(versions, chrome) {
   const sameMilestone = stable.find((v) => v.chromium_version.split('.')[0] === major);
   if (sameMilestone) return { pick: sameMilestone, match: 'milestone' };
   return { pick: stable[0], match: 'behind' };
+}
+
+// The spelling dictionaries we ship must have the names the new Chromium looks
+// for, or it downloads them from Google.
+async function checkDictionaries(chromium) {
+  const dir = path.join(ROOT, 'src/zen/engines/backends/cef/dictionaries');
+  const url = `${CHROMIUM_SRC}/${chromium}/components/spellcheck/common/spellcheck_common.cc?format=TEXT`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const source = Buffer.from(await res.text(), 'base64').toString();
+    for (const file of await fs.readdir(dir)) {
+      const [, language, version] = file.match(/^(.+?)(-\d+-\d+)\.bdic$/) ?? [];
+      if (!language) continue;
+      const wanted = source.match(new RegExp(`\\{"${language}",\\s*"(-\\d+-\\d+)"\\}`))?.[1] ?? '-3-0';
+      if (wanted !== version) {
+        log(`warning: Chromium now wants ${language}${wanted}.bdic, not ${file}; see UPDATING.md`);
+      }
+    }
+  } catch (e) {
+    log(`warning: could not check the spelling dictionaries (${e.message}); see UPDATING.md`);
+  }
 }
 
 async function main() {
@@ -128,6 +152,8 @@ async function main() {
     platforms[platform] = { file: file.name, size: file.size, sha1: file.sha1 };
   }
   if (!platforms.linux64) fail('no linux64 build for the picked version');
+
+  await checkDictionaries(pick.chromium_version);
 
   if (args.dryRun) {
     for (const [p, f] of Object.entries(platforms)) log(`would pin ${p}: ${f.file}`);
