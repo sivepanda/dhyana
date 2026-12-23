@@ -114,6 +114,25 @@ std::map<std::tuple<bool, std::string, int>, int> gSiteSettings;
 
 void ApplySiteSetting(CefRefPtr<CefRequestContext> aContext,
                       const std::string& aUrl, int aType, int aValue) {
+#if CEF_API_ADDED(14000)
+  if (aType == CEF_CONTENT_SETTING_TYPE_GEOLOCATION_WITH_OPTIONS) {
+    // Not a content setting: SetContentSetting would crash the process. Its
+    // value is a PermissionOption (1 allowed, 2 denied) for each accuracy.
+    CefRefPtr<CefValue> value;  // none: removes it
+    if (aValue == CEF_CONTENT_SETTING_VALUE_ALLOW ||
+        aValue == CEF_CONTENT_SETTING_VALUE_BLOCK) {
+      int option = aValue == CEF_CONTENT_SETTING_VALUE_ALLOW ? 1 : 2;
+      CefRefPtr<CefDictionaryValue> options = CefDictionaryValue::Create();
+      options->SetInt("approximate", option);
+      options->SetInt("precise", option);
+      value = CefValue::Create();
+      value->SetDictionary(options);
+    }
+    aContext->SetWebsiteSetting(aUrl, aUrl, cef_content_setting_types_t(aType),
+                                value);
+    return;
+  }
+#endif
   aContext->SetContentSetting(aUrl, aUrl, cef_content_setting_types_t(aType),
                               cef_content_setting_values_t(aValue));
 }
