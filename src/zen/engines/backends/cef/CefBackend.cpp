@@ -10,6 +10,7 @@
 #include "CefHostMessages.h"
 #include "CefView.h"
 #include "CefVsync.h"
+#include "DhanyaHostProtocol.h"
 #include "js/PropertyAndElement.h"
 #include "jsapi.h"
 #include "mozilla/Logging.h"
@@ -537,6 +538,13 @@ CefBackend::GetHostPid(int32_t* aPid) {
 NS_IMETHODIMP
 CefBackend::GetHostReady(bool* aReady) {
   *aReady = mHost && mHostReady;
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefBackend::GetDeviceChoosersSupported(bool* aSupported) {
+  *aSupported = mHost && mHostReady &&
+                (mCapabilities & cefhost::kCapDeviceChooser);
   return NS_OK;
 }
 

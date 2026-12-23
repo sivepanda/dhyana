@@ -63,6 +63,39 @@ zen-engine-context-reopen-gecko =
 zen-engine-context-view-source =
     .label = View Page Source
     .accesskey = V
+
+## Device picker of engine tabs (WebUSB, WebHID, Web Serial, Web Bluetooth)
+## Variables:
+##   $origin (String) - the site asking, e.g. "example.com"
+
+zen-engine-device-chooser-title-usb = { $origin } wants to connect to a USB device
+zen-engine-device-chooser-title-hid = { $origin } wants to connect to a HID device
+zen-engine-device-chooser-title-serial = { $origin } wants to connect to a serial port
+zen-engine-device-chooser-title-bluetooth = { $origin } wants to pair with a Bluetooth device
+zen-engine-device-chooser-title-bluetooth-scan = { $origin } wants to scan for nearby Bluetooth devices
+zen-engine-device-chooser-title-other = { $origin } wants to connect to a device
+zen-engine-device-chooser-connect =
+    .label = Connect
+zen-engine-device-chooser-pair =
+    .label = Pair
+zen-engine-device-chooser-allow =
+    .label = Allow
+zen-engine-device-chooser-block =
+    .label = Block
+zen-engine-device-chooser-cancel =
+    .label = Cancel
+zen-engine-device-chooser-rescan =
+    .label = Scan Again
+zen-engine-device-chooser-searching = Looking for devices…
+zen-engine-device-chooser-scanning = Scanning…
+zen-engine-device-chooser-none = No compatible devices found
+zen-engine-device-chooser-none-serial = No compatible ports found
+zen-engine-device-chooser-adapter-off = Bluetooth is turned off
+zen-engine-device-chooser-paired = Paired
+zen-engine-device-chooser-connected = Connected
+# $level (Number) - 0 to 4
+zen-engine-device-chooser-signal = Signal strength { $level } of 4
+
 zen-engine-context-inspect =
     .label = Inspect
     .accesskey = Q

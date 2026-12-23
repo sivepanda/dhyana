@@ -75,6 +75,17 @@ interface nsIZenEngineSurface : nsISupports {
                           [optional] in AUTF8String arg);
 
   /**
+   * @brief Answers a device chooser (nsIZenEngineDeviceChooserDelegate).
+   * "select" and "cancel" end it; every chooser needs exactly one of them
+   * unless onDeviceChooserClosed came first. Late answers are ignored.
+   * @param action "select" (optionId: the chosen option; for kind
+   * "bluetooth-scan" it allows scanning), "cancel" (for "bluetooth-scan":
+   * block) or "rescan" (look for devices again; the chooser stays open).
+   */
+  void deviceChooserReply(in unsigned long requestId, in ACString action,
+                          [optional] in unsigned long optionId);
+
+  /**
    * @brief Opens the engine's developer tools (Chrome DevTools) for this
    * view. They are one more view of the same engine and context: attach a
    * surface to it and send it input like any view. If they are open
@@ -102,6 +113,37 @@ interface nsIZenEngineSurface : nsISupports {
    * throws NS_ERROR_NOT_IMPLEMENTED. True before the engine has said.
    */
   readonly attribute boolean devToolsSupported;
+};
+
+/**
+ * @brief Optional delegate extension: the page called WebUSB/WebHID/Web
+ * Bluetooth requestDevice(), Web Serial requestPort() or Web Bluetooth
+ * requestLEScan(). <zen-engine-browser> shows a picker and answers with
+ * nsIZenEngineSurface.deviceChooserReply. Engines whose delegate lacks it
+ * cancel the chooser themselves.
+ */
+[scriptable, uuid(5d2e8b17-9c4a-4f63-b1e0-7a3c6d9f2e48)]
+interface nsIZenEngineDeviceChooserDelegate : nsISupports {
+  /**
+   * @param chooser {requestId, kind ("usb", "hid", "serial", "bluetooth",
+   *   "bluetooth-scan" or "other"), origin (of the requesting frame),
+   *   adapterOff, scanning, initialized (the first enumeration finished),
+   *   options: [{id, name, signal (0-4, -1 = none), paired, connected}]}.
+   */
+  void onDeviceChooser(in jsval chooser);
+
+  /**
+   * @param update {requestId, op ("add", "remove", "change" or "state"),
+   *   option (add/change: as in onDeviceChooser; remove: {id}),
+   *   adapterOff, scanning, initialized (state only)}.
+   */
+  void onDeviceChooserUpdate(in jsval update);
+
+  /**
+   * @brief The engine dropped the chooser (the frame navigated, the view
+   * closed). Hide it; no answer needed.
+   */
+  void onDeviceChooserClosed(in unsigned long requestId);
 };
 
 /**
@@ -158,6 +200,9 @@ interface nsIZenCefBackendTesting : nsISupports {
 
   /** @brief True once the host answered Hello. */
   readonly attribute boolean hostReady;
+
+  /** @brief The running host's CEF has the device chooser patch. */
+  readonly attribute boolean deviceChoosersSupported;
 
   /** @brief Views currently open, dead ones included. */
   readonly attribute unsigned long viewCount;

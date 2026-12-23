@@ -29,6 +29,9 @@ const { gZenEngineManager } = ChromeUtils.importESModule(
 // dhanya: loaded on the first context menu.
 const CONTEXT_MENU_MODULE =
   "resource:///modules/zen/enginetabs/ZenEngineContextMenu.sys.mjs";
+// dhanya: loaded on the first device chooser (WebUSB/HID/Serial/Bluetooth).
+const DEVICE_CHOOSER_MODULE =
+  "resource:///modules/zen/enginetabs/ZenEngineDeviceChooser.sys.mjs";
 // dhanya: Chrome DevTools dock, loaded on first use.
 const DEVTOOLS_MODULE =
   "resource:///modules/zen/enginetabs/ZenEngineDevTools.sys.mjs";
@@ -166,11 +169,12 @@ class ZenEngineViewDelegate {
   #browser;
 
   QueryInterface = ChromeUtils.generateQI(
-    // dhanya: lifecycle and context menu delegates
+    // dhanya: lifecycle, context menu and device chooser delegates
     interfaceList(
       "nsIZenEngineViewDelegate",
       "nsIZenEngineLifecycleDelegate",
-      "nsIZenEngineContextMenuDelegate"
+      "nsIZenEngineContextMenuDelegate",
+      "nsIZenEngineDeviceChooserDelegate"
     )
   );
 
@@ -199,6 +203,9 @@ class ZenEngineViewDelegate {
       "onCloseRequested", // dhanya
       "onContextMenu", // dhanya
       "onContextMenuClosed", // dhanya
+      "onDeviceChooser", // dhanya
+      "onDeviceChooserUpdate", // dhanya
+      "onDeviceChooserClosed", // dhanya
     ]) {
       this.prototype[name] = function (...args) {
         let browser = this.#browser;
@@ -533,6 +540,41 @@ class nsZenEngineBrowser extends MozXULElement {
       this,
       requestId
     );
+  }
+
+  // dhanya: nsIZenEngineDeviceChooserDelegate. The page asked for a device
+  // (WebUSB, WebHID, Web Serial, Web Bluetooth); ZenEngineDeviceChooser shows
+  // the picker and answers through deviceChooserReply().
+  onDeviceChooser(chooser) {
+    ChromeUtils.importESModule(DEVICE_CHOOSER_MODULE).showDeviceChooser(
+      this,
+      chooser
+    );
+  }
+
+  onDeviceChooserUpdate(update) {
+    ChromeUtils.importESModule(DEVICE_CHOOSER_MODULE).updateDeviceChooser(
+      this,
+      update
+    );
+  }
+
+  onDeviceChooserClosed(requestId) {
+    ChromeUtils.importESModule(DEVICE_CHOOSER_MODULE).closeDeviceChooser(
+      this,
+      requestId
+    );
+  }
+
+  // dhanya: answers a device chooser (nsIZenEngineSurface).
+  deviceChooserReply(requestId, action, optionId = 0) {
+    try {
+      this.#view
+        ?.QueryInterface(Ci.nsIZenEngineSurface)
+        .deviceChooserReply(requestId, action, optionId);
+    } catch (e) {
+      console.error("deviceChooserReply", e);
+    }
   }
 
   // dhanya: the refresh rate of the screen the window is on (Hz; 0 unknown).

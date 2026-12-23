@@ -414,6 +414,7 @@ void HostView::Close() {
     for (auto& popup : orphans) popup->Adopt(0);
   }
   CancelContextMenu(false, "closed");
+  mChooser.Drop(false, "closed");
   mCloseRequested = true;
   for (int i = 0; i < 2; ++i) {
     mShm[i].Release();
@@ -927,6 +928,7 @@ void HostView::OnBeforeClose(CefRefPtr<CefBrowser>) {
     }
   }
   CancelContextMenu(!mCloseRequested, "browser closed");
+  mChooser.Drop(!mCloseRequested, "browser closed");
   mBrowser = nullptr;
   if (gLiveBrowsers) --gLiveBrowsers;
   if (mPendingRequestId) {
@@ -1212,6 +1214,16 @@ bool HostView::RunContextMenu(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame,
   mMenuPageUrl = pageUrl;
   return true;
 }
+
+#if defined(CEF_HAS_DEVICE_CHOOSER)
+bool HostView::OnShowDeviceChooser(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                                   cef_device_chooser_type_t aType,
+                                   const CefString& aOrigin,
+                                   CefRefPtr<CefDeviceChooser> aChooser) {
+  // false: CEF cancels it (Alloy style has no default dialog).
+  return Live() && mChooser.Show(mViewId, aType, aOrigin, aChooser);
+}
+#endif
 
 void HostView::CancelContextMenu(bool aNotify, const char* aWhy) {
   if (!mMenuRequestId) return;

@@ -79,6 +79,10 @@ mozilla::Maybe<OutMessage> ContextMenuCommand(uint32_t aViewId,
                                               const nsACString& aCommand,
                                               const nsACString& aArg);
 
+/** An answer to a device chooser: aAction is DHANYA_DC_REPLY_*. */
+OutMessage DeviceChooserReply(uint32_t aViewId, uint32_t aRequestId,
+                              uint32_t aAction, uint32_t aOptionId);
+
 constexpr uint32_t kLayerMain = 0;
 constexpr uint32_t kLayerPopup = 1;
 constexpr uint32_t kLayerCount = 2;
@@ -125,6 +129,7 @@ struct InMessage {
     ImeRange,
     ContextMenu,
     ContextMenuClosed,
+    DeviceChooser,
   };
 
   Kind mKind = Kind::Unknown;
@@ -206,6 +211,10 @@ struct InMessage {
   nsString mMisspelledWord;
   nsTArray<nsString> mSuggestions;
 
+  // DeviceChooser: the DEVICE_CHOOSER_* type and its undecoded body.
+  uint32_t mRawType = 0;
+  nsTArray<uint8_t> mRaw;
+
   // PopupRect, ImeRange (caret), ContextMenu (point)
   double mX = 0, mY = 0, mRectWidth = 0, mRectHeight = 0;
 };
@@ -227,6 +236,7 @@ uint32_t ProtocolVersion();
 constexpr uint32_t kCapExternalBeginFrame = 1u << 0;  // BEGIN_FRAME
 constexpr uint32_t kCapSetFrameRate = 1u << 1;        // SET_FRAME_RATE
 constexpr uint32_t kCapDevTools = 1u << 4;  // DHANYA_CAP_DEVTOOLS
+constexpr uint32_t kCapDeviceChooser = 1u << 5;  // DHANYA_CAP_DEVICE_CHOOSER
 
 }  // namespace zen::cefhost
 

@@ -11,6 +11,7 @@ Program("dhanya-cef-host")
 
 SOURCES += [
     "DhanyaCefHost.cpp",
+    "HostDevices.cpp",
     "HostFrames.cpp",
     "HostKeys.cpp",
     "HostView.cpp",

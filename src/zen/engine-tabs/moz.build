@@ -5,6 +5,7 @@
 EXTRA_JS_MODULES.zen.enginetabs += [
     "ZenEngineBrowser.mjs",
     "ZenEngineContextMenu.sys.mjs",
+    "ZenEngineDeviceChooser.sys.mjs",
     "ZenEngineDevTools.sys.mjs",
     "ZenEngineHistory.sys.mjs",
     "ZenEngineManager.sys.mjs",
@@ -13,5 +14,6 @@ EXTRA_JS_MODULES.zen.enginetabs += [
 
 # Shipped next to the modules, so no jar include outside this folder is needed.
 FINAL_TARGET_FILES.modules.zen.enginetabs += [
+    "zen-engine-device-chooser.css",
     "zen-engine-tabs.css",
 ]

@@ -370,6 +370,23 @@ TEST(ZenCefHost, ContextMenuCodec)
   EXPECT_FALSE(cefhost::ContextMenuCommand(4, 9, "explode"_ns, ""_ns));
 }
 
+TEST(ZenCefHost, DeviceChooserCodec)
+{
+  auto reply = cefhost::DeviceChooserReply(4, 9, DHANYA_DC_REPLY_SELECT, 3);
+  DhanyaMsgHeader h;
+  DhanyaReader r;
+  ASSERT_TRUE(dhanya_reader_init(&r, reply.mData.Elements(),
+                                 reply.mData.Length(), &h));
+  EXPECT_EQ(h.type, 80u);  // the range in HOST_PROTOCOL.md
+  EXPECT_EQ(h.viewId, 4u);
+  DhanyaDeviceChooserReply d;
+  dhanya_read_struct(&r, &d, sizeof d);
+  EXPECT_FALSE(r.error);
+  EXPECT_EQ(d.requestId, 9u);
+  EXPECT_EQ(d.action, DHANYA_DC_REPLY_SELECT);
+  EXPECT_EQ(d.optionId, 3u);
+}
+
 TEST(ZenCefHost, DevToolsCodec)
 {
   auto show = cefhost::ShowDevTools(4, 12, 800, 300, 2.0, 40, 60.5);

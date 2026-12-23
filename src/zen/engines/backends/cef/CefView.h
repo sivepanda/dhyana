@@ -106,6 +106,8 @@ class CefView final : public nsIZenEngineView,
   void CancelTimers();
   /** Answers the open context menu request, if any, with Cancel. */
   void CancelContextMenu();
+  /** DEVICE_CHOOSER_* messages (CefDeviceChooser.cpp). */
+  void HandleDeviceChooser(const cefhost::InMessage& aMsg);
   /** The DevTools view, if it is still open. */
   CefView* LiveDevTools() const {
     return mDevTools && mDevTools->Alive() ? mDevTools.get() : nullptr;
@@ -162,6 +164,9 @@ class CefView final : public nsIZenEngineView,
   /** The context menu request not answered yet. The host keeps one per
    * view; a newer request replaces (and cancels) the older. */
   mozilla::Maybe<uint32_t> mMenuRequest;
+
+  /** The device chooser not answered yet (one per view). */
+  mozilla::Maybe<uint32_t> mChooserRequest;
 
   struct Stat {
     double mSum = 0, mMax = 0;

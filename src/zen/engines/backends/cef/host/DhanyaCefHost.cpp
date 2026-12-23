@@ -186,10 +186,11 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
                            uint32_t(gConfig.sharedTextureSupported),
                            uint32_t(getpid())};
     uint32_t capabilities = DHANYA_CAP_EXTERNAL_BEGIN_FRAME | DHANYA_CAP_SET_FRAME_RATE;
-#ifdef CEF_HAS_OSR_DEVTOOLS
-    // Stock CEF ignores windowless info for DevTools and opens a window.
+#if defined(CEF_HAS_OSR_DEVTOOLS)
+    // Stock CEF opens DevTools in a window of its own (cef-osr-devtools.diff).
     capabilities |= DHANYA_CAP_DEVTOOLS;
 #endif
+    if (kDeviceChoosersSupported) capabilities |= DHANYA_CAP_DEVICE_CHOOSER;
     Msg(DHANYA_MSG_HELLO_REPLY, 0)
         .Struct(reply)
         .Str(CEF_VERSION)
@@ -334,6 +335,11 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
       if (!r.error) view->ContextMenuCommand(c, arg);
       break;
     }
+    case DHANYA_MSG_DEVICE_CHOOSER_REPLY: {
+      auto c = ReadStruct<DhanyaDeviceChooserReply>(r);
+      if (!r.error) view->DeviceChooserReply(c);
+      break;
+    }
     default:
       Log(0, "unknown message type %#x", aHeader.type);
       break;
@@ -364,6 +370,11 @@ class HostApp final : public CefApp, public CefBrowserProcessHandler {
         // No display to probe: go straight to SwiftShader instead of a GPU
         // process that fails on X and restarts.
         aCommandLine->AppendSwitchWithValue("use-angle", "swiftshader");
+      }
+      if (kDeviceChoosersSupported) {
+        // Web Bluetooth is a stable Blink feature everywhere but Linux.
+        aCommandLine->AppendSwitchWithValue("enable-blink-features",
+                                            "WebBluetooth");
       }
     }
   }

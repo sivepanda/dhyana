@@ -231,6 +231,41 @@ it answers any `ShowDevTools` with `ViewClosed(devtoolsViewId)`.
   same, and Gecko-chosen ids can't collide with Gecko's own. The range keeps
   0x140–0x14F for later.
 
+## Device choosers
+
+WebUSB, WebHID, Web Serial and Web Bluetooth pickers. Chromium enumerates and
+filters the devices and stores the grants; Gecko only draws the list and
+answers. Ids: Gecko → host 80 `DeviceChooserReply`; host → Gecko 0x150
+`DeviceChooserShow`, 0x151 `DeviceChooserUpdate`, 0x152 `DeviceChooserClose`.
+
+It needs a CEF built with `patches/cef-device-chooser.diff`. The host then
+sets `DHANYA_CAP_DEVICE_CHOOSER` (bit 5) in `HelloReply`. With a stock CEF
+the bit is off, none of these messages are sent, and `requestDevice()` rejects
+as if the user had cancelled.
+
+| type | body |
+|---|---|
+| `DeviceChooserShow` | requestId, kind (`DHANYA_DC_KIND_*`), state bits, optionCount, the requesting frame's origin, then per option: id, signal (0–4, -1 none), flags (paired, connected), name |
+| `DeviceChooserUpdate` | requestId, op (add, remove, change, state), state bits, option; the name follows for add and change |
+| `DeviceChooserClose` | requestId: Chromium dropped the chooser (navigation, frame gone, view closed, or a newer chooser) |
+| `DeviceChooserReply` | requestId, action (select, cancel, rescan), optionId |
+
+- **One per view.** A newer chooser replaces the open one, which gets
+  `DeviceChooserClose` first.
+- **Option ids are stable** for the chooser's life, unlike Chromium's list
+  indices. Selecting a device that has just gone cancels; it can't pick
+  its neighbour.
+- **Exactly one answer.** Select or cancel ends the chooser; later replies are
+  ignored. Rescan keeps it open.
+- **State bits:** the Bluetooth adapter is off, scanning, and initialized (the
+  first enumeration finished; an empty list before that means "looking").
+- **`BLUETOOTH_SCAN`** (`requestLEScan()`) is an allow/block prompt. Its options
+  only inform; select allows and cancel blocks.
+- **Limits:** at most `DHANYA_DC_MAX_INITIAL` options in Show, the rest follow
+  as add updates. Names are cut to `DHANYA_DC_MAX_NAME` bytes.
+- **Untrusted text.** Device names come from the devices: show them as plain
+  text only.
+
 ## Other host policy
 
 - `file://` navigations are refused (spec, Security).

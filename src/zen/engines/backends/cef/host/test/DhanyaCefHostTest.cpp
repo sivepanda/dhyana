@@ -230,6 +230,15 @@ struct ViewState {
   int fences = 0, fencesSignaled = 0, framesWithoutFence = 0;
 };
 
+// A device chooser, kept up to date from DEVICE_CHOOSER_UPDATE.
+struct Chooser {
+  uint32_t viewId = 0;
+  DhanyaDeviceChooserShow m = {};
+  std::string origin;
+  std::map<uint32_t, std::string> options;  // id -> name
+  bool closed = false;
+};
+
 struct ContextMenu {
   uint32_t viewId;
   DhanyaContextMenu m;
@@ -427,6 +436,7 @@ class Client {
   uint32_t mCaps = 0;
   std::vector<ContextMenu> mMenus;
   std::vector<uint32_t> mMenusClosed;
+  std::vector<Chooser> mChoosers;
   bool mHello = false;
   bool mShared = false;
   std::string mCefVersion;
@@ -595,6 +605,46 @@ class Client {
         dhanya_read_struct(&r, &cc, sizeof cc);
         Say("view %u context menu %u closed by the host", h.viewId, cc.requestId);
         mMenusClosed.push_back(cc.requestId);
+        break;
+      }
+      case DHANYA_MSG_DEVICE_CHOOSER_SHOW: {
+        Chooser dc;
+        dc.viewId = h.viewId;
+        dhanya_read_struct(&r, &dc.m, sizeof dc.m);
+        dc.origin = Str(r);
+        for (uint32_t i = 0; i < dc.m.optionCount && !r.error; ++i) {
+          DhanyaDeviceOption o;
+          dhanya_read_struct(&r, &o, sizeof o);
+          dc.options[o.id] = Str(r);
+        }
+        if (r.error) Check(false, "well-formed DeviceChooserShow");
+        Say("view %u device chooser %u kind %u for %s, %zu option(s)", h.viewId,
+            dc.m.requestId, dc.m.kind, dc.origin.c_str(), dc.options.size());
+        mChoosers.push_back(std::move(dc));
+        break;
+      }
+      case DHANYA_MSG_DEVICE_CHOOSER_UPDATE: {
+        DhanyaDeviceChooserUpdate u;
+        dhanya_read_struct(&r, &u, sizeof u);
+        std::string name;
+        bool named = u.op == DHANYA_DC_UPDATE_ADD || u.op == DHANYA_DC_UPDATE_CHANGE;
+        if (named) name = Str(r);
+        if (r.error || mChoosers.empty() || mChoosers.back().m.requestId != u.requestId) {
+          Check(false, "DeviceChooserUpdate is well-formed and for the open chooser");
+          break;
+        }
+        Chooser& dc = mChoosers.back();
+        if (named) dc.options[u.option.id] = name;
+        if (u.op == DHANYA_DC_UPDATE_REMOVE) dc.options.erase(u.option.id);
+        if (u.op == DHANYA_DC_UPDATE_STATE) dc.m.state = u.state;
+        break;
+      }
+      case DHANYA_MSG_DEVICE_CHOOSER_CLOSE: {
+        DhanyaDeviceChooserClose cl;
+        dhanya_read_struct(&r, &cl, sizeof cl);
+        for (Chooser& dc : mChoosers) {
+          if (dc.m.requestId == cl.requestId) dc.closed = true;
+        }
         break;
       }
       case DHANYA_MSG_NEW_WINDOW_REQUEST: {
@@ -933,6 +983,26 @@ const char kAnimatedPage[] = R"(<!doctype html><html><head><title>animated</titl
 @keyframes m{from{transform:translateX(0)}to{transform:translateX(600px)}}</style></head>
 <body><div id=b></div></body></html>)";
 
+// A click asks for a device of the API named in the fragment; the title says
+// how it went. It never opens a device.
+const char kDevicesPage[] = R"(<!doctype html><html><head><title>devices</title></head>
+<body style="height:600px"><script>
+const ask = {
+  usb: () => navigator.usb.requestDevice({ filters: [] }).then(d => d.productName || "?"),
+  hid: () => navigator.hid.requestDevice({ filters: [] })
+    .then(l => l.length ? l[0].productName || "?" : Promise.reject({ name: "NotFoundError" })),
+  serial: () => navigator.serial.requestPort().then(() => "port"),
+  bluetooth: () => navigator.bluetooth.requestDevice({ acceptAllDevices: true })
+    .then(d => d.name || "?"),
+};
+onclick = async () => {
+  const api = location.hash.slice(1);
+  try { document.title = `ok:${api}:${await ask[api]()}`; }
+  catch (e) { document.title = `err:${api}:${e.name}`; }
+};
+document.title = "devices-ready";
+</script></body></html>)";
+
 // A tiny HTTP server on 127.0.0.1 for the test pages: renderer-initiated
 // navigations (fragments, window.open) need a real origin, not data:.
 class PageServer {
@@ -1043,6 +1113,7 @@ int main(int argc, char* argv[]) {
                           {"/cookie.html", kCookiePage},
                           {"/menu.html", kMenuPage},
                           {"/target.html", kTargetPage},
+                          {"/devices.html", kDevicesPage},
                           {"/favicon.ico", ""}}),
              "local page server")) {
     return 1;
@@ -1581,6 +1652,110 @@ int main(int argc, char* argv[]) {
     c.Send(DHANYA_MSG_CLOSE_VIEW, E);
     c.Drain(0.5);
     Check(!c.mEof, "host ignores BEGIN_FRAME without the flag and unknown types");
+  }
+
+  // 7e. Device choosers, with whatever devices this machine has.
+  if (!(c.mCaps & DHANYA_CAP_DEVICE_CHOOSER)) {
+    Say("this CEF has no device choosers (stock build); skipping them");
+  } else {
+    struct Api {
+      const char* name;
+      uint32_t kind;
+    } apis[] = {{"usb", DHANYA_DC_KIND_USB},
+                {"hid", DHANYA_DC_KIND_HID},
+                {"serial", DHANYA_DC_KIND_SERIAL},
+                {"bluetooth", DHANYA_DC_KIND_BLUETOOTH}};
+    const uint32_t W = 60;
+    c.CreateView(W, "about:blank", 800, 600, 1.0, 0, DHANYA_CONTEXT_PRIVATE, useShared);
+    c.WaitFor([&] { return c.View(W).created; }, 10, "device view");
+    auto reply = [&](uint32_t aRequest, uint32_t aAction, uint32_t aOption) {
+      c.SendStruct(DHANYA_MSG_DEVICE_CHOOSER_REPLY, W,
+                   DhanyaDeviceChooserReply{aRequest, aAction, aOption});
+    };
+    auto load = [&](const std::string& aApi) {
+      // Through another page, so that a new fragment is a new document.
+      c.SendStr(DHANYA_MSG_LOAD_URI, W, "about:blank");
+      c.WaitFor([&] { return Contains(c.View(W).url, "about:blank"); }, 10, "blank page");
+      c.SendStr(DHANYA_MSG_LOAD_URI, W, pages.Url("/devices.html") + "#" + aApi);
+      c.WaitFor([&] { return c.View(W).title == "devices-ready"; }, 20, "devices page");
+    };
+    // Clicks until a chooser shows (early input is dropped). Null if none does.
+    auto open = [&]() -> Chooser* {
+      size_t before = c.mChoosers.size();
+      for (int i = 0; i < 6; ++i) {
+        c.Click(W, 100, 100);
+        if (c.WaitFor(
+                [&] {
+                  return c.mChoosers.size() > before ||
+                         c.View(W).title.rfind("err:", 0) == 0;
+                },
+                5, "device chooser")) {
+          break;
+        }
+      }
+      return c.mChoosers.size() > before ? &c.mChoosers.back() : nullptr;
+    };
+    for (const Api& api : apis) {
+      load(api.name);
+      Chooser* dc = open();
+      if (!Check(dc != nullptr, "%s: the page's request shows a chooser (title \"%s\")",
+                 api.name, c.View(W).title.c_str())) {
+        continue;
+      }
+      uint32_t request = dc->m.requestId;
+      Check(dc->viewId == W && dc->m.kind == api.kind, "  ... of its kind (%u)", dc->m.kind);
+      Check(Contains(dc->origin, "http://127.0.0.1:"), "  ... with its origin (%s)",
+            dc->origin.c_str());
+      c.WaitFor([&] { return !c.mChoosers.back().options.empty(); }, 2, "a device");
+      auto options = c.mChoosers.back().options;
+      for (auto& o : options) Say("    %s option %u: %s", api.name, o.first, o.second.c_str());
+      // Serial ports exist without Bluetooth, so its adapter may be off.
+      if (!options.empty() && api.kind != DHANYA_DC_KIND_SERIAL) {
+        Check(!(c.mChoosers.back().m.state & DHANYA_DC_STATE_ADAPTER_OFF),
+              "  devices are listed, so the adapter is not reported off");
+      }
+
+      // An id that doesn't exist must not grant a neighbour.
+      std::string error = std::string("err:") + api.name + ":NotFoundError";
+      reply(request, DHANYA_DC_REPLY_SELECT, 0xFFFFFF);
+      CHECK_AFTER(c.WaitFor([&] { return c.View(W).title == error; }, 5, "rejection"),
+                  "  selecting an unknown device rejects (\"%s\")", c.View(W).title.c_str());
+
+      load(api.name);
+      dc = open();
+      if (!Check(dc != nullptr, "  the chooser shows again")) continue;
+      reply(dc->m.requestId, DHANYA_DC_REPLY_CANCEL, 0);
+      CHECK_AFTER(c.WaitFor([&] { return c.View(W).title == error; }, 5, "cancel"),
+                  "  cancel rejects (\"%s\")", c.View(W).title.c_str());
+
+      // Bluetooth pairing depends on what is nearby: not selected here.
+      if (options.empty() || api.kind == DHANYA_DC_KIND_BLUETOOTH) {
+        Say("  %s: nothing selected here", api.name);
+        continue;
+      }
+      load(api.name);
+      dc = open();
+      if (!Check(dc != nullptr, "  the chooser shows a third time")) continue;
+      c.WaitFor([&] { return !c.mChoosers.back().options.empty(); }, 5, "a device");
+      if (c.mChoosers.back().options.empty()) continue;
+      reply(c.mChoosers.back().m.requestId, DHANYA_DC_REPLY_SELECT,
+            c.mChoosers.back().options.begin()->first);
+      std::string ok = std::string("ok:") + api.name + ":";
+      CHECK_AFTER(c.WaitFor([&] { return c.View(W).title.rfind(ok, 0) == 0; }, 5, "grant"),
+                  "  selecting \"%s\" resolves (\"%s\")",
+                  c.mChoosers.back().options.begin()->second.c_str(),
+                  c.View(W).title.c_str());
+    }
+    // Navigating away drops the chooser.
+    load("usb");
+    if (Chooser* dc = open()) {
+      (void)dc;
+      c.SendStr(DHANYA_MSG_LOAD_URI, W, pages.Url("/target.html"));
+      CHECK_AFTER(c.WaitFor([&] { return c.mChoosers.back().closed; }, 10, "chooser closed"),
+                  "navigating sends DeviceChooserClose");
+    }
+    c.Send(DHANYA_MSG_CLOSE_VIEW, W);
+    c.Drain(0.3);
   }
 
   // 8. New windows: window.open keeps its opener.

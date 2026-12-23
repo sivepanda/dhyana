@@ -116,6 +116,11 @@ class Reader {
   }
 
   bool Failed() const { return mR.error; }
+  /** The rest of the body, unread. */
+  void Rest(nsTArray<uint8_t>& aOut) {
+    aOut.AppendElements(mR.p + mR.pos, mR.len - mR.pos);
+    mR.pos = mR.len;
+  }
   uint32_t Remaining() const { return mR.len - mR.pos; }
 
  private:
@@ -144,6 +149,7 @@ uint32_t ProtocolVersion() { return DHANYA_HOST_PROTOCOL_VERSION; }
 static_assert(kCapDevTools == DHANYA_CAP_DEVTOOLS);
 static_assert(kCapExternalBeginFrame == DHANYA_CAP_EXTERNAL_BEGIN_FRAME);
 static_assert(kCapSetFrameRate == DHANYA_CAP_SET_FRAME_RATE);
+static_assert(kCapDeviceChooser == DHANYA_CAP_DEVICE_CHOOSER);
 
 bool IsSupportedShmFormat(uint32_t aFormat) {
   return aFormat == DHANYA_FORMAT_BGRA8;
@@ -380,6 +386,12 @@ Maybe<OutMessage> ContextMenuCommand(uint32_t aViewId, uint32_t aRequestId,
   return Nothing();
 }
 
+OutMessage DeviceChooserReply(uint32_t aViewId, uint32_t aRequestId,
+                              uint32_t aAction, uint32_t aOptionId) {
+  DhanyaDeviceChooserReply body{aRequestId, aAction, aOptionId};
+  return Writer(DHANYA_MSG_DEVICE_CHOOSER_REPLY, aViewId).Struct(body).Finish();
+}
+
 bool Decode(const uint8_t* aData, size_t aLength,
             nsTArray<UniqueFileHandle>&& aFds, InMessage& aOut) {
   using Kind = InMessage::Kind;
@@ -513,6 +525,14 @@ bool Decode(const uint8_t* aData, size_t aLength,
       }
       break;
     }
+    case DHANYA_MSG_DEVICE_CHOOSER_SHOW:
+    case DHANYA_MSG_DEVICE_CHOOSER_UPDATE:
+    case DHANYA_MSG_DEVICE_CHOOSER_CLOSE:
+      // Decoded by CefDeviceChooser.cpp.
+      aOut.mKind = Kind::DeviceChooser;
+      aOut.mRawType = h.type;
+      r.Rest(aOut.mRaw);
+      break;
     case DHANYA_MSG_CONTEXT_MENU_CLOSED:
       aOut.mKind = Kind::ContextMenuClosed;
       aOut.mRequestId = r.Struct<DhanyaContextMenuClosed>().requestId;

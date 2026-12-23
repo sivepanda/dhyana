@@ -1024,6 +1024,9 @@ void CefView::HandleMessage(cefhost::InMessage& aMsg) {
     case Kind::ContextMenu:
       HandleContextMenu(aMsg);
       break;
+    case Kind::DeviceChooser:
+      HandleDeviceChooser(aMsg);
+      break;
     case Kind::ContextMenuClosed:
       VIEW_LOG("view %u: host closed context menu %u", mId, aMsg.mRequestId);
       if (mMenuRequest == mozilla::Some(aMsg.mRequestId)) {

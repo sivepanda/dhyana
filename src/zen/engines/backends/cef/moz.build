@@ -40,6 +40,7 @@ EXPORTS.mozilla.zen += [
 
 SOURCES += [
     "CefBackend.cpp",
+    "CefDeviceChooser.cpp",
     "CefDmabuf.cpp",
     "CefFrameChecks.cpp",
     "CefHost.cpp",

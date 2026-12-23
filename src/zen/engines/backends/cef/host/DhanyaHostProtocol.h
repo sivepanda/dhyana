@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /*
- * dhanya-cef-host <-> Gecko wire protocol, v1. See ../HOST_PROTOCOL.md.
+ * dhanya-cef-host <-> Gecko wire protocol, v2. See ../HOST_PROTOCOL.md.
  *
  * Included by both sides (libxul's CefBackend and dhanya-cef-host), so this
  * file holds plain C types and constants only: nothing from Mozilla or CEF.
@@ -97,6 +97,9 @@ typedef enum DhanyaMsgType {
   DHANYA_MSG_SHOW_DEVTOOLS = 64,
   DHANYA_MSG_CLOSE_DEVTOOLS = 65,
 
+  /* Gecko -> host, device pickers (80-95) */
+  DHANYA_MSG_DEVICE_CHOOSER_REPLY = 80,
+
   /* host -> Gecko */
   DHANYA_MSG_HELLO_REPLY = 0x100,
   DHANYA_MSG_VIEW_CREATED = 0x101,
@@ -122,7 +125,12 @@ typedef enum DhanyaMsgType {
   DHANYA_MSG_IME_RANGE = 0x115,
   DHANYA_MSG_VIEW_CLOSED = 0x116,
   DHANYA_MSG_CONTEXT_MENU = 0x117,
-  DHANYA_MSG_CONTEXT_MENU_CLOSED = 0x118
+  DHANYA_MSG_CONTEXT_MENU_CLOSED = 0x118,
+
+  /* host -> Gecko, device pickers (0x150-0x15F) */
+  DHANYA_MSG_DEVICE_CHOOSER_SHOW = 0x150,
+  DHANYA_MSG_DEVICE_CHOOSER_UPDATE = 0x151,
+  DHANYA_MSG_DEVICE_CHOOSER_CLOSE = 0x152
 } DhanyaMsgType;
 
 /* nsIZenEngineView constants. */
@@ -392,6 +400,7 @@ typedef struct DhanyaHelloReply {
 #define DHANYA_CAP_EXTERNAL_BEGIN_FRAME (1u << 0) /* BEGIN_FRAME, viewFlags */
 #define DHANYA_CAP_SET_FRAME_RATE (1u << 1)       /* SET_FRAME_RATE */
 #define DHANYA_CAP_DEVTOOLS (1u << 4) /* SHOW_DEVTOOLS, CLOSE_DEVTOOLS */
+#define DHANYA_CAP_DEVICE_CHOOSER (1u << 5) /* DEVICE_CHOOSER_* */
 
 /* VIEW_CREATED: no body. */
 
@@ -643,6 +652,90 @@ typedef struct DhanyaContextMenuClosed {
   uint32_t requestId;
 } DhanyaContextMenuClosed;
 
+/* ------------------------------------------------------------------ */
+/* Device choosers (v2)                                                */
+/* ------------------------------------------------------------------ */
+
+/* DhanyaDeviceChooserShow.kind */
+#define DHANYA_DC_KIND_USB 0u
+#define DHANYA_DC_KIND_HID 1u
+#define DHANYA_DC_KIND_SERIAL 2u
+#define DHANYA_DC_KIND_BLUETOOTH 3u
+#define DHANYA_DC_KIND_BLUETOOTH_SCAN 4u /* allow/block; options informative */
+#define DHANYA_DC_KIND_OTHER 5u
+
+/* DhanyaDeviceOption.flags */
+#define DHANYA_DC_OPTION_PAIRED 1u
+#define DHANYA_DC_OPTION_CONNECTED 2u
+
+/* Option names are cut to this many bytes (UTF-8 boundary). */
+#define DHANYA_DC_MAX_NAME 256u
+/* SHOW carries at most this many options; the rest follow as ADD updates. */
+#define DHANYA_DC_MAX_INITIAL 64u
+
+/* One chooser option. Followed on the wire by its name string. */
+typedef struct DhanyaDeviceOption {
+  uint32_t id;     /* stable for the chooser's life; never 0 */
+  int32_t signal;  /* Bluetooth signal level 0..4, -1 = none */
+  uint32_t flags;  /* DHANYA_DC_OPTION_* */
+} DhanyaDeviceOption;
+
+/* DhanyaDeviceChooserShow.state, DHANYA_DC_UPDATE_STATE value */
+#define DHANYA_DC_STATE_ADAPTER_OFF 1u /* Bluetooth adapter is off */
+#define DHANYA_DC_STATE_SCANNING 2u    /* scanning for devices */
+#define DHANYA_DC_STATE_INITIALIZED 4u /* first enumeration finished */
+
+/*
+ * DEVICE_CHOOSER_SHOW: a page called requestDevice()/requestPort() (or
+ * Bluetooth requestLEScan()). Strings: origin (of the requesting frame),
+ * then `optionCount` times DhanyaDeviceOption + name. Gecko shows its picker
+ * and answers DEVICE_CHOOSER_REPLY exactly once, unless the host sends
+ * DEVICE_CHOOSER_CLOSE first. A view has at most one chooser at a time.
+ */
+typedef struct DhanyaDeviceChooserShow {
+  uint32_t requestId;
+  uint32_t kind;  /* DHANYA_DC_KIND_* */
+  uint32_t state; /* DHANYA_DC_STATE_* */
+  uint32_t optionCount;
+} DhanyaDeviceChooserShow;
+
+/* DhanyaDeviceChooserUpdate.op */
+#define DHANYA_DC_UPDATE_ADD 0u    /* option appended; name follows */
+#define DHANYA_DC_UPDATE_REMOVE 1u /* option.id is gone */
+#define DHANYA_DC_UPDATE_CHANGE 2u /* option.id changed; name follows */
+#define DHANYA_DC_UPDATE_STATE 3u  /* state = new DHANYA_DC_STATE_* bits */
+
+/* DEVICE_CHOOSER_UPDATE. Strings: name, for ADD and CHANGE. */
+typedef struct DhanyaDeviceChooserUpdate {
+  uint32_t requestId;
+  uint32_t op;    /* DHANYA_DC_UPDATE_* */
+  uint32_t state; /* STATE only */
+  DhanyaDeviceOption option; /* ADD, REMOVE, CHANGE */
+} DhanyaDeviceChooserUpdate;
+
+/* DEVICE_CHOOSER_CLOSE: the host dropped the chooser (the frame navigated
+ * or went away, the view closed). Gecko hides its picker; no reply. */
+typedef struct DhanyaDeviceChooserClose {
+  uint32_t requestId;
+} DhanyaDeviceChooserClose;
+
+/* DhanyaDeviceChooserReply.action */
+#define DHANYA_DC_REPLY_SELECT 0u /* grant optionId (ignored for BLUETOOTH_SCAN:
+                                     allow) */
+#define DHANYA_DC_REPLY_CANCEL 1u /* grant nothing (BLUETOOTH_SCAN: block) */
+#define DHANYA_DC_REPLY_RESCAN 2u /* scan again; the chooser stays open */
+
+/*
+ * DEVICE_CHOOSER_REPLY, Gecko -> host. SELECT and CANCEL end the chooser; a
+ * SELECT whose option is gone cancels. Replies for an unknown or ended
+ * requestId are ignored.
+ */
+typedef struct DhanyaDeviceChooserReply {
+  uint32_t requestId;
+  uint32_t action; /* DHANYA_DC_REPLY_* */
+  uint32_t optionId;
+} DhanyaDeviceChooserReply;
+
 #pragma pack(pop)
 
 #ifdef __cplusplus
@@ -664,6 +757,10 @@ DHANYA_STATIC_ASSERT(sizeof(DhanyaFrameDmabufSetup) == 72, "FrameDmabufSetup");
 DHANYA_STATIC_ASSERT(sizeof(DhanyaImeRange) == 40, "ImeRange");
 DHANYA_STATIC_ASSERT(sizeof(DhanyaContextMenuCommand) == 8, "ContextMenuCommand");
 DHANYA_STATIC_ASSERT(sizeof(DhanyaContextMenu) == 52, "ContextMenu");
+DHANYA_STATIC_ASSERT(sizeof(DhanyaDeviceOption) == 12, "DeviceOption");
+DHANYA_STATIC_ASSERT(sizeof(DhanyaDeviceChooserShow) == 16, "DeviceChooserShow");
+DHANYA_STATIC_ASSERT(sizeof(DhanyaDeviceChooserUpdate) == 24, "DeviceChooserUpdate");
+DHANYA_STATIC_ASSERT(sizeof(DhanyaDeviceChooserReply) == 12, "DeviceChooserReply");
 DHANYA_STATIC_ASSERT(sizeof(DhanyaShowDevTools) == 52, "ShowDevTools");
 #undef DHANYA_STATIC_ASSERT
 

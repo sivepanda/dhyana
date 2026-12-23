@@ -11,6 +11,7 @@
 #include <string>
 
 #include "DhanyaHostProtocol.h"
+#include "HostDevices.h"
 #include "HostFrames.h"
 #include "include/cef_client.h"
 #include "include/cef_request_context.h"
@@ -36,7 +37,8 @@ class HostView final : public CefClient,
                        public CefRequestHandler,
                        public CefContextMenuHandler,
                        public CefDialogHandler,
-                       public CefJSDialogHandler {
+                       public CefJSDialogHandler,
+                       public CefPermissionHandler {
  public:
   // aViewId 0: a new window waiting for Gecko's NEW_WINDOW_REPLY.
   HostView(uint32_t aViewId, const ViewParams& aParams);
@@ -66,6 +68,9 @@ class HostView final : public CefClient,
   void FrameAck(const DhanyaFrameAck& aAck);
   void ContextMenuCommand(const DhanyaContextMenuCommand& aCmd,
                           const std::string& aArg);
+  void DeviceChooserReply(const DhanyaDeviceChooserReply& aReply) {
+    mChooser.Reply(aReply);
+  }
   void ShowDevTools(const DhanyaShowDevTools& aMsg);
   void CloseDevTools();
 
@@ -85,6 +90,9 @@ class HostView final : public CefClient,
   }
   CefRefPtr<CefDialogHandler> GetDialogHandler() override { return this; }
   CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
+  CefRefPtr<CefPermissionHandler> GetPermissionHandler() override {
+    return this;
+  }
 
   // CefRenderHandler
   void GetViewRect(CefRefPtr<CefBrowser>, CefRect& aRect) override;
@@ -167,6 +175,15 @@ class HostView final : public CefClient,
                   const CefString&, const CefString&,
                   CefRefPtr<CefJSDialogCallback> aCallback,
                   bool& aSuppress) override;
+#if defined(CEF_HAS_DEVICE_CHOOSER)
+  // CefPermissionHandler: Gecko draws the device picker (HostDevices.h).
+  // Other permission requests keep CEF's defaults.
+  bool OnShowDeviceChooser(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                           cef_device_chooser_type_t aType,
+                           const CefString& aOrigin,
+                           CefRefPtr<CefDeviceChooser> aChooser) override;
+#endif
+
   bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser>, const CefString&, bool,
                             CefRefPtr<CefJSDialogCallback> aCallback) override;
 
@@ -237,6 +254,7 @@ class HostView final : public CefClient,
   CefRefPtr<CefFrame> mMenuFrame;
   std::string mMenuMisspelled;
   std::string mMenuPageUrl;
+  DeviceChooserSlot mChooser;
 
   IMPLEMENT_REFCOUNTING(HostView);
 };
