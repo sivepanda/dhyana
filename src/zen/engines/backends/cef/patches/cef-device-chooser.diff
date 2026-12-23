@@ -1,0 +1,827 @@
+diff --git a/BUILD.gn b/BUILD.gn
+index 4d5ed330a68f6ff79f4a482755f732fbd533a872..c6e0f38f0562caeb507de005e108faf93948c668 100644
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -637,6 +637,8 @@ source_set("libcef_static") {
+     "libcef/browser/context_menu_params_impl.h",
+     "libcef/browser/crashpad_runner.cc",
+     "libcef/browser/crashpad_runner.h",
++    "libcef/browser/device_chooser.cc",
++    "libcef/browser/device_chooser.h",
+     "libcef/browser/devtools/devtools_controller.cc",
+     "libcef/browser/devtools/devtools_controller.h",
+     "libcef/browser/devtools/devtools_protocol_manager.cc",
+diff --git a/include/cef_permission_handler.h b/include/cef_permission_handler.h
+index 7b314f00693185a59646f0948d7218e3496f48be..4d0ebeac0ffb81e070087d7535ca1c3df9e3e177 100644
+--- a/include/cef_permission_handler.h
++++ b/include/cef_permission_handler.h
+@@ -79,6 +79,143 @@ class CefPermissionPromptCallback : public virtual CefBaseRefCounted {
+   virtual void Continue(cef_permission_request_result_t result) = 0;
+ };
+ 
++#if CEF_API_ADDED(CEF_EXPERIMENTAL)
++///
++/// Implement this interface to observe a device chooser passed to
++/// CefPermissionHandler::OnShowDeviceChooser. Option indices match
++/// CefDeviceChooser::GetOption*. The methods of this class will be called on
++/// the browser process UI thread.
++///
++/*--cef(source=client,added=experimental)--*/
++class CefDeviceChooserObserver : public virtual CefBaseRefCounted {
++ public:
++  ///
++  /// The initial list of options is available.
++  ///
++  /*--cef()--*/
++  virtual void OnOptionsInitialized() {}
++
++  ///
++  /// An option was appended at |index| (always the last index).
++  ///
++  /*--cef()--*/
++  virtual void OnOptionAdded(size_t index) {}
++
++  ///
++  /// The option at |index| was removed and later options moved down by one.
++  ///
++  /*--cef()--*/
++  virtual void OnOptionRemoved(size_t index) {}
++
++  ///
++  /// The option at |index| changed (name, paired, connected or signal).
++  ///
++  /*--cef()--*/
++  virtual void OnOptionUpdated(size_t index) {}
++
++  ///
++  /// The device adapter (Bluetooth) was turned on or off.
++  ///
++  /*--cef()--*/
++  virtual void OnAdapterEnabledChanged(bool enabled) {}
++
++  ///
++  /// Scanning for devices started or stopped.
++  ///
++  /*--cef()--*/
++  virtual void OnRefreshStateChanged(bool refreshing) {}
++
++  ///
++  /// The chooser was closed without an answer from the client, for example
++  /// because the requesting frame navigated or was destroyed. The chooser is
++  /// invalid after this call.
++  ///
++  /*--cef()--*/
++  virtual void OnClosed() {}
++};
++
++///
++/// A device chooser (WebUSB, WebHID, Web Serial, Web Bluetooth) shown by the
++/// client. Device enumeration, filtering and permission storage stay in
++/// Chromium; the client only presents the options and answers once with
++/// Select() or Cancel(). The methods of this class must be called on the
++/// browser process UI thread.
++///
++/*--cef(source=library,added=experimental)--*/
++class CefDeviceChooser : public virtual CefBaseRefCounted {
++ public:
++  ///
++  /// Returns false after the chooser was answered or closed.
++  ///
++  /*--cef()--*/
++  virtual bool IsValid() = 0;
++
++  ///
++  /// Set the observer that receives option and state changes. Pass nullptr
++  /// to remove it.
++  ///
++  /*--cef(optional_param=observer)--*/
++  virtual void SetObserver(CefRefPtr<CefDeviceChooserObserver> observer) = 0;
++
++  ///
++  /// Returns the number of options.
++  ///
++  /*--cef()--*/
++  virtual size_t GetOptionCount() = 0;
++
++  ///
++  /// Returns the display name of the option at |index|.
++  ///
++  /*--cef()--*/
++  virtual CefString GetOptionName(size_t index) = 0;
++
++  ///
++  /// Returns the signal strength level (0 to 4) of the option at |index|, or
++  /// -1 if the chooser has none (only Bluetooth reports one).
++  ///
++  /*--cef()--*/
++  virtual int GetOptionSignalStrength(size_t index) = 0;
++
++  ///
++  /// Returns true if the device at |index| is paired.
++  ///
++  /*--cef()--*/
++  virtual bool IsOptionPaired(size_t index) = 0;
++
++  ///
++  /// Returns true if the device at |index| is connected.
++  ///
++  /*--cef()--*/
++  virtual bool IsOptionConnected(size_t index) = 0;
++
++  ///
++  /// Returns false if the device adapter (Bluetooth) is off.
++  ///
++  /*--cef()--*/
++  virtual bool IsAdapterEnabled() = 0;
++
++  ///
++  /// Grant the page access to the device at |index| and close the chooser.
++  /// For CEF_DEVICE_CHOOSER_TYPE_BLUETOOTH_SCANNING |index| is ignored and
++  /// scanning is allowed.
++  ///
++  /*--cef()--*/
++  virtual void Select(size_t index) = 0;
++
++  ///
++  /// Close the chooser without granting anything.
++  ///
++  /*--cef()--*/
++  virtual void Cancel() = 0;
++
++  ///
++  /// Scan for devices again (Bluetooth).
++  ///
++  /*--cef()--*/
++  virtual void Refresh() = 0;
++};
++#endif
++
+ ///
+ /// Implement this interface to handle events related to permission requests.
+ /// The methods of this class will be called on the browser process UI thread.
+@@ -144,6 +281,27 @@ class CefPermissionHandler : public virtual CefBaseRefCounted {
+       CefRefPtr<CefBrowser> browser,
+       uint64_t prompt_id,
+       cef_permission_request_result_t result) {}
++
++#if CEF_API_ADDED(CEF_EXPERIMENTAL)
++  ///
++  /// Called when a page requests a device chooser: WebUSB, WebHID or Web
++  /// Bluetooth requestDevice(), Web Serial requestPort(), or Web Bluetooth
++  /// requestLEScan(). |frame| is the requesting frame and |requesting_origin|
++  /// its origin. Return true to show your own UI for |chooser|; call
++  /// CefDeviceChooser::SetObserver to follow option changes and answer once
++  /// with Select() or Cancel(), now or later. Return false for default
++  /// handling. With Chrome style, default handling shows the Chrome chooser
++  /// dialog. With Alloy style, default handling cancels the request.
++  ///
++  /*--cef(added=experimental)--*/
++  virtual bool OnShowDeviceChooser(CefRefPtr<CefBrowser> browser,
++                                   CefRefPtr<CefFrame> frame,
++                                   cef_device_chooser_type_t type,
++                                   const CefString& requesting_origin,
++                                   CefRefPtr<CefDeviceChooser> chooser) {
++    return false;
++  }
++#endif
+ };
+ 
+ #endif  // CEF_INCLUDE_CEF_PERMISSION_HANDLER_H_
+diff --git a/include/internal/cef_types.h b/include/internal/cef_types.h
+index 83fa672ecce33479e792806f457400b47f3467a8..b17e6ab88c49501b1182308496f8c81d9858f481 100644
+--- a/include/internal/cef_types.h
++++ b/include/internal/cef_types.h
+@@ -3957,6 +3957,52 @@ typedef enum {
+   CEF_PERMISSION_RESULT_NUM_VALUES,
+ } cef_permission_request_result_t;
+ 
++#if CEF_API_ADDED(CEF_EXPERIMENTAL)
++///
++/// Defined when CefPermissionHandler::OnShowDeviceChooser exists.
++///
++#define CEF_HAS_DEVICE_CHOOSER 1
++
++///
++/// Device chooser types passed to CefPermissionHandler::OnShowDeviceChooser.
++///
++typedef enum {
++  ///
++  /// WebUSB navigator.usb.requestDevice().
++  ///
++  CEF_DEVICE_CHOOSER_TYPE_USB,
++
++  ///
++  /// WebHID navigator.hid.requestDevice().
++  ///
++  CEF_DEVICE_CHOOSER_TYPE_HID,
++
++  ///
++  /// Web Serial navigator.serial.requestPort().
++  ///
++  CEF_DEVICE_CHOOSER_TYPE_SERIAL,
++
++  ///
++  /// Web Bluetooth navigator.bluetooth.requestDevice().
++  ///
++  CEF_DEVICE_CHOOSER_TYPE_BLUETOOTH,
++
++  ///
++  /// Web Bluetooth navigator.bluetooth.requestLEScan(). An allow/block
++  /// prompt: the options only list nearby devices and cannot be selected.
++  /// Select() allows, Cancel() blocks.
++  ///
++  CEF_DEVICE_CHOOSER_TYPE_BLUETOOTH_SCANNING,
++
++  ///
++  /// Another chooser.
++  ///
++  CEF_DEVICE_CHOOSER_TYPE_OTHER,
++
++  CEF_DEVICE_CHOOSER_TYPE_NUM_VALUES,
++} cef_device_chooser_type_t;
++#endif
++
+ ///
+ /// Certificate types supported by CefTestServer::CreateAndStart. The matching
+ /// certificate file must exist in the "net/data/ssl/certificates" directory.
+diff --git a/libcef/browser/chrome/chrome_browser_main_extra_parts_cef.cc b/libcef/browser/chrome/chrome_browser_main_extra_parts_cef.cc
+index 7c96eb6321f344d3230644c2a1f5a17c15f76c02..65b3a44730f46f133c63e0570e5455eb8d0595da 100644
+--- a/libcef/browser/chrome/chrome_browser_main_extra_parts_cef.cc
++++ b/libcef/browser/chrome/chrome_browser_main_extra_parts_cef.cc
+@@ -9,6 +9,7 @@
+ #include "cef/libcef/browser/chrome/chrome_context_menu_handler.h"
+ #include "cef/libcef/browser/chrome/chrome_startup_browser_creator.h"
+ #include "cef/libcef/browser/context.h"
++#include "cef/libcef/browser/device_chooser.h"
+ #include "cef/libcef/browser/file_dialog_runner.h"
+ #include "cef/libcef/browser/permission_prompt.h"
+ #include "cef/libcef/common/app_manager.h"
+@@ -85,6 +86,7 @@ void ChromeBrowserMainExtraPartsCef::PreMainMessageLoopRun() {
+   context_menu::RegisterCallbacks();
+   file_dialog_runner::RegisterFactory();
+   permission_prompt::RegisterCreateCallback();
++  device_chooser::RegisterShowCallback();
+ 
+ #if BUILDFLAG(IS_WIN)
+   const auto& settings = CefContext::Get()->settings();
+diff --git a/libcef/browser/device_chooser.cc b/libcef/browser/device_chooser.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..b4dd56964e47e1f4d21eaf8bf3cbd707a478c559
+--- /dev/null
++++ b/libcef/browser/device_chooser.cc
+@@ -0,0 +1,351 @@
++// Copyright 2026 The Chromium Embedded Framework Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be found
++// in the LICENSE file.
++
++#include "cef/libcef/browser/device_chooser.h"
++
++#include <memory>
++#include <string>
++#include <utility>
++
++#include "base/functional/bind.h"
++#include "base/functional/callback_helpers.h"
++#include "base/logging.h"
++#include "base/memory/weak_ptr.h"
++#include "base/strings/utf_string_conversions.h"
++#include "cef/include/cef_permission_handler.h"
++#include "cef/libcef/browser/browser_host_base.h"
++#include "cef/libcef/browser/thread_util.h"
++#include "chrome/browser/ui/dialogs/browser_dialogs.h"
++#include "components/permissions/chooser_controller.h"
++#include "content/public/browser/render_frame_host.h"
++#include "url/origin.h"
++
++namespace device_chooser {
++
++namespace {
++
++cef_device_chooser_type_t GetCefType(chrome::DeviceChooserType type) {
++  switch (type) {
++    case chrome::DeviceChooserType::kUsb:
++      return CEF_DEVICE_CHOOSER_TYPE_USB;
++    case chrome::DeviceChooserType::kHid:
++      return CEF_DEVICE_CHOOSER_TYPE_HID;
++    case chrome::DeviceChooserType::kSerial:
++      return CEF_DEVICE_CHOOSER_TYPE_SERIAL;
++    case chrome::DeviceChooserType::kBluetooth:
++      return CEF_DEVICE_CHOOSER_TYPE_BLUETOOTH;
++    case chrome::DeviceChooserType::kBluetoothScanning:
++      return CEF_DEVICE_CHOOSER_TYPE_BLUETOOTH_SCANNING;
++    case chrome::DeviceChooserType::kUnknown:
++      break;
++  }
++  return CEF_DEVICE_CHOOSER_TYPE_OTHER;
++}
++
++// Owns the ChooserController while the client shows it, on the UI thread.
++// Deletes itself once the client answers or Chromium closes the chooser (the
++// requesting frame navigated or went away).
++class ChooserState : public permissions::ChooserController::View {
++ public:
++  ChooserState(std::unique_ptr<permissions::ChooserController> controller,
++               cef_device_chooser_type_t type)
++      : controller_(std::move(controller)), type_(type) {
++    controller_->set_view(this);
++  }
++
++  ChooserState(const ChooserState&) = delete;
++  ChooserState& operator=(const ChooserState&) = delete;
++
++  ~ChooserState() override {
++    if (controller_) {
++      controller_->set_view(nullptr);
++    }
++  }
++
++  base::WeakPtr<ChooserState> GetWeakPtr() {
++    return weak_ptr_factory_.GetWeakPtr();
++  }
++
++  // Gives the controller back for default handling.
++  std::unique_ptr<permissions::ChooserController> TakeController() {
++    controller_->set_view(nullptr);
++    return std::move(controller_);
++  }
++
++  // The close closure handed to Chromium. Runs when the chooser's owner goes
++  // away, including after an answer; then |this| is already gone.
++  base::OnceClosure MakeCloseClosure() {
++    return base::BindOnce(&ChooserState::CloseFromChromium, GetWeakPtr());
++  }
++
++  void SetObserver(CefRefPtr<CefDeviceChooserObserver> observer) {
++    observer_ = observer;
++  }
++
++  permissions::ChooserController* controller() const {
++    return controller_.get();
++  }
++
++  // True while the controller is notifying the observer. An answer given
++  // then is posted, because the controller may not be destroyed mid-call.
++  bool notifying() const { return notifying_ > 0; }
++
++  // The client's answer. |name| is the option's name when the client chose
++  // it: a posted answer selects that device even if options moved, and
++  // cancels if it is gone, rather than picking a neighbour.
++  void Answer(bool select, size_t index, const std::u16string& name) {
++    if (finishing_) {
++      return;
++    }
++    finishing_ = true;
++    observer_ = nullptr;
++    const size_t count = controller_->NumOptions();
++    if (select && index < count && controller_->GetOption(index) != name) {
++      index = count;
++      for (size_t i = 0; i < count; ++i) {
++        if (controller_->GetOption(i) == name) {
++          index = i;
++          break;
++        }
++      }
++    }
++    if (select && type_ == CEF_DEVICE_CHOOSER_TYPE_BLUETOOTH_SCANNING) {
++      controller_->Select({});
++    } else if (select && index < count) {
++      controller_->Select({index});
++    } else {
++      controller_->Cancel();
++    }
++    delete this;
++  }
++
++  void Refresh() {
++    if (!finishing_) {
++      controller_->RefreshOptions();
++    }
++  }
++
++  // permissions::ChooserController::View:
++  void OnOptionsInitialized() override {
++    if (observer_) {
++      Notifying scope(this);
++      observer_->OnOptionsInitialized();
++    }
++  }
++  void OnOptionAdded(size_t index) override {
++    if (observer_) {
++      Notifying scope(this);
++      observer_->OnOptionAdded(index);
++    }
++  }
++  void OnOptionRemoved(size_t index) override {
++    if (observer_) {
++      Notifying scope(this);
++      observer_->OnOptionRemoved(index);
++    }
++  }
++  void OnOptionUpdated(size_t index) override {
++    if (observer_) {
++      Notifying scope(this);
++      observer_->OnOptionUpdated(index);
++    }
++  }
++  void OnAdapterEnabledChanged(bool enabled) override {
++    if (observer_) {
++      Notifying scope(this);
++      observer_->OnAdapterEnabledChanged(enabled);
++    }
++  }
++  void OnRefreshStateChanged(bool refreshing) override {
++    if (observer_) {
++      Notifying scope(this);
++      observer_->OnRefreshStateChanged(refreshing);
++    }
++  }
++
++ private:
++  void CloseFromChromium() {
++    // Also reached from inside Answer() when Select() destroys the chooser's
++    // owner synchronously.
++    if (finishing_) {
++      return;
++    }
++    finishing_ = true;
++    auto observer = std::move(observer_);
++    controller_->Close();
++    if (observer) {
++      observer->OnClosed();
++    }
++    delete this;
++  }
++
++  struct Notifying {
++    explicit Notifying(ChooserState* s) : state(s->GetWeakPtr()) {
++      ++s->notifying_;
++    }
++    ~Notifying() {
++      if (state) {
++        --state->notifying_;
++      }
++    }
++    base::WeakPtr<ChooserState> state;
++  };
++
++  std::unique_ptr<permissions::ChooserController> controller_;
++  const cef_device_chooser_type_t type_;
++  int notifying_ = 0;
++  CefRefPtr<CefDeviceChooserObserver> observer_;
++  bool finishing_ = false;
++  base::WeakPtrFactory<ChooserState> weak_ptr_factory_{this};
++};
++
++// The client's handle. Answers are posted, so the client may answer from
++// inside an observer callback (the controller may be notifying).
++class CefDeviceChooserImpl : public CefDeviceChooser {
++ public:
++  explicit CefDeviceChooserImpl(base::WeakPtr<ChooserState> state)
++      : state_(state) {}
++
++  CefDeviceChooserImpl(const CefDeviceChooserImpl&) = delete;
++  CefDeviceChooserImpl& operator=(const CefDeviceChooserImpl&) = delete;
++
++  void Detach() {
++    answered_ = true;
++    state_.reset();
++  }
++
++  bool IsValid() override {
++    CEF_REQUIRE_UIT_RETURN(false);
++    return !answered_ && state_;
++  }
++
++  void SetObserver(CefRefPtr<CefDeviceChooserObserver> observer) override {
++    CEF_REQUIRE_UIT_RETURN_VOID();
++    if (IsValid()) {
++      state_->SetObserver(observer);
++    }
++  }
++
++  size_t GetOptionCount() override {
++    auto* c = controller();
++    return c ? c->NumOptions() : 0;
++  }
++
++  CefString GetOptionName(size_t index) override {
++    auto* c = controller();
++    return c && index < c->NumOptions() ? CefString(c->GetOption(index))
++                                         : CefString();
++  }
++
++  int GetOptionSignalStrength(size_t index) override {
++    auto* c = controller();
++    if (!c || index >= c->NumOptions() || !c->ShouldShowIconBeforeText()) {
++      return -1;
++    }
++    return c->GetSignalStrengthLevel(index);
++  }
++
++  bool IsOptionPaired(size_t index) override {
++    auto* c = controller();
++    return c && index < c->NumOptions() && c->IsPaired(index);
++  }
++
++  bool IsOptionConnected(size_t index) override {
++    auto* c = controller();
++    return c && index < c->NumOptions() && c->IsConnected(index);
++  }
++
++  bool IsAdapterEnabled() override {
++    auto* c = controller();
++    return !c || !c->ShouldShowAdapterOffView();
++  }
++
++  void Select(size_t index) override { DoAnswer(true, index); }
++
++  void Cancel() override { DoAnswer(false, 0); }
++
++  void Refresh() override {
++    CEF_REQUIRE_UIT_RETURN_VOID();
++    if (IsValid()) {
++      CEF_POST_TASK(CEF_UIT, base::BindOnce(&ChooserState::Refresh, state_));
++    }
++  }
++
++ private:
++  permissions::ChooserController* controller() {
++    CEF_REQUIRE_UIT_RETURN(nullptr);
++    return IsValid() ? state_->controller() : nullptr;
++  }
++
++  void DoAnswer(bool select, size_t index) {
++    CEF_REQUIRE_UIT_RETURN_VOID();
++    if (!IsValid()) {
++      return;
++    }
++    answered_ = true;
++    auto* c = state_->controller();
++    std::u16string name =
++        select && index < c->NumOptions() ? c->GetOption(index)
++                                          : std::u16string();
++    if (state_->notifying()) {
++      CEF_POST_TASK(CEF_UIT, base::BindOnce(&ChooserState::Answer, state_,
++                                            select, index, std::move(name)));
++    } else {
++      state_->Answer(select, index, name);
++    }
++  }
++
++  base::WeakPtr<ChooserState> state_;
++  bool answered_ = false;
++
++  IMPLEMENT_REFCOUNTING(CefDeviceChooserImpl);
++};
++
++base::OnceClosure ShowDeviceChooserDialogImpl(
++    chrome::DeviceChooserType type,
++    content::RenderFrameHost* owner,
++    std::unique_ptr<permissions::ChooserController>* controller,
++    bool* default_handling) {
++  CEF_REQUIRE_UIT();
++
++  auto browser = CefBrowserHostBase::GetBrowserForHost(owner);
++  if (!browser) {
++    // Not a CEF browser (e.g. an extension background page).
++    return base::OnceClosure();
++  }
++
++  if (auto client = browser->GetClient()) {
++    if (auto handler = client->GetPermissionHandler()) {
++      auto* state = new ChooserState(std::move(*controller), GetCefType(type));
++      CefRefPtr<CefDeviceChooserImpl> chooser =
++          new CefDeviceChooserImpl(state->GetWeakPtr());
++      const bool handled = handler->OnShowDeviceChooser(
++          browser.get(), browser->GetFrameForHost(owner), GetCefType(type),
++          owner->GetLastCommittedOrigin().Serialize(), chooser.get());
++      if (handled) {
++        return state->MakeCloseClosure();
++      }
++      // Calls made during OnShowDeviceChooser are dropped.
++      chooser->Detach();
++      *controller = state->TakeController();
++      delete state;
++    }
++  }
++
++  if (browser->IsAlloyStyle()) {
++    // The Chrome dialog needs a Browser window, which Alloy style lacks.
++    LOG(INFO) << "Implement OnShowDeviceChooser to show device choosers with "
++                 "Alloy style; cancelling.";
++    *default_handling = false;
++  }
++  return base::OnceClosure();
++}
++
++}  // namespace
++
++void RegisterShowCallback() {
++  chrome::SetShowDeviceChooserDialogFunction(&ShowDeviceChooserDialogImpl);
++}
++
++}  // namespace device_chooser
+diff --git a/libcef/browser/device_chooser.h b/libcef/browser/device_chooser.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..962a72482868513e981f91c85c8c4e88a69cdabb
+--- /dev/null
++++ b/libcef/browser/device_chooser.h
+@@ -0,0 +1,17 @@
++// Copyright 2026 The Chromium Embedded Framework Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be found
++// in the LICENSE file.
++
++#ifndef CEF_LIBCEF_BROWSER_DEVICE_CHOOSER_H_
++#define CEF_LIBCEF_BROWSER_DEVICE_CHOOSER_H_
++#pragma once
++
++namespace device_chooser {
++
++// Routes chrome::ShowDeviceChooserDialog (WebUSB, WebHID, Web Serial and Web
++// Bluetooth choosers) to CefPermissionHandler::OnShowDeviceChooser.
++void RegisterShowCallback();
++
++}  // namespace device_chooser
++
++#endif  // CEF_LIBCEF_BROWSER_DEVICE_CHOOSER_H_
+diff --git a/patch/patch.cfg b/patch/patch.cfg
+index bf9fbb4249bca073d0e2b431394d64be61516e73..81760585e35adef5265a93dab052abb4110a4e65 100644
+--- a/patch/patch.cfg
++++ b/patch/patch.cfg
+@@ -386,6 +386,11 @@ patches = [
+     # https://github.com/chromiumembedded/cef/issues/3352
+     'name': 'chrome_browser_permission_prompt',
+   },
++  {
++    # Support override of ShowDeviceChooserDialog (WebUSB, WebHID, Web Serial
++    # and Web Bluetooth choosers) via CefPermissionHandler::OnShowDeviceChooser.
++    'name': 'chrome_browser_device_chooser',
++  },
+   {
+     # Support configuration of Chrome policy management.
+     # https://github.com/chromiumembedded/cef/issues/3581
+diff --git a/patch/patches/chrome_browser_device_chooser.patch b/patch/patches/chrome_browser_device_chooser.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..efdc66da97b00ac53a980fe5ab77f9094ebaafcb
+--- /dev/null
++++ b/patch/patches/chrome_browser_device_chooser.patch
+@@ -0,0 +1,159 @@
++diff --git chrome/browser/bluetooth/chrome_bluetooth_delegate_impl_client.cc chrome/browser/bluetooth/chrome_bluetooth_delegate_impl_client.cc
++index 6b4dd7116c..929210d571 100644
++--- chrome/browser/bluetooth/chrome_bluetooth_delegate_impl_client.cc
+++++ chrome/browser/bluetooth/chrome_bluetooth_delegate_impl_client.cc
++@@ -55,7 +55,8 @@ ChromeBluetoothDelegateImplClient::RunBluetoothChooser(
++   auto controller_weak = controller->GetWeakPtr();
++   return std::make_unique<permissions::BluetoothChooserDesktop>(
++       std::move(controller),
++-      base::BindOnce(chrome::ShowDeviceChooserDialog, frame));
+++      base::BindOnce(chrome::ShowDeviceChooserDialogWithType,
+++                     chrome::DeviceChooserType::kBluetooth, frame));
++ #endif
++ }
++ 
++@@ -72,7 +73,8 @@ ChromeBluetoothDelegateImplClient::ShowBluetoothScanningPrompt(
++   return std::make_unique<permissions::BluetoothScanningPromptDesktop>(
++       frame, event_handler,
++       CreateChooserTitle(frame, IDS_BLUETOOTH_SCANNING_PROMPT),
++-      base::BindOnce(chrome::ShowDeviceChooserDialog, frame));
+++      base::BindOnce(chrome::ShowDeviceChooserDialogWithType,
+++                     chrome::DeviceChooserType::kBluetoothScanning, frame));
++ #endif
++ }
++ 
++diff --git chrome/browser/hid/chrome_hid_delegate.cc chrome/browser/hid/chrome_hid_delegate.cc
++index 0d8f8fc223..1d6bd3fef9 100644
++--- chrome/browser/hid/chrome_hid_delegate.cc
+++++ chrome/browser/hid/chrome_hid_delegate.cc
++@@ -296,8 +296,9 @@ std::unique_ptr<content::HidChooser> ChromeHidDelegate::RunChooser(
++   return std::make_unique<HidChooser>(HidChooserDialogAndroid::Create(
++       render_frame_host, std::move(chooser_controller)));
++ #else
++-  return std::make_unique<HidChooser>(chrome::ShowDeviceChooserDialog(
++-      render_frame_host, std::move(chooser_controller)));
+++  return std::make_unique<HidChooser>(chrome::ShowDeviceChooserDialogWithType(
+++      chrome::DeviceChooserType::kHid, render_frame_host,
+++      std::move(chooser_controller)));
++ #endif  // BUILDFLAG(IS_ANDROID)
++ }
++ 
++@@ -479,8 +480,8 @@ void ChromeHidDelegate::OnWebViewHidPermissionRequestCompleted(
++     return;
++   }
++ 
++-  base::ScopedClosureRunner close_runner(chrome::ShowDeviceChooserDialog(
++-      render_frame_host,
+++  base::ScopedClosureRunner close_runner(chrome::ShowDeviceChooserDialogWithType(
+++      chrome::DeviceChooserType::kHid, render_frame_host,
++       std::make_unique<HidChooserController>(
++           render_frame_host, std::move(filters), std::move(exclusion_filters),
++           std::move(callback))));
++diff --git chrome/browser/serial/web_serial_chooser_desktop.cc chrome/browser/serial/web_serial_chooser_desktop.cc
++index d9225a55ca..73434bcdbf 100644
++--- chrome/browser/serial/web_serial_chooser_desktop.cc
+++++ chrome/browser/serial/web_serial_chooser_desktop.cc
++@@ -15,5 +15,6 @@ void WebSerialChooserDesktop::ShowChooser(
++     content::RenderFrameHost* frame,
++     std::unique_ptr<SerialChooserController> controller) {
++   closure_runner_.ReplaceClosure(
++-      chrome::ShowDeviceChooserDialog(frame, std::move(controller)));
+++      chrome::ShowDeviceChooserDialogWithType(
+++          chrome::DeviceChooserType::kSerial, frame, std::move(controller)));
++ }
++diff --git chrome/browser/ui/dialogs/browser_dialogs.h chrome/browser/ui/dialogs/browser_dialogs.h
++index 3771007061..6d1f668207 100644
++--- chrome/browser/ui/dialogs/browser_dialogs.h
+++++ chrome/browser/ui/dialogs/browser_dialogs.h
++@@ -141,6 +141,34 @@ base::OnceClosure ShowDeviceChooserDialog(
++     content::RenderFrameHost* owner,
++     std::unique_ptr<permissions::ChooserController> controller);
++ bool IsDeviceChooserShowingForTesting(BrowserWindowInterface* browser);
+++
+++// The kind of device chooser, for embedders that show their own chooser UI.
+++enum class DeviceChooserType {
+++  kUnknown,
+++  kUsb,
+++  kHid,
+++  kSerial,
+++  kBluetooth,
+++  // Allow/block prompt for Bluetooth scanning; options are only informative.
+++  kBluetoothScanning,
+++};
+++
+++// ShowDeviceChooserDialog() for a known kind of chooser.
+++base::OnceClosure ShowDeviceChooserDialogWithType(
+++    DeviceChooserType type,
+++    content::RenderFrameHost* owner,
+++    std::unique_ptr<permissions::ChooserController> controller);
+++
+++// Lets an embedder replace the device chooser UI. The function either takes
+++// ownership of |*controller| and returns the closure that closes its UI, or
+++// leaves |*controller| alone. In that case |*default_handling| = false
+++// cancels the chooser and true shows the default dialog.
+++using ShowDeviceChooserDialogFunctionPtr = base::OnceClosure (*)(
+++    DeviceChooserType type,
+++    content::RenderFrameHost* owner,
+++    std::unique_ptr<permissions::ChooserController>* controller,
+++    bool* default_handling);
+++void SetShowDeviceChooserDialogFunction(ShowDeviceChooserDialogFunctionPtr);
++ #endif
++ 
++ // Show the prompt to set a window name for browser's window, optionally with
++diff --git chrome/browser/ui/views/permissions/chooser_bubble_ui.cc chrome/browser/ui/views/permissions/chooser_bubble_ui.cc
++index d3672a73a2..568e39e664 100644
++--- chrome/browser/ui/views/permissions/chooser_bubble_ui.cc
+++++ chrome/browser/ui/views/permissions/chooser_bubble_ui.cc
++@@ -352,9 +352,38 @@ base::OnceClosure ShowDeviceChooserDialogForExtension(
++ 
++ }  // namespace
++ 
+++namespace {
+++ShowDeviceChooserDialogFunctionPtr g_show_device_chooser_dialog_ptr = nullptr;
+++}  // namespace
+++
+++void SetShowDeviceChooserDialogFunction(
+++    ShowDeviceChooserDialogFunctionPtr ptr) {
+++  g_show_device_chooser_dialog_ptr = ptr;
+++}
+++
++ base::OnceClosure ShowDeviceChooserDialog(
++     content::RenderFrameHost* owner,
++     std::unique_ptr<permissions::ChooserController> controller) {
+++  return ShowDeviceChooserDialogWithType(DeviceChooserType::kUnknown, owner,
+++                                         std::move(controller));
+++}
+++
+++base::OnceClosure ShowDeviceChooserDialogWithType(
+++    DeviceChooserType type,
+++    content::RenderFrameHost* owner,
+++    std::unique_ptr<permissions::ChooserController> controller) {
+++  if (g_show_device_chooser_dialog_ptr) {
+++    bool default_handling = true;
+++    base::OnceClosure close_closure = g_show_device_chooser_dialog_ptr(
+++        type, owner, &controller, &default_handling);
+++    if (!controller) {
+++      return close_closure ? std::move(close_closure) : base::DoNothing();
+++    }
+++    if (!default_handling) {
+++      return base::DoNothing();
+++    }
+++  }
+++
++   content::WeakDocumentPtr weak_document = owner->GetWeakDocumentPtr();
++   auto* contents = content::WebContents::FromRenderFrameHost(owner);
++ 
++diff --git chrome/browser/usb/web_usb_chooser_desktop.cc chrome/browser/usb/web_usb_chooser_desktop.cc
++index 608d3f1f04..5a683b2e51 100644
++--- chrome/browser/usb/web_usb_chooser_desktop.cc
+++++ chrome/browser/usb/web_usb_chooser_desktop.cc
++@@ -16,6 +16,7 @@ WebUsbChooserDesktop::~WebUsbChooserDesktop() = default;
++ void WebUsbChooserDesktop::ShowChooser(
++     content::RenderFrameHost* render_frame_host,
++     std::unique_ptr<UsbChooserController> controller) {
++-  closure_runner_.ReplaceClosure(chrome::ShowDeviceChooserDialog(
++-      render_frame_host, std::move(controller)));
+++  closure_runner_.ReplaceClosure(chrome::ShowDeviceChooserDialogWithType(
+++      chrome::DeviceChooserType::kUsb, render_frame_host,
+++      std::move(controller)));
++ }

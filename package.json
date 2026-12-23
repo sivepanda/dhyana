@@ -7,6 +7,11 @@
   },
   "type": "module",
   "scripts": {
+    "postdownload": "node scripts/fetch-engines.mjs",
+    "download:engines": "node scripts/fetch-engines.mjs",
+    "engines:bump": "node scripts/bump-engines.mjs",
+    "engines:build-patched": "bash scripts/build-patched-cef.sh",
+    "update:auto": "python3 scripts/dhanya-update.py",
     "build": "surfer build",
     "build:ui": "surfer build --ui",
     "start": "cd engine && python3 ./mach run --noprofile",
