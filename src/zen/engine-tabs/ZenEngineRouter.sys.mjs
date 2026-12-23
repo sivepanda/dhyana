@@ -528,7 +528,7 @@ class nsZenEngineRouter {
     }
     let win = tab.documentGlobal;
     let browser = this.#createEngineBrowser(win, engine, tab.userContextId);
-    browser.zenRestoreHistory(entries, index);
+    browser.zenRestoreHistory(entries, index, { whenShown: true });
     this.#swapBrowser(tab, browser);
     // SessionStore restores attributes, pin and space after this returns.
     Promise.resolve().then(() => {
@@ -559,7 +559,8 @@ class nsZenEngineRouter {
         lazy.SessionStore.deleteCustomTabValue(tab, lazy.ENGINE_TAB_VALUE);
       } catch (e) {}
     } else if (history?.entries.length) {
-      // The new engine gets the history; it loads the current entry.
+      // The new engine gets the history; it loads the current entry, also in a
+      // background tab.
       newBrowser.zenRestoreHistory(history.entries, history.index);
       url = null;
     }

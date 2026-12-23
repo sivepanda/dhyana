@@ -1614,12 +1614,12 @@ class nsZenEngineBrowser extends MozXULElement {
   }
 
   /**
-   * dhanya: gives a view-less browser its history. No view is created until
-   * the tab is shown; then it loads entries[index] and keeps the rest.
+   * dhanya: gives a view-less browser its history. It loads entries[index] and
+   * keeps the rest. With whenShown, no view is created until the tab is shown.
    */
-  zenRestoreHistory(entries, index) {
+  zenRestoreHistory(entries, index, { whenShown = false } = {}) {
     let current = this.#history.rebase(entries, index);
-    this.#deferred = !this.#view;
+    this.#deferred = whenShown && !this.#view;
     this.#pendingURL = current?.url || null;
     if (current) {
       this.#currentURI = toURI(current.url) || BLANK_URI;
