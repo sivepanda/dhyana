@@ -36,6 +36,7 @@
 #include <algorithm>
 #include <functional>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -43,6 +44,7 @@
 #include "../DhyanaHostAccessibility.h"
 #include "../DhyanaHostIpc.h"
 #include "../TrackerVerdicts.h"
+#include "TestExtension.h"
 
 namespace {
 
@@ -597,6 +599,37 @@ class Client {
     });
   }
 
+  // UI_EVENT texts, whole, as "<view> <json>".
+  std::vector<std::string> mUIEvents;
+  std::optional<uint32_t> mClearDone;  // DHYANA_CLEAR_*
+  std::map<uint32_t, std::string> mUIPieces;
+
+  void SendUICommand(uint32_t aView, const std::string& aJson) {
+    Send(DHYANA_MSG_UI_COMMAND, aView, [&](DhyanaWriter& w) {
+      DhyanaUI head{0};
+      dhyana_write_struct(&w, &head);
+      dhyana_write_str(&w, aJson.data(), uint32_t(aJson.size()));
+    });
+  }
+  // The last event of a view with all these parts, or "".
+  std::string UIEvent(uint32_t aView, const std::vector<std::string>& aParts,
+                      size_t aFrom = 0) const {
+    std::string start = std::to_string(aView) + " ";
+    for (size_t i = mUIEvents.size(); i > aFrom; --i) {
+      const std::string& e = mUIEvents[i - 1];
+      bool all = e.compare(0, start.size(), start) == 0;
+      for (auto& part : aParts) all = all && e.find(part) != e.npos;
+      if (all) return e;
+    }
+    return "";
+  }
+  std::string WaitUI(uint32_t aView, const std::vector<std::string>& aParts,
+                     size_t aFrom = 0, double aTimeout = 30) {
+    WaitFor([&] { return !UIEvent(aView, aParts, aFrom).empty(); }, aTimeout,
+            aParts.back().c_str());
+    return UIEvent(aView, aParts, aFrom);
+  }
+
   const AutofillEvent* LastAutofill(uint32_t aView, uint32_t aKind) const {
     for (auto it = mAutofill.rbegin(); it != mAutofill.rend(); ++it) {
       if (it->viewId == aView && it->e.kind == aKind) return &*it;
@@ -1061,6 +1094,23 @@ class Client {
             rc.width, rc.height);
         break;
       }
+      case DHYANA_MSG_CLEAR_DATA_DONE: {
+        DhyanaPrivacy done;
+        dhyana_read_struct(&r, &done, sizeof done);
+        mClearDone = done.value;
+        break;
+      }
+      case DHYANA_MSG_UI_EVENT: {
+        DhyanaUI head;
+        dhyana_read_struct(&r, &head, sizeof head);
+        std::string& text = mUIPieces[h.viewId];
+        text += Str(r);
+        if (head.flags & DHYANA_UI_MORE) break;
+        if (gVerbose) Say("UI event, view %u: %.300s", h.viewId, text.c_str());
+        mUIEvents.push_back(std::to_string(h.viewId) + " " + text);
+        text.clear();
+        break;
+      }
       case DHYANA_MSG_IME_RANGE:
         ++v.imeRanges;
         break;
@@ -1387,6 +1437,11 @@ class PageServer {
     pthread_mutex_unlock(&mLock);
     return out;
   }
+  void Set(const char* aPath, const std::string& aBody) {
+    pthread_mutex_lock(&mLock);
+    mPages[aPath] = aBody;
+    pthread_mutex_unlock(&mLock);
+  }
   // Header lines to send with a page. Before Start().
   std::map<std::string, std::string> mExtraHeaders;
 
@@ -1437,8 +1492,11 @@ class PageServer {
       const char* type = path.size() > 3 && path.compare(path.size() - 3, 3, ".js") == 0
                              ? "text/javascript"
                              : "text/html; charset=utf-8";
-      auto it = self->mPages.find(path);
+      pthread_mutex_lock(&self->mLock);
+      auto it = self->mPages.find(path.substr(0, path.find('?')));
+      if (it == self->mPages.end()) it = self->mPages.find(path);
       std::string body = it == self->mPages.end() ? "not found" : it->second;
+      pthread_mutex_unlock(&self->mLock);
       std::string head = std::string("HTTP/1.1 ") +
                          (path.compare(0, 4, "/to/") == 0  ? "302 Found"
                           : it == self->mPages.end() ? "404 Not Found"
@@ -2129,6 +2187,316 @@ void TestFingerprinting(const std::string& aHost, const std::string& aRoot,
   StopHost(later);
 }
 
+// Chrome extensions, with one of our own from a store on this machine.
+void TestExtensions(const std::string& aHost, const std::string& aRoot,
+                    const char* aOzone) {
+#ifdef MOZILLA_OFFICIAL
+  Say("SKIP: extensions: a release build only takes them from Google's store");
+  return;
+#endif
+  const std::string id = kTestExtensionId;
+  const std::string idPart = "\"id\":\"" + id + "\"";
+  auto update = [&](const PageServer& s, const char* aVersion) {
+    return "<?xml version='1.0'?><gupdate xmlns='http://www.google.com/update2/response' "
+           "protocol='2.0'><app appid='" + id + "'><updatecheck codebase='" +
+           s.Url("/" ) + aVersion + ".crx' version='" + aVersion + "'/></app></gupdate>";
+  };
+  auto bytes = [](const unsigned char* aData, size_t aSize) {
+    return std::string(reinterpret_cast<const char*>(aData), aSize);
+  };
+  PageServer pages;
+  if (!Check(pages.Start({{"/one.html", "<title>one</title>one"},
+                          {"/two.html", "<title>two</title>two"},
+                          {"/three.html", "<title>three</title>three"},
+                          {"/secret.html", "<title>secret</title>secret"},
+                          {"/0.9.crx", bytes(kTestExtension0, sizeof kTestExtension0)},
+                          {"/3.0.crx", bytes(kTestExtension3, sizeof kTestExtension3)},
+                          {"/1.0.crx", bytes(kTestExtension1, sizeof kTestExtension1)},
+                          {"/2.0.crx", bytes(kTestExtension2, sizeof kTestExtension2)}}),
+             "extensions: page server")) {
+    return;
+  }
+  pages.Set("/update.xml", update(pages, "0.9"));
+  auto policy = [&](const std::string& aEntry) {
+    std::string text = "proxy.mode=direct\ndoh.mode=off\ncookies=1\n";
+    if (aEntry == "off") return text;
+    return text + "extensions={" + (aEntry.empty() ? "" : "\"" + id + "\":{" + aEntry +
+           ",\"testUpdateUrl\":\"" + pages.Url("/update.xml") + "\"}") + "}";
+  };
+  const std::string kAsked = "\"activeTab\",\"scripting\",\"storage\",\"tabs\"";
+  auto start = [&](Client& c, const std::string& aEntry) {
+    DhyanaHello hello{DHYANA_HOST_PROTOCOL_VERSION, uint32_t(getpid())};
+    if (!Check(c.Spawn(aHost, aRoot, aOzone), "extensions: spawn host")) return false;
+    c.Send(DHYANA_MSG_HELLO, 0, [&](DhyanaWriter& w) {
+      dhyana_write_struct(&w, &hello);
+      dhyana_write_cstr(&w, "extensions-test");
+      dhyana_write_u32(&w, DHYANA_GECKO_SENDS_POLICY | DHYANA_GECKO_UI);
+    });
+    c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0, policy(aEntry));
+    return Check(c.WaitFor([&] { return c.mHello; }, 30, "HelloReply (extensions)"),
+                 "extensions: host is up");
+  };
+  auto stop = [&](Client& c) {
+    c.Send(DHYANA_MSG_SHUTDOWN, 0);
+    double took = 0;
+    int code = WaitExit(c.Pid(), 8, &took);
+    Check(code == 0, "extensions: host exits cleanly (%d)", code);
+    if (code < 0) kill(c.Pid(), SIGKILL);
+    c.CloseSocket();
+  };
+  auto open = [&](Client& c, uint32_t aView, const char* aPage, const char* aTitle,
+                  uint32_t aContext = 0, uint32_t aFlags = 0) {
+    c.CreateView(aView, pages.Url(aPage), 400, 300, 1.0, aContext, aFlags, false);
+    return c.WaitFor([&] { return c.View(aView).title == aTitle; }, 30, aPage);
+  };
+  auto tab = [&](Client& c, uint32_t aView, int aWindow, int aIndex, bool aActive) {
+    c.SendUICommand(aView, "{\"type\":\"extensionTab\",\"windowId\":" +
+                               std::to_string(aWindow) + ",\"index\":" +
+                               std::to_string(aIndex) + ",\"active\":" +
+                               (aActive ? "true" : "false") + "}");
+  };
+  // Runs a command of popup.js in a view of its own, as Gecko shows a popup.
+  uint32_t popup = 100;
+  auto run = [&](Client& c, const std::string& aCommand,
+                 const std::function<void()>& aMeanwhile = nullptr) {
+    uint32_t view = ++popup;
+    std::string name = aCommand.substr(0, aCommand.find(','));
+    c.CreateView(view, "chrome-extension://" + id + "/popup.html#" + aCommand, 200, 200, 1.0,
+                 0, 0, false);
+    if (aMeanwhile) aMeanwhile();
+    c.WaitFor([&] {
+      const std::string& t = c.View(view).title;
+      return t.compare(0, name.size(), name) == 0 && t.size() > name.size() &&
+             (t[name.size()] == '=' || t[name.size()] == '!');
+    }, 20, aCommand.c_str());
+    std::string title = c.View(view).title;
+    c.Send(DHYANA_MSG_CLOSE_VIEW, view);
+    return title;
+  };
+  auto expect = [&](const std::string& aGot, const std::string& aWanted, const char* aWhat) {
+    Check(aGot == aWanted, "extensions: %s (%s)", aWhat, aGot.c_str());
+  };
+
+  {
+    Client c;
+    if (!start(c, "\"enabled\":true")) return;
+    c.SendUICommand(0, "{\"type\":\"features\"}");
+    if (Contains(c.WaitUI(0, {"\"features\""}), "\"extensions\":false")) {
+      Say("SKIP: this CEF has no extension support");
+      stop(c);
+      return;
+    }
+    // One that asks for nothing still needs the user, but only a yes. It is
+    // installed without any tab.
+    c.SendUICommand(0, "{\"type\":\"extensionList\"}");
+    std::string none = c.WaitUI(0, {"\"extension\"", "\"version\":\"0.9\""}, 0, 60);
+    Check(Contains(none, "\"needsApproval\":true") && Contains(none, "\"enabled\":false") &&
+              Contains(none, "\"permissions\":[]"),
+          "extensions: one without permissions waits too (%.300s)", none.c_str());
+    size_t before = c.mUIEvents.size();
+    c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0, policy("\"enabled\":true,\"approved\":[]"));
+    Check(!c.WaitUI(0, {"\"extension\"", "\"enabled\":true", "\"needsApproval\":false"}, before)
+               .empty(),
+          "extensions: and runs once approved");
+    c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0, policy(""));
+    c.WaitUI(0, {"\"extensionRemoved\"", idPart}, before);
+    pages.Set("/update.xml", update(pages, "1.0"));
+    before = c.mUIEvents.size();
+    c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0, policy("\"enabled\":true"));
+
+    // Installing, and the user's approval.
+    open(c, 1, "/one.html", "one");
+    tab(c, 1, 7, 0, true);
+    c.SendUICommand(0, "{\"type\":\"extensionWindow\",\"windowId\":7}");
+    std::string e = c.WaitUI(0, {"\"extension\"", idPart}, before, 60);
+    Check(Contains(e, "\"needsApproval\":true") && Contains(e, "\"enabled\":false"),
+          "extensions: a new one waits for approval");
+    Check(Contains(e, kAsked.c_str()) && Contains(e, "Dhyana host test") &&
+              Contains(e, "\"version\":\"1.0\"") && !Contains(e, "\"warnings\":[]"),
+          "extensions: Gecko hears what it asks for (%.600s)", e.c_str());
+    size_t from = before;
+    c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0,
+                  policy("\"enabled\":true,\"approved\":[\"storage\",\"tabs\"]"));
+    c.WaitUI(0, {"\"extension\"", idPart}, c.mUIEvents.size());
+    c.Drain(1);
+    Check(c.UIEvent(0, {"\"extension\"", "\"enabled\":true"}, from).empty() &&
+              c.UIEvent(1, {"\"extensionAction\"", "\"badge\":\"1.0\""}).empty(),
+          "extensions: approving less than it asks for isn't enough");
+    const std::string approved = "\"approved\":[" + kAsked + "]";
+    c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0, policy("\"enabled\":true," + approved));
+    Check(!c.WaitUI(0, {"\"extension\"", "\"enabled\":true", "\"needsApproval\":false"}, from).empty(),
+          "extensions: runs once approved");
+    Check(!c.WaitUI(1, {"\"extensionAction\"", idPart, "\"badge\":\"1.0\""}).empty(),
+          "extensions: its badge is reported");
+
+    // Tabs.
+    open(c, 2, "/two.html", "two");
+    tab(c, 2, 7, 1, false);
+    Check(!c.WaitUI(1, {"\"extensionAction\"", "created:7"}).empty(),
+          "extensions: tabs.onCreated");
+    expect(run(c, "active"), "active=/one.html self:none",
+           "a popup finds the active tab, and isn't one itself");
+    expect(run(c, "all"), "all=7/0/true/false/one.html 7/1/false/false/two.html",
+           "tabs.query lists the tabs");
+    expect(run(c, "match,*://*/two*"), "match=/two.html", "tabs.query by URL");
+    tab(c, 1, 7, 0, false);
+    tab(c, 2, 7, 1, true);
+    Check(!c.WaitUI(2, {"\"extensionAction\"", "activated:7"}).empty(),
+          "extensions: tabs.onActivated");
+    expect(run(c, "active"), "active=/two.html self:none", "the active tab changed");
+    c.SendStr(DHYANA_MSG_LOAD_URI, 2, pages.Url("/two.html?again"));
+    Check(!c.WaitUI(2, {"\"extensionAction\"", "complete:/two.html"}).empty(),
+          "extensions: tabs.onUpdated");
+    from = c.mUIEvents.size();
+    expect(run(c, "select,0"), "select=/one.html", "tabs.update answers");
+    Check(!c.UIEvent(1, {"\"extensionActivateTab\""}, from).empty(),
+          "extensions: Gecko is told to select it");
+
+    // A tab made by the extension: Gecko opens the view and names it.
+    std::string made = run(c, "create," + pages.Url("/three.html"), [&] {
+      std::string ask = c.WaitUI(0, {"\"extensionCreateTab\"", "/three.html"});
+      size_t at = ask.find("\"request\":");
+      if (!Check(at != ask.npos && Contains(ask, "\"active\":false"),
+                 "extensions: Gecko is asked for a tab")) {
+        return;
+      }
+      int request = atoi(ask.c_str() + at + 10);
+      c.CreateView(3, pages.Url("/three.html"), 400, 300, 1.0, 0, 0, false);
+      tab(c, 3, 7, 2, false);
+      c.SendUICommand(3, "{\"type\":\"extensionCreateTabReply\",\"request\":" +
+                             std::to_string(request) + "}");
+    });
+    expect(made.substr(0, 10), "create=7/2", "tabs.create gets the new tab");
+    std::string refused = run(c, "create,http://refused.test/", [&] {
+      std::string ask = c.WaitUI(0, {"\"extensionCreateTab\"", "refused.test"});
+      c.SendUICommand(0, "{\"type\":\"extensionCreateTabReply\",\"request\":" +
+                             std::to_string(atoi(ask.c_str() + ask.find("\"request\":") + 10)) +
+                             "}");
+    });
+    expect(refused.substr(0, 7), "create!", "tabs.create fails if Gecko refuses");
+    std::string closed = run(c, "close,2", [&] {
+      Check(!c.WaitUI(3, {"\"extensionCloseTab\""}).empty(),
+            "extensions: Gecko is asked to close a tab");
+      c.Send(DHYANA_MSG_CLOSE_VIEW, 3);
+    });
+    expect(closed, "close=2", "tabs.remove answers once it is gone");
+    Check(!c.WaitUI(1, {"\"extensionAction\"", "removed:7"}).empty(),
+          "extensions: tabs.onRemoved");
+
+    // The button.
+    expect(run(c, "inject").substr(0, 7), "inject!", "no access to the page without a click");
+    c.SendUICommand(2, "{\"type\":\"extensionClick\"," + idPart + "}");
+    Check(!c.WaitUI(2, {"\"extensionClicked\"", "/popup.html\""}).empty(),
+          "extensions: a click returns the popup");
+    expect(run(c, "inject"), "inject=two", "the click gives access to the page");
+    expect(run(c, "capture"), "capture=data:image/jpeg", "captureVisibleTab");
+    run(c, "nopopup");
+    c.SendUICommand(2, "{\"type\":\"extensionClick\"," + idPart + "}");
+    Check(!c.WaitUI(2, {"\"extensionAction\"", "clicked:/two.html"}).empty(),
+          "extensions: action.onClicked without a popup");
+
+    // A popup says how large it wants to be, within Chromium's limits.
+    c.CreateView(50, "chrome-extension://" + id + "/popup.html#active", 25, 25, 1.0, 0, 0, false);
+    c.SendUICommand(50, "{\"type\":\"extensionPopup\",\"maxWidth\":800,\"maxHeight\":600}");
+    Check(!c.WaitUI(50, {"\"extensionPopupSize\"", "\"height\":130", "\"width\":240"}).empty(),
+          "extensions: a popup reports its size");
+    c.Send(DHYANA_MSG_CLOSE_VIEW, 50);
+    c.CreateView(51, "chrome-extension://" + id + "/popup.html#grow", 25, 25, 1.0, 0, 0, false);
+    c.SendUICommand(51, "{\"type\":\"extensionPopup\",\"maxWidth\":800,\"maxHeight\":600}");
+    Check(!c.WaitUI(51, {"\"extensionPopupSize\"", "\"width\":800"}).empty(),
+          "extensions: which has a limit");
+    c.Send(DHYANA_MSG_CLOSE_VIEW, 51);
+
+    // Clearing every site's data leaves the extension's own.
+    expect(run(c, "keep,it"), "keep=it", "an extension stores something");
+    c.mClearDone.reset();
+    c.SendPrivacy(DHYANA_MSG_CLEAR_DATA, 77, 0, "context=0\nkinds=storage,cookies\nsite=\nfrom=0");
+    c.WaitFor([&] { return c.mClearDone.has_value(); }, 30, "ClearDataDone (extensions)");
+    expect(run(c, "kept"), "kept=it", "it survives clearing all sites");
+
+    // Private views, only if the user allows it.
+    open(c, 4, "/secret.html", "secret", 0, DHYANA_CONTEXT_PRIVATE);
+    tab(c, 4, 8, 0, true);
+    Check(!Contains(run(c, "all"), "secret"), "extensions: private tabs are hidden");
+    c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0,
+                  policy("\"enabled\":true,\"private\":true," + approved));
+    c.WaitUI(0, {"\"extension\"", "\"privateAllowed\":true"});
+    c.Drain(1);
+    Check(Contains(run(c, "all"), "secret"), "extensions: unless allowed there");
+
+    // Other containers have it too, with data of their own.
+    open(c, 5, "/one.html", "one", 3);
+    Check(!c.WaitUI(0, {"\"extension\"", "\"userContextId\":3", "\"enabled\":true"}, 0, 60)
+               .empty(),
+          "extensions: a container gets it, approved");
+
+    from = c.mUIEvents.size();
+    c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0, policy("\"enabled\":false," + approved));
+    Check(!c.WaitUI(0, {"\"extension\"", "\"enabled\":false"}, from).empty(),
+          "extensions: disabling");
+    from = c.mUIEvents.size();
+    c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0, policy("\"enabled\":true," + approved));
+    Check(!c.WaitUI(0, {"\"extension\"", "\"enabled\":true"}, from).empty(),
+          "extensions: enabling");
+
+    // An update that asks for more.
+    pages.Set("/update.xml", update(pages, "2.0"));
+    from = c.mUIEvents.size();
+    run(c, "update");
+    e = c.WaitUI(0, {"\"extension\"", "\"version\":\"2.0\"", "\"userContextId\":0"}, from, 60);
+    Check(Contains(e, "\"needsApproval\":true") && Contains(e, "\"enabled\":false") &&
+              Contains(e, "\"history\""),
+          "extensions: an update that asks for more waits (%.500s)", e.c_str());
+    stop(c);
+  }
+  {
+    // Chromium itself would grant it now.
+    Client c;
+    if (!start(c, "\"enabled\":true,\"approved\":[" + kAsked + "]")) return;
+    open(c, 1, "/one.html", "one");
+    tab(c, 1, 7, 0, true);
+    std::string e = c.WaitUI(0, {"\"extension\"", "\"version\":\"2.0\""});
+    c.Drain(2);
+    Check(Contains(e, "\"needsApproval\":true") &&
+              c.UIEvent(0, {"\"extension\"", "\"enabled\":true"}).empty(),
+          "extensions: it still waits after a restart");
+    c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0,
+                  policy("\"enabled\":true,\"approved\":[\"history\"," + kAsked + "]"));
+    Check(!c.WaitUI(1, {"\"extensionAction\"", "\"badge\":\"2.0\""}).empty(),
+          "extensions: and runs once approved");
+    stop(c);
+  }
+  {
+    Client c;
+    if (!start(c, "off")) return;
+    c.CreateView(1, "chrome-extension://" + id + "/popup.html#all", 200, 200, 1.0, 0, 0, false);
+    c.Drain(3);
+    Check(c.View(1).title.compare(0, 4, "all=") != 0, "extensions: none runs while the feature is off");
+    stop(c);
+  }
+  {
+    Client c;
+    if (!start(c, "\"enabled\":true,\"approved\":[\"history\"," + kAsked + "]")) return;
+    open(c, 1, "/one.html", "one");
+    tab(c, 1, 7, 0, true);
+    Check(!c.WaitUI(1, {"\"extensionAction\"", "\"badge\":\"2.0\""}).empty(),
+          "extensions: it is back with the feature");
+    size_t from = c.mUIEvents.size();
+    c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0, policy(""));
+    Check(!c.WaitUI(0, {"\"extensionRemoved\"", idPart}, from, 60).empty(),
+          "extensions: removing");
+
+    // One that asks for something never allowed.
+    pages.Set("/update.xml", update(pages, "3.0"));
+    from = c.mUIEvents.size();
+    c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0, policy("\"enabled\":true"));
+    std::string e = c.WaitUI(0, {idPart, "\"extension"}, from, 60);
+    Check(Contains(e, "\"extensionFailed\"") && Contains(e, "\"reason\":18"),
+          "extensions: a blocked permission stops it (%.500s)", e.c_str());
+    stop(c);
+  }
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -2136,6 +2504,7 @@ int main(int argc, char* argv[]) {
   bool shared = false, offline = false, fences = false;
   bool codecsOnly = false, onlyAx = false, onlyTrackers = false;
   bool onlyFingerprinting = false;
+  bool onlyExtensions = false;
   std::string mediaDir;  // Firefox's dom/media/test
   for (int i = 1; i < argc; ++i) {
     if (!strncmp(argv[i], "--host=", 7)) host = argv[i] + 7;
@@ -2148,11 +2517,13 @@ int main(int argc, char* argv[]) {
     else if (!strcmp(argv[i], "--accessibility")) onlyAx = true;
     else if (!strcmp(argv[i], "--trackers")) onlyTrackers = true;
     else if (!strcmp(argv[i], "--fingerprinting")) onlyFingerprinting = true;
+    else if (!strcmp(argv[i], "--extensions")) onlyExtensions = true;
     else if (!strcmp(argv[i], "--verbose")) gVerbose = true;
   }
   if (host.empty()) {
     fprintf(stderr, "usage: %s --host=<dhyana-cef-host> [--out=dir] [--shared] [--fences] "
-                    "[--offline] [--accessibility] [--trackers] [--fingerprinting] [--verbose]\n", argv[0]);
+                    "[--offline] [--accessibility] [--trackers] [--fingerprinting] "
+                    "[--extensions] [--verbose]\n", argv[0]);
     return 2;
   }
   signal(SIGPIPE, SIG_IGN);
@@ -2165,6 +2536,13 @@ int main(int argc, char* argv[]) {
   Say("host %s, root %s, ozone %s%s", host.c_str(), root.c_str(), ozone,
       shared ? ", wants shared textures" : "");
 
+  // The host only takes extensions from this machine with this set.
+  setenv("DHYANA_CEF_HOST_TEST_EXTENSIONS", "1", 1);
+  if (onlyExtensions) {
+    TestExtensions(host, root, ozone);
+    printf("\n%d/%d checks passed\n", gChecks - gFailures, gChecks);
+    return gFailures ? 1 : 0;
+  }
   if (onlyTrackers || onlyFingerprinting) {
     if (onlyTrackers) TestTrackers(host, root, ozone);
     if (onlyFingerprinting) TestFingerprinting(host, root, ozone);
@@ -3195,6 +3573,7 @@ int main(int argc, char* argv[]) {
   // 12c. Trackers, in a host of their own.
   TestTrackers(host, root + "-trackers", ozone);
   TestFingerprinting(host, root + "-fingerprinting", ozone);
+  TestExtensions(host, root + "-extensions", ozone);
 
   // 13. EOF: Gecko going away takes the host with it.
   {

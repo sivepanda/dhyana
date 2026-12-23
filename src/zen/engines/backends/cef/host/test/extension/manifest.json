@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Dhyana host test",
+  "version": "1.0",
+  "description": "For DhyanaCefHostTest.cpp",
+  "icons": { "32": "icon.png" },
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "first", "default_popup": "popup.html" },
+  "options_ui": { "page": "popup.html", "open_in_tab": true },
+  "permissions": ["activeTab", "scripting", "storage", "tabs"]
+}
