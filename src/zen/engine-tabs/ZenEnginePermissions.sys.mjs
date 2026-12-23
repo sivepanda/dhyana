@@ -156,6 +156,8 @@ const SETTINGS = {
 };
 /** Settings of types that are asked every time. */
 const EACH_TIME = { clipboard: [51] };
+/** How long a page waits for its first position. */
+const FIRST_POSITION_MS = 10_000;
 
 class EnginePermissionPrompt extends PermissionUI.PermissionPromptForRequest {
   // What the base class reads from a Gecko request.
@@ -297,7 +299,8 @@ export const gZenEnginePermissions = {
           })
       );
       if (ok && type.key === "geo") {
-        this._sharePosition(browser);
+        // The page asks for the position as soon as it gets the answer.
+        await this._sharePosition(browser);
       }
     }
     // Camera and microphone through <permission> or permissions.request().
@@ -463,25 +466,39 @@ export const gZenEnginePermissions = {
   /**
    * Chromium has no location service here, so the page gets the positions of
    * Firefox's, from the grant until it goes away.
+   *
+   * @returns {Promise<void>} settles once there is a position or an error, or
+   *   when that takes too long
    */
   _sharePosition(browser) {
     let win = browser.documentGlobal;
     win.gBrowser.updateBrowserSharing(browser, { geo: true });
     if (this._positions.has(browser)) {
-      return;
+      return Promise.resolve();
     }
+    let { promise, resolve } = Promise.withResolvers();
+    let timer = lazy.setTimeout(resolve, FIRST_POSITION_MS);
     let { geolocation } = win.navigator;
     let watch = geolocation.watchPosition(
-      ({ coords: { latitude, longitude, accuracy } }) =>
+      ({ coords: { latitude, longitude, accuracy } }) => {
         browser.sendUIMessage("setGeolocation", {
           latitude,
           longitude,
           accuracy,
-        }),
-      () => browser.sendUIMessage("setGeolocation"),
+        });
+        resolve();
+      },
+      () => {
+        browser.sendUIMessage("setGeolocation");
+        resolve();
+      },
       { enableHighAccuracy: true }
     );
-    this._positions.set(browser, () => geolocation.clearWatch(watch));
+    this._positions.set(browser, () => {
+      geolocation.clearWatch(watch);
+      resolve();
+    });
+    return promise.finally(() => lazy.clearTimeout(timer));
   },
 
   _stopPosition(browser) {
