@@ -48,6 +48,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   gZenEnginePrivacy: "resource:///modules/zen/enginetabs/ZenEnginePrivacy.sys.mjs",
   gZenEngineDrag: "resource:///modules/zen/enginetabs/ZenEngineDrag.sys.mjs", // dhyana
+  gZenEngineExtensions:
+    "resource:///modules/zen/enginetabs/ZenEngineExtensions.sys.mjs", // dhyana
   gZenEngineKeys: "resource:///modules/zen/enginetabs/ZenEngineKeys.sys.mjs", // dhyana
   gZenEngineDrm: "resource:///modules/zen/enginetabs/ZenEngineDrm.sys.mjs", // dhyana
   gZenEnginePip: "resource:///modules/zen/enginetabs/ZenEnginePip.sys.mjs", // dhyana
@@ -390,6 +392,10 @@ class nsZenEngineBrowser extends MozXULElement {
     return true;
   }
 
+  /** Set for the popup of an extension's button, which has no tab:
+   * {id, isPrivate, onClose, onNewWindow}. */
+  extensionPopup = null;
+
   /** The nsIZenEngineView behind this tab, for tests and Zen features. */
   get engineView() {
     return this.#view;
@@ -404,6 +410,9 @@ class nsZenEngineBrowser extends MozXULElement {
   }
 
   get isPrivate() {
+    if (this.extensionPopup) {
+      return this.extensionPopup.isPrivate;
+    }
     return lazy.PrivateBrowsingUtils.isWindowPrivate(this.documentGlobal);
   }
 
@@ -554,6 +563,10 @@ class nsZenEngineBrowser extends MozXULElement {
 
   // dhyana: nsIZenEngineLifecycleDelegate. The page called window.close().
   onCloseRequested() {
+    if (this.extensionPopup) {
+      this.extensionPopup.onClose();
+      return;
+    }
     let tab = this.#tab;
     if (tab) {
       this.documentGlobal.gBrowser.removeTab(tab, { animate: true });
@@ -1471,6 +1484,10 @@ class nsZenEngineBrowser extends MozXULElement {
    */
   async onNewWindowRequest(req) {
     let url = req?.url;
+    if (this.extensionPopup) {
+      this.extensionPopup.onNewWindow(req);
+      return "deny";
+    }
     let gBrowser = this.documentGlobal.gBrowser;
     let tab = this.#tab;
     if (!url || !gBrowser || !tab) {
@@ -1492,7 +1509,14 @@ class nsZenEngineBrowser extends MozXULElement {
   // ----------------------
 
   #canLoad(uri) {
-    return uri && (ENGINE_SCHEMES.has(uri.scheme) || uri.spec === "about:blank");
+    return (
+      uri &&
+      (ENGINE_SCHEMES.has(uri.scheme) ||
+        uri.spec === "about:blank" ||
+        (uri.scheme === "chrome-extension" &&
+          this.zenEngine === "blink" &&
+          lazy.gZenEngineExtensions.canLoad(uri)))
+    );
   }
 
   /**

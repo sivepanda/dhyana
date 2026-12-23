@@ -10,6 +10,7 @@ WebKit or the test mock instead of Gecko. The engines themselves are in
 | `ZenEngineManager.sys.mjs` | Engine availability, lazy start and idle shutdown, data folders `<profile>/engines/<id>/ctx-<n>/` (in memory for private windows). |
 | `ZenEngineRouter.sys.mjs` | Per-site rules in `<profile>/zen-engine-routing.json`, switching a tab's engine in place, and the tab context menu items. |
 | `ZenEngineAutofill.sys.mjs`, `ZenEngineAutofillForms.sys.mjs` | Saved logins, generated passwords, addresses and cards in Blink tabs, on top of Firefox's own code. Loaded with the first form a Blink page reports. |
+| `ZenEngineExtensions.sys.mjs`, `ZenEngineExtensionsUI.sys.mjs` | Chrome extensions in Blink tabs, behind `zen.engines.blink.extensions.enabled` (default off): what is installed and approved (`<profile>/zen-engine-extensions.json`), the tabs they see, their prompt, buttons and popups. The settings pane is in `src/zen/settings/sections/ZenSettingsExtensions.mjs`. |
 | `zen-engine-tabs.css` | Engine badge on tabs and placeholder styling. Optional. |
 
 ## Cost when unused
@@ -47,3 +48,9 @@ in either direction, so a tab keeps its position, space, folder and pin.
 - A small badge on engine tabs, controlled by `zen.engines.show-tab-badge` (default on). The
   stylesheet ships as `resource:///modules/zen/enginetabs/zen-engine-tabs.css` and is loaded into a
   window with its first engine tab.
+- Chrome extensions, if they are turned on: a button in the URL bar on Chrome Web Store pages,
+  buttons in the site panel of Blink tabs, and **Settings → Chrome Extensions**. An extension only
+  runs once the user agreed to its permissions, and not in private windows unless allowed there.
+  Not there: `chrome.windows`, side panels, tab groups, keyboard shortcuts and
+  `permissions.request`. Extensions that need `contentSettings`, `nativeMessaging`, `privacy` or
+  `proxy` can't be installed.

@@ -46,7 +46,18 @@ const HANDLERS = {
   mediaState: ["ZenEnginePermissions", "gZenEnginePermissions"],
   downloadStart: ["ZenEngineDownloads", "gZenEngineDownloads"],
   downloadState: ["ZenEngineDownloads", "gZenEngineDownloads"],
+  extension: ["ZenEngineExtensions", "gZenEngineExtensions"],
+  extensionRemoved: ["ZenEngineExtensions", "gZenEngineExtensions"],
+  extensionFailed: ["ZenEngineExtensions", "gZenEngineExtensions"],
+  extensionAction: ["ZenEngineExtensions", "gZenEngineExtensions"],
+  extensionClicked: ["ZenEngineExtensions", "gZenEngineExtensions"],
+  extensionPopupSize: ["ZenEngineExtensions", "gZenEngineExtensions"],
+  extensionCreateTab: ["ZenEngineExtensions", "gZenEngineExtensions"],
+  extensionActivateTab: ["ZenEngineExtensions", "gZenEngineExtensions"],
+  extensionCloseTab: ["ZenEngineExtensions", "gZenEngineExtensions"],
 };
+
+const EXTENSIONS_PREF = "zen.engines.blink.extensions.enabled";
 
 const HOST_MESSAGE_TOPIC = "zen-engine-ui-message";
 const HOST_GONE_TOPIC = "zen-engine-host-gone";
@@ -62,6 +73,17 @@ export const gZenEngineUI = {
    * that belong to no view. */
   start(win) {
     lazy.watchCommands(win);
+    this.listen();
+    if (Services.prefs.getBoolPref(EXTENSIONS_PREF, false)) {
+      this._load(HANDLERS.extension).viewCreated(win);
+    }
+  },
+
+  /** For a host without a view, too. */
+  listen() {
+    if (Services.prefs.getBoolPref(EXTENSIONS_PREF, false)) {
+      this._load(HANDLERS.extension); // to hear hostGone
+    }
     if (!this._started) {
       this._started = true;
       Services.obs.addObserver(this, HOST_MESSAGE_TOPIC);

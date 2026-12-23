@@ -28,6 +28,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   gZenEngineData: "resource:///modules/zen/enginetabs/ZenEngineData.sys.mjs",
+  gZenEngineExtensions:
+    "resource:///modules/zen/enginetabs/ZenEngineExtensions.sys.mjs",
   gZenEngineManager:
     "resource:///modules/zen/enginetabs/ZenEngineManager.sys.mjs",
   gZenEngineRouter: "resource:///modules/zen/enginetabs/ZenEngineRouter.sys.mjs",
@@ -108,6 +110,8 @@ const OFFLINE_POLICY = [
   "cookies=1",
   "webrtc=disable_non_proxied_udp",
 ].join("\n");
+
+const EXTENSIONS_PREF = "zen.engines.blink.extensions.enabled";
 
 const FTL = "browser/zen-engine-tabs.ftl";
 
@@ -358,6 +362,8 @@ class nsZenEnginePrivacy {
   #observing = false;
   #policy = null;
   #offline = false;
+  /** Chrome extensions were on when Blink was initialized. */
+  #extensions = false;
   /** @type {Map<number, Function>} clear requests waiting for the host */
   #clears = new Map();
   #nextClear = 0;
@@ -567,7 +573,15 @@ class nsZenEnginePrivacy {
       `check-trackers=${flag(this.#featuresFor(false).length)}`,
       `check-trackers.private=${flag(this.#featuresFor(true).length)}`
     );
+    if (this.#extensions) {
+      lines.push(lazy.gZenEngineExtensions.policyLine());
+    }
     return lines.join("\n");
+  }
+
+  /** A setting changed that no observer here knows about. */
+  settingsChanged() {
+    this.#update();
   }
 
   /** The Blink backend was initialized; its host hasn't started yet. */
@@ -582,6 +596,10 @@ class nsZenEnginePrivacy {
       this.#features.clear();
       PREFS.forEach(pref => Services.prefs.addObserver(pref, this));
       TOPICS.forEach(topic => Services.obs.addObserver(this, topic));
+    }
+    this.#extensions = bool(EXTENSIONS_PREF);
+    if (this.#extensions) {
+      lazy.gZenEngineExtensions.hostStarting();
     }
     this.#policy = null;
     this.#watchLists();
@@ -601,6 +619,10 @@ class nsZenEnginePrivacy {
 
   stop() {
     this.#offline = false;
+    if (this.#extensions) {
+      this.#extensions = false;
+      lazy.gZenEngineExtensions.hostStopped();
+    }
     if (this.#observing) {
       this.#observing = false;
       PREFS.forEach(pref => Services.prefs.removeObserver(pref, this));

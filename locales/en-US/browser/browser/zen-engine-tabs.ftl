@@ -169,3 +169,65 @@ zen-engine-drm-blocked = { $site } asked for protected media, which Blink tabs c
 zen-engine-drm-open-button =
     .label = Open in Gecko
     .accesskey = O
+
+## Chrome extensions in Blink tabs
+
+zen-engine-extensions-panel-header = Chrome Extensions
+zen-engine-extensions-panel-none = No extensions run in this tab.
+zen-engine-extensions-install-button =
+    .tooltiptext = Add this extension to Blink tabs
+    .aria-label = Add this extension to Blink tabs
+# Variables:
+#   $name (String): the name of the extension
+zen-engine-extensions-button-review = { $name } is off until you review what it asks for
+
+## Prompt that approves an extension
+
+# Variables:
+#   $name (String): the name of the extension
+zen-engine-extensions-prompt-title = Add “{ $name }” to Blink tabs?
+# Variables:
+#   $name (String): the name of the extension
+zen-engine-extensions-prompt-title-update = “{ $name }” was updated and asks for more. Allow it?
+# Variables:
+#   $id (String): the id of the extension in the Chrome Web Store
+zen-engine-extensions-prompt-id = Chrome Web Store id: { $id }
+zen-engine-extensions-prompt-can = It will be able to:
+zen-engine-extensions-prompt-nothing = It asks for no special access.
+# Variables:
+#   $count (Number): how many more things it asks for
+zen-engine-extensions-prompt-more =
+    { $count ->
+        [one] • and { $count } more thing
+       *[other] • and { $count } more things
+    }
+# Variables:
+#   $permissions (String): Chrome's names of the permissions, with commas
+zen-engine-extensions-prompt-technical = Permissions: { $permissions }
+zen-engine-extensions-prompt-scope = It runs in all your Blink tabs, in every container, but not in private windows and not in Gecko tabs.
+zen-engine-extensions-prompt-updates = While you have Chrome extensions, Blink regularly asks Google for updates to them.
+zen-engine-extensions-prompt-add = Add Extension
+zen-engine-extensions-prompt-allow = Allow
+
+## Messages about extensions
+
+zen-engine-extensions-installing-toast = Getting the extension…
+zen-engine-extensions-installing-toast-text = You will be asked before it runs.
+zen-engine-extensions-added-toast = Extension added
+# Variables:
+#   $name (String): the name of the extension
+zen-engine-extensions-added-toast-text = { $name } runs in Blink tabs. Its button is in the site panel.
+zen-engine-extensions-update-toast = An extension was turned off
+# Variables:
+#   $name (String): the name of the extension
+zen-engine-extensions-update-toast-text = An update of { $name } asks for more access. Review it in the settings, under Chrome Extensions.
+zen-engine-extensions-failed-toast = The extension wasn’t added
+
+zen-engine-extensions-error-off = Chrome extensions are turned off.
+zen-engine-extensions-error-engine = Blink can’t run extensions right now.
+zen-engine-extensions-error-restart = Close your Blink tabs or restart the browser first, so that Blink can start with extensions.
+zen-engine-extensions-error-not-found = This isn’t an extension in the Chrome Web Store.
+zen-engine-extensions-error-network = It couldn’t be downloaded from the Chrome Web Store.
+zen-engine-extensions-error-unsupported = Blink can’t use this extension. It may be made for an older or newer version.
+zen-engine-extensions-error-blocked = It needs access that extensions don’t get here: to your proxy, privacy or site settings, or to other programs on this computer.
+zen-engine-extensions-error-unknown = Blink couldn’t install it.

@@ -126,6 +126,7 @@ class ZenStartup {
         .setAttribute("orient", "vertical");
       this.isReady = true;
       this.#initialized.resolve();
+      this.#watchEngineExtensions();
 
       setTimeout(() => {
         // Wait for the natural PlacesToolbar rebuild before invalidating, so
@@ -140,6 +141,25 @@ class ZenStartup {
           .then(() => gZenWorkspaces._invalidateBookmarkContainers());
       });
     });
+  }
+
+  /** Chrome extensions of Blink tabs: nothing is loaded while they are off. */
+  #watchEngineExtensions() {
+    const kPref = "zen.engines.blink.extensions.enabled";
+    const update = () => {
+      if (Services.prefs.getBoolPref(kPref, false)) {
+        ChromeUtils.importESModule(
+          "resource:///modules/zen/enginetabs/ZenEngineExtensionsUI.sys.mjs"
+        ).gZenEngineExtensionsUI.watchWindow(window);
+      }
+    };
+    Services.prefs.addObserver(kPref, update);
+    window.addEventListener(
+      "unload",
+      () => Services.prefs.removeObserver(kPref, update),
+      { once: true }
+    );
+    update();
   }
 
   openWatermark() {

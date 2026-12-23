@@ -23,3 +23,10 @@
 # Off: only offer it.
 - name: zen.engines.drm.auto-reopen
   value: true
+
+# Chrome extensions from the Chrome Web Store in Blink tabs. Needs a CEF with
+# cef-extensions.diff. Off: none is loaded, and Blink's process doesn't contact
+# the store. Takes effect at once if no Blink tab is open, else when the Blink
+# process next starts.
+- name: zen.engines.blink.extensions.enabled
+  value: false

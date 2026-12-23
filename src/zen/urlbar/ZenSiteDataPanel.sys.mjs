@@ -12,6 +12,8 @@ const ADDONS_BUTTONS_HIDDEN = Services.prefs.getBoolPref(
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
+  gZenEngineExtensionsUI:
+    "resource:///modules/zen/enginetabs/ZenEngineExtensionsUI.sys.mjs",
   FeatureCallout: "resource:///modules/asrouter/FeatureCallout.sys.mjs",
   gZenBoostsManager: "resource:///modules/zen/boosts/ZenBoostsManager.sys.mjs",
   isDeveloperModeAllowed:
@@ -245,6 +247,12 @@ export class nsZenSiteDataPanel {
     this.#setSiteSecurityInfo();
     this.#setSiteHeader();
     this.#setAddonsOverflow();
+    if (
+      this.document.getElementById("zen-engine-extensions-section") ||
+      Services.prefs.getBoolPref("zen.engines.blink.extensions.enabled", false)
+    ) {
+      lazy.gZenEngineExtensionsUI.updatePanel(this.window);
+    }
   }
 
   #setSiteBoost() {
