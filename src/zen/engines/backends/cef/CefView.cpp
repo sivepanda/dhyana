@@ -11,6 +11,7 @@
 #include "js/Array.h"
 #include "js/PropertyAndElement.h"
 #include "jsapi.h"
+#include "mozilla/AbstractThread.h"
 #include "mozilla/Logging.h"
 #include "mozilla/StaticPrefs_media.h"
 #include "mozilla/TimeStamp.h"
@@ -895,11 +896,23 @@ bool CefView::ShowInVideo(mozilla::layers::Image* aImage) {
                              mozilla::media::TimeUnit::Zero(),
                              mozilla::media::TimeUnit::Zero());
   container->Invalidate();
+  if (mVideoSize != mozilla::Some(aImage->GetSize())) {
+    // The container notes a new size in a task of its own, too late for the
+    // call above. Without another one after it, the video keeps its old size
+    // until the next frame: a page that paints only once would stay blank.
+    mVideoSize = mozilla::Some(aImage->GetSize());
+    mozilla::AbstractThread::MainThread()->Dispatch(NS_NewRunnableFunction(
+        "CefView::VideoSizeChanged",
+        [container = RefPtr{container}] { container->Invalidate(); }));
+  }
   SetVideoShown(true);
   return true;
 }
 
 void CefView::SetVideoShown(bool aShown) {
+  if (!aShown) {
+    mVideoSize.reset();
+  }
   if (aShown == mVideoShown || !mVideo) {
     mVideoShown = aShown && mVideo;
     return;

@@ -147,6 +147,7 @@ class CefView final : public nsIZenEngineView,
   RefPtr<mozilla::dom::Element> mCanvas[cefhost::kLayerCount];
   RefPtr<mozilla::dom::Element> mVideo;  // GPU frames of the main layer
   bool mVideoShown = false;
+  mozilla::Maybe<mozilla::gfx::IntSize> mVideoSize;  // of the last frame in it
   RefPtr<mozilla::gfx::SourceSurface> mLastFrame[cefhost::kLayerCount];
   /** The layer's last dmabuf frame, shown instead of mLastFrame. */
   RefPtr<mozilla::layers::Image> mLastImage[cefhost::kLayerCount];

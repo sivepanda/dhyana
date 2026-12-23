@@ -84,3 +84,18 @@ add_task(async function test_blink_page_renders_and_responds() {
     "Closing the tab closes its view"
   );
 });
+
+// The first page after the host starts often paints a single frame, which
+// must show without waiting for another. It took a few tries to go wrong.
+add_task(async function test_single_first_frame() {
+  if (!blinkAvailable()) {
+    return;
+  }
+  for (let i = 0; i < 12; i++) {
+    gZenEngineManager.shutdown("blink");
+    let tab = await openBlinkTab(BLINK_PAGE_1);
+    await waitForPage(tab.linkedBrowser, BLINK_PAGE_1, "Blink one");
+    await waitForPixel(tab.linkedBrowser, 40, 60, [255, 136, 0], `Painted, start ${i}`);
+    await removeTab(tab);
+  }
+});
