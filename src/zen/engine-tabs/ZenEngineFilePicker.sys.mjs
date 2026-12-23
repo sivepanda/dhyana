@@ -7,6 +7,8 @@
  * tabs, with the system's file picker (nsIFilePicker), as for Gecko tabs.
  */
 
+import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   DownloadPaths: "resource://gre/modules/DownloadPaths.sys.mjs",
@@ -21,6 +23,13 @@ ChromeUtils.defineLazyGetter(lazy, "formStrings", () =>
   Services.strings.createBundle(
     "chrome://global/locale/layout/HtmlForm.properties"
   )
+);
+
+XPCOMUtils.defineLazyServiceGetter(
+  lazy,
+  "contentPrefs",
+  "@mozilla.org/content-pref/service;1",
+  Ci.nsIContentPrefService2
 );
 
 const LocalFile = Components.Constructor(
