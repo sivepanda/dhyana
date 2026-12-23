@@ -2,14 +2,15 @@ diff --git a/patch/patch.cfg b/patch/patch.cfg
 index bf9fbb4..01574d1 100644
 --- a/patch/patch.cfg
 +++ b/patch/patch.cfg
-@@ -928,5 +928,10 @@ patches = [
+@@ -928,5 +928,11 @@ patches = [
      # mac: Fix NOTREACHED with ViewsTextfieldTest.TextfieldKeyEvent.
      # https://bugs.chromium.org/p/chromium/issues/detail?id=1467329
      'name': 'keyboard_input',
 +  },
 +  {
 +    # Dhyana: Storage.clearDataForOrigin takes "*" (every origin) and
-+    # "*.example.com" (a site, also inside others), with a start time.
++    # "*.example.com" (a site, also inside others), with a start time, and
++    # with or without the data of extensions.
 +    'name': 'content_clear_site_data',
    }
  ]
@@ -18,7 +19,7 @@ new file mode 100644
 index 0000000..66c881e
 --- /dev/null
 +++ b/patch/patches/content_clear_site_data.patch
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,87 @@
 +diff --git content/browser/devtools/protocol/storage_handler.cc content/browser/devtools/protocol/storage_handler.cc
 +--- content/browser/devtools/protocol/storage_handler.cc
 ++++ content/browser/devtools/protocol/storage_handler.cc
@@ -39,7 +40,7 @@ index 0000000..66c881e
 + #include "services/network/public/mojom/trust_tokens.mojom.h"
 + #include "storage/browser/quota/quota_manager.h"
 + #include "storage/browser/quota/quota_manager_impl.h"
-+@@ -660,6 +663,60 @@
++@@ -660,6 +663,66 @@
 +     return callback->sendFailure(Response::InternalError());
 +   }
 + 
@@ -55,6 +56,7 @@ index 0000000..66c881e
 ++          Response::InvalidParams("No valid storage type specified"));
 ++    }
 ++    base::Time begin;
+++    StoragePartition::StorageKeyPolicyMatcherFunction matcher;
 ++    for (std::string_view type :
 ++         base::SplitStringPiece(storage_types, ",", base::TRIM_WHITESPACE,
 ++                                base::SPLIT_WANT_NONEMPTY)) {
@@ -62,6 +64,11 @@ index 0000000..66c881e
 ++      if (type.starts_with("since=") &&
 ++          base::StringToInt64(type.substr(6), &ms)) {
 ++        begin = base::Time::FromMillisecondsSinceUnixEpoch(ms);
+++      } else if (type == "keep-extensions") {
+++        matcher = base::BindRepeating(
+++            [](const blink::StorageKey& key, storage::SpecialStoragePolicy*) {
+++              return key.origin().scheme() != "chrome-extension";
+++            });
 ++      }
 ++    }
 ++    std::unique_ptr<BrowsingDataFilterBuilder> filter;
@@ -83,7 +90,7 @@ index 0000000..66c881e
 ++    }
 ++    BrowsingDataFilterBuilder* filter_ptr = filter.get();
 ++    storage_partition_->ClearData(
-++        mask, filter_ptr, StoragePartition::StorageKeyPolicyMatcherFunction(),
+++        mask, filter_ptr, std::move(matcher),
 ++        // ClearData() applies filter_ptr to everything but cookies.
 ++        filter_ptr ? filter_ptr->BuildCookieDeletionFilter()
 ++                   : network::mojom::CookieDeletionFilter::New(),

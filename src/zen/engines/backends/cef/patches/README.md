@@ -11,9 +11,10 @@ They end in `.diff`, not `.patch`: `npm run import` applies every
 | Patch | Header define | Adds |
 |---|---|---|
 | `cef-accessibility.diff` | none (no API change) | selection end, scroll offsets and caret browsing for windowless accessibility |
-| `cef-clear-site-data.diff` | none (the host tries the call) | `Storage.clearDataForOrigin` takes `*` and `*.example.com`, with a start time (clearing data) |
+| `cef-clear-site-data.diff` | none (the host tries the call) | `Storage.clearDataForOrigin` takes `*` and `*.example.com`, with a start time, and can leave out the data of extensions (clearing data) |
 | `cef-device-chooser.diff` | `CEF_HAS_DEVICE_CHOOSER` | `CefPermissionHandler::OnShowDeviceChooser` |
 | `cef-osr-devtools.diff` | `CEF_HAS_OSR_DEVTOOLS` | windowless `CefBrowserHost::ShowDevTools` |
+| `cef-extensions.diff` | `CEF_HAS_EXTENSION_HANDLER` | `CefExtensionHandler` and `CefExtensionManager`: tabs, buttons and permissions of Chrome extensions |
 | `cef-find-scroll.diff` | none | find scrolls to the match |
 | `cef-frame-isolated-world.diff` | `CEF_HAS_FRAME_ISOLATED_WORLD` | `CefFrame::GetIsolatedV8Context`, `GetSecurityOrigin`, `ConvertRectToRootView` (autofill) |
 | `cef-media-session.diff` | `CEF_HAS_MEDIA_SESSION` | audible state, media session state and media key actions |
@@ -74,6 +75,30 @@ own class for that. Windowed DevTools is unchanged.
 selection and opening a second DevTools window for a worker, because
 Chromium's versions need a `Browser` window. `OnBeforeDevToolsPopup` isn't
 called.
+
+## cef-extensions.diff, for upstream
+
+**Problem.** Chrome extensions run in Alloy style browsers, but find no tabs:
+`tabs.query` is empty, the tab events never fire and `tabs.create` fails, because
+Chromium looks for `Browser` windows. The client can't see an extension's button
+or approve its permissions.
+
+**Change.**
+- `CefExtensionHandler` (from `CefBrowserProcessHandler::GetExtensionHandler`):
+  the client says which browsers are tabs, opens, selects and closes them for
+  extensions, and hears about changed extensions and buttons.
+- `CefExtensionManager`: the installed extensions of a request context, their
+  permissions and buttons, enabling, and the click on a button.
+- `patch/patches/chrome_browser_extensions_windowless.patch` calls these from
+  `tabs_api.cc` and `extension_tab_util.cc`. It applies after CEF's own
+  `chrome_browser_extensions`, which changes the same files.
+- In the same patch, `chrome_extension_registrar_delegate.cc`: the client grants
+  the permissions of external extensions. Chromium grants them all when it
+  loads such an extension at start-up, also those that an update added.
+- And `extension_registrar.cc`, a Chromium bug: when `runtime.reload()` installed
+  an update that needs approval, the registry kept the old version until restart.
+
+Without a handler nothing else changes.
 
 ## cef-media-session.diff, for upstream
 

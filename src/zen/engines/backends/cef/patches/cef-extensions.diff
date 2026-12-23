@@ -1,0 +1,1429 @@
+diff --git a/BUILD.gn b/BUILD.gn
+index 4d5ed330a..839c4010c 100644
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -649,6 +649,8 @@ source_set("libcef_static") {
+     "libcef/browser/download_manager_delegate.h",
+     "libcef/browser/download_manager_delegate_impl.cc",
+     "libcef/browser/download_manager_delegate_impl.h",
++    "libcef/browser/extension_bridge.cc",
++    "libcef/browser/extension_bridge.h",
+     "libcef/browser/file_dialog_manager.cc",
+     "libcef/browser/file_dialog_manager.h",
+     "libcef/browser/file_dialog_runner.cc",
+diff --git a/include/cef_browser_process_handler.h b/include/cef_browser_process_handler.h
+index 94cf0d65c..4c0f28db2 100644
+--- a/include/cef_browser_process_handler.h
++++ b/include/cef_browser_process_handler.h
+@@ -38,6 +38,7 @@
+ #define CEF_INCLUDE_CEF_BROWSER_PROCESS_HANDLER_H_
+ #pragma once
+ 
++#include "include/cef_extension_handler.h"
+ #include "include/cef_base.h"
+ #include "include/cef_client.h"
+ #include "include/cef_command_line.h"
+@@ -79,6 +80,18 @@ class CefBrowserProcessHandler : public virtual CefBaseRefCounted {
+       cef_preferences_type_t type,
+       CefRawPtr<CefPreferenceRegistrar> registrar) {}
+ 
++#if CEF_API_ADDED(CEF_EXPERIMENTAL)
++  ///
++  /// Return the handler for Chrome extensions with Alloy style browsers. If null
++  /// is returned Alloy style browsers are not tabs for extensions. Called once,
++  /// before the first extension is loaded.
++  ///
++  /*--cef(added=experimental)--*/
++  virtual CefRefPtr<CefExtensionHandler> GetExtensionHandler() {
++    return nullptr;
++  }
++#endif
++
+   ///
+   /// Called on the browser process UI thread immediately after the CEF context
+   /// has been initialized.
+diff --git a/include/cef_extension_handler.h b/include/cef_extension_handler.h
+new file mode 100644
+index 000000000..115bcec4f
+--- /dev/null
++++ b/include/cef_extension_handler.h
+@@ -0,0 +1,227 @@
++// Copyright (c) 2020 Marshall A. Greenblatt. All rights reserved.
++//
++// Redistribution and use in source and binary forms, with or without
++// modification, are permitted provided that the following conditions are
++// met:
++//
++//    * Redistributions of source code must retain the above copyright
++// notice, this list of conditions and the following disclaimer.
++//    * Redistributions in binary form must reproduce the above
++// copyright notice, this list of conditions and the following disclaimer
++// in the documentation and/or other materials provided with the
++// distribution.
++//    * Neither the name of Google Inc. nor the name Chromium Embedded
++// Framework nor the names of its contributors may be used to endorse
++// or promote products derived from this software without specific prior
++// written permission.
++//
++// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
++// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
++// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
++// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
++// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
++// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
++// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
++// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
++// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
++// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
++// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++//
++// ---------------------------------------------------------------------------
++//
++// The contents of this file must follow a specific format in order to
++// support the CEF translator tool. See the translator.README.txt file in the
++// tools directory for more information.
++//
++
++#ifndef CEF_INCLUDE_CEF_EXTENSION_HANDLER_H_
++#define CEF_INCLUDE_CEF_EXTENSION_HANDLER_H_
++#pragma once
++
++#include <vector>
++
++#include "include/cef_api_hash.h"
++#include "include/cef_base.h"
++#include "include/cef_browser.h"
++#include "include/cef_request_context.h"
++#include "include/cef_values.h"
++
++#if CEF_API_ADDED(CEF_EXPERIMENTAL)
++
++// Defined when CefExtensionHandler exists.
++#define CEF_HAS_EXTENSION_HANDLER 1
++
++///
++/// Callback interface used to answer CefExtensionHandler::OnCreateTab. The
++/// methods of this class may only be called on the browser process UI thread.
++///
++/*--cef(source=library,added=experimental)--*/
++class CefExtensionTabCallback : public virtual CefBaseRefCounted {
++ public:
++  ///
++  /// Pass the browser that is the new tab, or null if none was created.
++  ///
++  /*--cef(capi_name=cont,optional_param=browser)--*/
++  virtual void Continue(CefRefPtr<CefBrowser> browser) = 0;
++};
++
++///
++/// Implement this interface to run Chrome extensions with Alloy style browsers.
++/// Return it from CefBrowserProcessHandler::GetExtensionHandler. While it
++/// exists, extensions that come from an external source, such as a
++/// "normal_installed" policy entry, stay disabled until the client calls
++/// CefExtensionManager::GrantPermissions, also when an update asks for more.
++/// The methods of this class will be called on the browser process UI thread.
++///
++/*--cef(source=client,added=experimental)--*/
++class CefExtensionHandler : public virtual CefBaseRefCounted {
++ public:
++  ///
++  /// Return what extensions see of |browser|, or null if it is not a tab, such
++  /// as an extension's own popup. Keys: "windowId" and "index" (integers),
++  /// "active", "pinned" and "windowFocused" (booleans).
++  ///
++  /*--cef()--*/
++  virtual CefRefPtr<CefDictionaryValue> GetTab(
++      CefRefPtr<CefBrowser> browser) = 0;
++
++  ///
++  /// Called when an extension opens a tab. |window_id| is -1 for the focused
++  /// window. Return true and call |callback|, now or later, or return false to
++  /// refuse.
++  ///
++  /*--cef()--*/
++  virtual bool OnCreateTab(CefRefPtr<CefRequestContext> context,
++                           const CefString& extension_id,
++                           const CefString& url,
++                           bool active,
++                           int window_id,
++                           CefRefPtr<CefExtensionTabCallback> callback) = 0;
++
++  ///
++  /// Called when an extension selects the tab |browser|.
++  ///
++  /*--cef()--*/
++  virtual void OnActivateTab(CefRefPtr<CefBrowser> browser) = 0;
++
++  ///
++  /// Called when an extension closes the tab |browser|.
++  ///
++  /*--cef()--*/
++  virtual void OnCloseTab(CefRefPtr<CefBrowser> browser) = 0;
++
++  ///
++  /// Called after an extension was installed, updated, enabled, disabled or
++  /// removed. CefExtensionManager has its state.
++  ///
++  /*--cef()--*/
++  virtual void OnExtensionChanged(CefRefPtr<CefRequestContext> context,
++                                  const CefString& extension_id) = 0;
++
++  ///
++  /// Called if an extension could not be installed. |reason| is a value of
++  /// Chromium's InstallStageTracker::FailureReason.
++  ///
++  /*--cef()--*/
++  virtual void OnExtensionInstallFailed(CefRefPtr<CefRequestContext> context,
++                                        const CefString& extension_id,
++                                        int reason) = 0;
++
++  ///
++  /// Called when the badge, title, icon or popup of an extension's button
++  /// changed, for |browser| or, if that is null, for every tab.
++  ///
++  /*--cef(optional_param=browser)--*/
++  virtual void OnActionChanged(CefRefPtr<CefRequestContext> context,
++                               const CefString& extension_id,
++                               CefRefPtr<CefBrowser> browser) = 0;
++};
++
++///
++/// The extensions of a request context. The methods of this class may only be
++/// called on the browser process UI thread.
++///
++/*--cef(source=library,added=experimental)--*/
++class CefExtensionManager : public virtual CefBaseRefCounted {
++ public:
++  ///
++  /// Returns the manager of |context|, or null if that is not initialized yet
++  /// or there is no CefExtensionHandler. The handler hears about changes in
++  /// |context| from then on.
++  ///
++  /*--cef()--*/
++  static CefRefPtr<CefExtensionManager> GetManager(
++      CefRefPtr<CefRequestContext> context);
++
++  ///
++  /// Returns the IDs of the installed extensions, disabled ones too. In an
++  /// in-memory context only those allowed there.
++  ///
++  /*--cef()--*/
++  virtual void GetExtensionIds(std::vector<CefString>& ids) = 0;
++
++  ///
++  /// Returns the state of an extension, or null if it is not installed. Strings:
++  /// "name", "version", "description", "optionsUrl", "path" (its folder),
++  /// "icon" (relative to that). Booleans: "enabled", "needsApproval",
++  /// "blockedByPolicy", "privateAllowed". Lists of strings: "permissions" (API
++  /// names and match patterns), "warnings" (the same as text for the user, in
++  /// the browser's language).
++  ///
++  /*--cef()--*/
++  virtual CefRefPtr<CefDictionaryValue> GetExtension(
++      const CefString& extension_id) = 0;
++
++  ///
++  /// Returns the state of an extension's button in the tab |browser|, or its
++  /// default state if that is null. Null if it has no button. Keys: "title",
++  /// "badge", "popup" (strings), "badgeColor" (an ARGB integer), "enabled"
++  /// (a boolean), "icon" (a data URL, if the extension set one).
++  ///
++  /*--cef(optional_param=browser)--*/
++  virtual CefRefPtr<CefDictionaryValue> GetAction(
++      const CefString& extension_id,
++      CefRefPtr<CefBrowser> browser) = 0;
++
++  ///
++  /// Grants what the installed version of an extension asks for and enables it.
++  ///
++  /*--cef()--*/
++  virtual bool GrantPermissions(const CefString& extension_id) = 0;
++
++  ///
++  /// Enables or disables an extension. One whose permissions are not granted
++  /// stays disabled.
++  ///
++  /*--cef()--*/
++  virtual bool SetEnabled(const CefString& extension_id, bool enabled) = 0;
++
++  ///
++  /// Lets an extension run in in-memory contexts, or not.
++  ///
++  /*--cef()--*/
++  virtual bool SetPrivateAllowed(const CefString& extension_id,
++                                 bool allowed) = 0;
++
++  ///
++  /// Call when the user clicked an extension's button while the tab |browser|
++  /// was active. Gives the extension access to that tab if it has the
++  /// "activeTab" permission. Returns the URL of the popup to show, or an empty
++  /// string if the extension was told about the click instead.
++  ///
++  /*--cef()--*/
++  virtual CefString RunAction(const CefString& extension_id,
++                              CefRefPtr<CefBrowser> browser) = 0;
++
++  ///
++  /// Call after CefExtensionHandler::GetTab started to return a value for
++  /// |browser|, and with |activated| each time that it became active or its
++  /// window focused.
++  ///
++  /*--cef()--*/
++  virtual void NotifyTab(CefRefPtr<CefBrowser> browser, bool activated) = 0;
++};
++
++#endif  // CEF_API_ADDED(CEF_EXPERIMENTAL)
++
++#endif  // CEF_INCLUDE_CEF_EXTENSION_HANDLER_H_
+diff --git a/libcef/browser/extension_bridge.cc b/libcef/browser/extension_bridge.cc
+new file mode 100644
+index 000000000..6501b2696
+--- /dev/null
++++ b/libcef/browser/extension_bridge.cc
+@@ -0,0 +1,795 @@
++// Copyright 2026 The Chromium Embedded Framework Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be found
++// in the LICENSE file.
++
++#include "cef/libcef/browser/extension_bridge.h"
++
++#include <map>
++#include <memory>
++#include <set>
++#include <utility>
++#include <vector>
++
++#include "base/base64.h"
++#include "base/no_destructor.h"
++#include "base/scoped_observation.h"
++#include "base/strings/pattern.h"
++#include "base/strings/utf_string_conversions.h"
++#include "cef/include/cef_app.h"
++#include "cef/include/cef_extension_handler.h"
++#include "cef/libcef/browser/browser_host_base.h"
++#include "cef/libcef/browser/browser_info_manager.h"
++#include "cef/libcef/browser/request_context_impl.h"
++#include "cef/libcef/browser/thread_util.h"
++#include "cef/libcef/common/app_manager.h"
++#include "chrome/browser/extensions/extension_action_dispatcher.h"
++#include "chrome/browser/extensions/extension_tab_util.h"
++#include "chrome/browser/extensions/extension_util.h"
++#include "chrome/browser/extensions/forced_extensions/install_stage_tracker_factory.h"
++#include "chrome/browser/profiles/profile.h"
++#include "content/public/browser/navigation_details.h"
++#include "content/public/browser/web_contents.h"
++#include "content/public/browser/web_contents_observer.h"
++#include "content/public/browser/web_contents_user_data.h"
++#include "extensions/browser/disable_reason.h"
++#include "extensions/browser/event_router.h"
++#include "extensions/browser/extension_action.h"
++#include "extensions/browser/extension_action_manager.h"
++#include "extensions/browser/extension_prefs.h"
++#include "extensions/browser/extension_registrar.h"
++#include "extensions/browser/extension_registry.h"
++#include "extensions/browser/extension_registry_observer.h"
++#include "extensions/browser/extension_util.h"
++#include "extensions/browser/forced_extensions/install_stage_tracker.h"
++#include "extensions/browser/permissions/active_tab_permission_granter.h"
++#include "extensions/browser/permissions/permissions_updater.h"
++#include "extensions/common/extension.h"
++#include "extensions/common/extension_resource.h"
++#include "extensions/common/icons/extension_icon_set.h"
++#include "extensions/common/manifest_handlers/description_info.h"
++#include "extensions/common/manifest_handlers/icons_handler.h"
++#include "extensions/common/manifest_handlers/options_page_info.h"
++#include "extensions/common/manifest_handlers/permissions_parser.h"
++#include "extensions/common/permissions/api_permission.h"
++#include "extensions/common/permissions/permission_message_provider.h"
++#include "extensions/common/permissions/permissions_data.h"
++#include "extensions/common/url_pattern_set.h"
++#include "ui/gfx/image/image.h"
++#include "url/gurl.h"
++
++namespace extension_bridge {
++
++namespace {
++
++using extensions::EventRouter;
++using extensions::Extension;
++using extensions::ExtensionActionDispatcher;
++using extensions::ExtensionActionManager;
++using extensions::ExtensionPrefs;
++using extensions::ExtensionRegistrar;
++using extensions::ExtensionRegistry;
++using extensions::ExtensionTabUtil;
++namespace tabs_api = extensions::api::tabs;
++namespace disable_reason = extensions::disable_reason;
++
++// The first extension is loaded before the first browser, so the client is
++// asked once and early.
++CefExtensionHandler* GetHandler() {
++  static base::NoDestructor<CefRefPtr<CefExtensionHandler>> handler([] {
++    CefRefPtr<CefExtensionHandler> result;
++    if (auto app = CefAppManager::Get()->GetApplication()) {
++      if (auto process_handler = app->GetBrowserProcessHandler()) {
++        result = process_handler->GetExtensionHandler();
++      }
++    }
++    return result;
++  }());
++  return handler->get();
++}
++
++CefRefPtr<CefBrowserHostBase> GetAlloyBrowser(content::WebContents* contents) {
++  auto browser =
++      contents ? CefBrowserHostBase::GetBrowserForContents(contents) : nullptr;
++  // Not for guests, such as the PDF viewer inside a tab.
++  return browser && browser->IsAlloyStyle() &&
++                 browser->GetWebContents() == contents
++             ? browser
++             : nullptr;
++}
++
++CefRefPtr<CefRequestContext> GetContext(content::BrowserContext* context) {
++  auto* cef_context =
++      CefBrowserContext::FromProfile(Profile::FromBrowserContext(context));
++  return cef_context ? CefRequestContextImpl::GetOrCreateForBrowserContext(
++                           cef_context, nullptr)
++                     : nullptr;
++}
++
++bool Matches(const std::optional<bool>& wanted, bool value) {
++  return !wanted || *wanted == value;
++}
++
++tabs_api::Tab MakeTab(content::WebContents* contents,
++                      const Extension* extension,
++                      extensions::mojom::ContextType context_type) {
++  return ExtensionTabUtil::CreateTabObject(
++      contents,
++      ExtensionTabUtil::GetScrubTabBehavior(extension, context_type, contents),
++      extension);
++}
++
++void Broadcast(content::BrowserContext* context,
++               extensions::events::HistogramValue histogram_value,
++               const char* name,
++               base::ListValue args,
++               extensions::Event::WillDispatchCallback will_dispatch = {}) {
++  auto event_args = base::MakeRefCounted<extensions::EventArgs>();
++  event_args->data = std::move(args);
++  auto event = std::make_unique<extensions::Event>(
++      histogram_value, name, std::move(event_args), context);
++  event->will_dispatch_callback = std::move(will_dispatch);
++  EventRouter::Get(context)->BroadcastEvent(std::move(event));
++}
++
++// The arguments of tabs.onCreated and tabs.onUpdated hold only what each
++// extension may see. |changed| is empty for onCreated.
++bool WillDispatchTab(content::WebContents* contents,
++                     const std::set<std::string>& changed,
++                     content::BrowserContext* browser_context,
++                     extensions::mojom::ContextType target_context,
++                     const Extension* extension,
++                     const base::DictValue* listener_filter,
++                     std::optional<base::ListValue>& event_args_out,
++                     extensions::mojom::EventFilteringInfoPtr& info_out,
++                     bool* dispatch_separate_event_out) {
++  base::DictValue tab = MakeTab(contents, extension, target_context).ToValue();
++  event_args_out.emplace();
++  if (!changed.empty()) {
++    base::DictValue changes;
++    for (const auto& key : changed) {
++      if (const base::Value* value = tab.Find(key)) {
++        changes.Set(key, value->Clone());
++      }
++    }
++    event_args_out->Append(ExtensionTabUtil::GetTabId(contents));
++    event_args_out->Append(std::move(changes));
++  }
++  event_args_out->Append(std::move(tab));
++  return true;
++}
++
++// Sends the events that TabsEventRouter sends for tabs in a Browser window.
++class TabEvents : public content::WebContentsObserver,
++                  public content::WebContentsUserData<TabEvents> {
++ public:
++  ~TabEvents() override = default;
++
++  void Activated(int window_id) {
++    window_id_ = window_id;
++    const int tab_id = ExtensionTabUtil::GetTabId(web_contents());
++    base::ListValue args;
++    args.Append(
++        base::DictValue().Set("tabId", tab_id).Set("windowId", window_id));
++    Broadcast(web_contents()->GetBrowserContext(),
++              extensions::events::TABS_ON_ACTIVATED,
++              tabs_api::OnActivated::kEventName, std::move(args));
++  }
++
++ private:
++  friend class content::WebContentsUserData<TabEvents>;
++
++  explicit TabEvents(content::WebContents* contents)
++      : content::WebContentsObserver(contents),
++        content::WebContentsUserData<TabEvents>(*contents),
++        url_(contents->GetLastCommittedURL()) {
++    if (auto state = GetTabState(contents)) {
++      window_id_ = state->window_id;
++    }
++    Broadcast(contents->GetBrowserContext(),
++              extensions::events::TABS_ON_CREATED,
++              tabs_api::OnCreated::kEventName, base::ListValue(),
++              base::BindRepeating(&WillDispatchTab, contents,
++                                  std::set<std::string>()));
++  }
++
++  void Updated(std::set<std::string> changed) {
++    Broadcast(web_contents()->GetBrowserContext(),
++              extensions::events::TABS_ON_UPDATED,
++              tabs_api::OnUpdated::kEventName, base::ListValue(),
++              base::BindRepeating(&WillDispatchTab, web_contents(),
++                                  std::move(changed)));
++  }
++
++  void StatusChanged() {
++    std::set<std::string> changed = {"status"};
++    if (web_contents()->GetLastCommittedURL() != url_) {
++      url_ = web_contents()->GetLastCommittedURL();
++      changed.insert("url");
++    }
++    Updated(std::move(changed));
++  }
++
++  // content::WebContentsObserver methods:
++  void NavigationEntryCommitted(
++      const content::LoadCommittedDetails& details) override {
++    loading_ = true;
++    StatusChanged();
++  }
++  void DidStopLoading() override {
++    if (loading_) {
++      loading_ = false;
++      StatusChanged();
++    }
++  }
++  void TitleWasSet(content::NavigationEntry* entry) override {
++    Updated({"title"});
++  }
++  void DidUpdateFaviconURL(
++      content::RenderFrameHost* render_frame_host,
++      const std::vector<blink::mojom::FaviconURLPtr>& candidates,
++      blink::mojom::FaviconUpdateReason reason) override {
++    if (render_frame_host->IsInPrimaryMainFrame()) {
++      Updated({"favIconUrl"});
++    }
++  }
++  void WebContentsDestroyed() override {
++    base::ListValue args;
++    args.Append(ExtensionTabUtil::GetTabId(web_contents()));
++    args.Append(base::DictValue()
++                    .Set("windowId", window_id_)
++                    .Set("isWindowClosing", false));
++    Broadcast(web_contents()->GetBrowserContext(),
++              extensions::events::TABS_ON_REMOVED,
++              tabs_api::OnRemoved::kEventName, std::move(args));
++  }
++
++  GURL url_;
++  int window_id_ = -1;
++  bool loading_ = false;
++
++  WEB_CONTENTS_USER_DATA_KEY_DECL();
++};
++
++WEB_CONTENTS_USER_DATA_KEY_IMPL(TabEvents);
++
++// Tells the client about changes in one profile (not in-memory ones, which
++// share the extensions of theirs).
++class Watcher : public extensions::ExtensionRegistryObserver,
++                public ExtensionActionDispatcher::Observer,
++                public extensions::InstallStageTracker::Observer {
++ public:
++  static void Ensure(content::BrowserContext* context) {
++    auto& watcher = All()[context];
++    if (!watcher) {
++      watcher = std::make_unique<Watcher>(context);
++    }
++  }
++
++  explicit Watcher(content::BrowserContext* context) : context_(context) {
++    registry_.Observe(ExtensionRegistry::Get(context));
++    actions_.Observe(ExtensionActionDispatcher::Get(context));
++    installs_.Observe(
++        extensions::InstallStageTrackerFactory::GetForBrowserContext(context));
++  }
++
++ private:
++  using ContextMap =
++      std::map<content::BrowserContext*, std::unique_ptr<Watcher>>;
++  static ContextMap& All() {
++    static base::NoDestructor<ContextMap> all;
++    return *all;
++  }
++
++  // Later, once every part of the extension system knows about the change.
++  void Changed(const Extension* extension) {
++    CEF_POST_TASK(CEF_UIT, base::BindOnce(&Watcher::NotifyChanged,
++                                          weak_ptr_factory_.GetWeakPtr(),
++                                          extension->id()));
++  }
++  void NotifyChanged(const std::string& id) {
++    if (auto context = GetContext(context_)) {
++      GetHandler()->OnExtensionChanged(context, id);
++    }
++  }
++
++  // extensions::ExtensionRegistryObserver methods:
++  void OnExtensionLoaded(content::BrowserContext*,
++                         const Extension* extension) override {
++    Changed(extension);
++  }
++  void OnExtensionUnloaded(content::BrowserContext*,
++                           const Extension* extension,
++                           extensions::UnloadedExtensionReason) override {
++    Changed(extension);
++  }
++  void OnExtensionInstalled(content::BrowserContext*,
++                            const Extension* extension,
++                            bool) override {
++    Changed(extension);
++  }
++  void OnExtensionUninstalled(content::BrowserContext*,
++                              const Extension* extension,
++                              extensions::UninstallReason) override {
++    Changed(extension);
++  }
++  void OnShutdown(ExtensionRegistry*) override {
++    All().erase(context_);  // Deletes this object.
++  }
++
++  // ExtensionActionDispatcher::Observer methods:
++  void OnExtensionActionUpdated(extensions::ExtensionAction* action,
++                                content::WebContents* contents,
++                                content::BrowserContext* context) override {
++    CefRefPtr<CefBrowserHostBase> browser;
++    if (contents) {
++      browser = GetAlloyBrowser(contents);
++      if (!browser || contents->IsBeingDestroyed()) {
++        return;
++      }
++    }
++    if (auto request_context = GetContext(context)) {
++      GetHandler()->OnActionChanged(request_context, action->extension_id(),
++                                    browser.get());
++    }
++  }
++  void OnShuttingDown() override { actions_.Reset(); }
++
++  // extensions::InstallStageTracker::Observer methods:
++  void OnExtensionInstallationFailed(
++      const std::string& id,
++      extensions::InstallStageTracker::FailureReason reason) override {
++    if (auto context = GetContext(context_)) {
++      GetHandler()->OnExtensionInstallFailed(context, id,
++                                             static_cast<int>(reason));
++    }
++  }
++
++  const raw_ptr<content::BrowserContext> context_;
++  base::ScopedObservation<ExtensionRegistry,
++                          extensions::ExtensionRegistryObserver>
++      registry_{this};
++  base::ScopedObservation<ExtensionActionDispatcher,
++                          ExtensionActionDispatcher::Observer>
++      actions_{this};
++  base::ScopedObservation<extensions::InstallStageTracker,
++                          extensions::InstallStageTracker::Observer>
++      installs_{this};
++  base::WeakPtrFactory<Watcher> weak_ptr_factory_{this};
++};
++
++class TabCallbackImpl : public CefExtensionTabCallback {
++ public:
++  explicit TabCallbackImpl(
++      base::OnceCallback<void(content::WebContents*)> callback)
++      : callback_(std::move(callback)) {}
++  // The extension waits for an answer.
++  ~TabCallbackImpl() override { Run(nullptr); }
++
++  void Continue(CefRefPtr<CefBrowser> browser) override {
++    CEF_REQUIRE_UIT_RETURN_VOID();
++    auto host = CefBrowserHostBase::FromBrowser(browser);
++    Run(host ? host->GetWebContents() : nullptr);
++  }
++
++  // Refused: Chromium answers instead.
++  void Disconnect() { callback_.Reset(); }
++
++ private:
++  void Run(content::WebContents* contents) {
++    if (callback_) {
++      std::move(callback_).Run(contents);
++    }
++  }
++
++  base::OnceCallback<void(content::WebContents*)> callback_;
++
++  IMPLEMENT_REFCOUNTING_DELETE_ON_UIT(TabCallbackImpl);
++};
++
++class ManagerImpl : public CefExtensionManager {
++ public:
++  explicit ManagerImpl(CefRefPtr<CefRequestContextImpl> context)
++      : context_(context) {}
++
++  void GetExtensionIds(std::vector<CefString>& ids) override {
++    CEF_REQUIRE_UIT_RETURN_VOID();
++    ids.clear();
++    Profile* profile = GetProfile();
++    for (const auto& extension :
++         ExtensionRegistry::Get(profile)->GenerateInstalledExtensionsSet()) {
++      if (Find(extension->id())) {
++        ids.push_back(extension->id());
++      }
++    }
++  }
++
++  CefRefPtr<CefDictionaryValue> GetExtension(const CefString& id) override {
++    CEF_REQUIRE_UIT_RETURN(nullptr);
++    const Extension* extension = Find(id);
++    if (!extension) {
++      return nullptr;
++    }
++    Profile* profile = GetProfile();
++    auto* registry = ExtensionRegistry::Get(profile);
++    const auto reasons =
++        ExtensionPrefs::Get(profile)->GetDisableReasons(extension->id());
++
++    CefRefPtr<CefDictionaryValue> dict = CefDictionaryValue::Create();
++    dict->SetString("name", extension->name());
++    dict->SetString("version", extension->VersionString());
++    dict->SetString("description",
++                    extensions::DescriptionInfo::GetDescription(*extension));
++    if (extensions::OptionsPageInfo::HasOptionsPage(extension)) {
++      dict->SetString(
++          "optionsUrl",
++          extensions::OptionsPageInfo::GetOptionsPage(extension).spec());
++    }
++    dict->SetString("path", extension->path().value());
++    // Small ones only: the largest of them.
++    extensions::ExtensionResource icon =
++        extensions::IconsInfo::GetIconResource(
++            extension, 48, ExtensionIconSet::Match::kBigger);
++    if (icon.empty()) {
++      icon = extensions::IconsInfo::GetIconResource(
++          extension, 48, ExtensionIconSet::Match::kSmaller);
++    }
++    dict->SetString("icon", icon.relative_path().value());
++    dict->SetBool("enabled",
++                  registry->enabled_extensions().Contains(extension->id()));
++    dict->SetBool(
++        "needsApproval",
++        reasons.contains(disable_reason::DISABLE_PERMISSIONS_INCREASE));
++    dict->SetBool("blockedByPolicy",
++                  reasons.contains(disable_reason::DISABLE_BLOCKED_BY_POLICY));
++    dict->SetBool("privateAllowed", extensions::util::IsIncognitoEnabled(
++                                        extension->id(), profile));
++
++    // The manifest's permissions, because active ones may be withheld.
++    const extensions::PermissionSet& required =
++        extensions::PermissionsParser::GetRequiredPermissions(extension);
++    std::set<std::string> names;
++    for (const auto* permission : required.apis()) {
++      names.insert(permission->name());
++    }
++    for (const auto& host : required.effective_hosts().ToStringVector()) {
++      names.insert(host);
++    }
++    dict->SetList("permissions", ToList(names));
++    CefRefPtr<CefListValue> warnings = CefListValue::Create();
++    size_t index = 0;
++    const auto* provider = extensions::PermissionMessageProvider::Get();
++    for (const auto& message : provider->GetPermissionMessages(
++             provider->GetAllPermissionIDs(required, extension->GetType()))) {
++      warnings->SetString(index++, message.message());
++      for (const auto& detail : message.submessages()) {
++        warnings->SetString(index++, detail);
++      }
++    }
++    dict->SetList("warnings", warnings);
++    return dict;
++  }
++
++  CefRefPtr<CefDictionaryValue> GetAction(
++      const CefString& id,
++      CefRefPtr<CefBrowser> browser) override {
++    CEF_REQUIRE_UIT_RETURN(nullptr);
++    extensions::ExtensionAction* action = FindAction(id);
++    if (!action) {
++      return nullptr;
++    }
++    const int tab_id = GetTabId(browser);
++    CefRefPtr<CefDictionaryValue> dict = CefDictionaryValue::Create();
++    dict->SetString("title", action->GetTitle(tab_id));
++    dict->SetString("badge", action->GetDisplayBadgeText(tab_id));
++    dict->SetInt("badgeColor",
++                 static_cast<int>(action->GetBadgeBackgroundColor(tab_id)));
++    dict->SetString("popup", action->GetPopupUrl(tab_id).spec());
++    dict->SetBool("enabled", action->GetIsVisible(tab_id));
++    const gfx::Image icon = action->GetExplicitlySetIcon(tab_id);
++    if (!icon.IsEmpty()) {
++      dict->SetString("icon", "data:image/png;base64," +
++                                  base::Base64Encode(*icon.As1xPNGBytes()));
++    }
++    return dict;
++  }
++
++  bool GrantPermissions(const CefString& id) override {
++    CEF_REQUIRE_UIT_RETURN(false);
++    const Extension* extension = Find(id);
++    if (!extension) {
++      return false;
++    }
++    Profile* profile = GetProfile();
++    extensions::PermissionsUpdater(profile).GrantActivePermissions(extension);
++    ExtensionRegistrar::Get(profile)->RemoveDisableReasonAndMaybeEnable(
++        extension->id(), disable_reason::DISABLE_PERMISSIONS_INCREASE);
++    return true;
++  }
++
++  bool SetEnabled(const CefString& id, bool enabled) override {
++    CEF_REQUIRE_UIT_RETURN(false);
++    const Extension* extension = Find(id);
++    if (!extension) {
++      return false;
++    }
++    auto* registrar = ExtensionRegistrar::Get(GetProfile());
++    if (enabled) {
++      // Not EnableExtension: that drops the other reasons too.
++      registrar->RemoveDisableReasonAndMaybeEnable(
++          extension->id(), disable_reason::DISABLE_USER_ACTION);
++    } else {
++      registrar->DisableExtension(extension->id(),
++                                  {disable_reason::DISABLE_USER_ACTION});
++    }
++    return true;
++  }
++
++  bool SetPrivateAllowed(const CefString& id, bool allowed) override {
++    CEF_REQUIRE_UIT_RETURN(false);
++    // Not Find, which hides those that aren't allowed yet.
++    Profile* profile = GetProfile()->GetOriginalProfile();
++    if (!ExtensionRegistry::Get(profile)->GetInstalledExtension(id)) {
++      return false;
++    }
++    if (extensions::util::IsIncognitoEnabled(id.ToString(), profile) !=
++        allowed) {
++      extensions::util::SetIsIncognitoEnabled(id, profile, allowed);
++    }
++    return true;
++  }
++
++  CefString RunAction(const CefString& id,
++                      CefRefPtr<CefBrowser> browser) override {
++    CEF_REQUIRE_UIT_RETURN(CefString());
++    const Extension* extension = Find(id);
++    extensions::ExtensionAction* action = FindAction(id);
++    auto host = CefBrowserHostBase::FromBrowser(browser);
++    content::WebContents* contents = host ? host->GetWebContents() : nullptr;
++    if (!action || !contents || contents->GetBrowserContext() != GetProfile()) {
++      return CefString();
++    }
++    const int tab_id = GetTabId(browser);
++    if (!action->GetIsVisible(tab_id)) {
++      return CefString();
++    }
++    if (auto* granter =
++            extensions::ActiveTabPermissionGranter::FromWebContents(contents)) {
++      granter->GrantIfRequested(extension);
++    }
++    const GURL popup = action->GetPopupUrl(tab_id);
++    if (!popup.is_empty()) {
++      return popup.spec();
++    }
++    ExtensionActionDispatcher::Get(GetProfile())
++        ->DispatchExtensionActionClicked(*action, contents, extension);
++    return CefString();
++  }
++
++  void NotifyTab(CefRefPtr<CefBrowser> browser, bool activated) override {
++    CEF_REQUIRE_UIT_RETURN_VOID();
++    auto host = CefBrowserHostBase::FromBrowser(browser);
++    content::WebContents* contents = host ? host->GetWebContents() : nullptr;
++    const auto state = GetTabState(contents);
++    if (!state) {
++      return;
++    }
++    TabEvents::CreateForWebContents(contents);  // Sends onCreated, once.
++    if (activated) {
++      TabEvents::FromWebContents(contents)->Activated(state->window_id);
++    }
++  }
++
++ private:
++  Profile* GetProfile() const {
++    return context_->GetBrowserContext()->AsProfile();
++  }
++
++  const Extension* Find(const std::string& id) const {
++    Profile* profile = GetProfile();
++    const Extension* extension =
++        ExtensionRegistry::Get(profile)->GetInstalledExtension(id);
++    // Component extensions are parts of Chromium.
++    if (!extension ||
++        extensions::Manifest::IsComponentLocation(extension->location()) ||
++        (profile->IsOffTheRecord() &&
++         !extensions::util::IsIncognitoEnabled(id, profile))) {
++      return nullptr;
++    }
++    return extension;
++  }
++
++  extensions::ExtensionAction* FindAction(const std::string& id) const {
++    const Extension* extension = Find(id);
++    return extension ? ExtensionActionManager::Get(GetProfile())
++                           ->GetExtensionAction(*extension)
++                     : nullptr;
++  }
++
++  static int GetTabId(CefRefPtr<CefBrowser> browser) {
++    auto host = browser ? CefBrowserHostBase::FromBrowser(browser) : nullptr;
++    return host && host->GetWebContents()
++               ? ExtensionTabUtil::GetTabId(host->GetWebContents())
++               : extensions::ExtensionAction::kDefaultTabId;
++  }
++
++  static CefRefPtr<CefListValue> ToList(const std::set<std::string>& values) {
++    CefRefPtr<CefListValue> list = CefListValue::Create();
++    size_t index = 0;
++    for (const auto& value : values) {
++      list->SetString(index++, value);
++    }
++    return list;
++  }
++
++  const CefRefPtr<CefRequestContextImpl> context_;
++
++  IMPLEMENT_REFCOUNTING_DELETE_ON_UIT(ManagerImpl);
++};
++
++}  // namespace
++
++bool ClientGrantsPermissions() {
++  return !!GetHandler();
++}
++
++std::optional<TabState> GetTabState(content::WebContents* contents) {
++  auto browser = GetHandler() ? GetAlloyBrowser(contents) : nullptr;
++  auto dict = browser ? GetHandler()->GetTab(browser.get()) : nullptr;
++  if (!dict) {
++    return std::nullopt;
++  }
++  return TabState{dict->GetInt("windowId"), dict->GetInt("index"),
++                  dict->GetBool("active"), dict->GetBool("pinned"),
++                  dict->GetBool("windowFocused")};
++}
++
++bool IsOtherView(content::WebContents* contents) {
++  return GetHandler() && GetAlloyBrowser(contents) && !GetTabState(contents);
++}
++
++void QueryTabs(const tabs_api::Query::Params::QueryInfo& query,
++               const extensions::URLPatternSet& url_patterns,
++               const Extension* extension,
++               extensions::mojom::ContextType context_type,
++               content::BrowserContext* browser_context,
++               bool include_incognito,
++               base::ListValue& result) {
++  if (!GetHandler() ||
++      (query.window_type != tabs_api::WindowType::kNone &&
++       query.window_type != tabs_api::WindowType::kNormal) ||
++      query.group_id.value_or(-1) != -1 ||
++      query.split_view_id.value_or(-1) != -1) {
++    return;
++  }
++  Profile* profile = Profile::FromBrowserContext(browser_context);
++  std::map<std::pair<int, int>, tabs_api::Tab> found;
++  for (const auto& info :
++       CefBrowserInfoManager::GetInstance()->GetBrowserInfoList()) {
++    auto browser = info->browser();
++    content::WebContents* contents =
++        browser ? browser->GetWebContents() : nullptr;
++    if (!contents) {
++      continue;
++    }
++    Profile* tab_profile =
++        Profile::FromBrowserContext(contents->GetBrowserContext());
++    if (tab_profile != profile &&
++        !(include_incognito && profile->IsSameOrParent(tab_profile))) {
++      continue;
++    }
++    const auto state = GetTabState(contents);
++    if (!state) {
++      continue;
++    }
++    // Extension pages here have no window of their own, so the current window
++    // is the focused one.
++    const int window_id = query.window_id.value_or(-1);
++    if ((window_id >= 0 && window_id != state->window_id) ||
++        (window_id == -2 && !state->window_focused) ||
++        !Matches(query.current_window, state->window_focused) ||
++        !Matches(query.last_focused_window, state->window_focused) ||
++        (query.index && *query.index != state->index)) {
++      continue;
++    }
++    tabs_api::Tab tab = MakeTab(contents, extension, context_type);
++    // What the extension may not see is missing here, and so doesn't match.
++    if (!Matches(query.active, tab.active) ||
++        !Matches(query.highlighted, tab.highlighted) ||
++        !Matches(query.pinned, tab.pinned) ||
++        !Matches(query.audible, tab.audible.value_or(false)) ||
++        !Matches(query.discarded, tab.discarded) ||
++        !Matches(query.frozen, tab.frozen) ||
++        !Matches(query.auto_discardable, tab.auto_discardable) ||
++        !Matches(query.muted, tab.muted_info && tab.muted_info->muted) ||
++        (query.status != tabs_api::TabStatus::kNone &&
++         query.status != tab.status) ||
++        (query.title && !query.title->empty() &&
++         !base::MatchPattern(tab.title.value_or(""), *query.title)) ||
++        (!url_patterns.is_empty() &&
++         !(tab.url && url_patterns.MatchesURL(GURL(*tab.url))) &&
++         !(tab.pending_url &&
++           url_patterns.MatchesURL(GURL(*tab.pending_url))))) {
++      continue;
++    }
++    found.insert_or_assign({state->window_id, state->index}, std::move(tab));
++  }
++  for (auto& [key, tab] : found) {
++    result.Append(tab.ToValue());
++  }
++}
++
++content::WebContents* GetActiveTab(content::BrowserContext* browser_context,
++                                   bool include_incognito,
++                                   int window_id) {
++  Profile* profile = Profile::FromBrowserContext(browser_context);
++  for (const auto& info :
++       CefBrowserInfoManager::GetInstance()->GetBrowserInfoList()) {
++    auto browser = info->browser();
++    content::WebContents* contents =
++        browser ? browser->GetWebContents() : nullptr;
++    const auto state = GetTabState(contents);
++    if (!state || !state->active ||
++        (window_id >= 0 ? window_id != state->window_id
++                        : !state->window_focused)) {
++      continue;
++    }
++    Profile* tab_profile =
++        Profile::FromBrowserContext(contents->GetBrowserContext());
++    if (tab_profile == profile ||
++        (include_incognito && profile->IsSameOrParent(tab_profile))) {
++      return contents;
++    }
++  }
++  return nullptr;
++}
++
++bool CreateTab(content::BrowserContext* browser_context,
++               const std::string& extension_id,
++               const GURL& url,
++               bool active,
++               int window_id,
++               base::OnceCallback<void(content::WebContents*)> callback) {
++  auto context = GetHandler() ? GetContext(browser_context) : nullptr;
++  if (!context) {
++    return false;
++  }
++  CefRefPtr<TabCallbackImpl> answer = new TabCallbackImpl(std::move(callback));
++  if (!GetHandler()->OnCreateTab(context, extension_id, url.spec(), active,
++                                 window_id, answer.get())) {
++    answer->Disconnect();
++    return false;
++  }
++  return true;
++}
++
++bool ActivateTab(content::WebContents* contents) {
++  if (!GetTabState(contents)) {
++    return false;
++  }
++  GetHandler()->OnActivateTab(GetAlloyBrowser(contents).get());
++  return true;
++}
++
++bool CloseTab(content::WebContents* contents) {
++  if (!GetTabState(contents)) {
++    return false;
++  }
++  GetHandler()->OnCloseTab(GetAlloyBrowser(contents).get());
++  return true;
++}
++
++}  // namespace extension_bridge
++
++// static
++CefRefPtr<CefExtensionManager> CefExtensionManager::GetManager(
++    CefRefPtr<CefRequestContext> context) {
++  CEF_REQUIRE_UIT_RETURN(nullptr);
++  auto* impl = static_cast<CefRequestContextImpl*>(context.get());
++  if (!impl || !extension_bridge::GetHandler() ||
++      !impl->VerifyBrowserContext()) {
++    return nullptr;
++  }
++  extension_bridge::Watcher::Ensure(
++      impl->GetBrowserContext()->AsProfile()->GetOriginalProfile());
++  return new extension_bridge::ManagerImpl(impl);
++}
+diff --git a/libcef/browser/extension_bridge.h b/libcef/browser/extension_bridge.h
+new file mode 100644
+index 000000000..86905ee81
+--- /dev/null
++++ b/libcef/browser/extension_bridge.h
+@@ -0,0 +1,78 @@
++// Copyright 2026 The Chromium Embedded Framework Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be found
++// in the LICENSE file.
++
++#ifndef CEF_LIBCEF_BROWSER_EXTENSION_BRIDGE_H_
++#define CEF_LIBCEF_BROWSER_EXTENSION_BRIDGE_H_
++#pragma once
++
++#include <optional>
++#include <string>
++
++#include "base/functional/callback.h"
++#include "base/values.h"
++#include "chrome/common/extensions/api/tabs.h"
++#include "extensions/common/mojom/context_type.mojom-forward.h"
++
++class GURL;
++
++namespace content {
++class BrowserContext;
++class WebContents;
++}  // namespace content
++
++namespace extensions {
++class Extension;
++class URLPatternSet;
++}  // namespace extensions
++
++// Called by Chromium's extension APIs. Alloy style browsers have no Browser
++// window, so the client's CefExtensionHandler says which of them are tabs.
++namespace extension_bridge {
++
++struct TabState {
++  int window_id = -1;
++  int index = -1;
++  bool active = false;
++  bool pinned = false;
++  bool window_focused = false;
++};
++
++// True if the client approves permissions of external extensions.
++bool ClientGrantsPermissions();
++
++// The state of an Alloy style tab, or nullopt if |contents| is not one.
++std::optional<TabState> GetTabState(content::WebContents* contents);
++
++// True for an Alloy style browser that the client doesn't call a tab.
++bool IsOtherView(content::WebContents* contents);
++
++// Appends what tabs.query finds.
++void QueryTabs(const extensions::api::tabs::Query::Params::QueryInfo& query,
++               const extensions::URLPatternSet& url_patterns,
++               const extensions::Extension* extension,
++               extensions::mojom::ContextType context_type,
++               content::BrowserContext* browser_context,
++               bool include_incognito,
++               base::ListValue& result);
++
++// The active tab of a window, or of the focused one if |window_id| is negative.
++content::WebContents* GetActiveTab(content::BrowserContext* browser_context,
++                                   bool include_incognito,
++                                   int window_id);
++
++// False: no client, or it refused. The callback gets null if it created none.
++bool CreateTab(content::BrowserContext* browser_context,
++               const std::string& extension_id,
++               const GURL& url,
++               bool active,
++               int window_id,
++               base::OnceCallback<void(content::WebContents*)> callback);
++
++// False: not an Alloy style tab.
++bool ActivateTab(content::WebContents* contents);
++bool CloseTab(content::WebContents* contents);
++
++}  // namespace extension_bridge
++
++#endif  // CEF_LIBCEF_BROWSER_EXTENSION_BRIDGE_H_
+diff --git a/patch/patch.cfg b/patch/patch.cfg
+index bf9fbb424..a767bab6c 100644
+--- a/patch/patch.cfg
++++ b/patch/patch.cfg
+@@ -376,6 +376,11 @@ patches = [
+     # https://github.com/chromiumembedded/cef/issues/3681
+     'name': 'chrome_browser_extensions',
+   },
++  {
++    # chrome: Tabs for extensions with Alloy style browsers, and permissions of
++    # external extensions, through CefExtensionHandler.
++    'name': 'chrome_browser_extensions_windowless',
++  },
+   {
+     # chrome: Expose static access to BrowserFrameMac methods.
+     # https://github.com/chromiumembedded/cef/issues/3462
+diff --git a/patch/patches/chrome_browser_extensions_windowless.patch b/patch/patches/chrome_browser_extensions_windowless.patch
+new file mode 100644
+index 000000000..10de1aa57
+--- /dev/null
++++ b/patch/patches/chrome_browser_extensions_windowless.patch
+@@ -0,0 +1,245 @@
++diff --git chrome/browser/extensions/api/tabs/tabs_api.cc chrome/browser/extensions/api/tabs/tabs_api.cc
++--- chrome/browser/extensions/api/tabs/tabs_api.cc
+++++ chrome/browser/extensions/api/tabs/tabs_api.cc
++@@ -17,6 +17,7 @@
++ #include "base/types/expected_macros.h"
++ #include "base/types/optional_util.h"
++ #include "base/unguessable_token.h"
+++#include "cef/libcef/features/features.h"
++ #include "chrome/browser/devtools/devtools_window.h"
++ #include "chrome/browser/extensions/api/tabs/tabs_constants.h"
++ #include "chrome/browser/extensions/api/tabs/tabs_util.h"
++@@ -99,6 +100,10 @@
++ #include "chrome/browser/safe_browsing/extension_telemetry/tabs_api_signal.h"
++ #endif
++ 
+++#if BUILDFLAG(ENABLE_CEF)
+++#include "cef/libcef/browser/extension_bridge.h"
+++#endif
+++
++ static_assert(BUILDFLAG(ENABLE_EXTENSIONS_CORE));
++ 
++ namespace extensions {
++@@ -489,6 +494,11 @@
++   // extension), rather than an error.
++   content::WebContents* caller_contents = GetSenderWebContents();
++   if (caller_contents && ExtensionTabUtil::GetTabId(caller_contents) >= 0) {
+++#if BUILDFLAG(ENABLE_CEF)
+++    if (extension_bridge::IsOtherView(caller_contents)) {
+++      return RespondNow(NoArguments());  // Such as a popup.
+++    }
+++#endif
++     return RespondNow(ArgumentList(tabs::Get::Results::Create(
++         CreateTabObjectHelper(caller_contents, extension(),
++                               source_context_type(), nullptr, -1))));
++@@ -614,6 +624,11 @@
++   base::ListValue result =
++       BuildTabList(current_browser, last_active_browser, url_patterns,
++                    window_type, window_id, index);
+++#if BUILDFLAG(ENABLE_CEF)
+++  extension_bridge::QueryTabs(query_info_, url_patterns, extension(),
+++                              source_context_type(), browser_context(),
+++                              include_incognito_information(), result);
+++#endif
++ 
++   return RespondNow(WithArguments(std::move(result)));
++ }
++@@ -907,6 +922,29 @@
++     }
++   }
++ 
+++#if BUILDFLAG(ENABLE_CEF)
+++  if (extension_bridge::CreateTab(
+++          browser_context(), extension() ? extension()->id() : std::string(),
+++          validated_url_, active_.value_or(true),
+++          create_properties.window_id.value_or(-1),
+++          base::BindOnce(
+++              [](scoped_refptr<TabsCreateFunction> self,
+++                 content::WebContents* contents) {
+++                if (!contents) {
+++                  self->Respond(
+++                      self->Error(ExtensionTabUtil::kNoCurrentWindowError));
+++                  return;
+++                }
+++                self->Respond(self->ArgumentList(
+++                    tabs::Get::Results::Create(CreateTabObjectHelper(
+++                        contents, self->extension(),
+++                        self->source_context_type(), nullptr, -1))));
+++              },
+++              base::WrapRefCounted(this)))) {
+++    return did_respond() ? AlreadyResponded() : RespondLater();
+++  }
+++#endif
+++
++   // Try to find a suitable browser.
++   // TODO(https://crbug.com/468223125): This is a wild set of tangle
++   // conditions, most of which are inconsistent.
++@@ -1419,6 +1457,14 @@
++     }
++   }
++ 
+++#if BUILDFLAG(ENABLE_CEF)
+++  if (!window && (params->update_properties.active.value_or(false) ||
+++                  params->update_properties.selected.value_or(false) ||
+++                  params->update_properties.highlighted.value_or(false))) {
+++    extension_bridge::ActivateTab(contents);
+++  }
+++#endif
+++
++   // Cache the original web contents.
++   content::WebContents* original_contents = contents;
++ 
++@@ -2053,8 +2099,21 @@
++   content::WebContents* contents = nullptr;
++   if (!tabs_util::GetTabById(tab_id, browser_context(),
++                              include_incognito_information(), &window,
++-                             &contents, nullptr, error) ||
++-      !window) {
+++                             &contents, nullptr, error)) {
+++    return false;
+++  }
+++#if BUILDFLAG(ENABLE_CEF)
+++  if (!window && extension_bridge::GetTabState(contents)) {
+++    // As below.
+++    web_contents_destroyed_observers_.push_back(
+++        std::make_unique<WebContentsDestroyedObserver>(this, contents));
+++    AddRef();
+++    remaining_tabs_count_++;
+++    extension_bridge::CloseTab(contents);
+++    return true;
+++  }
+++#endif
+++  if (!window) {
++     return false;
++   }
++ 
++@@ -2597,6 +2656,17 @@
++ content::WebContents* TabsCaptureVisibleTabFunction::GetWebContentsForID(
++     int window_id,
++     std::string* error) {
+++#if BUILDFLAG(ENABLE_CEF)
+++  if (auto* tab_contents = extension_bridge::GetActiveTab(
+++          browser_context(), include_incognito_information(), window_id)) {
+++    return extension()->permissions_data()->CanCaptureVisiblePage(
+++               tab_contents->GetLastCommittedURL(),
+++               sessions::SessionTabHelper::IdForTab(tab_contents).id(), error,
+++               extensions::CaptureRequirement::kActiveTabOrAllUrls)
+++               ? tab_contents
+++               : nullptr;
+++  }
+++#endif
++   WindowController* window_controller =
++       ExtensionTabUtil::GetControllerFromWindowID(chrome_details_, window_id,
++                                                   error);
++diff --git chrome/browser/extensions/chrome_extension_registrar_delegate.cc chrome/browser/extensions/chrome_extension_registrar_delegate.cc
++--- chrome/browser/extensions/chrome_extension_registrar_delegate.cc
+++++ chrome/browser/extensions/chrome_extension_registrar_delegate.cc
++@@ -13,6 +13,7 @@
++ #include "base/metrics/histogram_functions.h"
++ #include "base/metrics/histogram_macros.h"
++ #include "base/notimplemented.h"
+++#include "cef/libcef/features/features.h"
++ #include "chrome/browser/extensions/component_loader.h"
++ #include "chrome/browser/extensions/corrupted_extension_reinstaller.h"
++ #include "chrome/browser/extensions/data_deleter.h"
++@@ -66,6 +67,10 @@
++ #include "chrome/browser/ui/webui/theme_source.h"
++ #endif
++ 
+++#if BUILDFLAG(ENABLE_CEF)
+++#include "cef/libcef/browser/extension_bridge.h"
+++#endif
+++
++ static_assert(BUILDFLAG(ENABLE_EXTENSIONS_CORE));
++ 
++ using extensions::mojom::ManifestLocation;
++@@ -521,6 +526,16 @@
++   bool is_new_external_extension =
++       !is_extension_installed &&
++       Manifest::IsExternalLocation(extension->location());
+++#if BUILDFLAG(ENABLE_CEF)
+++  // At startup every extension is new to the registry, so this would also
+++  // grant what an update added. The client decides instead.
+++  const bool client_grants =
+++      Manifest::IsExternalLocation(extension->location()) &&
+++      extension_bridge::ClientGrantsPermissions();
+++  if (client_grants) {
+++    is_new_external_extension = false;
+++  }
+++#endif
++   bool auto_grant_permission =
++       extension->was_installed_by_default() ||
++       ExtensionsBrowserClient::Get()->IsRunningInForcedAppMode() ||
++@@ -544,6 +559,18 @@
++     // existing granted set to detect a privilege increase.
++     std::unique_ptr<const PermissionSet> granted_permissions =
++         extension_prefs_->GetGrantedPermissions(extension->id());
+++#if BUILDFLAG(ENABLE_CEF)
+++    // Just installed, or the client hasn't answered since. This runs more than
+++    // once for a new extension.
+++    const bool never_granted =
+++        client_grants &&
+++        (!granted_permissions ||
+++         extension_prefs_->HasDisableReason(
+++             extension->id(), disable_reason::DISABLE_PERMISSIONS_INCREASE));
+++    if (client_grants && !granted_permissions) {
+++      granted_permissions = std::make_unique<PermissionSet>();
+++    }
+++#endif
++     CHECK(granted_permissions.get());
++     std::unique_ptr<const PermissionSet> runtime_granted_permissions =
++         extension_prefs_->GetRuntimeGrantedPermissions(extension->id());
++@@ -560,6 +587,10 @@
++             *total_permissions,
++             extension->permissions_data()->active_permissions(),
++             extension->GetType());
+++#if BUILDFLAG(ENABLE_CEF)
+++    // Also ask for one that needs no warning.
+++    is_privilege_increase |= never_granted;
+++#endif
++ 
++     // If there was no privilege increase, the extension might still have new
++     // permissions (which either don't generate a warning message, or whose
++diff --git chrome/browser/extensions/extension_tab_util.cc chrome/browser/extensions/extension_tab_util.cc
++--- chrome/browser/extensions/extension_tab_util.cc
+++++ chrome/browser/extensions/extension_tab_util.cc
++@@ -96,6 +96,7 @@
++ 
++ #if BUILDFLAG(ENABLE_CEF)
++ #include "cef/libcef/browser/chrome/extensions/chrome_extension_util.h"
+++#include "cef/libcef/browser/extension_bridge.h"
++ #endif
++ 
++ using content::NavigationEntry;
++@@ -384,6 +385,19 @@
++   tab_object.highlighted = tab_interface && tab_interface->IsSelected();
++   tab_object.pinned = tab_interface && tab_interface->IsPinned();
++ 
+++#if BUILDFLAG(ENABLE_CEF)
+++  if (!tab_interface) {
+++    if (auto state = extension_bridge::GetTabState(contents)) {
+++      tab_object.index = state->index;
+++      tab_object.window_id = state->window_id;
+++      tab_object.active = state->active;
+++      tab_object.selected = state->active;
+++      tab_object.highlighted = state->active;
+++      tab_object.pinned = state->pinned;
+++    }
+++  }
+++#endif
+++
++   tab_object.group_id = -1;
++   if (tab_interface) {
++     std::optional<tab_groups::TabGroupId> group = tab_interface->GetGroup();
++diff --git extensions/browser/extension_registrar.cc extensions/browser/extension_registrar.cc
++--- extensions/browser/extension_registrar.cc
+++++ extensions/browser/extension_registrar.cc
++@@ -1331,6 +1331,8 @@
++   extension_prefs_->RemoveDisableReason(extension->id(),
++                                         disable_reason::DISABLE_RELOAD);
++   if (!extension_prefs_->GetDisableReasons(extension->id()).empty()) {
+++    // This may be an update that needs approval. Don't keep the old version.
+++    registry_->AddDisabled(extension);
++     return false;
++   }
++ 

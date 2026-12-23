@@ -48,7 +48,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..752115aa22a55b01023f258c4abfbe789eaafed6
 --- /dev/null
 +++ b/libcef/browser/devtools/devtools_osr_frontend.cc
-@@ -0,0 +1,262 @@
+@@ -0,0 +1,273 @@
 +// Copyright 2026 The Chromium Embedded Framework Authors. All rights reserved.
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -61,6 +61,7 @@ index 0000000000000000000000000000000000000000..752115aa22a55b01023f258c4abfbe78
 +
 +#include "base/functional/bind.h"
 +#include "base/memory/raw_ptr.h"
++#include "base/values.h"
 +#include "cef/libcef/browser/alloy/alloy_browser_host_impl.h"
 +#include "cef/libcef/browser/browser_info.h"
 +#include "cef/libcef/browser/devtools/devtools_window_runner.h"
@@ -71,6 +72,7 @@ index 0000000000000000000000000000000000000000..752115aa22a55b01023f258c4abfbe78
 +#include "chrome/browser/profiles/profile.h"
 +#include "chrome/browser/ui/webui/devtools/devtools_ui.h"
 +#include "components/infobars/content/content_infobar_manager.h"
++#include "components/sessions/content/session_tab_helper.h"
 +#include "components/zoom/zoom_controller.h"
 +#include "content/public/browser/child_process_security_policy.h"
 +#include "content/public/browser/devtools_agent_host.h"
@@ -216,6 +218,16 @@ index 0000000000000000000000000000000000000000..752115aa22a55b01023f258c4abfbe78
 +    return infobars::ContentInfoBarManager::FromWebContents(frontend_);
 +  }
 +
++  // As in DevToolsWindow. DevTools panels of extensions need the id.
++  void OnLoadCompleted() override {
++    if (web_contents()) {
++      bindings_->CallClientMethod(
++          "DevToolsAPI", "setInspectedTabId",
++          base::Value(
++              sessions::SessionTabHelper::IdForTab(web_contents()).id()));
++    }
++  }
++
 +  // These need a Browser window, or only apply to a docked DevToolsWindow.
 +  void Inspect(scoped_refptr<content::DevToolsAgentHost> host) override {}
 +  void SetInspectedPageBounds(const gfx::Rect& rect) override {}
@@ -225,7 +237,6 @@ index 0000000000000000000000000000000000000000..752115aa22a55b01023f258c4abfbe78
 +  void SetWhitelistedShortcuts(const std::string& message) override {}
 +  void SetEyeDropperActive(bool active) override {}
 +  void OpenNodeFrontend() override {}
-+  void OnLoadCompleted() override {}
 +  void ReadyForTest() override {}
 +  void ConnectionReady() override {}
 +  void SetOpenNewWindowForPopups(bool value) override {}
