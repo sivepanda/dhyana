@@ -88,7 +88,7 @@ function waitForA11yEvent(type, test, what) {
 }
 
 function updates(browser) {
-  return surfaceOf(browser).getFrameStats().accessibilityUpdates;
+  return surfaceOf(browser).frameStats.accessibilityUpdates;
 }
 
 async function startService() {

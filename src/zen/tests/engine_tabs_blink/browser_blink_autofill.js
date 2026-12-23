@@ -237,7 +237,7 @@ add_setup(async function () {
   await setupBlink();
   siteA = startSite();
   siteB = startSite();
-  registerCleanupFunction(() => Services.logins.removeAllUserFacingLogins());
+  registerCleanupFunction(() => Services.logins.removeAllUserFacingLoginsAsync());
 });
 
 function blinkTask(task) {
@@ -247,7 +247,7 @@ function blinkTask(task) {
       return;
     }
     info(`--- ${task.name}`);
-    await Services.logins.removeAllUserFacingLogins();
+    await Services.logins.removeAllUserFacingLoginsAsync();
     await task();
   });
 }

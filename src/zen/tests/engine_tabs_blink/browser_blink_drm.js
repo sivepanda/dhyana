@@ -35,7 +35,9 @@ add_task(async function test_widevine_reopens_in_gecko() {
     return;
   }
   let url = `${EME_PAGE}?system=com.widevine.alpha`;
-  let tab = await openBlinkTab(url);
+  // Not openBlinkTab(): the tab can move before Blink paints.
+  let tab = gZenEngineRouter.openTab(window, url, "blink", {});
+  gBrowser.selectedTab = tab;
   await TestUtils.waitForCondition(
     () => tab.linkedBrowser.localName === "browser",
     "The tab moved to Gecko",
