@@ -14,6 +14,7 @@
 #include "mozilla/UniquePtr.h"
 #include "mozilla/gfx/2D.h"
 #include "nsRegion.h"
+#include "nsClassHashtable.h"
 #include "nsTHashMap.h"
 
 namespace mozilla::gfx {
@@ -165,7 +166,9 @@ class CefHost final : public CefHostChannel::Listener {
 
   mozilla::Mutex mFrameLock{"CefHost::mFrameLock"};
   nsTHashMap<uint64_t, RefPtr<ShmMapping>> mShm MOZ_GUARDED_BY(mFrameLock);
-  nsTHashMap<uint32_t, PendingFrames> mPending MOZ_GUARDED_BY(mFrameLock);
+  // By pointer: a hashtable's own entries can't be larger than 255 bytes.
+  nsClassHashtable<nsUint32HashKey, PendingFrames> mPending
+      MOZ_GUARDED_BY(mFrameLock);
   nsTHashMap<uint64_t, RefPtr<CefDmabufRing>> mDmabuf
       MOZ_GUARDED_BY(mFrameLock);
 };

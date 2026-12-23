@@ -191,7 +191,7 @@ void CefHost::ForgetView(uint32_t aViewId) {
 
 Maybe<CefFrame> CefHost::TakeFrame(uint32_t aViewId, uint32_t aLayer) {
   MutexAutoLock lock(mFrameLock);
-  auto entry = mPending.Lookup(aViewId);
+  PendingFrames* entry = mPending.Get(aViewId);
   if (!entry || aLayer >= cefhost::kLayerCount) {
     return Nothing();
   }
@@ -320,7 +320,7 @@ void CefHost::HandleShm(cefhost::InMessage& aMsg) {
       }
       // Take back a pending frame of this mapping and write into it again:
       // it isn't on screen yet.
-      PendingFrames& pending = mPending.LookupOrInsert(aMsg.mViewId);
+      PendingFrames& pending = *mPending.GetOrInsertNew(aMsg.mViewId);
       if (pending.mLayers[aMsg.mLayer] &&
           pending.mMaps[aMsg.mLayer] == map &&
           pending.mLayers[aMsg.mLayer]->mRingIndex >= 0) {
@@ -414,7 +414,7 @@ void CefHost::HandleShm(cefhost::InMessage& aMsg) {
     if (!surface) {
       return;
     }
-    PendingFrames& pending = mPending.LookupOrInsert(aMsg.mViewId);
+    PendingFrames& pending = *mPending.GetOrInsertNew(aMsg.mViewId);
     Maybe<CefFrame>& slot = pending.mLayers[aMsg.mLayer];
     if (slot && slot->mDmabuf) {
       DropDmabufFrame(aMsg.mViewId, aMsg.mLayer, *slot);
@@ -499,7 +499,7 @@ void CefHost::HandleDmabuf(cefhost::InMessage& aMsg) {
                              aMsg.mIndex));
       return;
     }
-    PendingFrames& pending = mPending.LookupOrInsert(aMsg.mViewId);
+    PendingFrames& pending = *mPending.GetOrInsertNew(aMsg.mViewId);
     Maybe<CefFrame>& slot = pending.mLayers[aMsg.mLayer];
     uint32_t superseded = 0;
     nsTArray<cefhost::Rect> dirty;
@@ -552,7 +552,7 @@ void CefHost::Deliver(UniquePtr<cefhost::InMessage> aMsg) {
 void CefHost::DeliverFrames(uint32_t aViewId) {
   {
     MutexAutoLock lock(mFrameLock);
-    if (auto entry = mPending.Lookup(aViewId)) {
+    if (PendingFrames* entry = mPending.Get(aViewId)) {
       entry->mScheduled = false;
     }
   }
