@@ -87,7 +87,14 @@ class CefBackend final : public nsIZenEngineBackend,
   void SharedFramesFailed(CefView* aView, const char* aWhy);
   /** Whether new views ask the host for dmabuf frames; if not, why. */
   bool WantsSharedFrames(const char** aWhyNot = nullptr) const;
+  /** A view for the DevTools of another view (SHOW_DEVTOOLS); the caller
+   * sends the message. */
+  already_AddRefed<CefView> CreateDevToolsView(nsIZenEngineContext* aContext);
   CefHost* Host() const { return mHost; }
+  /** False only once the host answered Hello without the bit. */
+  bool MayHaveCapability(uint32_t aCap) const {
+    return !mHostReady || (mCapabilities & aCap);
+  }
 
   /** Runs a backend on an existing socket instead of launching the host
    * (gtests: the other end plays the host). */
@@ -107,6 +114,7 @@ class CefBackend final : public nsIZenEngineBackend,
   bool mHostShared = true;
   /** The dmabuf path failed once this session. */
   bool mSharedBroken = false;
+  uint32_t mCapabilities = 0;
   bool mObserving = false;
   nsCString mCefVersion;
   uint32_t mNextViewId = 1;

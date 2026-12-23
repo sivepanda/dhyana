@@ -80,6 +80,8 @@ const ITEMS = [
   "-",
   { id: "view-source", when: m => !m.isEditable && !m.isLink && !m.isImage, run: (m, b) => viewSource(b, m) },
   { id: "reopen-gecko", when: m => !m.isEditable, run: (m, b) => reopenInGecko(b) },
+  "-",
+  { id: "inspect", when: (m, b) => !!b.canShowDevTools, run: (m, b) => b.showDevTools({ x: m.x, y: m.y }) },
 ];
 
 function copyString(text) {
@@ -330,6 +332,10 @@ class EngineContextMenu {
           none.disabled = true;
           append(none);
         }
+        continue;
+      }
+      // DevTools' own surface: only the engine's edit commands.
+      if (browser.isDevToolsSurface && !entry.command) {
         continue;
       }
       if (!entry.when(menu, browser)) {

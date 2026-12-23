@@ -68,3 +68,39 @@ zen-engine-browser {
 .zen-engine-placeholder:not([gpu-frames]) > .zen-engine-video {
   display: none;
 }
+
+/* Chrome DevTools docked in a Blink tab (ZenEngineDevTools.sys.mjs). */
+zen-engine-browser > .zen-engine-devtools-splitter {
+  background: color-mix(in srgb, CanvasText 18%, Canvas);
+}
+
+zen-engine-browser[zen-devtools-dock="bottom"] > .zen-engine-devtools-splitter {
+  cursor: ns-resize;
+}
+
+zen-engine-browser[zen-devtools-dock="right"] > .zen-engine-devtools-splitter {
+  cursor: ew-resize;
+}
+
+.zen-engine-devtools-bar {
+  gap: 2px;
+  padding: 1px 4px;
+  font: message-box;
+  border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, Canvas);
+}
+
+.zen-engine-devtools-bar > button {
+  appearance: none;
+  border: none;
+  border-radius: 3px;
+  padding: 0 6px;
+  background: transparent;
+  color: CanvasText;
+  font: inherit;
+  line-height: 1.5;
+}
+
+.zen-engine-devtools-bar > button:hover,
+.zen-engine-devtools-bar > button[selected] {
+  background: color-mix(in srgb, CanvasText 12%, transparent);
+}

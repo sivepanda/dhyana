@@ -13,7 +13,9 @@ webidl Element;
  * The view pushes each frame from C++ straight into the canvases, which must
  * already have a "bitmaprenderer" context. No per-frame JS runs.
  */
-[scriptable, builtinclass, uuid(2c7d9e14-5f3a-4b86-a1e9-7b0c4d2f8a63)]
+interface nsIZenEngineView;
+
+[scriptable, builtinclass, uuid(7d3e5a90-4c1b-4e62-9f08-2b6a1d4c8e35)]
 interface nsIZenEngineSurface : nsISupports {
   /**
    * @brief Sets where frames are drawn.
@@ -71,6 +73,35 @@ interface nsIZenEngineSurface : nsISupports {
    */
   void contextMenuCommand(in unsigned long requestId, in ACString command,
                           [optional] in AUTF8String arg);
+
+  /**
+   * @brief Opens the engine's developer tools (Chrome DevTools) for this
+   * view. They are one more view of the same engine and context: attach a
+   * surface to it and send it input like any view. If they are open
+   * already, they are focused and the same view is returned.
+   * @param inspectX, inspectY the element to inspect, CSS px relative to
+   * this view, or -1, -1 for none.
+   * @param width, height, devicePixelRatio the DevTools view's size.
+   * @return the DevTools view. It ends (onCloseRequested on its lifecycle
+   * delegate, or onCrashed) when closeDevTools() is called, this view
+   * closes or crashes, or DevTools closes itself; close() it then.
+   */
+  nsIZenEngineView showDevTools(in double inspectX, in double inspectY,
+                                in double width, in double height,
+                                in double devicePixelRatio);
+
+  /** @brief Closes the developer tools, if open. */
+  void closeDevTools();
+
+  /** @brief The open developer tools view, or null. */
+  readonly attribute nsIZenEngineView devTools;
+
+  /**
+   * @brief False once the engine says it can't show developer tools (a host
+   * built against a CEF without off-screen DevTools); showDevTools() then
+   * throws NS_ERROR_NOT_IMPLEMENTED. True before the engine has said.
+   */
+  readonly attribute boolean devToolsSupported;
 };
 
 /**

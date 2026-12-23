@@ -240,6 +240,14 @@ CefBackend::CreateView(nsIZenEngineContext* aContext,
   return NS_OK;
 }
 
+already_AddRefed<CefView> CefBackend::CreateDevToolsView(
+    nsIZenEngineContext* aContext) {
+  uint32_t id = mNextViewId++;
+  RefPtr<CefView> view = new CefView(this, id, aContext, ""_ns);
+  mViews.InsertOrUpdate(id, view.get());
+  return view.forget();
+}
+
 nsresult CefBackend::EnsureHost() {
   if (mHost) {
     return NS_OK;
@@ -432,6 +440,7 @@ void CefBackend::OnHostMessage(CefHost* aHost, cefhost::InMessage& aMsg) {
       }
       mHostReady = true;
       mHostShared = aMsg.mSharedTextureSupported;
+      mCapabilities = aMsg.mCapabilities;
       if (!aMsg.mCefVersion.IsEmpty()) {
         mCefVersion = aMsg.mCefVersion;
       }

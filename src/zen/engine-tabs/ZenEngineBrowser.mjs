@@ -29,6 +29,9 @@ const { gZenEngineManager } = ChromeUtils.importESModule(
 // dhanya: loaded on the first context menu.
 const CONTEXT_MENU_MODULE =
   "resource:///modules/zen/enginetabs/ZenEngineContextMenu.sys.mjs";
+// dhanya: Chrome DevTools dock, loaded on first use.
+const DEVTOOLS_MODULE =
+  "resource:///modules/zen/enginetabs/ZenEngineDevTools.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -264,6 +267,8 @@ class nsZenEngineBrowser extends MozXULElement {
   #lastSize = null;
   #inputHandler = null;
   #crashed = false; // dhanya
+  #devToolsUsed = false; // dhanya
+  static #devToolsKeyWindows = new WeakSet(); // dhanya
 
   // Remote-browser code checks frameLoader.remoteTab; null reads as "no
   // content process". Session store asks it to flush tab state, which an
@@ -315,6 +320,9 @@ class nsZenEngineBrowser extends MozXULElement {
       this.#updateSize()
     );
     this.#resizeObserver.observe(this);
+    // dhanya: the page is the placeholder; DevTools may share the element.
+    this.#resizeObserver.observe(this.#content);
+    nsZenEngineBrowser.#installDevToolsKeys(this.documentGlobal);
     this.#ensureView();
     this.#observeTab();
   }
@@ -355,7 +363,7 @@ class nsZenEngineBrowser extends MozXULElement {
     }
     let engine = this.zenEngine;
     let dpr = this.documentGlobal.devicePixelRatio || 1;
-    let rect = this.getBoundingClientRect();
+    let rect = this.#content.getBoundingClientRect(); // dhanya
     try {
       this.#view = gZenEngineManager.createView(engine, {
         userContextId: this.userContextId,
@@ -516,6 +524,90 @@ class nsZenEngineBrowser extends MozXULElement {
     }
   }
 
+  // dhanya: Chrome DevTools, docked in this element (ZenEngineDevTools).
+  get canShowDevTools() {
+    return (
+      !!Ci.nsIZenEngineSurface &&
+      this.#view instanceof Ci.nsIZenEngineSurface &&
+      this.#view.devToolsSupported
+    );
+  }
+
+  /** @param {object} [opts] {x, y} to inspect (CSS px), inspectMode */
+  showDevTools(opts) {
+    if (!this.canShowDevTools) {
+      return false;
+    }
+    this.#devToolsUsed = true;
+    return ChromeUtils.importESModule(DEVTOOLS_MODULE).showEngineDevTools(this, opts);
+  }
+
+  toggleDevTools(opts) {
+    if (!this.canShowDevTools) {
+      return false;
+    }
+    this.#devToolsUsed = true;
+    return ChromeUtils.importESModule(DEVTOOLS_MODULE).toggleEngineDevTools(this, opts);
+  }
+
+  closeDevTools() {
+    if (this.#devToolsUsed) {
+      ChromeUtils.importESModule(DEVTOOLS_MODULE).closeEngineDevTools(this);
+    }
+  }
+
+  /** F12, Ctrl+Shift+I, Ctrl+Shift+C (Cmd+Alt+I/C on macOS) on a Blink tab
+   * open Chrome DevTools; Firefox's toolbox can't inspect it. Gecko tabs
+   * keep Firefox DevTools. */
+  static #installDevToolsKeys(win) {
+    if (nsZenEngineBrowser.#devToolsKeyWindows.has(win)) {
+      return;
+    }
+    nsZenEngineBrowser.#devToolsKeyWindows.add(win);
+    win.addEventListener(
+      "keydown",
+      event => {
+        let browser = win.gBrowser?.selectedBrowser;
+        // Blink tabs keep the keys even when the host lacks DevTools: the
+        // toolbox would inspect the empty placeholder.
+        if (
+          !browser?.isZenEngineBrowser ||
+          !Ci.nsIZenEngineSurface ||
+          !(browser.engineView instanceof Ci.nsIZenEngineSurface)
+        ) {
+          return;
+        }
+        let mac = AppConstants.platform === "macosx";
+        let accel = mac
+          ? event.metaKey && event.altKey && !event.ctrlKey
+          : event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey;
+        let key = event.key.toLowerCase();
+        let plainF12 =
+          event.key === "F12" &&
+          !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
+        let opts;
+        if (plainF12 || (accel && key === "i")) {
+          opts = {};
+        } else if (accel && key === "c") {
+          opts = { inspectMode: true };
+        } else {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) {
+          browser.toggleDevTools(opts);
+        }
+      },
+      true
+    );
+  }
+
+  /** The page's own box: the placeholder, not DevTools next to it. */
+  get #content() {
+    return this.querySelector(":scope > .zen-engine-placeholder") || this;
+  }
+
   // dhanya: buttons the engine saw go down and not up yet, and where.
   #buttonsDown = new Set();
   #lastPoint = [0, 0];
@@ -554,7 +646,7 @@ class nsZenEngineBrowser extends MozXULElement {
     if (!this.#view || !this.isConnected) {
       return;
     }
-    let rect = this.getBoundingClientRect();
+    let rect = this.#content.getBoundingClientRect(); // dhanya
     let dpr = this.documentGlobal.devicePixelRatio || 1;
     let size = `${rect.width}x${rect.height}@${dpr}`;
     if (size === this.#lastSize || !rect.width || !rect.height) {
@@ -653,7 +745,7 @@ class nsZenEngineBrowser extends MozXULElement {
 
   /** CSS pixels relative to the element, as nsIZenEngineView expects. */
   #point(event) {
-    let rect = this.getBoundingClientRect();
+    let rect = this.#content.getBoundingClientRect(); // dhanya
     return [event.clientX - rect.left, event.clientY - rect.top];
   }
 
@@ -1427,6 +1519,7 @@ class nsZenEngineBrowser extends MozXULElement {
       return;
     }
     this.mDestroyed = true;
+    this.closeDevTools(); // dhanya
     this.#webProgress.removeAllProgressListeners();
     this.#resizeObserver?.disconnect();
     this.#tabObserver?.disconnect();

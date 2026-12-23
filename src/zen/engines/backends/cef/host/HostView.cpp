@@ -292,6 +292,64 @@ bool HostView::Create(const std::string& aUrl,
   return true;
 }
 
+void HostView::ShowDevTools(const DhanyaShowDevTools& aMsg) {
+  if (!Live()) return;
+#ifndef CEF_HAS_OSR_DEVTOOLS
+  // Not advertised (see HELLO_REPLY): refuse rather than open a CEF window.
+  Log(0, "view %u: ShowDevTools needs a CEF with CEF_HAS_OSR_DEVTOOLS", mViewId);
+  Msg(DHANYA_MSG_VIEW_CLOSED, aMsg.devtoolsViewId).Send();
+  return;
+#endif
+  CefPoint point;
+  bool hasPoint = aMsg.inspectX >= 0 && aMsg.inspectY >= 0;
+  if (hasPoint) point = CefPoint(int(lround(aMsg.inspectX)), int(lround(aMsg.inspectY)));
+  CefRefPtr<HostView> open = mDevToolsId ? FindView(mDevToolsId) : nullptr;
+  if (open && mBrowser) {
+    // Focus it and inspect the new point; the window info etc. are ignored.
+    Log(1, "view %u: DevTools %u already open%s", mViewId, mDevToolsId,
+        hasPoint ? ", inspecting" : "");
+    mBrowser->GetHost()->ShowDevTools(CefWindowInfo(), nullptr,
+                                      CefBrowserSettings(), point);
+    return;
+  }
+  uint32_t id = aMsg.devtoolsViewId;
+  if (!id || gViews.count(id) || !mBrowser || gShuttingDown) {
+    Log(0, "view %u: can't open DevTools as view %u", mViewId, id);
+    if (id && !gViews.count(id)) Msg(DHANYA_MSG_VIEW_CLOSED, id).Send();
+    return;
+  }
+  ViewParams p = mParams;
+  if (aMsg.cssWidth > 0 && aMsg.cssHeight > 0) {
+    p.cssWidth = aMsg.cssWidth;
+    p.cssHeight = aMsg.cssHeight;
+  }
+  if (aMsg.devicePixelRatio > 0) p.dpr = aMsg.devicePixelRatio;
+  p.wantsShared = aMsg.wantsShared != 0;
+  p.frameRate = aMsg.frameRate;
+  p.backgroundRGBA = 0xFFFFFFFF;
+  CefRefPtr<HostView> dev = new HostView(id, p);
+  dev->mContext = mContext;  // same (possibly in-memory) request context
+  dev->mInspectedId = mViewId;
+  gViews[id] = dev;
+  mDevToolsId = id;
+
+  CefWindowInfo info;
+  info.SetAsWindowless(kNullWindowHandle);
+  info.shared_texture_enabled = dev->mShared;
+  CefBrowserSettings settings;
+  FillSettings(settings, p);
+  ++gLiveBrowsers;
+  Log(1, "view %u: opening DevTools as view %u%s", mViewId, id,
+      hasPoint ? " (inspect)" : "");
+  mBrowser->GetHost()->ShowDevTools(info, dev, settings, point);
+}
+
+void HostView::CloseDevTools() {
+  if (!mDevToolsId) return;
+  if (mBrowser) mBrowser->GetHost()->CloseDevTools();
+  // VIEW_CLOSED follows from the DevTools view's OnBeforeClose.
+}
+
 void HostView::SetPendingWindow(uint32_t aRequestId,
                                 CefRefPtr<CefRequestContext> aCtx) {
   mPendingRequestId = aRequestId;
@@ -821,6 +879,15 @@ void HostView::OnAfterCreated(CefRefPtr<CefBrowser> aBrowser) {
     host->WasHidden(true);  // until Gecko adopts it
     return;
   }
+  if (mInspectedId) {
+    // A DevTools frontend: SetActive may have come before the browser, so
+    // apply it now, and paint at the size Gecko asked for.
+    Log(1, "view %u: DevTools browser created (inspects %u)", mViewId,
+        mInspectedId);
+    host->WasHidden(!mActive);
+    host->WasResized();
+    host->Invalidate(PET_VIEW);
+  }
   if (mHasPendingZoom) host->SetZoomLevel(mPendingZoom);
   if (mPendingMuted >= 0) host->SetAudioMuted(mPendingMuted != 0);
   if (!mActive) host->WasHidden(true);
@@ -833,6 +900,11 @@ void HostView::OnAfterCreated(CefRefPtr<CefBrowser> aBrowser) {
 }
 
 void HostView::OnBeforeClose(CefRefPtr<CefBrowser>) {
+  if (mInspectedId) {
+    if (CefRefPtr<HostView> inspected = FindView(mInspectedId)) {
+      if (inspected->mDevToolsId == mViewId) inspected->mDevToolsId = 0;
+    }
+  }
   CancelContextMenu(!mCloseRequested, "browser closed");
   mBrowser = nullptr;
   if (gLiveBrowsers) --gLiveBrowsers;
@@ -1009,6 +1081,7 @@ void HostView::OnRenderProcessTerminated(CefRefPtr<CefBrowser>,
   Log(0, "view %u: renderer gone (status %d, code %d)", mViewId, int(aStatus),
       aCode);
   CancelContextMenu(true, "renderer gone");
+  CloseDevTools();
   if (!Live()) return;
   Msg(DHANYA_MSG_RENDERER_GONE, mViewId)
       .Struct(DhanyaRendererGone{status, int32_t(aCode)})

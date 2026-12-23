@@ -62,6 +62,8 @@ class HostView final : public CefClient,
   void FrameAck(const DhanyaFrameAck& aAck);
   void ContextMenuCommand(const DhanyaContextMenuCommand& aCmd,
                           const std::string& aArg);
+  void ShowDevTools(const DhanyaShowDevTools& aMsg);
+  void CloseDevTools();
 
   uint32_t Id() const { return mViewId; }
   bool HasBrowser() const { return !!mBrowser; }
@@ -218,6 +220,12 @@ class HostView final : public CefClient,
   // to do once the browser exists if the reply came first (-1: nothing yet).
   uint32_t mPendingRequestId = 0;
   int64_t mAdoptAs = -1;
+
+  // The DevTools view of this view (SHOW_DEVTOOLS), 0 for none. The view
+  // itself is in the registry under that id while it is open.
+  uint32_t mDevToolsId = 0;
+  // Set on a DevTools view: the view it inspects.
+  uint32_t mInspectedId = 0;
 
   // The context menu Gecko hasn't answered yet (mMenuRequestId 0: none).
   uint32_t mMenuRequestId = 0;

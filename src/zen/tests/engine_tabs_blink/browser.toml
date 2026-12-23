@@ -24,6 +24,8 @@ prefs = [
 
 ["browser_blink_context_menu.js"]
 
+["browser_blink_devtools.js"]
+
 ["browser_blink_host_crash.js"]
 
 ["browser_blink_perf.js"]

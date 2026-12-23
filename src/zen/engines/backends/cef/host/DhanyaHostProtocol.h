@@ -91,6 +91,10 @@ typedef enum DhanyaMsgType {
   DHANYA_MSG_SHUTDOWN = 22,
   DHANYA_MSG_CONTEXT_MENU_COMMAND = 23,
 
+  /* Gecko -> host, DevTools (64-79) */
+  DHANYA_MSG_SHOW_DEVTOOLS = 64,
+  DHANYA_MSG_CLOSE_DEVTOOLS = 65,
+
   /* host -> Gecko */
   DHANYA_MSG_HELLO_REPLY = 0x100,
   DHANYA_MSG_VIEW_CREATED = 0x101,
@@ -302,7 +306,7 @@ typedef enum DhanyaContextMenuCommandId {
   DHANYA_CM_REPLACE_MISSPELLING = 13, /* arg: the replacement */
   DHANYA_CM_ADD_TO_DICTIONARY = 14,   /* arg: the word (empty: misspelledWord) */
   DHANYA_CM_VIEW_SOURCE = 15, /* host sends NEW_WINDOW_REQUEST for view-source: */
-  DHANYA_CM_INSPECT = 16      /* DevTools: accepted, does nothing yet */
+  DHANYA_CM_INSPECT = 16      /* does nothing; Gecko sends SHOW_DEVTOOLS */
 } DhanyaContextMenuCommandId;
 
 /*
@@ -318,16 +322,55 @@ typedef struct DhanyaContextMenuCommand {
   uint32_t command; /* DhanyaContextMenuCommandId */
 } DhanyaContextMenuCommand;
 
+/*
+ * SHOW_DEVTOOLS, viewId = the inspected view. Opens Chrome DevTools for it
+ * as another windowless view, devtoolsViewId (chosen by Gecko like a
+ * CREATE_VIEW id, nonzero, unused). The host answers VIEW_CREATED
+ * (devtoolsViewId) once it exists; from then on devtoolsViewId takes the
+ * ordinary per-view messages (SET_SIZE, input, FRAME_ACK, ...) and sends
+ * frames, cursor, title and so on like any view. It uses the inspected
+ * view's context; a private context keeps DevTools' own state in memory.
+ *
+ * If DevTools is already open for the view, the host focuses it and
+ * inspects the point (if any); devtoolsViewId and the size are ignored, and
+ * no VIEW_CREATED follows.
+ *
+ * The DevTools view goes away on CLOSE_DEVTOOLS, CLOSE_VIEW(devtoolsViewId),
+ * the inspected view closing or crashing, or the frontend closing itself;
+ * the host sends VIEW_CLOSED(devtoolsViewId) for all but CLOSE_VIEW.
+ */
+#define DHANYA_DEVTOOLS_NO_POINT (-1.0) /* inspectX/Y: nothing to inspect */
+typedef struct DhanyaShowDevTools {
+  double cssWidth;
+  double cssHeight;
+  double devicePixelRatio;
+  double inspectX; /* CSS px in the inspected view, or DHANYA_DEVTOOLS_NO_POINT */
+  double inspectY;
+  uint32_t devtoolsViewId;
+  uint32_t wantsShared; /* as in CREATE_VIEW */
+  uint32_t frameRate;   /* as in CREATE_VIEW */
+} DhanyaShowDevTools;
+
+/* CLOSE_DEVTOOLS, viewId = the inspected view: no body. */
+
 /* ------------------------------------------------------------------ */
 /* host -> Gecko                                                       */
 /* ------------------------------------------------------------------ */
 
-/* HELLO_REPLY. Strings: cefVersion, chromiumVersion. */
+/*
+ * HELLO_REPLY. Strings: cefVersion, chromiumVersion. Then, after the
+ * strings, an optional uint32_t capabilities (DHANYA_CAP_*; absent from
+ * older hosts: read as 0). Gecko sends a feature's messages only when its
+ * bit is set (HOST_PROTOCOL.md, "Extending the protocol").
+ */
 typedef struct DhanyaHelloReply {
   uint32_t protocolVersion;
   uint32_t sharedTextureSupported; /* dmabuf ring path is available */
   uint32_t hostPid;
 } DhanyaHelloReply;
+
+/* HELLO_REPLY capabilities, one bit per feature. */
+#define DHANYA_CAP_DEVTOOLS (1u << 4) /* SHOW_DEVTOOLS, CLOSE_DEVTOOLS */
 
 /* VIEW_CREATED: no body. */
 
@@ -599,6 +642,7 @@ DHANYA_STATIC_ASSERT(sizeof(DhanyaFrameDmabufSetup) == 72, "FrameDmabufSetup");
 DHANYA_STATIC_ASSERT(sizeof(DhanyaImeRange) == 40, "ImeRange");
 DHANYA_STATIC_ASSERT(sizeof(DhanyaContextMenuCommand) == 8, "ContextMenuCommand");
 DHANYA_STATIC_ASSERT(sizeof(DhanyaContextMenu) == 52, "ContextMenu");
+DHANYA_STATIC_ASSERT(sizeof(DhanyaShowDevTools) == 52, "ShowDevTools");
 #undef DHANYA_STATIC_ASSERT
 
 #endif /* DhanyaHostProtocol_h */

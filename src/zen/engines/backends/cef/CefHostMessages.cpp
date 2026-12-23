@@ -116,6 +116,7 @@ class Reader {
   }
 
   bool Failed() const { return mR.error; }
+  uint32_t Remaining() const { return mR.len - mR.pos; }
 
  private:
   DhanyaReader mR{};
@@ -139,6 +140,8 @@ const char* RendererGoneReason(uint32_t aStatus) {
 }  // namespace
 
 uint32_t ProtocolVersion() { return DHANYA_HOST_PROTOCOL_VERSION; }
+
+static_assert(kCapDevTools == DHANYA_CAP_DEVTOOLS);
 
 bool IsSupportedShmFormat(uint32_t aFormat) {
   return aFormat == DHANYA_FORMAT_BGRA8;
@@ -298,6 +301,26 @@ OutMessage NewWindowReply(uint32_t aViewId, uint32_t aRequestId, bool aAllow,
   return Writer(DHANYA_MSG_NEW_WINDOW_REPLY, aViewId).Struct(body).Finish();
 }
 
+OutMessage ShowDevTools(uint32_t aViewId, uint32_t aDevToolsViewId,
+                        double aWidth, double aHeight, double aDpr,
+                        double aInspectX, double aInspectY) {
+  DhanyaShowDevTools body{};
+  body.cssWidth = aWidth;
+  body.cssHeight = aHeight;
+  body.devicePixelRatio = aDpr;
+  bool point = aInspectX >= 0 && aInspectY >= 0;
+  body.inspectX = point ? aInspectX : DHANYA_DEVTOOLS_NO_POINT;
+  body.inspectY = point ? aInspectY : DHANYA_DEVTOOLS_NO_POINT;
+  body.devtoolsViewId = aDevToolsViewId;
+  body.wantsShared = 0;
+  body.frameRate = 0;
+  return Writer(DHANYA_MSG_SHOW_DEVTOOLS, aViewId).Struct(body).Finish();
+}
+
+OutMessage CloseDevTools(uint32_t aViewId) {
+  return Empty(DHANYA_MSG_CLOSE_DEVTOOLS, aViewId);
+}
+
 OutMessage Shutdown() { return Empty(DHANYA_MSG_SHUTDOWN, 0); }
 
 Maybe<OutMessage> ContextMenuCommand(uint32_t aViewId, uint32_t aRequestId,
@@ -354,6 +377,10 @@ bool Decode(const uint8_t* aData, size_t aLength,
       aOut.mHostPid = int32_t(b.hostPid);
       r.Str(aOut.mCefVersion);
       r.Str(aOut.mChromiumVersion);
+      // Optional, after the strings: older hosts don't send it.
+      if (!r.Failed() && r.Remaining() >= sizeof(uint32_t)) {
+        aOut.mCapabilities = r.Struct<uint32_t>();
+      }
       break;
     }
     case DHANYA_MSG_VIEW_CREATED:

@@ -419,6 +419,7 @@ class Client {
   bool mAutoAck = true;
   std::vector<PendingAck> mHeldAcks;
   std::vector<NewWindow> mNewWindows;
+  uint32_t mCaps = 0;
   std::vector<ContextMenu> mMenus;
   std::vector<uint32_t> mMenusClosed;
   bool mHello = false;
@@ -479,6 +480,7 @@ class Client {
         dhanya_read_struct(&r, &hr, sizeof hr);
         mCefVersion = Str(r);
         std::string chromium = Str(r);
+        if (!r.error && r.len - r.pos >= 4) dhanya_read_bytes(&r, &mCaps, 4);
         mHello = true;
         mShared = hr.sharedTextureSupported;
         mHostPid = hr.hostPid;
@@ -1444,6 +1446,98 @@ int main(int argc, char* argv[]) {
       c.SendStruct(DHANYA_MSG_SET_SIZE, V, DhanyaSetSize{1024, 768, 1.0});
       c.WaitFor([&] { return c.View(V).shm[0].w == 1024; }, 15, "1024x768 again");
     }
+  }
+
+  // 7c. DevTools: one more windowless view, Gecko's id. Needs a CEF with
+  // CEF_HAS_OSR_DEVTOOLS; the host advertises DHANYA_CAP_DEVTOOLS only then.
+  if (!(c.mCaps & DHANYA_CAP_DEVTOOLS)) {
+    Say("SKIP DevTools: host doesn't advertise DHANYA_CAP_DEVTOOLS (capabilities %#x)",
+         c.mCaps);
+  } else {
+    auto showDevTools = [&](uint32_t aInspected, uint32_t aId, double aX, double aY) {
+      DhanyaShowDevTools d{};
+      d.cssWidth = 900;
+      d.cssHeight = 500;
+      d.devicePixelRatio = 1.0;
+      d.inspectX = aX;
+      d.inspectY = aY;
+      d.devtoolsViewId = aId;
+      d.wantsShared = useShared;
+      d.frameRate = 60;
+      c.SendStruct(DHANYA_MSG_SHOW_DEVTOOLS, aInspected, d);
+    };
+    const uint32_t D = 40;
+    showDevTools(V, D, DHANYA_DEVTOOLS_NO_POINT, DHANYA_DEVTOOLS_NO_POINT);
+    CHECK_AFTER(c.WaitFor([&] { return c.View(D).created; }, 20, "DevTools ViewCreated"),
+                "ShowDevTools: ViewCreated for DevTools view %u", D);
+    CHECK_AFTER(c.WaitFor([&] { return c.View(D).frames[0] > 0; }, 20, "DevTools frames"),
+                "DevTools view sends frames (%d)", c.View(D).frames[0]);
+    if (!useShared) {
+      Check(c.View(D).shm[0].w == 900 && c.View(D).shm[0].h == 500,
+            "DevTools frames have its own size (%dx%d)", c.View(D).shm[0].w,
+            c.View(D).shm[0].h);
+    }
+    // The frontend takes a moment to draw its panels.
+    c.WaitFor([&] { return DistinctColors(c.View(D).lastFrame) > 8; }, 15, "DevTools UI");
+    c.Drain(1.0);
+    DumpFrame(c, D, "devtools.png");
+    Check(Contains(c.View(D).url, "devtools://"), "DevTools view url %s",
+          c.View(D).url.substr(0, 80).c_str());
+    Check(!c.View(V).closed && c.View(V).rendererGone < 0, "the inspected view is untouched");
+
+    // Input reaches DevTools: a click and a resize repaint it.
+    int f0 = c.View(D).frames[0];
+    c.SendStruct(DHANYA_MSG_SET_FOCUS, D, DhanyaBool{1});
+    c.Click(D, 200, 15);
+    c.SendStruct(DHANYA_MSG_SET_SIZE, D, DhanyaSetSize{700, 400, 1.0});
+    CHECK_AFTER(c.WaitFor(
+                    [&] {
+                      return c.View(D).frames[0] > f0 &&
+                             (useShared || c.View(D).shm[0].w == 700);
+                    },
+                    10, "DevTools resize"),
+                "DevTools takes input and SetSize (%dx%d)", c.View(D).shm[0].w,
+                c.View(D).shm[0].h);
+    c.SendStruct(DHANYA_MSG_SET_FOCUS, D, DhanyaBool{0});
+
+    // Again, with a point: no second view, the open one inspects.
+    showDevTools(V, D + 1, 40, 35);
+    c.Drain(1.0);
+    Check(!c.View(D + 1).created && !c.View(D).closed,
+          "a second ShowDevTools reuses the open DevTools");
+
+    c.Send(DHANYA_MSG_CLOSE_DEVTOOLS, V);
+    CHECK_AFTER(c.WaitFor([&] { return c.View(D).closed; }, 10, "DevTools closed"),
+                "CloseDevTools: ViewClosed for the DevTools view");
+    c.Drain(0.5);
+    Check(!c.View(V).closed, "  ... and the inspected view stays");
+
+    // Reopen with a new id; it inspects a point right away.
+    showDevTools(V, D + 2, 40, 35);
+    CHECK_AFTER(c.WaitFor([&] { return c.View(D + 2).created && c.View(D + 2).frames[0] > 0; },
+                          20, "DevTools again"),
+                "DevTools opens again after closing (view %u)", D + 2);
+    // CLOSE_VIEW on the DevTools id closes it too, with no ViewClosed.
+    c.Send(DHANYA_MSG_CLOSE_VIEW, D + 2);
+    c.Drain(1.0);
+    Check(!c.View(D + 2).closed, "CloseView(devtools) sends no ViewClosed");
+    showDevTools(V, D + 3, DHANYA_DEVTOOLS_NO_POINT, DHANYA_DEVTOOLS_NO_POINT);
+    CHECK_AFTER(c.WaitFor([&] { return c.View(D + 3).created; }, 20, "DevTools after CloseView"),
+                "  ... and DevTools opens again after it");
+
+    // Closing the inspected view takes DevTools with it.
+    const uint32_t I = 50;
+    c.CreateView(I, pages.Url("/menu.html"), 600, 400, 1.0, 0, DHANYA_CONTEXT_PRIVATE, useShared);
+    c.WaitFor([&] { return c.View(I).created && c.View(I).title == "menu-ready"; }, 20,
+              "private view for DevTools");
+    showDevTools(I, I + 1, DHANYA_DEVTOOLS_NO_POINT, DHANYA_DEVTOOLS_NO_POINT);
+    CHECK_AFTER(c.WaitFor([&] { return c.View(I + 1).created && c.View(I + 1).frames[0] > 0; },
+                          20, "private DevTools"),
+                "DevTools for a private view");
+    c.Send(DHANYA_MSG_CLOSE_VIEW, I);
+    CHECK_AFTER(c.WaitFor([&] { return c.View(I + 1).closed; }, 10, "DevTools follows"),
+                "closing the inspected view closes its DevTools (ViewClosed)");
+    // DevTools of view V (D+3) is still open; it goes at Shutdown.
   }
 
   // 8. New windows: window.open keeps its opener.

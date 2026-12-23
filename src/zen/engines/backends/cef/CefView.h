@@ -104,6 +104,10 @@ class CefView final : public nsIZenEngineView,
   void CancelTimers();
   /** Answers the open context menu request, if any, with Cancel. */
   void CancelContextMenu();
+  /** The DevTools view, if it is still open. */
+  CefView* LiveDevTools() const {
+    return mDevTools && mDevTools->Alive() ? mDevTools.get() : nullptr;
+  }
 
   RefPtr<CefBackend> mBackend;
   uint32_t mId;  // changes only in RestartWithoutSharedFrames
@@ -183,6 +187,8 @@ class CefView final : public nsIZenEngineView,
       mInputSent = mozilla::TimeStamp::Now();
     }
   }
+  /** This view's DevTools (showDevTools), a view of its own. */
+  RefPtr<CefView> mDevTools;
 
   uint32_t mFrameCount = 0;
   bool mFirstPaint = false;

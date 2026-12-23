@@ -67,7 +67,7 @@ static mozilla::LazyLogModule gViewLog("ZenCefHost");
 NS_IMPL_CYCLE_COLLECTION_CLASS(CefView)
 
 NS_IMPL_CYCLE_COLLECTION_TRAVERSE_BEGIN(CefView)
-  NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mContext, mDelegate)
+  NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mContext, mDelegate, mDevTools)
   for (auto& canvas : tmp->mCanvas) {
     ImplCycleCollectionTraverse(cb, canvas, "mCanvas", 0);
   }
@@ -75,7 +75,7 @@ NS_IMPL_CYCLE_COLLECTION_TRAVERSE_BEGIN(CefView)
 NS_IMPL_CYCLE_COLLECTION_TRAVERSE_END
 
 NS_IMPL_CYCLE_COLLECTION_UNLINK_BEGIN(CefView)
-  NS_IMPL_CYCLE_COLLECTION_UNLINK(mContext, mDelegate)
+  NS_IMPL_CYCLE_COLLECTION_UNLINK(mContext, mDelegate, mDevTools)
   for (auto& canvas : tmp->mCanvas) {
     canvas = nullptr;
   }
@@ -524,6 +524,8 @@ CefView::Close() {
     image = nullptr;
   }
   mDelegate = nullptr;
+  // The host closes the DevTools with the page (VIEW_CLOSED for them).
+  mDevTools = nullptr;
   DetachSurface();
   for (auto& frame : mLastFrame) {
     frame = nullptr;
@@ -666,6 +668,56 @@ CefView::ContextMenuCommand(uint32_t aRequestId, const nsACString& aCommand,
   if (Alive()) {
     Send(std::move(*msg));
   }
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefView::ShowDevTools(double aInspectX, double aInspectY, double aWidth,
+                      double aHeight, double aDpr, nsIZenEngineView** aView) {
+  ENSURE_ALIVE();
+  NS_ENSURE_TRUE(mBackend->MayHaveCapability(cefhost::kCapDevTools),
+                 NS_ERROR_NOT_IMPLEMENTED);
+  if (!(aDpr > 0)) {
+    aDpr = mDpr;
+  }
+  if (RefPtr<CefView> open = LiveDevTools()) {
+    // Focuses them and inspects the point; id and size are ignored.
+    Send(cefhost::ShowDevTools(mId, open->Id(), aWidth, aHeight, aDpr,
+                               aInspectX, aInspectY));
+    open.forget(aView);
+    return NS_OK;
+  }
+  RefPtr<CefView> devtools = mBackend->CreateDevToolsView(mContext);
+  VIEW_LOG("view %u: DevTools as view %u", mId, devtools->Id());
+  // ShowDevTools first: the host knows the new id only after it.
+  Send(cefhost::ShowDevTools(mId, devtools->Id(), aWidth, aHeight, aDpr,
+                             aInspectX, aInspectY));
+  // CPU frames: DevTools has no <video> to show dmabufs in, and
+  // RestartWithoutSharedFrames can't recreate a DevTools view.
+  devtools->InitState(aWidth, aHeight, aDpr, true, false, mFrameRate);
+  mDevTools = devtools;
+  devtools.forget(aView);
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefView::CloseDevTools() {
+  if (LiveDevTools()) {
+    Send(cefhost::CloseDevTools(mId));  // VIEW_CLOSED for them follows
+  }
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefView::GetDevTools(nsIZenEngineView** aView) {
+  RefPtr<CefView> open = LiveDevTools();
+  open.forget(aView);
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefView::GetDevToolsSupported(bool* aSupported) {
+  *aSupported = mBackend && mBackend->MayHaveCapability(cefhost::kCapDevTools);
   return NS_OK;
 }
 

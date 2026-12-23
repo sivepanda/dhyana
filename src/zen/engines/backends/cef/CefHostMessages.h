@@ -60,6 +60,11 @@ OutMessage FrameAck(uint32_t aViewId, uint32_t aLayer, uint32_t aGeneration,
 OutMessage NewWindowReply(uint32_t aViewId, uint32_t aRequestId, bool aAllow,
                           uint32_t aNewViewId);
 OutMessage Shutdown();
+/** DevTools for aViewId as view aDevToolsViewId; aInspectX/Y < 0: no point. */
+OutMessage ShowDevTools(uint32_t aViewId, uint32_t aDevToolsViewId,
+                        double aWidth, double aHeight, double aDpr,
+                        double aInspectX, double aInspectY);
+OutMessage CloseDevTools(uint32_t aViewId);
 
 /** An answer to a context menu, by its nsIZenEngineSurface name ("cancel",
  * "copy", "replaceMisspelling", …). aArg: the replacement word, or the word
@@ -127,6 +132,7 @@ struct InMessage {
   int32_t mHostPid = 0;
   nsCString mCefVersion;
   nsCString mChromiumVersion;
+  uint32_t mCapabilities = 0;  // DHANYA_CAP_* (see HasCapability)
 
   // URLChanged, LoadError (url), NewWindowRequest (url), Cursor (keyword)
   nsCString mURL;
@@ -212,6 +218,9 @@ bool Decode(const uint8_t* aData, size_t aLength,
 bool IsSupportedShmFormat(uint32_t aFormat);
 
 uint32_t ProtocolVersion();
+
+/** HELLO_REPLY capability bits Gecko checks. */
+constexpr uint32_t kCapDevTools = 1u << 4;  // DHANYA_CAP_DEVTOOLS
 
 }  // namespace zen::cefhost
 

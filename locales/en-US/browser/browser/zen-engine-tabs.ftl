@@ -63,3 +63,15 @@ zen-engine-context-reopen-gecko =
 zen-engine-context-view-source =
     .label = View Page Source
     .accesskey = V
+zen-engine-context-inspect =
+    .label = Inspect
+    .accesskey = Q
+
+## Chrome DevTools docked in a Blink tab
+
+zen-engine-devtools-dock-bottom =
+    .tooltiptext = Dock to bottom
+zen-engine-devtools-dock-right =
+    .tooltiptext = Dock to right
+zen-engine-devtools-close =
+    .tooltiptext = Close DevTools

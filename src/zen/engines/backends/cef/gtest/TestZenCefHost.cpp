@@ -348,6 +348,40 @@ TEST(ZenCefHost, ContextMenuCodec)
   EXPECT_FALSE(cefhost::ContextMenuCommand(4, 9, "explode"_ns, ""_ns));
 }
 
+TEST(ZenCefHost, DevToolsCodec)
+{
+  auto show = cefhost::ShowDevTools(4, 12, 800, 300, 2.0, 40, 60.5);
+  DhanyaMsgHeader h;
+  DhanyaReader r;
+  ASSERT_TRUE(dhanya_reader_init(&r, show.mData.Elements(),
+                                 show.mData.Length(), &h));
+  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_SHOW_DEVTOOLS));
+  EXPECT_EQ(h.viewId, 4u);
+  DhanyaShowDevTools d;
+  dhanya_read_struct(&r, &d, sizeof d);
+  EXPECT_FALSE(r.error);
+  EXPECT_EQ(d.devtoolsViewId, 12u);
+  EXPECT_EQ(d.cssWidth, 800);
+  EXPECT_EQ(d.cssHeight, 300);
+  EXPECT_EQ(d.devicePixelRatio, 2.0);
+  EXPECT_EQ(d.inspectX, 40);
+  EXPECT_EQ(d.inspectY, 60.5);
+
+  // No point: both coordinates become DHANYA_DEVTOOLS_NO_POINT.
+  auto plain = cefhost::ShowDevTools(4, 12, 800, 300, 1.0, -1, 5);
+  ASSERT_TRUE(dhanya_reader_init(&r, plain.mData.Elements(),
+                                 plain.mData.Length(), &h));
+  dhanya_read_struct(&r, &d, sizeof d);
+  EXPECT_EQ(d.inspectX, DHANYA_DEVTOOLS_NO_POINT);
+  EXPECT_EQ(d.inspectY, DHANYA_DEVTOOLS_NO_POINT);
+
+  auto close = cefhost::CloseDevTools(4);
+  ASSERT_TRUE(dhanya_reader_init(&r, close.mData.Elements(),
+                                 close.mData.Length(), &h));
+  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_CLOSE_DEVTOOLS));
+  EXPECT_EQ(h.bodyLen, 0u);
+}
+
 TEST(ZenCefHost, ChannelDeliversFdsAndReportsEOF)
 {
   SocketPair pair;

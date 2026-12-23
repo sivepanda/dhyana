@@ -185,7 +185,17 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
     DhanyaHelloReply reply{DHANYA_HOST_PROTOCOL_VERSION,
                            uint32_t(gConfig.sharedTextureSupported),
                            uint32_t(getpid())};
-    Msg(DHANYA_MSG_HELLO_REPLY, 0).Struct(reply).Str(CEF_VERSION).Str(chromium).Send();
+    uint32_t capabilities = 0;
+#ifdef CEF_HAS_OSR_DEVTOOLS
+    // Stock CEF ignores windowless info for DevTools and opens a window.
+    capabilities |= DHANYA_CAP_DEVTOOLS;
+#endif
+    Msg(DHANYA_MSG_HELLO_REPLY, 0)
+        .Struct(reply)
+        .Str(CEF_VERSION)
+        .Str(chromium)
+        .Struct(capabilities)
+        .Send();
     return;
   }
   if (aHeader.type == DHANYA_MSG_SHUTDOWN) {
@@ -295,6 +305,14 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
       if (!r.error) view->FrameAck(a);
       break;
     }
+    case DHANYA_MSG_SHOW_DEVTOOLS: {
+      auto d = ReadStruct<DhanyaShowDevTools>(r);
+      if (!r.error) view->ShowDevTools(d);
+      break;
+    }
+    case DHANYA_MSG_CLOSE_DEVTOOLS:
+      view->CloseDevTools();
+      break;
     case DHANYA_MSG_CONTEXT_MENU_COMMAND: {
       auto c = ReadStruct<DhanyaContextMenuCommand>(r);
       std::string arg;

@@ -42,7 +42,9 @@ this file in the same commit as both sides.
   messages and does `sendmsg`/`recvmsg` with fds, for both sides.
 - Readers ignore trailing bytes they don't know, so a later version can append
   fields to a body.
-- `DHANYA_HOST_PROTOCOL_VERSION = 1`.
+- `DHANYA_HOST_PROTOCOL_VERSION = 1`. Features added since announce
+  themselves with `HELLO_REPLY` capability bits instead (see Extending the
+  protocol).
 
 ## Messages: Gecko → host
 
@@ -64,6 +66,8 @@ this file in the same commit as both sides.
 | `FrameAck` | ring index or shm generation, released by the compositor |
 | `NewWindowReply` | requestId, allow, plus the new viewId to adopt (0 means open in the same tab). See New windows. |
 | `ContextMenuCommand` | requestId, command (or cancel), string arg. See Context menus. |
+| `ShowDevTools` | on the inspected view: devtoolsViewId, cssW, cssH, dpr, inspect point (or none), wantsShared, frame rate. See DevTools. |
+| `CloseDevTools` | on the inspected view |
 | `Shutdown` | — |
 
 Coordinates and sizes are CSS pixels and modifiers use `nsIZenEngineView`'s
@@ -73,7 +77,7 @@ constants, exactly as the IDL has them.
 
 | type | body |
 |---|---|
-| `HelloReply` | protocol version, CEF version, Chromium version, `sharedTextureSupported`, host pid |
+| `HelloReply` | protocol version, CEF version, Chromium version, `sharedTextureSupported`, host pid, then (after the strings) `capabilities` (`DHANYA_CAP_*`) |
 | `ViewCreated` | viewId |
 | `ViewClosed` | viewId: the page closed itself (`window.close()`); Gecko closes the tab |
 | `URLChanged` | url, isSameDocument |
@@ -174,7 +178,8 @@ requestId, with the chosen command or `cancel`.
   `view-source:<frame or page url>` with disposition `new-foreground-tab`. On
   allow it opens a fresh browser, as for a ctrl-click. (CEF's own
   `ViewSource()` writes a temp file and opens a text editor, so it isn't used.)
-- **inspect:** accepted, does nothing yet (DevTools needs its own OSR view).
+- **inspect:** does nothing on the host. Gecko answers `cancel` and sends
+  `ShowDevTools` with the menu's point instead (see DevTools).
 - **Gecko-side, answered with `cancel`:** open link in a new tab or window,
   copy link, save link, copy and save image, and anything else that needs only
   the URLs. CEF 158 has no clipboard or copy-image API, so the host cannot do
@@ -193,6 +198,38 @@ requestId, with the chosen command or `cancel`.
   popup takes focus.
 - **Stale and unknown commands:** a command for an unknown or closed
   requestId is ignored. An unknown command id cancels the menu.
+
+## DevTools
+
+Chrome DevTools for a view is one more windowless view. Gecko picks its id,
+as for `CreateView`, and asks with `ShowDevTools` on the inspected view.
+Ids: Gecko → host 64 `ShowDevTools`, 65 `CloseDevTools`; no host → Gecko
+messages. The host advertises it with `DHANYA_CAP_DEVTOOLS` (bit 4) in
+`HelloReply`, and Gecko sends neither message without it. The bit needs a
+CEF built with the off-screen DevTools patch (`CEF_HAS_OSR_DEVTOOLS`): stock
+CEF ignores windowless info for DevTools and opens a window. A host without
+it answers any `ShowDevTools` with `ViewClosed(devtoolsViewId)`.
+- **Opening.** The host calls `CefBrowserHost::ShowDevTools` with windowless
+  `CefWindowInfo` and a client that is an ordinary host view for that id. It
+  answers `ViewCreated(devtoolsViewId)`. From then on, frames, input, IME,
+  cursor, title, popups and its own context menu all use the per-view
+  messages under that id.
+- **Already open.** A second `ShowDevTools` focuses the open DevTools and
+  inspects the new point, if there is one; its id and size are ignored.
+- **Closing.** It closes on `CloseDevTools`, on `CloseView(devtoolsViewId)`,
+  when the inspected view closes or loses its renderer, or when the frontend
+  closes itself. In every case except `CloseView`, the host sends
+  `ViewClosed(devtoolsViewId)`.
+- **Context.** DevTools uses the inspected view's request context. For a
+  private view that is the in-memory context, so DevTools settings and state
+  never reach disk.
+- **Remote debugging stays off.** The host still strips
+  `--remote-debugging-port`; DevTools runs over CEF's in-process frontend
+  channel only.
+- **No separate DevTools messages.** `DEVTOOLS_OPENED` and `DEVTOOLS_CLOSED`
+  aren't needed: `ViewCreated` and `ViewClosed` on the DevTools view say the
+  same, and Gecko-chosen ids can't collide with Gecko's own. The range keeps
+  0x140–0x14F for later.
 
 ## Other host policy
 
