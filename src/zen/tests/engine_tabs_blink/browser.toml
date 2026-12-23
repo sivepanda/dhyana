@@ -26,6 +26,8 @@ support-files = [
 prefs = [
   "zen.engines.mock.enabled=true",
   "zen.engines.idle-shutdown-seconds=-1",
+  # The test profile has no tracker lists, so Blink tabs would open in Gecko.
+  "zen.engines.blink.block-trackers=false",
 ]
 
 ["browser_blink_tab.js"]

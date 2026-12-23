@@ -216,10 +216,13 @@ add_setup(async function () {
   registerCleanupFunction(() => new Promise(done => gServer.stop(done)));
 });
 
-add_task(async function test_off_by_default() {
-  Assert.ok(!Services.prefs.getBoolPref(BLOCK_TRACKERS_PREF), "Off by default");
+add_task(async function test_default() {
+  Assert.ok(
+    Services.prefs.getDefaultBranch("").getBoolPref(BLOCK_TRACKERS_PREF),
+    "On by default (this folder's browser.toml turns it off)"
+  );
   let lines = () => gZenEnginePrivacy.computePolicy().split("\n");
-  Assert.ok(lines().includes("check-trackers=0"), "Nothing is asked then");
+  Assert.ok(lines().includes("check-trackers=0"), "Nothing is asked while it is off");
   await withPrefs([[BLOCK_TRACKERS_PREF, true]], () => {
     Assert.ok(
       lines().includes(`check-trackers=${gCanCheck ? 1 : 0}`),
