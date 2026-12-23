@@ -98,12 +98,13 @@ add_task(async function test_file_system_access() {
   if ((await gZenEngineUI.features()).windowlessDialogs) {
     for (let allow of [false, true]) {
       pickerAnswers(["b ü.txt"]);
-      let popup = BrowserTestUtils.waitForEvent(
-        PopupNotifications.panel,
-        "popupshown"
-      );
       await runAction(browser, "writePicker");
-      await popup;
+      await TestUtils.waitForCondition(
+        () => PopupNotifications.panel.state === "open",
+        "The page's question shows",
+        100,
+        100
+      );
       let doorhanger =
         PopupNotifications.panel.querySelector("popupnotification");
       (allow ? doorhanger.button : doorhanger.secondaryButton).click();

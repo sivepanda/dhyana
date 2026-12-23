@@ -39,6 +39,9 @@
     },
     writePicker: async () => {
       let [handle] = await showOpenFilePicker();
+      // Chromium counts the pick as a click, but its browser process may hear
+      // of that after a request made at once (crbug.com/1017270).
+      await new Promise(resolve => setTimeout(resolve, 300));
       let file = await handle.createWritable();
       await file.write("from the page");
       await file.close();
