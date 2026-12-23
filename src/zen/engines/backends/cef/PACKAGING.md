@@ -16,6 +16,7 @@ engine component" that can later move to a separate download (see the spec's
 | File | From | Notes |
 |---|---|---|
 | `libdhanyacef.so` | `shim/` | Our CEF glue. Links `libcef.so` and `libcef_dll_wrapper`. dlopened by libxul (`ZenCefRuntime`) on the first Blink tab. |
+| `dhanya-cef-host` | `host/` | CEF's browser process. Gecko spawns it on the first Blink tab and talks to it over a socket (`HOST_PROTOCOL.md`). Links libcef and glibc only (no libxul, mozglue or mozjemalloc); EGL and GBM are dlopened for the dmabuf path. |
 | `dhanya-cef-helper` | `helper/` | `browser_subprocess_path`: zygote, renderer, GPU, utility processes. RUNPATH `$ORIGIN`. |
 | `libcef.so` | CEF `Release/` | ~1.4 GiB unstripped in the dist; strip for release (see below). |
 | `chrome-sandbox` | CEF `Release/` | setuid sandbox fallback, see Sandbox. |
@@ -47,6 +48,9 @@ alone; see `UPDATING.md`.
 
    mozpack's `*` matches subdirectories too, so `locales/` is included; a
    second `engines/blink/locales/*` line fails with "already added".
+
+   The host's test client is staged in `dist/dhanya-tests/`, outside
+   `dist/bin`, so it never ships.
 2. **Stripping.** `libcef.so` arrives with debug info (1.49 GB unstripped). The
    `--enable-install-strip` step in release mozconfigs only strips files that
    mozpack treats as executables it built. Make sure `libcef.so`,

@@ -8,6 +8,8 @@
 # Layout (see PACKAGING.md):
 #   wrapper/  libcef_dll_wrapper, a static library compiled from the CEF dist
 #   helper/   dhanya-cef-helper: CEF subprocess executable
+#   host/     dhanya-cef-host: CEF's browser process, which Gecko talks to
+#             over a socket (HOST_PROTOCOL.md)
 #   stage/    copies libcef and its resources next to them
 #
 # libxul never links or loads libcef.so.
@@ -15,5 +17,6 @@
 DIRS += [
     "wrapper",
     "helper",
+    "host",
     "stage",
 ]
