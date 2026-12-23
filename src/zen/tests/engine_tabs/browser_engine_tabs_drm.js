@@ -123,12 +123,17 @@ add_task(async function test_refused_request_moves_the_tab_once() {
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, RUNTIME_URL, true);
 
   // Back to the engine through the notice: it must stay there now.
-  let changed = BrowserTestUtils.waitForEvent(tab, "ZenEngineChanged");
+  // The load can be over before clickNoticeButton() returns.
+  let loaded;
+  tab.addEventListener(
+    "ZenEngineChanged",
+    () => (loaded = waitForEngineLoad(tab.linkedBrowser, RUNTIME_URL)),
+    { once: true }
+  );
   await clickNoticeButton(await waitForNotice(tab));
-  await changed;
   let browser = tab.linkedBrowser;
   Assert.ok(isEngineBrowser(browser), "Back in the engine");
-  await waitForEngineLoad(browser, RUNTIME_URL);
+  await loaded;
   browser.onEmeBlocked(WIDEVINE, true, RUNTIME_URL);
   let offer = await waitForNotice(tab);
   Assert.equal(tab.linkedBrowser, browser, "It isn't moved again");
