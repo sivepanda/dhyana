@@ -302,7 +302,10 @@ class nsZenEngineData {
   }
 
   async #stopHost() {
-    await this.#gone(lazy.gZenEngineManager.shutdown("blink"));
+    // It may have been told to stop just before.
+    await this.#gone(
+      lazy.gZenEngineManager.shutdown("blink") || this.#stoppingPid
+    );
   }
 
   async #gone(pid) {
