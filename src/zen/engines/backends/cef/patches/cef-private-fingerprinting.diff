@@ -1,0 +1,432 @@
+diff --git a/patch/patch.cfg b/patch/patch.cfg
+index bf9fbb4..1b4b34d 100644
+--- a/patch/patch.cfg
++++ b/patch/patch.cfg
+@@ -20,6 +20,11 @@ patches = [
+     # Necessary for grit integration.
+     'name': 'gritsettings',
+   },
++  {
++    # Dhyana: canvas noise and a rounded navigator.hardwareConcurrency in
++    # off-the-record renderers, as in Firefox's private windows.
++    'name': 'private_window_fingerprinting',
++  },
+   {
+     # Necessary for GN integration.
+     #
+diff --git a/patch/patches/private_window_fingerprinting.patch b/patch/patches/private_window_fingerprinting.patch
+new file mode 100644
+index 0000000..caba779
+--- /dev/null
++++ b/patch/patches/private_window_fingerprinting.patch
+@@ -0,0 +1,410 @@
++diff --git chrome/renderer/chrome_render_thread_observer.cc chrome/renderer/chrome_render_thread_observer.cc
++index e8a78b8..979b07d 100644
++--- chrome/renderer/chrome_render_thread_observer.cc
+++++ chrome/renderer/chrome_render_thread_observer.cc
++@@ -21,6 +21,7 @@
++ #include "base/metrics/statistics_recorder.h"
++ #include "base/no_destructor.h"
++ #include "base/path_service.h"
+++#include "base/strings/string_number_conversions.h"
++ #include "base/strings/utf_string_conversions.h"
++ #include "base/task/sequenced_task_runner.h"
++ #include "base/task/single_thread_task_runner.h"
++@@ -44,6 +45,7 @@
++ #include "mojo/public/cpp/bindings/associated_remote.h"
++ #include "net/base/module/net_module.h"
++ #include "net/base/net_errors.h"
+++#include "third_party/blink/public/common/fingerprinting_protection/noise_token.h"
++ #include "third_party/blink/public/common/associated_interfaces/associated_interface_registry.h"
++ #include "third_party/blink/public/common/features.h"
++ #include "third_party/blink/public/platform/web_string.h"
++@@ -198,6 +200,16 @@ void ChromeRenderThreadObserver::SetInitialConfiguration(
++   if (content_settings_manager)
++     content_settings_manager_.Bind(std::move(content_settings_manager));
++   process_state::SetIsIncognitoProcess(is_incognito_process);
+++  if (is_incognito_process) {
+++    // The client gives every renderer the same key for one session.
+++    uint64_t key = 0;
+++    if (base::HexStringToUInt64(
+++            base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
+++                "private-window-noise"),
+++            &key)) {
+++      blink::g_private_window_noise = key;
+++    }
+++  }
++ #if BUILDFLAG(IS_CHROMEOS)
++   if (chromeos_listener_receiver) {
++     chromeos_listener_ =
++diff --git third_party/blink/public/common/fingerprinting_protection/noise_token.h third_party/blink/public/common/fingerprinting_protection/noise_token.h
++index f71321c..682e0dd 100644
++--- third_party/blink/public/common/fingerprinting_protection/noise_token.h
+++++ third_party/blink/public/common/fingerprinting_protection/noise_token.h
++@@ -5,6 +5,7 @@
++ #ifndef THIRD_PARTY_BLINK_PUBLIC_COMMON_FINGERPRINTING_PROTECTION_NOISE_TOKEN_H_
++ #define THIRD_PARTY_BLINK_PUBLIC_COMMON_FINGERPRINTING_PROTECTION_NOISE_TOKEN_H_
++ 
+++#include <atomic>
++ #include <compare>
++ #include <cstdint>
++ 
++@@ -13,6 +14,11 @@
++ 
++ namespace blink {
++ 
+++// Set once, before any page runs, in the renderers of private windows. While
+++// it isn't 0, what pages read back from a canvas gets a little noise and
+++// navigator.hardwareConcurrency is 4 or 8, as in Firefox's private windows.
+++inline std::atomic<uint64_t> g_private_window_noise{0};
+++
++ // A wrapper class for a uint64_t noise token.
++ class BLINK_COMMON_EXPORT NoiseToken final {
++  public:
++diff --git third_party/blink/renderer/core/canvas_interventions/noise_helper.cc third_party/blink/renderer/core/canvas_interventions/noise_helper.cc
++index 7874aae..4ab513f 100644
++--- third_party/blink/renderer/core/canvas_interventions/noise_helper.cc
+++++ third_party/blink/renderer/core/canvas_interventions/noise_helper.cc
++@@ -4,6 +4,7 @@
++ 
++ #include "third_party/blink/renderer/core/canvas_interventions/noise_helper.h"
++ 
+++#include <algorithm>
++ #include <array>
++ #include <cstddef>
++ #include <cstdint>
++@@ -11,9 +12,21 @@
++ #include "base/check_op.h"
++ #include "base/containers/span.h"
++ #include "base/containers/span_writer.h"
+++#include "base/hash/hash.h"
++ #include "base/numerics/byte_conversions.h"
++ #include "base/numerics/safe_conversions.h"
+++#include "third_party/blink/public/common/fingerprinting_protection/noise_token.h"
++ #include "third_party/blink/renderer/core/canvas_interventions/noise_hash.h"
+++#include "third_party/blink/renderer/core/dom/document.h"
+++#include "third_party/blink/renderer/core/execution_context/execution_context.h"
+++#include "third_party/blink/renderer/core/frame/local_dom_window.h"
+++#include "third_party/blink/renderer/core/workers/worker_global_scope.h"
+++#include "third_party/blink/renderer/platform/graphics/unaccelerated_static_bitmap_image.h"
+++#include "third_party/blink/renderer/platform/weborigin/security_origin.h"
+++#include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
+++#include "third_party/skia/include/core/SkBitmap.h"
+++#include "third_party/skia/include/core/SkImage.h"
+++#include "third_party/skia/include/core/SkPixmap.h"
++ 
++ namespace blink {
++ 
++@@ -109,8 +122,115 @@ void CopyPixelValue(const base::span<uint8_t> from_pixel,
++   writer.Write(from_pixel.first<kChannelsPerPixel>());
++ }
++ 
+++// The site in the address bar, for pages, frames and workers.
+++String TopLevelSite(const ExecutionContext* context) {
+++  scoped_refptr<const SecurityOrigin> origin;
+++  if (auto* window = DynamicTo<LocalDOMWindow>(context)) {
+++    origin = window->document()->TopFrameOrigin();
+++  } else if (auto* worker = DynamicTo<WorkerGlobalScope>(context)) {
+++    origin = worker->top_level_frame_security_origin();
+++  }
+++  if (!origin) {
+++    origin = context->GetSecurityOrigin();
+++  }
+++  String site = origin ? origin->RegistrableDomain() : String();
+++  return site.empty() && origin ? origin->ToString() : site;
+++}
+++
+++// SplitMix64.
+++class Random {
+++ public:
+++  explicit Random(uint64_t seed) : state_(seed) {}
+++  uint64_t Next() {
+++    uint64_t z = (state_ += 0x9e3779b97f4a7c15u);
+++    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9u;
+++    z = (z ^ (z >> 27)) * 0x94d049bb133111ebu;
+++    return z ^ (z >> 31);
+++  }
+++
+++ private:
+++  uint64_t state_;
+++};
+++
++ }  // namespace
++ 
+++void MaybeRandomizeElements(const ExecutionContext* context,
+++                            base::span<uint8_t> data,
+++                            size_t elements_per_group,
+++                            size_t bytes_per_element,
+++                            bool skip_last) {
+++  const uint64_t key = g_private_window_noise.load(std::memory_order_relaxed);
+++  if (!key || !context || !elements_per_group || !bytes_per_element) {
+++    return;
+++  }
+++  const size_t group_size = elements_per_group * bytes_per_element;
+++  const size_t groups = data.size() / group_size;
+++  // One color, for example a color picker's, says nothing about the device.
+++  if (groups <= 1 || std::ranges::equal(data.first((groups - 1) * group_size),
+++                                        data.subspan(group_size)
+++                                            .first((groups - 1) * group_size))) {
+++    return;
+++  }
+++  const std::string site = TopLevelSite(context).Utf8();
+++  const std::array<uint64_t, 3> seed = {
+++      key, base::FastHash(base::as_byte_span(site)), base::FastHash(data)};
+++  Random random(base::FastHash(base::as_byte_span(seed)));
+++  const size_t choices = skip_last && elements_per_group > 1
+++                             ? elements_per_group - 1
+++                             : elements_per_group;
+++  const size_t changes = std::clamp<size_t>(random.Next() & 0xff, 20, 255);
+++  for (size_t i = 0; i < changes; ++i) {
+++    const size_t element = random.Next() % choices;
+++    const size_t group = random.Next() % groups;
+++    // The first byte holds the lowest bits.
+++    data[group * group_size + element * bytes_per_element] ^=
+++        random.Next() & 1 ? 1 : 2;
+++  }
+++}
+++
+++void MaybeRandomizePixmap(const ExecutionContext* context,
+++                          const SkPixmap& pixmap) {
+++  if (!g_private_window_noise.load(std::memory_order_relaxed) ||
+++      !pixmap.addr()) {
+++    return;
+++  }
+++  CHECK_EQ(pixmap.rowBytes(), pixmap.info().minRowBytes());
+++  // SAFETY: SkPixmap says how much memory it describes.
+++  auto data = UNSAFE_BUFFERS(
+++      base::span(static_cast<uint8_t*>(pixmap.writable_addr()),
+++                 pixmap.computeByteSize()));
+++  MaybeRandomizeElements(context, data, 4, pixmap.info().bytesPerPixel() / 4,
+++                         /*skip_last=*/true);
+++}
+++
+++scoped_refptr<StaticBitmapImage> MaybeRandomizeImage(
+++    const ExecutionContext* context,
+++    scoped_refptr<StaticBitmapImage> image) {
+++  if (!g_private_window_noise.load(std::memory_order_relaxed) || !image) {
+++    return image;
+++  }
+++  PaintImage paint_image = image->PaintImageForCurrentFrame();
+++  const SkImageInfo from = paint_image.GetSkImageInfo();
+++  if (from.isEmpty()) {
+++    return image;
+++  }
+++  // If the pixels can't be read, the copy stays empty instead of exact.
+++  SkBitmap bitmap;
+++  bitmap.allocPixels(SkImageInfo::Make(
+++      from.dimensions(),
+++      from.bytesPerPixel() > 4 ? kRGBA_F16_SkColorType : kRGBA_8888_SkColorType,
+++      from.isOpaque() ? kOpaque_SkAlphaType : kUnpremul_SkAlphaType,
+++      from.refColorSpace()));
+++  bitmap.eraseColor(SK_ColorTRANSPARENT);
+++  if (paint_image.readPixels(bitmap.info(), bitmap.getPixels(),
+++                             bitmap.rowBytes(), 0, 0)) {
+++    MaybeRandomizePixmap(context, bitmap.pixmap());
+++  }
+++  bitmap.setImmutable();
+++  return UnacceleratedStaticBitmapImage::Create(
+++      bitmap.asImage(), image->Orientation(), image->GetHdrMetadata());
+++}
+++
++ void NoisePixels(const NoiseHash& token_hash,
++                  base::span<uint8_t> pixels,
++                  const int width,
++diff --git third_party/blink/renderer/core/canvas_interventions/noise_helper.h third_party/blink/renderer/core/canvas_interventions/noise_helper.h
++index 1721283..61a2149 100644
++--- third_party/blink/renderer/core/canvas_interventions/noise_helper.h
+++++ third_party/blink/renderer/core/canvas_interventions/noise_helper.h
++@@ -5,11 +5,15 @@
++ #ifndef THIRD_PARTY_BLINK_RENDERER_CORE_CANVAS_INTERVENTIONS_NOISE_HELPER_H_
++ #define THIRD_PARTY_BLINK_RENDERER_CORE_CANVAS_INTERVENTIONS_NOISE_HELPER_H_
++ 
+++#include <cstddef>
++ #include <cstdint>
++ 
++ #include "base/containers/span.h"
++ #include "third_party/blink/renderer/core/canvas_interventions/noise_hash.h"
++ #include "third_party/blink/renderer/core/core_export.h"
+++#include "third_party/blink/renderer/platform/wtf/forward.h"
+++
+++class SkPixmap;
++ 
++ namespace blink {
++ // Adds noise to the provided pixels in place, using |token_hash| as the
++@@ -20,6 +24,27 @@ CORE_EXPORT void NoisePixels(const NoiseHash& token_hash,
++                              const int width,
++                              const int height);
++ 
+++class ExecutionContext;
+++class StaticBitmapImage;
+++
+++// Noise for private windows; these do nothing elsewhere. Same method as
+++// Firefox's nsRFPService::RandomizeElements: the lowest bits of 20 to 255
+++// elements change. Which ones depends on the data, the session and the
+++// top-level site, so reading the same thing twice gives the same answer.
+++// `skip_last` leaves the last element of each group alone (alpha).
+++CORE_EXPORT void MaybeRandomizeElements(const ExecutionContext* context,
+++                                        base::span<uint8_t> data,
+++                                        size_t elements_per_group,
+++                                        size_t bytes_per_element,
+++                                        bool skip_last);
+++// `pixmap` must be writable, with four channels and no padding.
+++CORE_EXPORT void MaybeRandomizePixmap(const ExecutionContext* context,
+++                                      const SkPixmap& pixmap);
+++// Returns `image` itself, or a copy with noise.
+++CORE_EXPORT scoped_refptr<StaticBitmapImage> MaybeRandomizeImage(
+++    const ExecutionContext* context,
+++    scoped_refptr<StaticBitmapImage> image);
+++
++ }  // namespace blink
++ 
++ #endif  // THIRD_PARTY_BLINK_RENDERER_CORE_CANVAS_INTERVENTIONS_NOISE_HELPER_H_
++diff --git third_party/blink/renderer/core/execution_context/navigator_base.cc third_party/blink/renderer/core/execution_context/navigator_base.cc
++index 83f427c..8b5fd87 100644
++--- third_party/blink/renderer/core/execution_context/navigator_base.cc
+++++ third_party/blink/renderer/core/execution_context/navigator_base.cc
++@@ -7,6 +7,7 @@
++ #include "base/feature_list.h"
++ #include "build/build_config.h"
++ #include "third_party/blink/public/common/features.h"
+++#include "third_party/blink/public/common/fingerprinting_protection/noise_token.h"
++ #include "third_party/blink/renderer/core/execution_context/execution_context.h"
++ #include "third_party/blink/renderer/core/frame/navigator_concurrent_hardware.h"
++ #include "third_party/blink/renderer/core/probe/core_probes.h"
++@@ -87,6 +88,9 @@ void NavigatorBase::Trace(Visitor* visitor) const {
++ unsigned int NavigatorBase::hardwareConcurrency() const {
++   unsigned int hardware_concurrency =
++       NavigatorConcurrentHardware::hardwareConcurrency();
+++  if (g_private_window_noise.load(std::memory_order_relaxed)) {
+++    hardware_concurrency = hardware_concurrency >= 8 ? 8 : 4;
+++  }
++ 
++   probe::ApplyHardwareConcurrencyOverride(
++       probe::ToCoreProbeSink(GetExecutionContext()), hardware_concurrency);
++diff --git third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc
++index 5561714..7ea5c1f 100644
++--- third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc
+++++ third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc
++@@ -11,6 +11,7 @@
++ #include "third_party/blink/public/platform/platform.h"
++ #include "third_party/blink/public/platform/task_type.h"
++ #include "third_party/blink/renderer/bindings/core/v8/script_promise_resolver.h"
+++#include "third_party/blink/renderer/core/canvas_interventions/noise_helper.h"
++ #include "third_party/blink/renderer/core/dom/document.h"
++ #include "third_party/blink/renderer/core/dom/dom_exception.h"
++ #include "third_party/blink/renderer/core/execution_context/execution_context.h"
++@@ -175,7 +176,7 @@ CanvasAsyncBlobCreator::CanvasAsyncBlobCreator(
++   // We use pixmap to access the image pixels. Make the image unaccelerated if
++   // necessary. May return nullptr if GPU context lost or readback buffer
++   // allocation failed.
++-  image_ = image->MakeUnaccelerated();
+++  image_ = MaybeRandomizeImage(context, image)->MakeUnaccelerated();
++ 
++   if (image_) {
++     skia_image_ = image_->PaintImageForCurrentFrame().GetSwSkImage();
++diff --git third_party/blink/renderer/core/html/canvas/html_canvas_element.cc third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
++index 5d9d963..ebfc858 100644
++--- third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
+++++ third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
++@@ -61,6 +61,7 @@
++ #include "third_party/blink/renderer/bindings/core/v8/v8_image_encode_options.h"
++ #include "third_party/blink/renderer/bindings/core/v8/v8_union_element_elementimage.h"
++ #include "third_party/blink/renderer/bindings/core/v8/v8_update_element_geometry_options.h"
+++#include "third_party/blink/renderer/core/canvas_interventions/noise_helper.h"
++ #include "third_party/blink/renderer/core/css/css_font_selector.h"
++ #include "third_party/blink/renderer/core/css/style_change_reason.h"
++ #include "third_party/blink/renderer/core/css/style_engine.h"
++@@ -1436,7 +1437,8 @@ String HTMLCanvasElement::ToDataURLInternal(
++   ImageEncodingMimeType encoding_mime_type =
++       ImageEncoderUtils::ToEncodingMimeType(mime_type);
++ 
++-  scoped_refptr<StaticBitmapImage> image_bitmap = Snapshot(source_buffer);
+++  scoped_refptr<StaticBitmapImage> image_bitmap =
+++      MaybeRandomizeImage(GetExecutionContext(), Snapshot(source_buffer));
++   if (image_bitmap) {
++     std::unique_ptr<ImageDataBuffer> data_buffer =
++         ImageDataBuffer::Create(image_bitmap);
++diff --git third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
++index eaa71b9..5c81562 100644
++--- third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
+++++ third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
++@@ -56,6 +56,7 @@
++ #include "third_party/blink/renderer/bindings/modules/v8/v8_canvas_font_variant_caps.h"
++ #include "third_party/blink/renderer/bindings/modules/v8/v8_canvas_text_rendering.h"
++ #include "third_party/blink/renderer/bindings/modules/v8/v8_draw_element_image_options.h"
+++#include "third_party/blink/renderer/core/canvas_interventions/noise_helper.h"
++ #include "third_party/blink/renderer/core/css/properties/computed_style_utils.h"
++ #include "third_party/blink/renderer/core/css/style_change_reason.h"
++ #include "third_party/blink/renderer/core/dom/dom_node_ids.h"
++@@ -935,6 +936,7 @@ ImageData* BaseRenderingContext2D::getImageDataInternal(
++           snapshot->PaintImageForCurrentFrame().GetSkImageInfo().bounds();
++       DCHECK(!bounds.intersect(SkIRect::MakeXYWH(sx, sy, sw, sh)));
++     }
+++    MaybeRandomizePixmap(GetTopExecutionContext(), image_data_pixmap);
++   }
++ 
++   return image_data;
++diff --git third_party/blink/renderer/modules/webgl/webgl2_rendering_context_base.cc third_party/blink/renderer/modules/webgl/webgl2_rendering_context_base.cc
++index 9eb36fe..a19d580 100644
++--- third_party/blink/renderer/modules/webgl/webgl2_rendering_context_base.cc
+++++ third_party/blink/renderer/modules/webgl/webgl2_rendering_context_base.cc
++@@ -15,6 +15,7 @@
++ #include "third_party/blink/public/common/features.h"
++ #include "third_party/blink/public/platform/web_graphics_context_3d_provider.h"
++ #include "third_party/blink/renderer/bindings/modules/v8/webgl_any.h"
+++#include "third_party/blink/renderer/core/canvas_interventions/noise_helper.h"
++ #include "third_party/blink/renderer/core/dom/document.h"
++ #include "third_party/blink/renderer/core/dom/element.h"
++ #include "third_party/blink/renderer/core/html/canvas/html_canvas_element.h"
++@@ -451,6 +452,14 @@ void WebGL2RenderingContextBase::getBufferSubData(
++   ContextGL()->GetBufferSubDataCHROMIUM(
++       target, static_cast<GLintptr>(src_byte_offset),
++       static_cast<GLsizeiptr>(destination_byte_length), destination_data_ptr);
+++  // The buffer can hold pixels (readPixels into PIXEL_PACK_BUFFER).
+++  // SAFETY: ValidateGetBufferSubData checked the length.
+++  MaybeRandomizeElements(
+++      Host()->GetTopExecutionContext(),
+++      UNSAFE_BUFFERS(
+++          base::span(static_cast<uint8_t*>(destination_data_ptr),
+++                     static_cast<size_t>(destination_byte_length))),
+++      1, dst_data->TypeSize(), /*skip_last=*/false);
++ }
++ 
++ void WebGL2RenderingContextBase::blitFramebuffer(GLint src_x0,
++diff --git third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
++index 1a00418..fb95688 100644
++--- third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
+++++ third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
++@@ -74,6 +74,7 @@
++ #include "third_party/blink/renderer/bindings/core/v8/v8_union_htmlcanvaselement_offscreencanvas.h"
++ #include "third_party/blink/renderer/bindings/modules/v8/v8_webgl_copy_element_image_config.h"
++ #include "third_party/blink/renderer/bindings/modules/v8/webgl_any.h"
+++#include "third_party/blink/renderer/core/canvas_interventions/noise_helper.h"
++ #include "third_party/blink/renderer/core/execution_context/execution_context.h"
++ #include "third_party/blink/renderer/core/frame/local_dom_window.h"
++ #include "third_party/blink/renderer/core/frame/local_frame.h"
++@@ -5453,6 +5454,26 @@ void WebGLRenderingContextBase::ReadPixelsHelper(GLint x,
++     }
++     ContextGL()->ReadPixels(x, y, width, height, format, type, data);
++   }
+++
+++  unsigned components = 0;
+++  unsigned bytes_per_component = 0;
+++  unsigned size = 0;
+++  unsigned skip = 0;
+++  if (width > 0 && height > 0 &&
+++      WebGLImageConversion::ComputeFormatAndTypeParameters(
+++          format, type, &components, &bytes_per_component) &&
+++      WebGLImageConversion::ComputeImageSizeInBytes(
+++          format, type, width, height, 1, GetPackPixelStoreParams(), &size,
+++          nullptr, &skip) == GL_NO_ERROR) {
+++    // ValidateReadPixelsFuncParameters checked that both fit.
+++    MaybeRandomizeElements(
+++        Host()->GetTopExecutionContext(),
+++        pixels->ByteSpanMaybeShared()
+++            .subspan(offset_in_bytes.ValueOrDie())
+++            .subspan(skip, size),
+++        components, bytes_per_component,
+++        /*skip_last=*/format == GL_RGBA || format == GL_LUMINANCE_ALPHA);
+++  }
++ }
++ 
++ void WebGLRenderingContextBase::RenderbufferStorageImpl(

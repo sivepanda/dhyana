@@ -31,6 +31,8 @@
 #include <condition_variable>
 #include <deque>
 #include <mutex>
+#include <random>
+#include <string>
 #include <thread>
 
 #include "HostAutofill.h"
@@ -504,6 +506,22 @@ class HostApp final : public CefApp, public CefBrowserProcessHandler {
 #endif
 
   void OnContextInitialized() override { OnGlobalContextReady(); }
+
+  void OnBeforeChildProcessLaunch(
+      CefRefPtr<CefCommandLine> aCommandLine) override {
+    if (aCommandLine->GetSwitchValue("type").ToString() != "renderer") return;
+    // Read only by renderers of private windows
+    // (patches/cef-private-fingerprinting.diff). One key per session, so a
+    // page gets the same canvas noise in every process, and other noise the
+    // next time.
+    static const std::string key = [] {
+      std::random_device random;
+      char hex[17];
+      snprintf(hex, sizeof(hex), "%08x%08x", random(), random() | 1u);
+      return std::string(hex);
+    }();
+    aCommandLine->AppendSwitchWithValue("private-window-noise", key);
+  }
 
   void OnBeforeCommandLineProcessing(
       const CefString& aProcessType,
