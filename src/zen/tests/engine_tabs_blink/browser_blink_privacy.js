@@ -146,7 +146,7 @@ add_task(async function test_when_blink_must_not_be_used() {
   }
   Assert.ok(
     !gZenEngineManager.isAvailable("blink", true),
-    "Private windows use Gecko: Blink can't block trackers"
+    "Private windows use Gecko while Blink doesn't block trackers"
   );
   Assert.equal(gZenEngineManager.blockReason("blink", true), "private-window");
   Assert.equal(gZenEngineManager.blockReason("blink"), null);

@@ -14,11 +14,13 @@
 #include "DhyanaHostProtocol.h"
 #include "js/PropertyAndElement.h"
 #include "jsapi.h"
+#include "mozilla/Components.h"
 #include "mozilla/Logging.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/Services.h"
 #include "mozilla/dom/Promise.h"
 #include "mozilla/zen/ZenCefRuntime.h"
+#include "nsIGfxInfo.h"
 #include "nsIObserverService.h"
 #include "nsIPrefBranch.h"
 #include "nsJSUtils.h"
@@ -618,6 +620,24 @@ CefBackend::SetPrivacyPolicy(const nsACString& aPolicy) {
 NS_IMETHODIMP
 CefBackend::GetCanCheckRequests(bool* aCan) {
   *aCan = cefhost::kCefHasRequestChecks;
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefBackend::GetCanProtectPrivateWindows(bool* aCan) {
+  *aCan = false;
+  if (!cefhost::kCefHasPrivateFingerprinting) {
+    return NS_OK;
+  }
+  // gfxFcPlatformFontList::GetVisibilityForFamily has lists of fonts for some
+  // distributions. Everywhere else pages see every font, private or not.
+  using Device = nsIGfxInfo::FontVisibilityDeviceDetermination;
+  Device device = Device::Unassigned;
+  nsCOMPtr<nsIGfxInfo> gfxInfo = mozilla::components::GfxInfo::Service();
+  NS_ENSURE_TRUE(gfxInfo, NS_ERROR_FAILURE);
+  nsresult rv = gfxInfo->GetFontVisibilityDetermination(&device);
+  NS_ENSURE_SUCCESS(rv, rv);
+  *aCan = device == Device::Linux_Unknown || device == Device::Linux_Fedora_any;
   return NS_OK;
 }
 

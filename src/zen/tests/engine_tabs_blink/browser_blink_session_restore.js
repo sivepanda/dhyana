@@ -220,7 +220,7 @@ add_task(async function test_private_blink_tabs_stay_off_disk() {
     ok(true, "Built without the Blink engine; nothing to test");
     return;
   }
-  // Private windows use Gecko until Blink can block trackers.
+  // Without tracker blocking (browser.toml), private windows use Gecko.
   await SpecialPowers.pushPrefEnv({
     set: [["zen.engines.blink.allow-unblocked-trackers", true]],
   });

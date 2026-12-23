@@ -61,6 +61,8 @@ const BLOCK_TRACKERS_PREF = "zen.engines.blink.block-trackers";
 // (private windows, and all windows with strict protection). On: allow it there
 // anyway.
 const ALLOW_TRACKERS_PREF = "zen.engines.blink.allow-unblocked-trackers";
+const FINGERPRINTING_OVERRIDES_PREF =
+  "privacy.fingerprintingProtection.overrides";
 
 const PROXY_FILTER_MODULE = "resource://gre/modules/ProxyChannelFilter.sys.mjs";
 const PROXY_FILTERS_TOPIC = "zen-proxy-filters-changed";
@@ -83,6 +85,7 @@ const TRACKER_PREFS = [
 const PREFS = [
   ...TRACKER_PREFS,
   ALLOW_TRACKERS_PREF,
+  FINGERPRINTING_OVERRIDES_PREF,
   "browser.safebrowsing.malware.enabled",
   "browser.safebrowsing.phishing.enabled",
   "dom.security.https_only_mode",
@@ -402,8 +405,10 @@ class nsZenEnginePrivacy {
       return "cookies";
     }
     if (
-      (isPrivate || bool("privacy.trackingprotection.enabled")) &&
-      !bool(ALLOW_TRACKERS_PREF)
+      !bool(ALLOW_TRACKERS_PREF) &&
+      (isPrivate
+        ? !this.#protectsPrivateWindows()
+        : bool("privacy.trackingprotection.enabled"))
     ) {
       return isPrivate ? "private-window" : "trackers";
     }
@@ -427,6 +432,17 @@ class nsZenEnginePrivacy {
       this.#features.set(isPrivate, features);
     }
     return features;
+  }
+
+  /** Whether Blink protects private windows as well as Gecko does. */
+  #protectsPrivateWindows() {
+    return (
+      bool(BLOCK_TRACKERS_PREF) &&
+      this.#canCheckRequests() &&
+      lazy.gZenEngineManager.getBackend("blink").canProtectPrivateWindows &&
+      // Blink has the default protections only.
+      !Services.prefs.getStringPref(FINGERPRINTING_OVERRIDES_PREF, "")
+    );
   }
 
   #canCheckRequests() {

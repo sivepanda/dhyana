@@ -15,6 +15,7 @@ support-files = [
   "blink_eme.html",
   "blink_media.html",
   "blink_long.html",
+  "blink_readback.html",
   "blink_anim.html",
   "blink_devices.html",
   "blink_privacy.sjs",
@@ -81,6 +82,8 @@ prefs = [
 ["browser_gecko_scroll_perf.js"]
 
 ["browser_engine_tabs_window_sync.js"]
+
+["browser_blink_private.js"]
 
 ["browser_blink_session_restore.js"]
 

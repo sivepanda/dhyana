@@ -14,4 +14,10 @@ const bool kCefHasRequestChecks = true;
 const bool kCefHasRequestChecks = false;
 #endif
 
+#ifdef CEF_HAS_PRIVATE_FINGERPRINTING
+const bool kCefHasPrivateFingerprinting = true;
+#else
+const bool kCefHasPrivateFingerprinting = false;
+#endif
+
 }  // namespace zen::cefhost

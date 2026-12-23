@@ -41,6 +41,13 @@ interface nsIZenCefPrivacy : nsISupports {
    */
   readonly attribute boolean canCheckRequests;
 
+  /**
+   * @brief Whether pages in private windows get Firefox's fingerprinting
+   * protection: this CEF has patches/cef-private-fingerprinting.diff, and
+   * Firefox doesn't hide fonts on this system, which Blink can't do.
+   */
+  readonly attribute boolean canProtectPrivateWindows;
+
   /** @brief Starts the host if it isn't running, without a view. */
   void startHost();
 

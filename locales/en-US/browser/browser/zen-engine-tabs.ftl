@@ -115,9 +115,9 @@ zen-engine-devtools-close =
 ## Why a page can’t open in Blink (ZenEnginePrivacy.blockReason)
 
 zen-engine-blink-blocked-toast = Opened in Gecko
-zen-engine-blink-blocked-private-window = Private windows use Gecko, because Blink can’t block trackers yet.
+zen-engine-blink-blocked-private-window = This private window uses Gecko, because Blink can’t protect it as well here.
 zen-engine-blink-blocked-menu-private-window =
-    .label = Blink (private windows can’t use it yet)
+    .label = Blink (can’t protect private windows as well here)
 zen-engine-blink-blocked-trackers = Strict tracking protection needs Gecko, because Blink can’t block trackers yet.
 zen-engine-blink-blocked-menu-trackers =
     .label = Blink (can’t block trackers yet)

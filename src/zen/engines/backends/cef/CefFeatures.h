@@ -10,6 +10,9 @@ namespace zen::cefhost {
 /** This build's CEF has patches/cef-request-checks.diff. */
 extern const bool kCefHasRequestChecks;
 
+/** This build's CEF has patches/cef-private-fingerprinting.diff. */
+extern const bool kCefHasPrivateFingerprinting;
+
 }  // namespace zen::cefhost
 
 #endif  // mozilla_zen_CefFeatures_h

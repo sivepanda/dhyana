@@ -228,13 +228,6 @@ add_task(async function test_default() {
       lines().includes(`check-trackers=${gCanCheck ? 1 : 0}`),
       "Only asked if this CEF can do it: its host refuses to start otherwise"
     );
-    if (blinkAvailable()) {
-      Assert.equal(
-        gZenEngineManager.blockReason("blink", true),
-        "private-window",
-        "Private windows stay in Gecko"
-      );
-    }
   });
   if (!gCanCheck) {
     info("SKIPPED the rest: no Blink, or its CEF can't check for trackers");

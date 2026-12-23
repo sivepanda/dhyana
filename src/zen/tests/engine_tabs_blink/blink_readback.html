@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title></title>
+<canvas id="canvas" width="64" height="64"></canvas>
+<script>
+  // Counts what differs between what the page drew and what it reads back.
+  const ctx = document.getElementById("canvas").getContext("2d");
+  const expected = [];
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      ctx.fillStyle = `rgb(${x * 30}, ${y * 30}, 90)`;
+      ctx.fillRect(x * 8, y * 8, 8, 8);
+    }
+  }
+  for (let y = 0; y < 64; y++) {
+    for (let x = 0; x < 64; x++) {
+      expected.push((x >> 3) * 30, (y >> 3) * 30, 90, 255);
+    }
+  }
+  const read = () => ctx.getImageData(0, 0, 64, 64).data;
+  const first = read();
+  const again = read();
+  document.title = JSON.stringify({
+    noise: first.filter((value, i) => value !== expected[i]).length,
+    most: Math.max(...first.map((value, i) => Math.abs(value - expected[i]))),
+    stable: first.every((value, i) => value === again[i]),
+    processors: navigator.hardwareConcurrency,
+    screen: [screen.availWidth === screen.width, screen.availHeight === screen.height],
+    touchPoints: navigator.maxTouchPoints,
+  });
+</script>
