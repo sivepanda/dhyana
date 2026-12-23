@@ -8,7 +8,7 @@ index bf9fbb4..01574d1 100644
      'name': 'keyboard_input',
 +  },
 +  {
-+    # Dhanya: Storage.clearDataForOrigin takes "*" (every origin) and
++    # Dhyana: Storage.clearDataForOrigin takes "*" (every origin) and
 +    # "*.example.com" (a site, also inside others), with a start time.
 +    'name': 'content_clear_site_data',
    }

@@ -1,5 +1,5 @@
-# Dhanya's patched CEF: GN arguments of the build that ships
-# (DHANYA_CEF_CONFIG=release in scripts/build-patched-cef.sh).
+# Dhyana's patched CEF: GN arguments of the build that ships
+# (DHYANA_CEF_CONFIG=release in scripts/build-patched-cef.sh).
 #
 # CEF's own Linux x64 distribution uses
 #   is_official_build=true use_sysroot=true symbol_level=1 is_cfi=false

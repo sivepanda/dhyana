@@ -7,7 +7,7 @@ index bf9fbb424..076b5a49a 100644
      'name': 'content_main_654986',
    },
 +  {
-+    # Dhanya: Muting a tab doesn't end its media session. It would lose its
++    # Dhyana: Muting a tab doesn't end its media session. It would lose its
 +    # media controls, and unmuting didn't bring them back.
 +    'name': 'content_media_session_muted',
 +  },
