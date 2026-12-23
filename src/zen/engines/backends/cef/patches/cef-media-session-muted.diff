@@ -1,0 +1,37 @@
+diff --git a/patch/patch.cfg b/patch/patch.cfg
+index bf9fbb424..076b5a49a 100644
+--- a/patch/patch.cfg
++++ b/patch/patch.cfg
+@@ -194,6 +194,11 @@ patches = [
+     # https://issues.chromium.org/issues/462160529
+     'name': 'content_main_654986',
+   },
++  {
++    # Dhanya: Muting a tab doesn't end its media session. It would lose its
++    # media controls, and unmuting didn't bring them back.
++    'name': 'content_media_session_muted',
++  },
+   {
+     # Modify views::View to extend SupportsUserData.
+     # https://github.com/chromiumembedded/cef/issues/1749
+diff --git a/patch/patches/content_media_session_muted.patch b/patch/patches/content_media_session_muted.patch
+new file mode 100644
+index 000000000..dcbc9cf4f
+--- /dev/null
++++ b/patch/patches/content_media_session_muted.patch
+@@ -0,0 +1,15 @@
++diff --git content/browser/media/session/media_session_controller.cc content/browser/media/session/media_session_controller.cc
++--- content/browser/media/session/media_session_controller.cc
+++++ content/browser/media/session/media_session_controller.cc
++@@ -288,9 +288,8 @@
++     return true;
++   }
++ 
++-  // We want to make sure we do not request audio focus on a muted tab as it
++-  // would break user expectations by pausing/ducking other playbacks.
++-  return has_audio_ && !web_contents_->IsAudioMuted();
+++  // CEF: The media of a muted tab can still be controlled.
+++  return has_audio_;
++ }
++ 
++ bool MediaSessionController::AddOrRemovePlayer() {
