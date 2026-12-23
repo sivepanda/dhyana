@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -17,6 +18,9 @@ export const ENGINES_JSON = path.join(ROOT, 'engines.json');
 export const DEPS = path.join(ROOT, 'engine-deps');
 export const CACHE = path.join(DEPS, '.cache');
 export const STAMP = '.dhanya-engine.json';
+// Where scripts/build-patched-cef.sh puts its archives.
+export const ARCHIVES =
+  process.env.DHANYA_ENGINE_ARCHIVES || path.join(os.homedir(), '.local/share/dhanya/engine-archives');
 export const CEF_PLATFORMS = ['linux64', 'linuxarm64'];
 
 export function logger(name) {

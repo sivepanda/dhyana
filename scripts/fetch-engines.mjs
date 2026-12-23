@@ -13,6 +13,10 @@
 //
 // Environment:
 //   DHANYA_SKIP_ENGINES=1   do nothing (for builds without --enable-zen-engine-blink)
+//   DHANYA_ENGINE_ARCHIVES  directory with Dhanya's own CEF builds (engines.json
+//                           "patched", from `npm run engines:build-patched`);
+//                           default ~/.local/share/dhanya/engine-archives
+//   DHANYA_STOCK_CEF=1      use CEF's own build even if a patched one is pinned
 //   SURFER_COMPAT           x86_64 / aarch64, picks the target platform like surfer does
 
 import { existsSync } from 'node:fs';
@@ -20,7 +24,18 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-import { CACHE, DEPS, ROOT, STAMP, cefUrl, download, logger, readPins } from './engines-lib.mjs';
+import {
+  ARCHIVES,
+  CACHE,
+  DEPS,
+  ROOT,
+  STAMP,
+  cefUrl,
+  download,
+  logger,
+  readPins,
+  verifyFile,
+} from './engines-lib.mjs';
 
 const { log, fail } = logger('fetch-engines');
 
@@ -50,7 +65,8 @@ async function unpack(archive, destDir, stamp) {
   await fs.rm(tmp, { recursive: true, force: true });
   await fs.mkdir(tmp, { recursive: true });
   log(`unpacking into ${path.relative(ROOT, destDir)}`);
-  const r = spawnSync('tar', ['-xf', archive, '-C', tmp, '--strip-components=1', '--no-same-owner'], {
+  // -m: files get today's mtime, so the build notices the swapped headers.
+  const r = spawnSync('tar', ['-xmf', archive, '-C', tmp, '--strip-components=1', '--no-same-owner'], {
     stdio: 'inherit',
   });
   if (r.status !== 0) {
@@ -79,8 +95,30 @@ async function invalidateConfigure() {
   }
 }
 
+// The patched build of the pinned CEF, if engines.json has one and its archive
+// is on this machine. It adds the device pickers and docked DevTools; without
+// it, stock CEF works minus those. A pin for another CEF version is ignored, so
+// a security bump never waits for a patched build.
+async function findPatched(pins, platform) {
+  const patched = pins.cef.patched;
+  const pin = patched?.platforms[platform];
+  if (!pin || process.env.DHANYA_STOCK_CEF) return null;
+  if (patched.version !== pins.cef.version) {
+    log(`warning: the patched CEF is for ${patched.version}; using stock CEF (see UPDATING.md)`);
+    return null;
+  }
+  const archive = path.join(ARCHIVES, pin.file);
+  if (pin.url) return { pin, archive: path.join(CACHE, pin.file), url: pin.url };
+  if (!existsSync(archive)) {
+    log(`warning: ${pin.file} is not in ${ARCHIVES}; using stock CEF, without device pickers and DevTools`);
+    return null;
+  }
+  return { pin, archive };
+}
+
 async function fetchCef(pins, platform, checkOnly) {
-  const pin = pins.cef.platforms[platform];
+  const patched = await findPatched(pins, platform);
+  const pin = patched?.pin ?? pins.cef.platforms[platform];
   if (!pin) fail(`engines.json has no CEF pin for ${platform}`);
   const destDir = path.join(DEPS, 'cef', platform);
   const stamp = { engine: 'cef', version: pins.cef.version, file: pin.file, sha256: pin.sha256 };
@@ -94,11 +132,16 @@ async function fetchCef(pins, platform, checkOnly) {
     return;
   }
   if (checkOnly) fail(`CEF ${pins.cef.version} (${platform}) is not unpacked; run npm run download:engines`);
-  const archive = path.join(CACHE, pin.file);
-  await download(cefUrl(pins, pin.file), archive, pin, { log, fail });
+  const archive = patched?.archive ?? path.join(CACHE, pin.file);
+  if (!patched || patched.url) {
+    await download(patched?.url ?? cefUrl(pins, pin.file), archive, pin, { log, fail });
+  } else {
+    const got = await verifyFile(archive, pin);
+    if (!got.ok) fail(`${archive}: ${got.why}`);
+  }
   await unpack(archive, destDir, stamp);
   await invalidateConfigure();
-  log(`CEF ${pins.cef.version} (${platform}) ready`);
+  log(`CEF ${pins.cef.version} (${platform}${patched ? ', patched' : ''}) ready`);
 }
 
 async function main() {
