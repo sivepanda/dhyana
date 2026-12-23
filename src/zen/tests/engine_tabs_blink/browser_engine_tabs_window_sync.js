@@ -58,7 +58,11 @@ add_task(async function test_window_sync_skips_engine_browsers() {
   Assert.deepEqual(errors, [], "No swap was attempted");
 
   Services.console.unregisterListener(listener);
-  await BrowserTestUtils.closeWindow(win);
+  // Not closeWindow(): it waits for a last message from each tab's content
+  // process, and the synced engine tab has none.
+  let closed = BrowserTestUtils.domWindowClosed(win);
+  win.close();
+  await closed;
   // The new window's own first tab was synced into this one too.
   for (let t of gBrowser.tabs.filter(t => !tabsBefore.has(t))) {
     gBrowser.removeTab(t);
