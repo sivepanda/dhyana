@@ -23,6 +23,10 @@ support-files = [
   "blink_download.sjs",
   "blink_ui.html",
   "blink_a11y.html",
+  "blink_extension.json",
+  "blink_extension1.crx",
+  "blink_extension2.crx",
+  "blink_extension3.crx",
 ]
 prefs = [
   "zen.engines.mock.enabled=true",
@@ -50,6 +54,8 @@ prefs = [
 ["browser_blink_dialogs.js"]
 
 ["browser_blink_downloads.js"]
+
+["browser_blink_extensions.js"]
 
 ["browser_blink_file_picker.js"]
 
