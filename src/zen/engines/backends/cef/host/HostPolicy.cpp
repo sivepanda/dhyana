@@ -11,7 +11,7 @@
 #include "HostTrackers.h"
 #include "include/cef_values.h"
 
-namespace dhanya {
+namespace dhyana {
 
 namespace {
 
@@ -235,4 +235,4 @@ bool ApplyPolicy(CefRefPtr<CefRequestContext> aContext, bool aPrivate) {
   return ok;
 }
 
-}  // namespace dhanya
+}  // namespace dhyana

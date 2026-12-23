@@ -26,7 +26,7 @@
 #include "include/cef_task.h"
 #include "include/wrapper/cef_closure_task.h"
 
-namespace dhanya {
+namespace dhyana {
 
 namespace {
 
@@ -49,10 +49,10 @@ void CheckNavigation(uint32_t aViewId, bool aMainFrame, std::string aUrl,
     return;
   }
   uint32_t id = ++gNextCheck;
-  DhanyaPrivacy body{id, uint32_t(aMainFrame)};
+  DhyanaPrivacy body{id, uint32_t(aMainFrame)};
   // A URL too long for a message is checked by what fits of it.
   if (aUrl.size() > 32768) aUrl.resize(32768);
-  if (!Msg(DHANYA_MSG_CHECK_NAVIGATION, aViewId)
+  if (!Msg(DHYANA_MSG_CHECK_NAVIGATION, aViewId)
            .Struct(body)
            .Str(aUrl)
            .Send()) {
@@ -399,10 +399,10 @@ class ClearJob final : public CefClient,
 
   void StepDone() {
     if (--mSteps) return;
-    Msg(DHANYA_MSG_CLEAR_DATA_DONE, 0)
-        .Struct(DhanyaPrivacy{mRequestId, !mOk      ? DHANYA_CLEAR_FAILED
-                                          : mByHost ? DHANYA_CLEAR_PARTIAL
-                                                    : DHANYA_CLEAR_DONE})
+    Msg(DHYANA_MSG_CLEAR_DATA_DONE, 0)
+        .Struct(DhyanaPrivacy{mRequestId, !mOk      ? DHYANA_CLEAR_FAILED
+                                          : mByHost ? DHYANA_CLEAR_PARTIAL
+                                                    : DHYANA_CLEAR_DONE})
         .Str("")
         .Send();
     mContext = nullptr;
@@ -426,10 +426,10 @@ class ClearJob final : public CefClient,
 
 }  // namespace
 
-void HandlePrivacyMessage(uint32_t aType, const DhanyaPrivacy& aBody,
+void HandlePrivacyMessage(uint32_t aType, const DhyanaPrivacy& aBody,
                           const std::string& aText) {
   switch (aType) {
-    case DHANYA_MSG_PRIVACY_POLICY:
+    case DHYANA_MSG_PRIVACY_POLICY:
       if (!SetPolicy(aText)) {
         // Gecko restarts the host for this. Never go on with the old proxy.
         BeginShutdown("the proxy changed");
@@ -437,12 +437,12 @@ void HandlePrivacyMessage(uint32_t aType, const DhanyaPrivacy& aBody,
       }
       ApplyPolicyToAllContexts();
       break;
-    case DHANYA_MSG_CLEAR_DATA: {
+    case DHYANA_MSG_CLEAR_DATA: {
       CefRefPtr<ClearJob> job = new ClearJob(aBody.requestId, aText);
       job->Start();
       break;
     }
-    case DHANYA_MSG_NAVIGATION_VERDICT: {
+    case DHYANA_MSG_NAVIGATION_VERDICT: {
       auto it = gChecks.find(aBody.requestId);
       if (it == gChecks.end()) return;
       std::function<void(bool)> then = std::move(it->second);
@@ -451,7 +451,7 @@ void HandlePrivacyMessage(uint32_t aType, const DhanyaPrivacy& aBody,
       then(aBody.value != 0);
       break;
     }
-    case DHANYA_MSG_TRACKER_VERDICT:
+    case DHYANA_MSG_TRACKER_VERDICT:
       HandleTrackerVerdict(aBody.requestId, aBody.value == 1);
       break;
     default:
@@ -509,21 +509,21 @@ void SendSecurityState(uint32_t aViewId, CefRefPtr<CefBrowser> aBrowser,
   CefRefPtr<CefSSLStatus> ssl = entry ? entry->GetSSLStatus() : nullptr;
   uint32_t state = 0;
   if (ssl && ssl->IsSecureConnection()) {
-    state |= DHANYA_SECURITY_HTTPS;
+    state |= DHYANA_SECURITY_HTTPS;
     // The low 16 bits are errors; higher ones are information (EV and so on).
     if (uint32_t(ssl->GetCertStatus()) & 0xffff) {
-      state |= DHANYA_SECURITY_CERT_ERROR;
+      state |= DHYANA_SECURITY_CERT_ERROR;
     }
     if (ssl->GetContentStatus() != SSL_CONTENT_NORMAL_CONTENT) {
-      state |= DHANYA_SECURITY_MIXED;
+      state |= DHYANA_SECURITY_MIXED;
     }
   }
   if (aLast == int64_t(state)) return;
   aLast = state;
-  Msg(DHANYA_MSG_SECURITY_STATE, aViewId)
-      .Struct(DhanyaPrivacy{0, state})
+  Msg(DHYANA_MSG_SECURITY_STATE, aViewId)
+      .Struct(DhyanaPrivacy{0, state})
       .Str("")
       .Send();
 }
 
-}  // namespace dhanya
+}  // namespace dhyana

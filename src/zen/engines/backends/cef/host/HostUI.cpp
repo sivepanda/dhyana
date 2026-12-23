@@ -6,7 +6,7 @@
 
 #include <stdio.h>
 
-#include "DhanyaHostProtocol.h"
+#include "DhyanaHostProtocol.h"
 #include "HostCommon.h"
 #include "HostDownloads.h"
 #include "HostDrag.h"
@@ -15,7 +15,7 @@
 #include "include/cef_parser.h"
 #include "include/cef_task.h"
 
-namespace dhanya {
+namespace dhyana {
 
 // ---------------------------------------------------------------------------
 // The channel
@@ -66,28 +66,28 @@ void RunCommand(uint32_t aViewId, const std::string& aText) {
 }  // namespace
 
 bool SendUI(uint32_t aViewId, const char* aType, UIDict aBody) {
-  if (!(gConfig.geckoFlags & DHANYA_GECKO_UI)) return false;
+  if (!(gConfig.geckoFlags & DHYANA_GECKO_UI)) return false;
   // A copy: a dictionary CEF handed us may be read-only.
   UIDict body = aBody ? aBody->Copy(false) : CefDictionaryValue::Create();
   body->SetString("type", aType);
   CefRefPtr<CefValue> value = CefValue::Create();
   value->SetDictionary(body);
   std::string text = CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString();
-  if (text.empty() || text.size() > DHANYA_UI_MAX_TEXT) {
+  if (text.empty() || text.size() > DHYANA_UI_MAX_TEXT) {
     Log(0, "view %u: UI event %s of %zu bytes dropped", aViewId, aType,
         text.size());
     return false;
   }
   Log(1, "view %u: UI event %s (%zu bytes)", aViewId, aType, text.size());
   for (size_t pos = 0; pos < text.size();) {
-    size_t end = pos + DHANYA_UI_MAX_PIECE;
+    size_t end = pos + DHYANA_UI_MAX_PIECE;
     if (end >= text.size()) {
       end = text.size();
     } else {
       while ((uint8_t(text[end]) & 0xC0) == 0x80) --end;
     }
-    DhanyaUI head{end < text.size() ? DHANYA_UI_MORE : 0u};
-    if (!Msg(DHANYA_MSG_UI_EVENT, aViewId)
+    DhyanaUI head{end < text.size() ? DHYANA_UI_MORE : 0u};
+    if (!Msg(DHYANA_MSG_UI_EVENT, aViewId)
              .Struct(head)
              .Str(text.substr(pos, end - pos))
              .Send()) {
@@ -102,12 +102,12 @@ void OnUICommandPiece(uint32_t aViewId, uint32_t aFlags,
                       const std::string& aText) {
   std::string& text = gPieces[aViewId];
   text += aText;
-  if (text.size() > DHANYA_UI_MAX_TEXT) {
+  if (text.size() > DHYANA_UI_MAX_TEXT) {
     Log(0, "UI command for view %u is too long", aViewId);
     gPieces.erase(aViewId);
     return;
   }
-  if (aFlags & DHANYA_UI_MORE) return;
+  if (aFlags & DHYANA_UI_MORE) return;
   std::string whole = std::move(text);
   gPieces.erase(aViewId);
   RunCommand(aViewId, whole);
@@ -121,7 +121,7 @@ void ForgetUICommands(uint32_t aViewId) { gPieces.erase(aViewId); }
 uint32_t HostUI::Id() const { return mView ? mView->Id() : 0; }
 
 bool HostUI::CanAsk() const {
-  return mView && mView->Live() && (gConfig.geckoFlags & DHANYA_GECKO_UI);
+  return mView && mView->Live() && (gConfig.geckoFlags & DHYANA_GECKO_UI);
 }
 
 CefRefPtr<CefBrowserHost> HostUI::Host() const {
@@ -696,4 +696,4 @@ void HostUI::OnDownloadUpdated(CefRefPtr<CefBrowser> aBrowser,
   UpdateDownload(aBrowser, aItem, aCallback);
 }
 
-}  // namespace dhanya
+}  // namespace dhyana

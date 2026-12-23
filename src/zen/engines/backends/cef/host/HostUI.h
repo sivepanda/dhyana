@@ -6,8 +6,8 @@
 // page over UI_EVENT / UI_COMMAND (../HOST_PROTOCOL.md, "Browser UI").
 // UI thread only.
 
-#ifndef DhanyaHostUI_h
-#define DhanyaHostUI_h
+#ifndef DhyanaHostUI_h
+#define DhyanaHostUI_h
 
 #include <stdint.h>
 
@@ -19,7 +19,7 @@
 #include "include/cef_client.h"
 #include "include/cef_values.h"
 
-namespace dhanya {
+namespace dhyana {
 
 class HostView;
 
@@ -195,6 +195,6 @@ class HostUI final : public CefJSDialogHandler,
   IMPLEMENT_REFCOUNTING(HostUI);
 };
 
-}  // namespace dhanya
+}  // namespace dhyana
 
 #endif

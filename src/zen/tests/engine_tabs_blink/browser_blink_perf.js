@@ -6,14 +6,14 @@
 // Frame delivery numbers of a Blink tab while scrolling a long page. Prints
 // "PERF" lines to compare builds with; asserts only that frames arrive.
 //
-//   dhanya-build test <tree> engine_tabs_blink/browser_blink_perf.js
+//   dhyana-build test <tree> engine_tabs_blink/browser_blink_perf.js
 //
-// DHANYA_BLINK_PERF_SECONDS sets the scroll time (default 4).
+// DHYANA_BLINK_PERF_SECONDS sets the scroll time (default 4).
 //
 // GPU frames (the dmabuf path; needs a real display and GPU, e.g. the
-// laptop): DHANYA_BLINK_DMABUF=1 turns zen.engines.blink.gpu-frames on and
+// laptop): DHYANA_BLINK_DMABUF=1 turns zen.engines.blink.gpu-frames on and
 // checks that frames really come as dmabufs and show the page.
-const GPU = Services.env.get("DHANYA_BLINK_DMABUF") === "1";
+const GPU = Services.env.get("DHYANA_BLINK_DMABUF") === "1";
 
 async function maybeUseGpuFrames() {
   if (GPU) {
@@ -48,7 +48,7 @@ add_task(async function test_blink_frame_delivery() {
   }
   await setupBlink();
   await maybeUseGpuFrames();
-  let seconds = Number(Services.env.get("DHANYA_BLINK_PERF_SECONDS")) || 4;
+  let seconds = Number(Services.env.get("DHYANA_BLINK_PERF_SECONDS")) || 4;
   let tab = await openBlinkTab(LONG_PAGE);
   let browser = tab.linkedBrowser;
   await waitForPage(browser, LONG_PAGE, "Blink long");
@@ -114,7 +114,7 @@ add_task(async function test_blink_small_animation() {
   }
   await setupBlink();
   await maybeUseGpuFrames();
-  let seconds = Number(Services.env.get("DHANYA_BLINK_PERF_SECONDS")) || 4;
+  let seconds = Number(Services.env.get("DHYANA_BLINK_PERF_SECONDS")) || 4;
   let tab = await openBlinkTab(ANIM_PAGE);
   let browser = tab.linkedBrowser;
   await waitForPage(browser, ANIM_PAGE, "Blink anim");

@@ -6,15 +6,15 @@
 // (../HOST_PROTOCOL.md, "Browser UI"). They belong to the process, not to a
 // view: closing the tab doesn't stop them. UI thread only.
 
-#ifndef DhanyaHostDownloads_h
-#define DhanyaHostDownloads_h
+#ifndef DhyanaHostDownloads_h
+#define DhyanaHostDownloads_h
 
 #include <string>
 
 #include "HostUI.h"
 #include "include/cef_download_handler.h"
 
-namespace dhanya {
+namespace dhyana {
 
 struct DownloadOrigin {
   uint32_t viewId;
@@ -42,6 +42,6 @@ bool DownloadCommand(const std::string& aType, UIDict aMsg);
 void StartDownload(CefRefPtr<CefBrowser> aBrowser, const std::string& aUrl,
                    int aToken);
 
-}  // namespace dhanya
+}  // namespace dhyana
 
 #endif

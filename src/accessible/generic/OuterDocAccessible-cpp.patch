@@ -6,7 +6,7 @@ index 094d0cd5f3faf471db9b8141bc5250f1736b0f0f..6770172160c30d753d726e43d0baf438
  }
  
  DocAccessibleParent* OuterDocAccessible::RemoteChildDoc() const {
-+  if (auto* engine = ::zen::EngineDocument::Get(GetContent())) {  // dhanya
++  if (auto* engine = ::zen::EngineDocument::Get(GetContent())) {  // dhyana
 +    return engine->Document();
 +  }
    dom::BrowserParent* tab = dom::BrowserParent::GetFrom(GetContent());

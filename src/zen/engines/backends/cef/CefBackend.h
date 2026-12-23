@@ -51,7 +51,7 @@ class CefContext final : public nsIZenEngineContext {
 
 /**
  * @brief The "blink" engine: Blink through CEF, whose browser process runs
- * in dhanya-cef-host (HOST_PROTOCOL.md).
+ * in dhyana-cef-host (HOST_PROTOCOL.md).
  *
  * Main thread only. Nothing is started until the first createView, which
  * launches the host. If the host dies, every view is told (the tab-crashed

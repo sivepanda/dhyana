@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// dhanya-cef-host: CEF's browser process, outside Gecko.
+// dhyana-cef-host: CEF's browser process, outside Gecko.
 //
 // Gecko spawns it on the first Blink tab with one end of a SOCK_SEQPACKET
 // socketpair (see ../HOST_PROTOCOL.md). The main thread is CEF's UI thread
@@ -50,7 +50,7 @@
 #include "include/cef_version.h"
 #include "include/wrapper/cef_closure_task.h"
 
-namespace dhanya {
+namespace dhyana {
 
 HostConfig gConfig;
 
@@ -83,7 +83,7 @@ void WriterThread() {
       gOut.pop_front();
     }
     if (!gOutClosed &&
-        dhanya_ipc_send(gSocket, o.data.data(), uint32_t(o.data.size()),
+        dhyana_ipc_send(gSocket, o.data.data(), uint32_t(o.data.size()),
                         o.fds.data(), unsigned(o.fds.size()), 0) != 0) {
       // EPIPE: Gecko is gone; the reader sees EOF and shuts us down.
       Log(1, "send failed: %s", strerror(errno));
@@ -96,7 +96,7 @@ void WriterThread() {
 
 // --- Incoming
 
-void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& aReader);
+void HandleMessage(const DhyanaMsgHeader& aHeader, DhyanaReader& aReader);
 
 class MessageTask final : public CefTask {
  public:
@@ -106,9 +106,9 @@ class MessageTask final : public CefTask {
     for (int fd : mFds) close(fd);
   }
   void Execute() override {
-    DhanyaReader r;
-    DhanyaMsgHeader h;
-    if (dhanya_reader_init(&r, mData.data(), uint32_t(mData.size()), &h)) {
+    DhyanaReader r;
+    DhyanaMsgHeader h;
+    if (dhyana_reader_init(&r, mData.data(), uint32_t(mData.size()), &h)) {
       HandleMessage(h, r);
     } else {
       Log(0, "malformed message (%zu bytes)", mData.size());
@@ -132,11 +132,11 @@ void Watchdog(int aSeconds) {
 void ShutdownTask(const char* aWhy) { BeginShutdown(aWhy); }
 
 void ReaderThread() {
-  std::vector<uint8_t> buf(DHANYA_MAX_MESSAGE);
+  std::vector<uint8_t> buf(DHYANA_MAX_MESSAGE);
   for (;;) {
-    int fds[DHANYA_MAX_FDS];
+    int fds[DHYANA_MAX_FDS];
     unsigned nfds = 0;
-    ssize_t n = dhanya_ipc_recv(gSocket, buf.data(), uint32_t(buf.size()), fds,
+    ssize_t n = dhyana_ipc_recv(gSocket, buf.data(), uint32_t(buf.size()), fds,
                                 &nfds);
     if (n < 0 && errno == EMSGSIZE) {
       Log(0, "dropped an oversized message");
@@ -161,29 +161,29 @@ void ReaderThread() {
 
 // --- Dispatch (UI thread)
 
-std::string ReadStr(DhanyaReader& r) {
+std::string ReadStr(DhyanaReader& r) {
   const char* s;
   uint32_t n;
-  dhanya_read_str(&r, &s, &n);
+  dhyana_read_str(&r, &s, &n);
   return std::string(s, n);
 }
 
 template <typename T>
-T ReadStruct(DhanyaReader& r) {
+T ReadStruct(DhyanaReader& r) {
   T v;
-  dhanya_read_struct(&r, &v, sizeof v);
+  dhyana_read_struct(&r, &v, sizeof v);
   return v;
 }
 
-void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
+void HandleMessage(const DhyanaMsgHeader& aHeader, DhyanaReader& r) {
   uint32_t id = aHeader.viewId;
-  if (aHeader.type == DHANYA_MSG_HELLO) {
-    auto hello = ReadStruct<DhanyaHello>(r);
+  if (aHeader.type == DHYANA_MSG_HELLO) {
+    auto hello = ReadStruct<DhyanaHello>(r);
     std::string app = ReadStr(r);
     // Optional, after the string (older Geckos don't send it).
     uint32_t geckoFlags = 0;
     if (!r.error && r.len - r.pos >= sizeof geckoFlags) {
-      dhanya_read_bytes(&r, &geckoFlags, sizeof geckoFlags);
+      dhyana_read_bytes(&r, &geckoFlags, sizeof geckoFlags);
     }
     gConfig.geckoFlags = geckoFlags;
     OnGeckoFlagsKnown();
@@ -192,25 +192,25 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
     char chromium[64];
     snprintf(chromium, sizeof chromium, "%d.%d.%d.%d", CHROME_VERSION_MAJOR,
              CHROME_VERSION_MINOR, CHROME_VERSION_BUILD, CHROME_VERSION_PATCH);
-    DhanyaHelloReply reply{DHANYA_HOST_PROTOCOL_VERSION,
+    DhyanaHelloReply reply{DHYANA_HOST_PROTOCOL_VERSION,
                            uint32_t(gConfig.sharedTextureSupported),
                            uint32_t(getpid())};
     uint32_t capabilities =
-        DHANYA_CAP_EXTERNAL_BEGIN_FRAME | DHANYA_CAP_SET_FRAME_RATE | DHANYA_CAP_PRIVACY |
-        DHANYA_CAP_UI | DHANYA_CAP_ACCESSIBILITY;
+        DHYANA_CAP_EXTERNAL_BEGIN_FRAME | DHYANA_CAP_SET_FRAME_RATE | DHYANA_CAP_PRIVACY |
+        DHYANA_CAP_UI | DHYANA_CAP_ACCESSIBILITY;
 #if defined(CEF_HAS_OSR_DEVTOOLS)
     // Stock CEF opens DevTools in a window of its own (cef-osr-devtools.diff).
-    capabilities |= DHANYA_CAP_DEVTOOLS;
+    capabilities |= DHYANA_CAP_DEVTOOLS;
 #endif
-    if (kDeviceChoosersSupported) capabilities |= DHANYA_CAP_DEVICE_CHOOSER;
+    if (kDeviceChoosersSupported) capabilities |= DHYANA_CAP_DEVICE_CHOOSER;
 #ifdef CEF_HAS_MEDIA_SESSION
-    capabilities |= DHANYA_CAP_MEDIA_SESSION;
+    capabilities |= DHYANA_CAP_MEDIA_SESSION;
 #endif
 #ifdef CEF_HAS_OSR_PICTURE_IN_PICTURE
-    capabilities |= DHANYA_CAP_PIP;
+    capabilities |= DHYANA_CAP_PIP;
 #endif
     capabilities |= AutofillCapability();
-    Msg(DHANYA_MSG_HELLO_REPLY, 0)
+    Msg(DHYANA_MSG_HELLO_REPLY, 0)
         .Struct(reply)
         .Str(CEF_VERSION)
         .Str(chromium)
@@ -218,49 +218,49 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
         .Send();
     return;
   }
-  if (aHeader.type == DHANYA_MSG_SHUTDOWN) {
+  if (aHeader.type == DHYANA_MSG_SHUTDOWN) {
     BeginShutdown("Shutdown");
     return;
   }
-  if (aHeader.type == DHANYA_MSG_CREATE_VIEW) {
-    auto cv = ReadStruct<DhanyaCreateView>(r);
+  if (aHeader.type == DHYANA_MSG_CREATE_VIEW) {
+    auto cv = ReadStruct<DhyanaCreateView>(r);
     std::string url = ReadStr(r);
     if (r.error) return;
     // Optional, after the string (older Geckos don't send it).
     uint32_t viewFlags = 0;
     if (r.len - r.pos >= sizeof viewFlags) {
-      dhanya_read_bytes(&r, &viewFlags, sizeof viewFlags);
+      dhyana_read_bytes(&r, &viewFlags, sizeof viewFlags);
     }
     ViewParams p;
     p.cssWidth = cv.cssWidth;
     p.cssHeight = cv.cssHeight;
     p.dpr = cv.devicePixelRatio > 0 ? cv.devicePixelRatio : 1.0;
     p.contextId = cv.contextId;
-    p.isPrivate = (cv.contextFlags & DHANYA_CONTEXT_PRIVATE) != 0;
+    p.isPrivate = (cv.contextFlags & DHYANA_CONTEXT_PRIVATE) != 0;
     p.wantsShared = cv.wantsShared != 0;
     p.backgroundRGBA = cv.backgroundRGBA;
     p.frameRate = cv.frameRate;
-    p.externalBeginFrame = (viewFlags & DHANYA_VIEW_EXTERNAL_BEGIN_FRAME) != 0;
+    p.externalBeginFrame = (viewFlags & DHYANA_VIEW_EXTERNAL_BEGIN_FRAME) != 0;
     CreateView(id, p, url);
     return;
   }
-  if (aHeader.type == DHANYA_MSG_CLOSE_VIEW) {
+  if (aHeader.type == DHYANA_MSG_CLOSE_VIEW) {
     CloseView(id);
     return;
   }
   if (aHeader.type >= 0x200 && aHeader.type <= 0x20F) {
-    auto body = ReadStruct<DhanyaPrivacy>(r);
+    auto body = ReadStruct<DhyanaPrivacy>(r);
     std::string text = ReadStr(r);
     if (!r.error) HandlePrivacyMessage(aHeader.type, body, text);
     return;
   }
-  if (aHeader.type == DHANYA_MSG_NEW_WINDOW_REPLY) {
-    auto reply = ReadStruct<DhanyaNewWindowReply>(r);
+  if (aHeader.type == DHYANA_MSG_NEW_WINDOW_REPLY) {
+    auto reply = ReadStruct<DhyanaNewWindowReply>(r);
     if (!r.error) HandleNewWindowReply(id, reply);
     return;
   }
-  if (aHeader.type == DHANYA_MSG_UI_COMMAND) {
-    auto ui = ReadStruct<DhanyaUI>(r);
+  if (aHeader.type == DHYANA_MSG_UI_COMMAND) {
+    auto ui = ReadStruct<DhyanaUI>(r);
     std::string text = ReadStr(r);
     if (!r.error) OnUICommandPiece(id, ui.flags, text);
     return;
@@ -272,145 +272,145 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
     return;
   }
   switch (aHeader.type) {
-    case DHANYA_MSG_LOAD_URI: {
+    case DHYANA_MSG_LOAD_URI: {
       std::string url = ReadStr(r);
       if (!r.error) view->LoadURL(url);
       break;
     }
-    case DHANYA_MSG_GO_BACK:
+    case DHYANA_MSG_GO_BACK:
       view->GoBack();
       break;
-    case DHANYA_MSG_GO_FORWARD:
+    case DHYANA_MSG_GO_FORWARD:
       view->GoForward();
       break;
-    case DHANYA_MSG_STOP:
+    case DHYANA_MSG_STOP:
       view->Stop();
       break;
-    case DHANYA_MSG_RELOAD:
-      view->Reload(ReadStruct<DhanyaReload>(r).bypassCache != 0);
+    case DHYANA_MSG_RELOAD:
+      view->Reload(ReadStruct<DhyanaReload>(r).bypassCache != 0);
       break;
-    case DHANYA_MSG_SET_SIZE: {
-      auto s = ReadStruct<DhanyaSetSize>(r);
+    case DHYANA_MSG_SET_SIZE: {
+      auto s = ReadStruct<DhyanaSetSize>(r);
       if (!r.error) view->SetSize(s.cssWidth, s.cssHeight, s.devicePixelRatio);
       break;
     }
-    case DHANYA_MSG_SET_ACTIVE:
-      view->SetActive(ReadStruct<DhanyaBool>(r).value != 0);
+    case DHYANA_MSG_SET_ACTIVE:
+      view->SetActive(ReadStruct<DhyanaBool>(r).value != 0);
       break;
-    case DHANYA_MSG_SET_FOCUS:
-      view->SetFocus(ReadStruct<DhanyaBool>(r).value != 0);
+    case DHYANA_MSG_SET_FOCUS:
+      view->SetFocus(ReadStruct<DhyanaBool>(r).value != 0);
       break;
-    case DHANYA_MSG_BEGIN_FRAME:
+    case DHYANA_MSG_BEGIN_FRAME:
       view->BeginFrame();
       break;
-    case DHANYA_MSG_SET_FRAME_RATE: {
-      auto f = ReadStruct<DhanyaSetFrameRate>(r);
+    case DHYANA_MSG_SET_FRAME_RATE: {
+      auto f = ReadStruct<DhyanaSetFrameRate>(r);
       if (!r.error) view->SetFrameRate(f.frameRate);
       break;
     }
-    case DHANYA_MSG_SET_ZOOM: {
-      auto z = ReadStruct<DhanyaSetZoom>(r);
+    case DHYANA_MSG_SET_ZOOM: {
+      auto z = ReadStruct<DhyanaSetZoom>(r);
       if (!r.error) view->SetZoom(z.factor);
       break;
     }
-    case DHANYA_MSG_SET_MUTED:
-      view->SetMuted(ReadStruct<DhanyaBool>(r).value != 0);
+    case DHYANA_MSG_SET_MUTED:
+      view->SetMuted(ReadStruct<DhyanaBool>(r).value != 0);
       break;
-    case DHANYA_MSG_MOUSE: {
-      auto m = ReadStruct<DhanyaMouse>(r);
+    case DHYANA_MSG_MOUSE: {
+      auto m = ReadStruct<DhyanaMouse>(r);
       if (!r.error) view->Mouse(m);
       break;
     }
-    case DHANYA_MSG_WHEEL: {
-      auto w = ReadStruct<DhanyaWheel>(r);
+    case DHYANA_MSG_WHEEL: {
+      auto w = ReadStruct<DhyanaWheel>(r);
       if (!r.error) view->Wheel(w);
       break;
     }
-    case DHANYA_MSG_KEY: {
-      auto k = ReadStruct<DhanyaKey>(r);
+    case DHYANA_MSG_KEY: {
+      auto k = ReadStruct<DhyanaKey>(r);
       std::string key = ReadStr(r), code = ReadStr(r), text = ReadStr(r);
       if (!r.error) view->Key(k, key, code, text);
       break;
     }
-    case DHANYA_MSG_IME_SET_COMPOSITION: {
-      auto c = ReadStruct<DhanyaImeSetComposition>(r);
+    case DHYANA_MSG_IME_SET_COMPOSITION: {
+      auto c = ReadStruct<DhyanaImeSetComposition>(r);
       std::string text = ReadStr(r);
       if (!r.error) view->ImeSetComposition(text, c.cursor);
       break;
     }
-    case DHANYA_MSG_IME_COMMIT: {
+    case DHYANA_MSG_IME_COMMIT: {
       std::string text = ReadStr(r);
       if (!r.error) view->ImeCommit(text);
       break;
     }
-    case DHANYA_MSG_IME_CANCEL:
+    case DHYANA_MSG_IME_CANCEL:
       view->ImeCancel();
       break;
-    case DHANYA_MSG_FRAME_ACK: {
-      auto a = ReadStruct<DhanyaFrameAck>(r);
+    case DHYANA_MSG_FRAME_ACK: {
+      auto a = ReadStruct<DhyanaFrameAck>(r);
       if (!r.error) view->FrameAck(a);
       break;
     }
-    case DHANYA_MSG_SHOW_DEVTOOLS: {
-      auto d = ReadStruct<DhanyaShowDevTools>(r);
+    case DHYANA_MSG_SHOW_DEVTOOLS: {
+      auto d = ReadStruct<DhyanaShowDevTools>(r);
       if (!r.error) view->ShowDevTools(d);
       break;
     }
-    case DHANYA_MSG_CLOSE_DEVTOOLS:
+    case DHYANA_MSG_CLOSE_DEVTOOLS:
       view->CloseDevTools();
       break;
-    case DHANYA_MSG_MEDIA_ACTION: {
-      auto a = ReadStruct<DhanyaMediaAction>(r);
+    case DHYANA_MSG_MEDIA_ACTION: {
+      auto a = ReadStruct<DhyanaMediaAction>(r);
       if (!r.error) view->MediaAction(a);
       break;
     }
-    case DHANYA_MSG_PIP_ENTER: {
-      auto p = ReadStruct<DhanyaPipEnter>(r);
+    case DHYANA_MSG_PIP_ENTER: {
+      auto p = ReadStruct<DhyanaPipEnter>(r);
       if (!r.error) view->PipEnter(p);
       break;
     }
-    case DHANYA_MSG_PIP_SIZE: {
-      auto s = ReadStruct<DhanyaPipSize>(r);
+    case DHYANA_MSG_PIP_SIZE: {
+      auto s = ReadStruct<DhyanaPipSize>(r);
       if (!r.error) view->PipSize(s);
       break;
     }
-    case DHANYA_MSG_PIP_COMMAND: {
-      auto c = ReadStruct<DhanyaPipCommand>(r);
+    case DHYANA_MSG_PIP_COMMAND: {
+      auto c = ReadStruct<DhyanaPipCommand>(r);
       if (!r.error) view->PipCommand(c);
       break;
     }
-    case DHANYA_MSG_AUTOFILL_COMMAND: {
+    case DHYANA_MSG_AUTOFILL_COMMAND: {
       std::string frame = ReadStr(r), document = ReadStr(r),
                   origin = ReadStr(r), json = ReadStr(r);
       if (!r.error) SendAutofillCommand(*view, frame, document, origin, json);
       break;
     }
-    case DHANYA_MSG_A11Y_ENABLE: {
-      auto b = ReadStruct<DhanyaBool>(r);
+    case DHYANA_MSG_A11Y_ENABLE: {
+      auto b = ReadStruct<DhyanaBool>(r);
       if (!r.error) view->SetAccessibility(b.value != 0);
       break;
     }
-    case DHANYA_MSG_A11Y_ACTION: {
-      auto a = ReadStruct<DhanyaA11yAction>(r);
+    case DHYANA_MSG_A11Y_ACTION: {
+      auto a = ReadStruct<DhyanaA11yAction>(r);
       std::string text = ReadStr(r);
       std::string endText = ReadStr(r);
       if (!r.error) view->Accessibility()->Action(a, text, endText);
       break;
     }
-    case DHANYA_MSG_CARET_BROWSING: {
-      auto b = ReadStruct<DhanyaBool>(r);
+    case DHYANA_MSG_CARET_BROWSING: {
+      auto b = ReadStruct<DhyanaBool>(r);
       if (!r.error) view->SetCaretBrowsing(b.value != 0);
       break;
     }
-    case DHANYA_MSG_CONTEXT_MENU_COMMAND: {
-      auto c = ReadStruct<DhanyaContextMenuCommand>(r);
+    case DHYANA_MSG_CONTEXT_MENU_COMMAND: {
+      auto c = ReadStruct<DhyanaContextMenuCommand>(r);
       std::string arg;
       if (!r.error && r.pos < r.len) arg = ReadStr(r);  // arg may be omitted
       if (!r.error) view->ContextMenuCommand(c, arg);
       break;
     }
-    case DHANYA_MSG_DEVICE_CHOOSER_REPLY: {
-      auto c = ReadStruct<DhanyaDeviceChooserReply>(r);
+    case DHYANA_MSG_DEVICE_CHOOSER_REPLY: {
+      auto c = ReadStruct<DhyanaDeviceChooserReply>(r);
       if (!r.error) view->DeviceChooserReply(c);
       break;
     }
@@ -428,32 +428,32 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
 std::vector<CefRefPtr<CefTask>> gEarlyMessages;
 
 bool ReadStartupMessages() {
-  std::vector<uint8_t> buf(DHANYA_MAX_MESSAGE);
+  std::vector<uint8_t> buf(DHYANA_MAX_MESSAGE);
   for (;;) {
     struct pollfd p = {gSocket, POLLIN, 0};
     if (poll(&p, 1, 10000) <= 0) {
       Log(0, "no HELLO or privacy settings from Gecko");
       return false;
     }
-    int fds[DHANYA_MAX_FDS];
+    int fds[DHYANA_MAX_FDS];
     unsigned nfds = 0;
-    ssize_t n = dhanya_ipc_recv(gSocket, buf.data(), uint32_t(buf.size()), fds,
+    ssize_t n = dhyana_ipc_recv(gSocket, buf.data(), uint32_t(buf.size()), fds,
                                 &nfds);
     if (n <= 0) return false;
-    DhanyaReader r;
-    DhanyaMsgHeader h;
+    DhyanaReader r;
+    DhyanaMsgHeader h;
     bool more = true;
-    if (dhanya_reader_init(&r, buf.data(), uint32_t(n), &h)) {
-      if (h.type == DHANYA_MSG_HELLO) {
-        ReadStruct<DhanyaHello>(r);
+    if (dhyana_reader_init(&r, buf.data(), uint32_t(n), &h)) {
+      if (h.type == DHYANA_MSG_HELLO) {
+        ReadStruct<DhyanaHello>(r);
         ReadStr(r);
         uint32_t flags = 0;
         if (!r.error && r.len - r.pos >= sizeof flags) {
-          dhanya_read_bytes(&r, &flags, sizeof flags);
+          dhyana_read_bytes(&r, &flags, sizeof flags);
         }
-        more = (flags & DHANYA_GECKO_SENDS_POLICY) != 0;
-      } else if (h.type == DHANYA_MSG_PRIVACY_POLICY) {
-        ReadStruct<DhanyaPrivacy>(r);
+        more = (flags & DHYANA_GECKO_SENDS_POLICY) != 0;
+      } else if (h.type == DHYANA_MSG_PRIVACY_POLICY) {
+        ReadStruct<DhyanaPrivacy>(r);
         std::string text = ReadStr(r);
         if (r.error) return false;
         SetPolicy(text);
@@ -585,19 +585,19 @@ void Log(int aLevel, const char* aFmt, ...) {
   va_end(ap);
   struct timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);
-  fprintf(stderr, "[dhanya-cef-host %d %ld.%03ld] %s\n", int(getpid()),
+  fprintf(stderr, "[dhyana-cef-host %d %ld.%03ld] %s\n", int(getpid()),
           long(ts.tv_sec), long(ts.tv_nsec / 1000000), buf);
 }
 
 Msg::Msg(uint32_t aType, uint32_t aViewId)
-    : mBuf(new uint8_t[DHANYA_MAX_MESSAGE]) {
-  dhanya_writer_init(&mW, mBuf.get(), DHANYA_MAX_MESSAGE, aType, aViewId);
+    : mBuf(new uint8_t[DHYANA_MAX_MESSAGE]) {
+  dhyana_writer_init(&mW, mBuf.get(), DHYANA_MAX_MESSAGE, aType, aViewId);
 }
 
 bool Msg::Send(std::vector<int> aFds) {
-  uint32_t len = dhanya_writer_finish(&mW, gSeq.fetch_add(1) + 1);
+  uint32_t len = dhyana_writer_finish(&mW, gSeq.fetch_add(1) + 1);
   if (!len) {
-    DhanyaMsgHeader h;
+    DhyanaMsgHeader h;
     memcpy(&h, mBuf.get(), sizeof h);
     Log(0, "message %#x for view %u does not fit; dropped", h.type, h.viewId);
     for (int fd : aFds) close(fd);
@@ -624,25 +624,25 @@ void BeginShutdown(const char* aWhy) {
   CefPostDelayedTask(TID_UI, base::BindOnce(&QuitNow), 1500);
 }
 
-}  // namespace dhanya
+}  // namespace dhyana
 
 int main(int argc, char* argv[]) {
-  using namespace dhanya;
-  gVerbose = getenv("DHANYA_CEF_HOST_LOG") && *getenv("DHANYA_CEF_HOST_LOG") &&
-             strcmp(getenv("DHANYA_CEF_HOST_LOG"), "0") != 0;
+  using namespace dhyana;
+  gVerbose = getenv("DHYANA_CEF_HOST_LOG") && *getenv("DHYANA_CEF_HOST_LOG") &&
+             strcmp(getenv("DHYANA_CEF_HOST_LOG"), "0") != 0;
 
   std::string ipcFd;
   for (int i = 1; i < argc; ++i) {
-    TakeSwitch(argv[i], DHANYA_SWITCH_IPC_FD, ipcFd) ||
-        TakeSwitch(argv[i], DHANYA_SWITCH_ROOT_CACHE, gConfig.rootCache) ||
-        TakeSwitch(argv[i], DHANYA_SWITCH_OZONE, gConfig.ozone) ||
-        TakeSwitch(argv[i], DHANYA_SWITCH_LOCALE, gConfig.locale);
+    TakeSwitch(argv[i], DHYANA_SWITCH_IPC_FD, ipcFd) ||
+        TakeSwitch(argv[i], DHYANA_SWITCH_ROOT_CACHE, gConfig.rootCache) ||
+        TakeSwitch(argv[i], DHYANA_SWITCH_OZONE, gConfig.ozone) ||
+        TakeSwitch(argv[i], DHYANA_SWITCH_LOCALE, gConfig.locale);
   }
   if (ipcFd.empty() || gConfig.rootCache.empty()) {
     fprintf(stderr,
-            "usage: dhanya-cef-host --ipc-fd=<n> --root-cache=<dir> "
+            "usage: dhyana-cef-host --ipc-fd=<n> --root-cache=<dir> "
             "[--ozone=x11|headless] [--locale=<l>]\n"
-            "Started by Dhanya for Blink tabs; see HOST_PROTOCOL.md.\n");
+            "Started by Dhyana for Blink tabs; see HOST_PROTOCOL.md.\n");
     return 2;
   }
   gSocket = atoi(ipcFd.c_str());
@@ -650,7 +650,7 @@ int main(int argc, char* argv[]) {
   socklen_t typeLen = sizeof type;
   if (getsockopt(gSocket, SOL_SOCKET, SO_TYPE, &type, &typeLen) != 0 ||
       type != SOCK_SEQPACKET) {
-    fprintf(stderr, "dhanya-cef-host: fd %d is not a SOCK_SEQPACKET socket\n",
+    fprintf(stderr, "dhyana-cef-host: fd %d is not a SOCK_SEQPACKET socket\n",
             gSocket);
     return 2;
   }
@@ -680,7 +680,7 @@ int main(int argc, char* argv[]) {
   writer.detach();
 
   // A synthetic argv: our own switches must not reach Chromium.
-  static char argv0[] = "dhanya-cef-host";
+  static char argv0[] = "dhyana-cef-host";
   static char* cefArgv[] = {argv0, nullptr};
   CefMainArgs mainArgs(1, cefArgv);
 
@@ -693,7 +693,7 @@ int main(int argc, char* argv[]) {
   settings.remote_debugging_port = 0;
   settings.persist_session_cookies = false;
   settings.log_severity = gVerbose ? LOGSEVERITY_INFO : LOGSEVERITY_WARNING;
-  std::string helper = gConfig.exeDir + "/dhanya-cef-helper";
+  std::string helper = gConfig.exeDir + "/dhyana-cef-helper";
   std::string ctx0 = gConfig.rootCache + "/ctx-0";
   std::string logFile = gConfig.rootCache + "/cef.log";
   std::string locales = gConfig.exeDir + "/locales";

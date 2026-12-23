@@ -33,7 +33,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   gZenEngineRouter: "resource:///modules/zen/enginetabs/ZenEngineRouter.sys.mjs",
 });
 
-// DHANYA_MSG_* (DhanyaHostProtocol.h)
+// DHYANA_MSG_* (DhyanaHostProtocol.h)
 const CLEAR_DATA = 0x201;
 const NAVIGATION_VERDICT = 0x202;
 const TRACKER_VERDICT = 0x203;
@@ -42,12 +42,12 @@ const CLEAR_DATA_DONE = 0x211;
 const SECURITY_STATE = 0x212;
 const CHECK_TRACKER = 0x213;
 
-// DHANYA_SECURITY_*
+// DHYANA_SECURITY_*
 const SECURITY_HTTPS = 1;
 const SECURITY_CERT_ERROR = 2;
 const SECURITY_MIXED = 4;
 
-// DHANYA_TRACKER_*
+// DHYANA_TRACKER_*
 const TRACKER_IMAGE_OR_MEDIA = 1;
 const TRACKER_PRIVATE = 2;
 const TRACKER_URL_CUT = 4;
@@ -908,7 +908,7 @@ class nsZenEnginePrivacy {
    * Clears data in the running host.
    *
    * @param {string} text "key=value" lines, see HOST_PROTOCOL.md
-   * @returns {Promise<number>} DHANYA_CLEAR_*: 0 failed, 1 done, 2 partly
+   * @returns {Promise<number>} DHYANA_CLEAR_*: 0 failed, 1 done, 2 partly
    */
   clearInHost(text) {
     return new Promise(resolve => {

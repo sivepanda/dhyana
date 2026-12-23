@@ -13,7 +13,7 @@
 #include "include/cef_render_process_handler.h"
 #include "include/cef_v8.h"
 
-namespace dhanya {
+namespace dhyana {
 
 namespace {
 
@@ -150,4 +150,4 @@ class MediaApp final : public CefApp, public CefRenderProcessHandler {
 
 CefRefPtr<CefApp> CreateMediaApp() { return new MediaApp(); }
 
-}  // namespace dhanya
+}  // namespace dhyana

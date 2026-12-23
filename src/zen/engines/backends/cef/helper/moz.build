@@ -2,14 +2,14 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-# dhanya-cef-helper: CEF's browser_subprocess_path (renderer, GPU, utility and
+# dhyana-cef-helper: CEF's browser_subprocess_path (renderer, GPU, utility and
 # zygote processes). Lives next to libcef.so and finds it through $ORIGIN.
 
-Program("dhanya-cef-helper")
+Program("dhyana-cef-helper")
 
 SOURCES += [
     "AutofillRenderer.cpp",
-    "DhanyaCefHelper.cpp",
+    "DhyanaCefHelper.cpp",
     "HelperMedia.cpp",
 ]
 

@@ -6,7 +6,7 @@ index a82672d9a349f1ba10f1a0ce00ac606387fde682..29857f5f79072e3ee044a11979661dd0
      return nullptr;
    }
  
-+  // dhanya: the focus is inside another engine's page.
++  // dhyana: the focus is inside another engine's page.
 +  if (auto* engine = ::zen::EngineDocument::GetFocused()) {
 +    DocAccessibleParent* doc = engine->Document();
 +    return doc ? doc->GetFocusedAcc() : nullptr;
@@ -19,7 +19,7 @@ index a82672d9a349f1ba10f1a0ce00ac606387fde682..29857f5f79072e3ee044a11979661dd0
    // document. For example, when combobox popup is closed, then
    // the focus should be moved back to the combobox.
    if (!mActiveItem && XRE_IsParentProcess()) {
-+    if (auto* engine = ::zen::EngineDocument::GetFocused()) {  // dhanya
++    if (auto* engine = ::zen::EngineDocument::GetFocused()) {  // dhyana
 +      engine->RestoreFocus();
 +    }
      dom::BrowserParent* browser = dom::BrowserParent::GetFocused();
@@ -31,7 +31,7 @@ index a82672d9a349f1ba10f1a0ce00ac606387fde682..29857f5f79072e3ee044a11979661dd0
      // element in another content process should now have the focus.
 -    if (EventStateManager::IsRemoteTarget(focusedElm)) {
 +    if (EventStateManager::IsRemoteTarget(focusedElm) ||
-+        ::zen::EngineDocument::GetFocused()) {  // dhanya
++        ::zen::EngineDocument::GetFocused()) {  // dhyana
        return nullptr;
      }
      return focusedElm;

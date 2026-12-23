@@ -8,9 +8,9 @@
 
 #ifndef CEF_HAS_FRAME_ISOLATED_WORLD
 
-namespace dhanya {
+namespace dhyana {
 CefRefPtr<CefApp> CreateAutofillApp() { return nullptr; }
-}  // namespace dhanya
+}  // namespace dhyana
 
 #else
 
@@ -26,7 +26,7 @@ CefRefPtr<CefApp> CreateAutofillApp() { return nullptr; }
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 
-namespace dhanya {
+namespace dhyana {
 
 namespace {
 
@@ -137,7 +137,7 @@ class AutofillApp final : public CefApp, public CefRenderProcessHandler {
     CefRefPtr<CefV8Value> main;
     CefRefPtr<CefV8Exception> exception;
     // Errors name this file, never page data.
-    if (context->Eval(kAutofillContentScript, "dhanya-autofill.js", 1, main,
+    if (context->Eval(kAutofillContentScript, "dhyana-autofill.js", 1, main,
                       exception) &&
         main && main->IsFunction()) {
       CefV8ValueList args;
@@ -145,7 +145,7 @@ class AutofillApp final : public CefApp, public CefRenderProcessHandler {
       CefRefPtr<CefV8Value> command = main->ExecuteFunction(nullptr, args);
       if (command && command->IsFunction()) script.command = command;
     } else if (exception) {
-      LOG(ERROR) << "dhanya autofill script: "
+      LOG(ERROR) << "dhyana autofill script: "
                  << exception->GetMessage().ToString() << " at line "
                  << exception->GetLineNumber();
     }
@@ -176,6 +176,6 @@ class AutofillApp final : public CefApp, public CefRenderProcessHandler {
 
 CefRefPtr<CefApp> CreateAutofillApp() { return new AutofillApp(); }
 
-}  // namespace dhanya
+}  // namespace dhyana
 
 #endif  // CEF_HAS_FRAME_ISOLATED_WORLD

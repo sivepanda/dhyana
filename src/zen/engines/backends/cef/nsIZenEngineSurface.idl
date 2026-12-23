@@ -8,7 +8,7 @@ webidl Element;
 
 /**
  * @brief Optional extras of an engine view whose frames Gecko composites
- * itself (Blink through dhanya-cef-host). <zen-engine-browser> QIs for it.
+ * itself (Blink through dhyana-cef-host). <zen-engine-browser> QIs for it.
  *
  * The view pushes each frame from C++ straight into the canvases, which must
  * already have a "bitmaprenderer" context. No per-frame JS runs.
@@ -238,7 +238,7 @@ interface nsIZenEngineLifecycleDelegate : nsISupports {
 /** @brief Test hooks of the Blink backend. */
 [scriptable, builtinclass, uuid(4e2b8c61-9a7d-4f35-b0c8-6d1e2f3a4b57)]
 interface nsIZenCefBackendTesting : nsISupports {
-  /** @brief pid of dhanya-cef-host, or 0 when it isn't running. */
+  /** @brief pid of dhyana-cef-host, or 0 when it isn't running. */
   readonly attribute long hostPid;
 
   /** @brief True once the host answered Hello. */

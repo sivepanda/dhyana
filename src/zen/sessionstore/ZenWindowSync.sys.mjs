@@ -905,7 +905,7 @@ class nsZenWindowSync {
       );
       return false;
     }
-    // dhanya: engine tabs (<zen-engine-browser>) have no docshell to swap.
+    // dhyana: engine tabs (<zen-engine-browser>) have no docshell to swap.
     if (aOurTab.linkedBrowser.zenEngine || aOtherTab.linkedBrowser.zenEngine) {
       return false;
     }

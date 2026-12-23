@@ -7,7 +7,7 @@ index 667ee95940f1fc17521aecddbefb2bab299f73cc..6ff0245196a79fc07cba8c44eda06209
      !win.gBrowser ||
      win.gBrowser.selectedBrowser != aBrowser ||
 -    aBrowser.browsingContext?.topChromeWindow != win
-+    (!aBrowser.isZenEngineBrowser && // dhanya: no browsingContext
++    (!aBrowser.isZenEngineBrowser && // dhyana: no browsingContext
 +      aBrowser.browsingContext?.topChromeWindow != win)
    ) {
      return;

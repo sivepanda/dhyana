@@ -9,7 +9,7 @@ webidl MediaController;
 
 /**
  * @brief Media controls and picture-in-picture of an engine view whose media
- * plays in another process (Blink through dhanya-cef-host).
+ * plays in another process (Blink through dhyana-cef-host).
  * <zen-engine-browser> QIs the view for it.
  */
 [scriptable, builtinclass, uuid(5a8c1f0e-92d7-4e36-b1a4-7c03e9d25b68)]

@@ -2,14 +2,14 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// dhanya-cef-host-test: drives dhanya-cef-host over its socket the way
+// dhyana-cef-host-test: drives dhyana-cef-host over its socket the way
 // Gecko does, without Gecko. Spawns the host, loads pages, dumps frames to
 // PNG, sends input and checks the events that come back.
 //
-//   dhanya-cef-host-test --host=<dist/bin/engines/blink/dhanya-cef-host>
+//   dhyana-cef-host-test --host=<dist/bin/engines/blink/dhyana-cef-host>
 //                        [--out=<dir>] [--shared] [--fences] [--offline] [--verbose]
 //
-// Exit code 0 when every check passed. Only uses DhanyaHostIpc.h, like
+// Exit code 0 when every check passed. Only uses DhyanaHostIpc.h, like
 // libxul would.
 
 #include <dirent.h>
@@ -40,8 +40,8 @@
 #include <string>
 #include <vector>
 
-#include "../DhanyaHostAccessibility.h"
-#include "../DhanyaHostIpc.h"
+#include "../DhyanaHostAccessibility.h"
+#include "../DhyanaHostIpc.h"
 #include "../TrackerVerdicts.h"
 
 namespace {
@@ -184,10 +184,10 @@ struct ShmMap {
 struct DmaBufSync {
   uint64_t flags;
 };
-#define DHANYA_DMA_BUF_SYNC_READ 1ull
-#define DHANYA_DMA_BUF_SYNC_START 0ull
-#define DHANYA_DMA_BUF_SYNC_END 4ull
-#define DHANYA_DMA_BUF_IOCTL_SYNC _IOW('b', 0, struct DmaBufSync)
+#define DHYANA_DMA_BUF_SYNC_READ 1ull
+#define DHYANA_DMA_BUF_SYNC_START 0ull
+#define DHYANA_DMA_BUF_SYNC_END 4ull
+#define DHYANA_DMA_BUF_IOCTL_SYNC _IOW('b', 0, struct DmaBufSync)
 
 struct DmabufSlot {
   int fd = -1;
@@ -231,9 +231,9 @@ struct ViewState {
   int rendererGone = -1;
   // Media (sections 9c-9e)
   int audible = -1;
-  DhanyaMediaSession media{};
+  DhyanaMediaSession media{};
   std::string mediaTitle, mediaArtist, mediaAlbum, mediaArtwork;
-  DhanyaPipState pip{};
+  DhyanaPipState pip{};
   std::vector<std::string> favicons;
   bool popupShown = false;
   int popupShows = 0;
@@ -258,7 +258,7 @@ struct ViewState {
 // A device chooser, kept up to date from DEVICE_CHOOSER_UPDATE.
 struct Chooser {
   uint32_t viewId = 0;
-  DhanyaDeviceChooserShow m = {};
+  DhyanaDeviceChooserShow m = {};
   std::string origin;
   std::map<uint32_t, std::string> options;  // id -> name
   bool closed = false;
@@ -266,14 +266,14 @@ struct Chooser {
 
 struct ContextMenu {
   uint32_t viewId;
-  DhanyaContextMenu m;
+  DhyanaContextMenu m;
   std::string linkUrl, titleText, srcUrl, pageUrl, frameUrl, selection, misspelled;
   std::vector<std::string> suggestions;
 };
 
 struct AutofillEvent {
   uint32_t viewId;
-  DhanyaAutofillEvent e;
+  DhyanaAutofillEvent e;
   std::string frameId, documentId, origin, ancestors, json;
 };
 
@@ -286,10 +286,10 @@ struct NewWindow {
 
 struct PendingAck {
   uint32_t viewId;
-  DhanyaFrameAck ack;
+  DhyanaFrameAck ack;
 };
 
-// Reads one stream (DhanyaHostAccessibility.h) into the view's nodes.
+// Reads one stream (DhyanaHostAccessibility.h) into the view's nodes.
 bool ReadAxStream(const std::string& aBytes, ViewState& aView) {
   size_t at = 0;
   bool ok = true;
@@ -326,7 +326,7 @@ bool ReadAxStream(const std::string& aBytes, ViewState& aView) {
   };
   while (ok && at < aBytes.size()) {
     switch (u8()) {
-      case DHANYA_AX_TREE: {
+      case DHYANA_AX_TREE: {
         uint32_t tree = u32();
         u32();
         u32();
@@ -340,7 +340,7 @@ bool ReadAxStream(const std::string& aBytes, ViewState& aView) {
         str(), str(), str();
         break;
       }
-      case DHANYA_AX_NODES: {
+      case DHYANA_AX_NODES: {
         uint32_t tree = u32();
         i32(), i32();
         uint32_t count = u32();
@@ -354,13 +354,13 @@ bool ReadAxStream(const std::string& aBytes, ViewState& aView) {
           uint8_t attrs = u8();
           for (uint8_t a = 0; ok && a < attrs; ++a) {
             uint8_t key = u8();
-            if (key < DHANYA_AX_FIRST_STRING) {
+            if (key < DHYANA_AX_FIRST_STRING) {
               i32();
-            } else if (key < DHANYA_AX_FIRST_FLOAT) {
+            } else if (key < DHYANA_AX_FIRST_FLOAT) {
               std::string v = str();
-              if (key == DHANYA_AX_NAME) n.name = v;
-              if (key == DHANYA_AX_VALUE) n.value = v;
-            } else if (key < DHANYA_AX_FIRST_LIST) {
+              if (key == DHYANA_AX_NAME) n.name = v;
+              if (key == DHYANA_AX_VALUE) n.value = v;
+            } else if (key < DHYANA_AX_FIRST_LIST) {
               i32();
             } else {
               ints();
@@ -370,7 +370,7 @@ bool ReadAxStream(const std::string& aBytes, ViewState& aView) {
         }
         break;
       }
-      case DHANYA_AX_LOCATION: {
+      case DHYANA_AX_LOCATION: {
         uint32_t tree = u32();
         int32_t id = i32();
         AxTestNode unknown;
@@ -378,13 +378,13 @@ bool ReadAxStream(const std::string& aBytes, ViewState& aView) {
         bounds(it == aView.ax.end() ? unknown : it->second);
         break;
       }
-      case DHANYA_AX_EVENT:
+      case DHYANA_AX_EVENT:
         u32(), u8(), i32();
         break;
-      case DHANYA_AX_SCROLL:
+      case DHYANA_AX_SCROLL:
         i32(), i32();
         break;
-      case DHANYA_AX_SCROLL_OFFSET:
+      case DHYANA_AX_SCROLL_OFFSET:
         u32(), i32(), i32(), i32();
         break;
       default:
@@ -407,13 +407,13 @@ class Client {
     if (mPid == 0) {
       int fd = sv[1];
       fcntl(fd, F_SETFD, 0);
-      std::string a1 = std::string(DHANYA_SWITCH_IPC_FD) + std::to_string(fd);
-      std::string a2 = std::string(DHANYA_SWITCH_ROOT_CACHE) + aRoot;
-      std::string a3 = std::string(DHANYA_SWITCH_OZONE) + aOzone;
-      std::string a4 = std::string(DHANYA_SWITCH_LOCALE) + aLocale;
+      std::string a1 = std::string(DHYANA_SWITCH_IPC_FD) + std::to_string(fd);
+      std::string a2 = std::string(DHYANA_SWITCH_ROOT_CACHE) + aRoot;
+      std::string a3 = std::string(DHYANA_SWITCH_OZONE) + aOzone;
+      std::string a4 = std::string(DHYANA_SWITCH_LOCALE) + aLocale;
       execl(aHost.c_str(), aHost.c_str(), a1.c_str(), a2.c_str(), a3.c_str(),
             a4.c_str(), (char*)nullptr);
-      perror("exec dhanya-cef-host");
+      perror("exec dhyana-cef-host");
       _exit(127);
     }
     close(sv[1]);
@@ -424,31 +424,31 @@ class Client {
   pid_t Pid() const { return mPid; }
 
   void Send(uint32_t aType, uint32_t aViewId,
-            const std::function<void(DhanyaWriter&)>& aBody = nullptr) {
-    uint8_t buf[DHANYA_MAX_MESSAGE];
-    DhanyaWriter w;
-    dhanya_writer_init(&w, buf, sizeof buf, aType, aViewId);
+            const std::function<void(DhyanaWriter&)>& aBody = nullptr) {
+    uint8_t buf[DHYANA_MAX_MESSAGE];
+    DhyanaWriter w;
+    dhyana_writer_init(&w, buf, sizeof buf, aType, aViewId);
     if (aBody) aBody(w);
-    uint32_t len = dhanya_writer_finish(&w, ++mSeq);
-    if (!len || dhanya_ipc_send(mSock, buf, len, nullptr, 0, 0) != 0) {
+    uint32_t len = dhyana_writer_finish(&w, ++mSeq);
+    if (!len || dhyana_ipc_send(mSock, buf, len, nullptr, 0, 0) != 0) {
       Say("send %#x failed: %s", aType, strerror(errno));
     }
   }
 
   template <typename T>
   void SendStruct(uint32_t aType, uint32_t aViewId, const T& aBody) {
-    Send(aType, aViewId, [&](DhanyaWriter& w) { dhanya_write_struct(&w, &aBody); });
+    Send(aType, aViewId, [&](DhyanaWriter& w) { dhyana_write_struct(&w, &aBody); });
   }
 
   void SendStr(uint32_t aType, uint32_t aViewId, const std::string& aStr) {
     Send(aType, aViewId,
-         [&](DhanyaWriter& w) { dhanya_write_str(&w, aStr.data(), uint32_t(aStr.size())); });
+         [&](DhyanaWriter& w) { dhyana_write_str(&w, aStr.data(), uint32_t(aStr.size())); });
   }
 
   void CreateView(uint32_t aId, const std::string& aUrl, double aW, double aH,
                   double aDpr, uint32_t aCtx, uint32_t aFlags, bool aShared,
                   int64_t aViewFlags = -1) {
-    DhanyaCreateView cv{};
+    DhyanaCreateView cv{};
     cv.cssWidth = aW;
     cv.cssHeight = aH;
     cv.devicePixelRatio = aDpr;
@@ -457,32 +457,32 @@ class Client {
     cv.wantsShared = aShared;
     cv.backgroundRGBA = 0xFFFFFFFF;
     cv.frameRate = 60;
-    Send(DHANYA_MSG_CREATE_VIEW, aId, [&](DhanyaWriter& w) {
-      dhanya_write_struct(&w, &cv);
-      dhanya_write_str(&w, aUrl.data(), uint32_t(aUrl.size()));
+    Send(DHYANA_MSG_CREATE_VIEW, aId, [&](DhyanaWriter& w) {
+      dhyana_write_struct(&w, &cv);
+      dhyana_write_str(&w, aUrl.data(), uint32_t(aUrl.size()));
       if (aViewFlags >= 0) {
         uint32_t f = uint32_t(aViewFlags);
-        dhanya_write_struct(&w, &f);
+        dhyana_write_struct(&w, &f);
       }
     });
   }
 
   void Mouse(uint32_t aView, uint32_t aType, double x, double y, int aButton,
              int aClicks = 1) {
-    DhanyaMouse m{x, y, aType, aButton, 0, aClicks};
-    SendStruct(DHANYA_MSG_MOUSE, aView, m);
+    DhyanaMouse m{x, y, aType, aButton, 0, aClicks};
+    SendStruct(DHYANA_MSG_MOUSE, aView, m);
   }
 
   void Click(uint32_t aView, double x, double y) {
-    Mouse(aView, DHANYA_MOUSE_MOVE, x, y, DHANYA_BUTTON_NONE, 0);
-    Mouse(aView, DHANYA_MOUSE_DOWN, x, y, DHANYA_BUTTON_LEFT);
-    Mouse(aView, DHANYA_MOUSE_UP, x, y, DHANYA_BUTTON_LEFT);
+    Mouse(aView, DHYANA_MOUSE_MOVE, x, y, DHYANA_BUTTON_NONE, 0);
+    Mouse(aView, DHYANA_MOUSE_DOWN, x, y, DHYANA_BUTTON_LEFT);
+    Mouse(aView, DHYANA_MOUSE_UP, x, y, DHYANA_BUTTON_LEFT);
   }
 
   void RightClick(uint32_t aView, double x, double y) {
-    Mouse(aView, DHANYA_MOUSE_MOVE, x, y, DHANYA_BUTTON_NONE, 0);
-    Mouse(aView, DHANYA_MOUSE_DOWN, x, y, DHANYA_BUTTON_RIGHT);
-    Mouse(aView, DHANYA_MOUSE_UP, x, y, DHANYA_BUTTON_RIGHT);
+    Mouse(aView, DHYANA_MOUSE_MOVE, x, y, DHYANA_BUTTON_NONE, 0);
+    Mouse(aView, DHYANA_MOUSE_DOWN, x, y, DHYANA_BUTTON_RIGHT);
+    Mouse(aView, DHYANA_MOUSE_UP, x, y, DHYANA_BUTTON_RIGHT);
   }
 
   // Right-clicks until a ContextMenu arrives (Chromium holds input until a
@@ -500,22 +500,22 @@ class Client {
 
   void MenuCommand(uint32_t aView, uint32_t aRequestId, uint32_t aCommand,
                    const std::string& aArg = "") {
-    DhanyaContextMenuCommand cmd{aRequestId, aCommand};
-    Send(DHANYA_MSG_CONTEXT_MENU_COMMAND, aView, [&](DhanyaWriter& w) {
-      dhanya_write_struct(&w, &cmd);
-      dhanya_write_str(&w, aArg.data(), uint32_t(aArg.size()));
+    DhyanaContextMenuCommand cmd{aRequestId, aCommand};
+    Send(DHYANA_MSG_CONTEXT_MENU_COMMAND, aView, [&](DhyanaWriter& w) {
+      dhyana_write_struct(&w, &cmd);
+      dhyana_write_str(&w, aArg.data(), uint32_t(aArg.size()));
     });
   }
 
   void Key(uint32_t aView, uint32_t aType, const std::string& aKey,
            const std::string& aCode, uint32_t aKeyCode, const std::string& aText,
            uint32_t aModifiers = 0) {
-    DhanyaKey k{aType, aKeyCode, aModifiers, 0};
-    Send(DHANYA_MSG_KEY, aView, [&](DhanyaWriter& w) {
-      dhanya_write_struct(&w, &k);
-      dhanya_write_str(&w, aKey.data(), uint32_t(aKey.size()));
-      dhanya_write_str(&w, aCode.data(), uint32_t(aCode.size()));
-      dhanya_write_str(&w, aText.data(), uint32_t(aText.size()));
+    DhyanaKey k{aType, aKeyCode, aModifiers, 0};
+    Send(DHYANA_MSG_KEY, aView, [&](DhyanaWriter& w) {
+      dhyana_write_struct(&w, &k);
+      dhyana_write_str(&w, aKey.data(), uint32_t(aKey.size()));
+      dhyana_write_str(&w, aCode.data(), uint32_t(aCode.size()));
+      dhyana_write_str(&w, aText.data(), uint32_t(aText.size()));
     });
   }
 
@@ -527,15 +527,15 @@ class Client {
                              ? std::string("Key") + char(c - 32)
                              : std::string("Digit") + c;
       uint32_t kc = uint32_t(c >= 'a' && c <= 'z' ? c - 32 : c);
-      Key(aView, DHANYA_KEY_DOWN, s, code, kc, s);
-      Key(aView, DHANYA_KEY_UP, s, code, kc, "");
+      Key(aView, DHYANA_KEY_DOWN, s, code, kc, s);
+      Key(aView, DHYANA_KEY_UP, s, code, kc, "");
     }
   }
 
   void Press(uint32_t aView, const std::string& aKey, uint32_t aKeyCode,
              uint32_t aModifiers = 0) {
-    Key(aView, DHANYA_KEY_DOWN, aKey, aKey, aKeyCode, "", aModifiers);
-    Key(aView, DHANYA_KEY_UP, aKey, aKey, aKeyCode, "", aModifiers);
+    Key(aView, DHYANA_KEY_DOWN, aKey, aKey, aKeyCode, "", aModifiers);
+    Key(aView, DHYANA_KEY_UP, aKey, aKey, aKeyCode, "", aModifiers);
   }
 
   // Receives and handles messages until aPred or the timeout.
@@ -590,10 +590,10 @@ class Client {
 
   void SendPrivacy(uint32_t aType, uint32_t aId, uint32_t aValue,
                    const std::string& aText = "") {
-    DhanyaPrivacy body{aId, aValue};
-    Send(aType, 0, [&](DhanyaWriter& w) {
-      dhanya_write_struct(&w, &body);
-      dhanya_write_str(&w, aText.data(), uint32_t(aText.size()));
+    DhyanaPrivacy body{aId, aValue};
+    Send(aType, 0, [&](DhyanaWriter& w) {
+      dhyana_write_struct(&w, &body);
+      dhyana_write_str(&w, aText.data(), uint32_t(aText.size()));
     });
   }
 
@@ -606,9 +606,9 @@ class Client {
 
   void AutofillCommand(uint32_t aView, const AutofillEvent& aTo,
                        const std::string& aJson) {
-    Send(DHANYA_MSG_AUTOFILL_COMMAND, aView, [&](DhanyaWriter& w) {
+    Send(DHYANA_MSG_AUTOFILL_COMMAND, aView, [&](DhyanaWriter& w) {
       for (const std::string* s : {&aTo.frameId, &aTo.documentId, &aTo.origin, &aJson}) {
-        dhanya_write_str(&w, s->data(), uint32_t(s->size()));
+        dhyana_write_str(&w, s->data(), uint32_t(s->size()));
       }
     });
   }
@@ -618,7 +618,7 @@ class Client {
   uint32_t mHostPid = 0;
   bool mEof = false;
 
-  void Ack(const PendingAck& a) { SendStruct(DHANYA_MSG_FRAME_ACK, a.viewId, a.ack); }
+  void Ack(const PendingAck& a) { SendStruct(DHYANA_MSG_FRAME_ACK, a.viewId, a.ack); }
 
   void CloseSocket() {
     close(mSock);
@@ -630,17 +630,17 @@ class Client {
     struct pollfd p = {mSock, POLLIN, 0};
     int r = poll(&p, 1, aTimeoutMs);
     if (r <= 0) return false;
-    uint8_t buf[DHANYA_MAX_MESSAGE];
-    int fds[DHANYA_MAX_FDS];
+    uint8_t buf[DHYANA_MAX_MESSAGE];
+    int fds[DHYANA_MAX_FDS];
     unsigned nfds = 0;
-    ssize_t n = dhanya_ipc_recv(mSock, buf, sizeof buf, fds, &nfds);
+    ssize_t n = dhyana_ipc_recv(mSock, buf, sizeof buf, fds, &nfds);
     if (n <= 0) {
       mEof = true;
       return false;
     }
-    DhanyaReader rd;
-    DhanyaMsgHeader h;
-    if (!dhanya_reader_init(&rd, buf, uint32_t(n), &h)) {
+    DhyanaReader rd;
+    DhyanaMsgHeader h;
+    if (!dhyana_reader_init(&rd, buf, uint32_t(n), &h)) {
       Check(false, "well-formed message from host (%zd bytes)", n);
       for (unsigned i = 0; i < nfds; ++i) close(fds[i]);
       return true;
@@ -649,14 +649,14 @@ class Client {
     return true;
   }
 
-  static std::string Str(DhanyaReader& r) {
+  static std::string Str(DhyanaReader& r) {
     const char* s;
     uint32_t n;
-    dhanya_read_str(&r, &s, &n);
+    dhyana_read_str(&r, &s, &n);
     return std::string(s, n);
   }
 
-  void Handle(const DhanyaMsgHeader& h, DhanyaReader& r, int* fds,
+  void Handle(const DhyanaMsgHeader& h, DhyanaReader& r, int* fds,
               unsigned nfds) {
     ViewState& v = mViews[h.viewId];
     std::vector<int> fdv(fds, fds + nfds);
@@ -665,12 +665,12 @@ class Client {
       fdv.clear();
     };
     switch (h.type) {
-      case DHANYA_MSG_HELLO_REPLY: {
-        DhanyaHelloReply hr;
-        dhanya_read_struct(&r, &hr, sizeof hr);
+      case DHYANA_MSG_HELLO_REPLY: {
+        DhyanaHelloReply hr;
+        dhyana_read_struct(&r, &hr, sizeof hr);
         mCefVersion = Str(r);
         std::string chromium = Str(r);
-        if (!r.error && r.len - r.pos >= 4) dhanya_read_bytes(&r, &mCaps, 4);
+        if (!r.error && r.len - r.pos >= 4) dhyana_read_bytes(&r, &mCaps, 4);
         mHello = true;
         mShared = hr.sharedTextureSupported;
         mHostPid = hr.hostPid;
@@ -679,28 +679,28 @@ class Client {
             hr.sharedTextureSupported, hr.hostPid);
         break;
       }
-      case DHANYA_MSG_A11Y_UPDATE: {
-        DhanyaA11yUpdate u;
-        dhanya_read_struct(&r, &u, sizeof u);
-        if (u.flags & DHANYA_A11Y_FIRST) v.axPending.clear();
+      case DHYANA_MSG_A11Y_UPDATE: {
+        DhyanaA11yUpdate u;
+        dhyana_read_struct(&r, &u, sizeof u);
+        if (u.flags & DHYANA_A11Y_FIRST) v.axPending.clear();
         if (r.error) break;
         v.axPending.append(reinterpret_cast<const char*>(r.p) + r.pos,
                            r.len - r.pos);
-        if (u.flags & DHANYA_A11Y_LAST) {
+        if (u.flags & DHYANA_A11Y_LAST) {
           ++v.axUpdates;
           if (!ReadAxStream(v.axPending, v)) v.axBroken = true;
         }
         break;
       }
-      case DHANYA_MSG_CHECK_NAVIGATION: {
-        DhanyaPrivacy p;
-        dhanya_read_struct(&r, &p, sizeof p);
-        SendPrivacy(DHANYA_MSG_NAVIGATION_VERDICT, p.requestId, 1);
+      case DHYANA_MSG_CHECK_NAVIGATION: {
+        DhyanaPrivacy p;
+        dhyana_read_struct(&r, &p, sizeof p);
+        SendPrivacy(DHYANA_MSG_NAVIGATION_VERDICT, p.requestId, 1);
         break;
       }
-      case DHANYA_MSG_CHECK_TRACKER: {
-        DhanyaPrivacy p;
-        dhanya_read_struct(&r, &p, sizeof p);
+      case DHYANA_MSG_CHECK_TRACKER: {
+        DhyanaPrivacy p;
+        dhyana_read_struct(&r, &p, sizeof p);
         std::string text = Str(r);
         size_t line = text.find('\n');
         if (!Check(!r.error && line != text.npos, "CHECK_TRACKER is well formed")) {
@@ -710,43 +710,43 @@ class Client {
         mTrackerChecks.push_back(text.substr(0, line) + " " + url);
         mTrackerValues.push_back(p.value);
         if (mAnswerTrackers) {
-          SendPrivacy(DHANYA_MSG_TRACKER_VERDICT, p.requestId,
+          SendPrivacy(DHYANA_MSG_TRACKER_VERDICT, p.requestId,
                       url.find("://tracker.") == url.npos);
         }
         break;
       }
-      case DHANYA_MSG_VIEW_CREATED:
+      case DHYANA_MSG_VIEW_CREATED:
         v.created = true;
         if (gVerbose) Say("view %u created", h.viewId);
         break;
-      case DHANYA_MSG_VIEW_CLOSED:
+      case DHYANA_MSG_VIEW_CLOSED:
         v.closed = true;
         Say("view %u closed itself", h.viewId);
         break;
-      case DHANYA_MSG_URL_CHANGED: {
-        DhanyaUrlChanged u;
-        dhanya_read_struct(&r, &u, sizeof u);
+      case DHYANA_MSG_URL_CHANGED: {
+        DhyanaUrlChanged u;
+        dhyana_read_struct(&r, &u, sizeof u);
         v.url = Str(r);
         v.lastSameDocument = u.isSameDocument;
         Say("view %u url%s %s", h.viewId, u.isSameDocument ? " (same doc)" : "",
             v.url.substr(0, 100).c_str());
         break;
       }
-      case DHANYA_MSG_TITLE_CHANGED:
+      case DHYANA_MSG_TITLE_CHANGED:
         v.title = Str(r);
         v.titles.push_back(v.title);
         Say("view %u title \"%s\"", h.viewId, v.title.c_str());
         break;
-      case DHANYA_MSG_FAVICON_CHANGED: {
-        DhanyaCount c;
-        dhanya_read_struct(&r, &c, sizeof c);
+      case DHYANA_MSG_FAVICON_CHANGED: {
+        DhyanaCount c;
+        dhyana_read_struct(&r, &c, sizeof c);
         v.favicons.clear();
         for (uint32_t i = 0; i < c.count && !r.error; ++i) v.favicons.push_back(Str(r));
         break;
       }
-      case DHANYA_MSG_LOADING_STATE: {
-        DhanyaLoadingState s;
-        dhanya_read_struct(&r, &s, sizeof s);
+      case DHYANA_MSG_LOADING_STATE: {
+        DhyanaLoadingState s;
+        dhyana_read_struct(&r, &s, sizeof s);
         v.loading = s.loading;
         v.canGoBack = s.canGoBack;
         v.canGoForward = s.canGoForward;
@@ -754,24 +754,24 @@ class Client {
                           s.canGoBack, s.canGoForward);
         break;
       }
-      case DHANYA_MSG_LOAD_PROGRESS: {
-        DhanyaLoadProgress p;
-        dhanya_read_struct(&r, &p, sizeof p);
+      case DHYANA_MSG_LOAD_PROGRESS: {
+        DhyanaLoadProgress p;
+        dhyana_read_struct(&r, &p, sizeof p);
         v.progress = p.progress;
         break;
       }
-      case DHANYA_MSG_LOAD_ERROR: {
-        DhanyaLoadError e;
-        dhanya_read_struct(&r, &e, sizeof e);
+      case DHYANA_MSG_LOAD_ERROR: {
+        DhyanaLoadError e;
+        dhyana_read_struct(&r, &e, sizeof e);
         std::string url = Str(r), text = Str(r);
         ++v.loadErrors;
         Say("view %u load error %d %s %s", h.viewId, e.code, text.c_str(),
             url.substr(0, 100).c_str());
         break;
       }
-      case DHANYA_MSG_HISTORY: {
-        DhanyaHistory hs;
-        dhanya_read_struct(&r, &hs, sizeof hs);
+      case DHYANA_MSG_HISTORY: {
+        DhyanaHistory hs;
+        dhyana_read_struct(&r, &hs, sizeof hs);
         v.histIndex = hs.index;
         v.histTotal = hs.totalCount;
         v.histUrls.assign(hs.totalCount, std::string());
@@ -783,16 +783,16 @@ class Client {
         Say("view %u history %d/%u", h.viewId, hs.index, hs.totalCount);
         break;
       }
-      case DHANYA_MSG_CURSOR:
+      case DHYANA_MSG_CURSOR:
         v.cursor = Str(r);
         if (gVerbose) Say("view %u cursor %s", h.viewId, v.cursor.c_str());
         break;
-      case DHANYA_MSG_STATUS:
+      case DHYANA_MSG_STATUS:
         v.status = Str(r);
         break;
-      case DHANYA_MSG_CONTEXT_MENU: {
+      case DHYANA_MSG_CONTEXT_MENU: {
         ContextMenu cm{h.viewId, {}, {}, {}, {}, {}, {}, {}, {}, {}};
-        dhanya_read_struct(&r, &cm.m, sizeof cm.m);
+        dhyana_read_struct(&r, &cm.m, sizeof cm.m);
         cm.linkUrl = Str(r);
         cm.titleText = Str(r);
         cm.srcUrl = Str(r);
@@ -811,23 +811,23 @@ class Client {
         mMenus.push_back(std::move(cm));
         break;
       }
-      case DHANYA_MSG_EME_BLOCKED: {
-        DhanyaEmeBlocked eb;
-        dhanya_read_struct(&r, &eb, sizeof eb);
+      case DHYANA_MSG_EME_BLOCKED: {
+        DhyanaEmeBlocked eb;
+        dhyana_read_struct(&r, &eb, sizeof eb);
         std::string system = Str(r), url = Str(r);
         Say("view %u EME blocked: %s", h.viewId, system.c_str());
         mEmeBlocked.push_back(system + (eb.isMainFrame ? " main " : " frame ") + url);
         break;
       }
-      case DHANYA_MSG_AUDIO: {
-        DhanyaBool b;
-        dhanya_read_struct(&r, &b, sizeof b);
+      case DHYANA_MSG_AUDIO: {
+        DhyanaBool b;
+        dhyana_read_struct(&r, &b, sizeof b);
         v.audible = int(b.value);
         Say("view %u audible: %d", h.viewId, v.audible);
         break;
       }
-      case DHANYA_MSG_MEDIA_SESSION: {
-        dhanya_read_struct(&r, &v.media, sizeof v.media);
+      case DHYANA_MSG_MEDIA_SESSION: {
+        dhyana_read_struct(&r, &v.media, sizeof v.media);
         v.mediaTitle = Str(r);
         v.mediaArtist = Str(r);
         v.mediaAlbum = Str(r);
@@ -838,26 +838,26 @@ class Client {
             v.media.rate, v.mediaTitle.c_str(), v.mediaArtist.c_str(), v.media.artworkCount);
         break;
       }
-      case DHANYA_MSG_PIP_STATE:
-        dhanya_read_struct(&r, &v.pip, sizeof v.pip);
+      case DHYANA_MSG_PIP_STATE:
+        dhyana_read_struct(&r, &v.pip, sizeof v.pip);
         Say("view %u picture-in-picture: active %u playing %u %ux%u", h.viewId, v.pip.active,
             v.pip.playing, v.pip.videoWidth, v.pip.videoHeight);
         break;
-      case DHANYA_MSG_CONTEXT_MENU_CLOSED: {
-        DhanyaContextMenuClosed cc;
-        dhanya_read_struct(&r, &cc, sizeof cc);
+      case DHYANA_MSG_CONTEXT_MENU_CLOSED: {
+        DhyanaContextMenuClosed cc;
+        dhyana_read_struct(&r, &cc, sizeof cc);
         Say("view %u context menu %u closed by the host", h.viewId, cc.requestId);
         mMenusClosed.push_back(cc.requestId);
         break;
       }
-      case DHANYA_MSG_DEVICE_CHOOSER_SHOW: {
+      case DHYANA_MSG_DEVICE_CHOOSER_SHOW: {
         Chooser dc;
         dc.viewId = h.viewId;
-        dhanya_read_struct(&r, &dc.m, sizeof dc.m);
+        dhyana_read_struct(&r, &dc.m, sizeof dc.m);
         dc.origin = Str(r);
         for (uint32_t i = 0; i < dc.m.optionCount && !r.error; ++i) {
-          DhanyaDeviceOption o;
-          dhanya_read_struct(&r, &o, sizeof o);
+          DhyanaDeviceOption o;
+          dhyana_read_struct(&r, &o, sizeof o);
           dc.options[o.id] = Str(r);
         }
         if (r.error) Check(false, "well-formed DeviceChooserShow");
@@ -866,11 +866,11 @@ class Client {
         mChoosers.push_back(std::move(dc));
         break;
       }
-      case DHANYA_MSG_DEVICE_CHOOSER_UPDATE: {
-        DhanyaDeviceChooserUpdate u;
-        dhanya_read_struct(&r, &u, sizeof u);
+      case DHYANA_MSG_DEVICE_CHOOSER_UPDATE: {
+        DhyanaDeviceChooserUpdate u;
+        dhyana_read_struct(&r, &u, sizeof u);
         std::string name;
-        bool named = u.op == DHANYA_DC_UPDATE_ADD || u.op == DHANYA_DC_UPDATE_CHANGE;
+        bool named = u.op == DHYANA_DC_UPDATE_ADD || u.op == DHYANA_DC_UPDATE_CHANGE;
         if (named) name = Str(r);
         if (r.error || mChoosers.empty() || mChoosers.back().m.requestId != u.requestId) {
           Check(false, "DeviceChooserUpdate is well-formed and for the open chooser");
@@ -878,21 +878,21 @@ class Client {
         }
         Chooser& dc = mChoosers.back();
         if (named) dc.options[u.option.id] = name;
-        if (u.op == DHANYA_DC_UPDATE_REMOVE) dc.options.erase(u.option.id);
-        if (u.op == DHANYA_DC_UPDATE_STATE) dc.m.state = u.state;
+        if (u.op == DHYANA_DC_UPDATE_REMOVE) dc.options.erase(u.option.id);
+        if (u.op == DHYANA_DC_UPDATE_STATE) dc.m.state = u.state;
         break;
       }
-      case DHANYA_MSG_DEVICE_CHOOSER_CLOSE: {
-        DhanyaDeviceChooserClose cl;
-        dhanya_read_struct(&r, &cl, sizeof cl);
+      case DHYANA_MSG_DEVICE_CHOOSER_CLOSE: {
+        DhyanaDeviceChooserClose cl;
+        dhyana_read_struct(&r, &cl, sizeof cl);
         for (Chooser& dc : mChoosers) {
           if (dc.m.requestId == cl.requestId) dc.closed = true;
         }
         break;
       }
-      case DHANYA_MSG_AUTOFILL_EVENT: {
+      case DHYANA_MSG_AUTOFILL_EVENT: {
         AutofillEvent ev{h.viewId, {}, {}, {}, {}, {}, {}};
-        dhanya_read_struct(&r, &ev.e, sizeof ev.e);
+        dhyana_read_struct(&r, &ev.e, sizeof ev.e);
         ev.frameId = Str(r);
         ev.documentId = Str(r);
         ev.origin = Str(r);
@@ -904,27 +904,27 @@ class Client {
         mAutofill.push_back(std::move(ev));
         break;
       }
-      case DHANYA_MSG_NEW_WINDOW_REQUEST: {
-        DhanyaNewWindowRequest q;
-        dhanya_read_struct(&r, &q, sizeof q);
+      case DHYANA_MSG_NEW_WINDOW_REQUEST: {
+        DhyanaNewWindowRequest q;
+        dhyana_read_struct(&r, &q, sizeof q);
         NewWindow nw{h.viewId, q.requestId, Str(r), Str(r), q.userGesture != 0};
         Say("view %u new window request %u: %s (%s, gesture %d)", h.viewId,
             q.requestId, nw.url.c_str(), nw.disposition.c_str(), nw.gesture);
         mNewWindows.push_back(nw);
         break;
       }
-      case DHANYA_MSG_RENDERER_GONE: {
-        DhanyaRendererGone g;
-        dhanya_read_struct(&r, &g, sizeof g);
+      case DHYANA_MSG_RENDERER_GONE: {
+        DhyanaRendererGone g;
+        dhyana_read_struct(&r, &g, sizeof g);
         v.rendererGone = int(g.status);
         Say("view %u renderer gone: status %u code %d", h.viewId, g.status,
             g.errorCode);
         break;
       }
-      case DHANYA_MSG_FRAME_SHM_SETUP: {
-        DhanyaFrameShmSetup s;
-        dhanya_read_struct(&r, &s, sizeof s);
-        if (s.layer > DHANYA_LAYER_ARTWORK || fdv.size() != 1) {
+      case DHYANA_MSG_FRAME_SHM_SETUP: {
+        DhyanaFrameShmSetup s;
+        dhyana_read_struct(&r, &s, sizeof s);
+        if (s.layer > DHYANA_LAYER_ARTWORK || fdv.size() != 1) {
           Check(false, "FrameShmSetup carries one fd (got %zu)", fdv.size());
           break;
         }
@@ -943,10 +943,10 @@ class Client {
             s.generation, s.width, s.height);
         break;
       }
-      case DHANYA_MSG_FRAME_SHM: {
-        DhanyaFrameShm f;
-        dhanya_read_struct(&r, &f, sizeof f);
-        if (f.layer > DHANYA_LAYER_ARTWORK) break;
+      case DHYANA_MSG_FRAME_SHM: {
+        DhyanaFrameShm f;
+        dhyana_read_struct(&r, &f, sizeof f);
+        if (f.layer > DHYANA_LAYER_ARTWORK) break;
         ShmMap& m = v.shm[f.layer];
         if (f.generation != m.generation || !m.map || f.half > 1) {
           Check(false, "FrameShm matches its setup (gen %u vs %u)", f.generation,
@@ -968,9 +968,9 @@ class Client {
         }
         break;
       }
-      case DHANYA_MSG_FRAME_DMABUF_SETUP: {
-        DhanyaFrameDmabufSetup s;
-        dhanya_read_struct(&r, &s, sizeof s);
+      case DHYANA_MSG_FRAME_DMABUF_SETUP: {
+        DhyanaFrameDmabufSetup s;
+        dhyana_read_struct(&r, &s, sizeof s);
         if (s.layer <= 1) {
           ++v.dmabufSetups[s.layer];
           v.dmabufGen[s.layer] = s.generation;
@@ -1004,9 +1004,9 @@ class Client {
               s.planes[0].stride);
         break;
       }
-      case DHANYA_MSG_FRAME_DMABUF: {
-        DhanyaFrameDmabuf f;
-        dhanya_read_struct(&r, &f, sizeof f);
+      case DHYANA_MSG_FRAME_DMABUF: {
+        DhyanaFrameDmabuf f;
+        dhyana_read_struct(&r, &f, sizeof f);
         if (f.layer > 1) break;
         ++v.frames[f.layer];
         if (fdv.size() == 1) {
@@ -1023,16 +1023,16 @@ class Client {
           // Read the slot back. Only a linear buffer is a plain image; a
           // tiled one still proves the GPU copy wrote something.
           DmabufSlot& sl = v.slots[f.slot];
-          DmaBufSync sync{DHANYA_DMA_BUF_SYNC_START | DHANYA_DMA_BUF_SYNC_READ};
-          ioctl(sl.fd, DHANYA_DMA_BUF_IOCTL_SYNC, &sync);
+          DmaBufSync sync{DHYANA_DMA_BUF_SYNC_START | DHYANA_DMA_BUF_SYNC_READ};
+          ioctl(sl.fd, DHYANA_DMA_BUF_IOCTL_SYNC, &sync);
           const uint8_t* base = static_cast<const uint8_t*>(sl.map) + sl.offset;
           v.lastFrame.resize(size_t(sl.w) * sl.h * 4);
           for (int y = 0; y < sl.h; ++y) {
             memcpy(&v.lastFrame[size_t(y) * sl.w * 4], base + size_t(y) * sl.stride,
                    size_t(sl.w) * 4);
           }
-          sync.flags = DHANYA_DMA_BUF_SYNC_END | DHANYA_DMA_BUF_SYNC_READ;
-          ioctl(sl.fd, DHANYA_DMA_BUF_IOCTL_SYNC, &sync);
+          sync.flags = DHYANA_DMA_BUF_SYNC_END | DHYANA_DMA_BUF_SYNC_READ;
+          ioctl(sl.fd, DHYANA_DMA_BUF_IOCTL_SYNC, &sync);
           v.lastW = sl.w;
           v.lastH = sl.h;
           ++v.dmabufReadbacks;
@@ -1045,23 +1045,23 @@ class Client {
         }
         break;
       }
-      case DHANYA_MSG_POPUP_SHOW:
+      case DHYANA_MSG_POPUP_SHOW:
         v.popupShown = true;
         ++v.popupShows;
         Say("view %u popup shown", h.viewId);
         break;
-      case DHANYA_MSG_POPUP_HIDE:
+      case DHYANA_MSG_POPUP_HIDE:
         v.popupShown = false;
         Say("view %u popup hidden", h.viewId);
         break;
-      case DHANYA_MSG_POPUP_RECT: {
-        DhanyaRectF rc;
-        dhanya_read_struct(&r, &rc, sizeof rc);
+      case DHYANA_MSG_POPUP_RECT: {
+        DhyanaRectF rc;
+        dhyana_read_struct(&r, &rc, sizeof rc);
         Say("view %u popup rect %.0f,%.0f %.0fx%.0f", h.viewId, rc.x, rc.y,
             rc.width, rc.height);
         break;
       }
-      case DHANYA_MSG_IME_RANGE:
+      case DHYANA_MSG_IME_RANGE:
         ++v.imeRanges;
         break;
         break;
@@ -1484,7 +1484,7 @@ setInterval(() => {
 
 // Made-up credentials only.
 void TestAutofill(Client& c, const PageServer& aPages) {
-  if (!(c.mCaps & DHANYA_CAP_AUTOFILL)) {
+  if (!(c.mCaps & DHYANA_CAP_AUTOFILL)) {
     Say("host has no autofill (CEF without the isolated world patch); skipped");
     return;
   }
@@ -1492,22 +1492,22 @@ void TestAutofill(Client& c, const PageServer& aPages) {
     const uint32_t V = isPrivate ? 41 : 40;
     const char* name = isPrivate ? "private" : "normal";
     c.CreateView(V, aPages.Url("/login.html"), 600, 400, 1.0, isPrivate ? 9 : 0,
-                 isPrivate ? DHANYA_CONTEXT_PRIVATE : 0, false);
+                 isPrivate ? DHYANA_CONTEXT_PRIVATE : 0, false);
     bool got = c.WaitFor(
-        [&] { return c.LastAutofill(V, DHANYA_AUTOFILL_FORMS) != nullptr; }, 20, "forms");
+        [&] { return c.LastAutofill(V, DHYANA_AUTOFILL_FORMS) != nullptr; }, 20, "forms");
     Check(got, "autofill (%s): the form is reported", name);
     if (!got) return;
     c.WaitFor([&] { return c.View(V).title == "u= p= extra=0"; }, 10, "login page");
     Check(c.View(V).title == "u= p= extra=0",
           "autofill (%s): the page sees no trace of the script (\"%s\")", name,
           c.View(V).title.c_str());
-    AutofillEvent forms = *c.LastAutofill(V, DHANYA_AUTOFILL_FORMS);
+    AutofillEvent forms = *c.LastAutofill(V, DHYANA_AUTOFILL_FORMS);
     std::string origin = aPages.Url("");
     Check(forms.origin == origin && forms.ancestors.empty(),
           "autofill (%s): origin %s, no ancestors", name, forms.origin.c_str());
     c.AutofillCommand(V, forms, R"({"op":"capture","on":true})");
 
-    c.SendStruct(DHANYA_MSG_SET_FOCUS, V, DhanyaBool{1});
+    c.SendStruct(DHYANA_MSG_SET_FOCUS, V, DhyanaBool{1});
     c.Drain(0.5);
     c.Click(V, 50, 25);
     c.Drain(0.3);
@@ -1517,7 +1517,7 @@ void TestAutofill(Client& c, const PageServer& aPages) {
     c.Type(V, "zq9");
     c.WaitFor([&] { return Contains(c.View(V).title, "u=bob p=zq9"); }, 10, "typing");
     c.Drain(0.5);
-    const AutofillEvent* focus = c.LastAutofill(V, DHANYA_AUTOFILL_FOCUS);
+    const AutofillEvent* focus = c.LastAutofill(V, DHYANA_AUTOFILL_FOCUS);
     Check(focus && focus->e.y == 60 && focus->e.height >= 30,
           "autofill (%s): focus carries the field's rect", name);
     bool leaked = false;
@@ -1545,14 +1545,14 @@ void TestAutofill(Client& c, const PageServer& aPages) {
     c.Press(V, "Enter", 13);
     c.WaitFor([&] { return c.View(V).title == "submitted"; }, 10, "submit");
     c.Drain(0.5);
-    const AutofillEvent* submit = c.LastAutofill(V, DHANYA_AUTOFILL_SUBMIT);
+    const AutofillEvent* submit = c.LastAutofill(V, DHYANA_AUTOFILL_SUBMIT);
     if (isPrivate) {
       Check(!submit, "autofill (private): submitted values never reach Gecko");
     } else {
       Check(submit && Contains(submit->json, "made-up"),
             "autofill: submitted values are reported");
     }
-    c.Send(DHANYA_MSG_CLOSE_VIEW, V);
+    c.Send(DHYANA_MSG_CLOSE_VIEW, V);
   }
 }
 
@@ -1563,7 +1563,7 @@ void TestAccessibility(Client& c, PageServer& pages, uint32_t V, bool useShared)
   c.CreateView(X, pages.Url("/a11y.html"), 600, 400, dpr, 0, 0, useShared);
   c.WaitFor([&] { return c.View(X).title == "a11y-ready" && !c.View(X).loading; }, 20,
             "a11y page");
-  Check(c.mCaps & DHANYA_CAP_ACCESSIBILITY, "the host advertises accessibility");
+  Check(c.mCaps & DHYANA_CAP_ACCESSIBILITY, "the host advertises accessibility");
   c.Drain(1.0);
   Check(c.View(X).axUpdates == 0 && c.View(V).axUpdates == 0,
         "no accessibility updates before A11Y_ENABLE");
@@ -1573,14 +1573,14 @@ void TestAccessibility(Client& c, PageServer& pages, uint32_t V, bool useShared)
     }
     return std::pair<uint32_t, int32_t>{0, 0};
   };
-  c.SendStruct(DHANYA_MSG_A11Y_ENABLE, X, DhanyaBool{1});
-  CHECK_AFTER(c.WaitFor([&] { return find("Field", DHANYA_AX_ROLE_TEXT_FIELD).second; }, 15,
+  c.SendStruct(DHYANA_MSG_A11Y_ENABLE, X, DhyanaBool{1});
+  CHECK_AFTER(c.WaitFor([&] { return find("Field", DHYANA_AX_ROLE_TEXT_FIELD).second; }, 15,
                         "a11y tree"),
               "A11Y_ENABLE brings the tree (%zu nodes)", c.View(X).ax.size());
-  auto heading = find("Hello heading", DHANYA_AX_ROLE_HEADING);
-  auto button = find("Press me", DHANYA_AX_ROLE_BUTTON);
-  auto field = find("Field", DHANYA_AX_ROLE_TEXT_FIELD);
-  auto far = find("Far away", DHANYA_AX_ROLE_STATIC_TEXT);
+  auto heading = find("Hello heading", DHYANA_AX_ROLE_HEADING);
+  auto button = find("Press me", DHYANA_AX_ROLE_BUTTON);
+  auto field = find("Field", DHYANA_AX_ROLE_TEXT_FIELD);
+  auto far = find("Far away", DHYANA_AX_ROLE_STATIC_TEXT);
   Check(heading.second > 0 && button.second > 0 && far.second > 0,
         "heading, button and text are in it");
   AxTestNode h = c.View(X).ax[heading];
@@ -1591,46 +1591,46 @@ void TestAccessibility(Client& c, PageServer& pages, uint32_t V, bool useShared)
 
   auto act = [&](uint32_t aAction, std::pair<uint32_t, int32_t> aNode, int32_t aStart,
                  int32_t aEnd, const char* aText) {
-    DhanyaA11yAction a{aAction, aNode.first, aNode.second, aStart, aNode.second, aEnd};
-    c.Send(DHANYA_MSG_A11Y_ACTION, X, [&](DhanyaWriter& w) {
-      dhanya_write_struct(&w, &a);
-      dhanya_write_cstr(&w, aText);
-      dhanya_write_cstr(&w, aText);
+    DhyanaA11yAction a{aAction, aNode.first, aNode.second, aStart, aNode.second, aEnd};
+    c.Send(DHYANA_MSG_A11Y_ACTION, X, [&](DhyanaWriter& w) {
+      dhyana_write_struct(&w, &a);
+      dhyana_write_cstr(&w, aText);
+      dhyana_write_cstr(&w, aText);
     });
   };
   auto title = [&](const char* aTitle) {
     return c.WaitFor([&] { return c.View(X).title == aTitle; }, 10, aTitle);
   };
-  c.SendStruct(DHANYA_MSG_SET_FOCUS, X, DhanyaBool{1});
-  act(DHANYA_A11Y_DEFAULT_ACTION, button, 0, 0, "");
+  c.SendStruct(DHYANA_MSG_SET_FOCUS, X, DhyanaBool{1});
+  act(DHYANA_A11Y_DEFAULT_ACTION, button, 0, 0, "");
   CHECK_AFTER(title("pressed"), "the default action clicks the button");
-  act(DHANYA_A11Y_SET_VALUE, field, 0, 0, "new value");
+  act(DHYANA_A11Y_SET_VALUE, field, 0, 0, "new value");
   CHECK_AFTER(title("input:new value"), "set value (title \"%s\")", c.View(X).title.c_str());
-  act(DHANYA_A11Y_FOCUS, field, 0, 0, "");
+  act(DHYANA_A11Y_FOCUS, field, 0, 0, "");
   CHECK_AFTER(c.WaitFor([&] { return c.View(X).axFocus == field.second; }, 10, "a11y focus"),
               "focus reaches the tree");
-  act(DHANYA_A11Y_SET_SELECTION, field, 1, 3, "new value");
+  act(DHYANA_A11Y_SET_SELECTION, field, 1, 3, "new value");
   CHECK_AFTER(title("selected:1-3"), "set selection (title \"%s\")",
               c.View(X).title.c_str());
-  act(DHANYA_A11Y_SCROLL_INTO_VIEW, far, 0, 0, "");
+  act(DHYANA_A11Y_SCROLL_INTO_VIEW, far, 0, 0, "");
   CHECK_AFTER(title("a11y-scrolled"), "scroll into view");
-  act(DHANYA_A11Y_DEFAULT_ACTION, {far.first, 999999}, 0, 0, "");  // no such node
-  act(DHANYA_A11Y_DEFAULT_ACTION, button, 0, 0, "");
+  act(DHYANA_A11Y_DEFAULT_ACTION, {far.first, 999999}, 0, 0, "");  // no such node
+  act(DHYANA_A11Y_DEFAULT_ACTION, button, 0, 0, "");
   CHECK_AFTER(title("pressed"), "an unknown node is skipped, the next action runs");
 
-  c.SendStruct(DHANYA_MSG_A11Y_ENABLE, X, DhanyaBool{0});
+  c.SendStruct(DHYANA_MSG_A11Y_ENABLE, X, DhyanaBool{0});
   c.Drain(1.0);
   int before = c.View(X).axUpdates;
-  c.SendStr(DHANYA_MSG_LOAD_URI, X, pages.Url("/menu.html"));
+  c.SendStr(DHYANA_MSG_LOAD_URI, X, pages.Url("/menu.html"));
   title("menu-ready");
   c.Drain(1.0);
   Check(c.View(X).axUpdates == before, "silent again when turned off");
-  c.SendStruct(DHANYA_MSG_A11Y_ENABLE, X, DhanyaBool{1});
-  CHECK_AFTER(c.WaitFor([&] { return find("menu link", DHANYA_AX_ROLE_LINK).second; }, 15,
+  c.SendStruct(DHYANA_MSG_A11Y_ENABLE, X, DhyanaBool{1});
+  CHECK_AFTER(c.WaitFor([&] { return find("menu link", DHYANA_AX_ROLE_LINK).second; }, 15,
                         "tree again"),
               "and the whole tree comes again when turned on");
   Check(!c.View(X).axBroken, "every stream was well-formed");
-  c.Send(DHANYA_MSG_CLOSE_VIEW, X);
+  c.Send(DHYANA_MSG_CLOSE_VIEW, X);
   c.Drain(0.3);
 }
 
@@ -1715,13 +1715,13 @@ const char kThirdPartyPage[] = R"(<!doctype html><title>loading</title><body><sc
 </script>)";
 
 void TestVerdicts() {
-  Check(dhanya::HostOfURL("https://u:p@a.test:8443/x?y@z:1") == "a.test" &&
-            dhanya::HostOfURL("ws://[::1]:9/") == "[::1]" &&
-            dhanya::HostOfURL("https://a.test") == "a.test" &&
-            dhanya::HostOfURL("http://a.test?@b.test/") == "a.test" &&
-            dhanya::HostOfURL("null").empty(),
+  Check(dhyana::HostOfURL("https://u:p@a.test:8443/x?y@z:1") == "a.test" &&
+            dhyana::HostOfURL("ws://[::1]:9/") == "[::1]" &&
+            dhyana::HostOfURL("https://a.test") == "a.test" &&
+            dhyana::HostOfURL("http://a.test?@b.test/") == "a.test" &&
+            dhyana::HostOfURL("null").empty(),
         "trackers: the host of a URL");
-  dhanya::TrackerVerdicts v;
+  dhyana::TrackerVerdicts v;
   std::string log;
   auto then = [&](bool aAllow) { log += aAllow ? '+' : '-'; };
   uint32_t a = v.Check(false, "a", then);
@@ -1782,18 +1782,18 @@ void TestTrackers(const std::string& aHost, const std::string& aRoot,
     return;
   }
   auto start = [&](Client& c, const std::string& aRootDir, const std::string& aPolicy) {
-    DhanyaHello hello{DHANYA_HOST_PROTOCOL_VERSION, uint32_t(getpid())};
+    DhyanaHello hello{DHYANA_HOST_PROTOCOL_VERSION, uint32_t(getpid())};
     if (!Check(c.Spawn(aHost, aRootDir, aOzone), "trackers: spawn host")) return false;
-    c.Send(DHANYA_MSG_HELLO, 0, [&](DhanyaWriter& w) {
-      dhanya_write_struct(&w, &hello);
-      dhanya_write_cstr(&w, "trackers-test");
-      dhanya_write_u32(&w, DHANYA_GECKO_SENDS_POLICY);
+    c.Send(DHYANA_MSG_HELLO, 0, [&](DhyanaWriter& w) {
+      dhyana_write_struct(&w, &hello);
+      dhyana_write_cstr(&w, "trackers-test");
+      dhyana_write_u32(&w, DHYANA_GECKO_SENDS_POLICY);
     });
-    c.SendPrivacy(DHANYA_MSG_PRIVACY_POLICY, 0, 0, aPolicy);
+    c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0, aPolicy);
     return c.WaitFor([&] { return c.mHello; }, 30, "HelloReply (trackers)");
   };
   auto stop = [&](Client& c) {
-    c.Send(DHANYA_MSG_SHUTDOWN, 0);
+    c.Send(DHYANA_MSG_SHUTDOWN, 0);
     double took = 0;
     if (WaitExit(c.Pid(), 8, &took) < 0) kill(c.Pid(), SIGKILL);
     c.CloseSocket();
@@ -1803,10 +1803,10 @@ void TestTrackers(const std::string& aHost, const std::string& aRoot,
                   double aTimeout = 30) {
     c.View(aView).title.clear();
     if (c.View(aView).created) {
-      c.SendStr(DHANYA_MSG_LOAD_URI, aView, aUrl);
+      c.SendStr(DHYANA_MSG_LOAD_URI, aView, aUrl);
     } else {
       c.CreateView(aView, aUrl, 400, 300, 1.0, aView == 2 ? 3 : 0,
-                   aView == 3 ? DHANYA_CONTEXT_PRIVATE : 0, false);
+                   aView == 3 ? DHYANA_CONTEXT_PRIVATE : 0, false);
     }
     return c.WaitFor([&] { return c.View(aView).title == aTitle; }, aTimeout, aTitle);
   };
@@ -1823,7 +1823,7 @@ void TestTrackers(const std::string& aHost, const std::string& aRoot,
     Check(load(c, aView, pages.Url("third", "/c/set"), "set"), "%s, view %u: a site sets a cookie",
           aWhat, aView);
     for (bool blocked : {true, false}) {
-      c.SendPrivacy(DHANYA_MSG_PRIVACY_POLICY, 0, 0,
+      c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0,
                     base + aPolicy +
                         (blocked ? "cookies=1" : "cookies=0\ncookies.private=0"));
       c.Drain(0.5);
@@ -1883,7 +1883,7 @@ void TestTrackers(const std::string& aHost, const std::string& aRoot,
   for (size_t i = 0; i < c.mTrackerChecks.size(); ++i) {
     bool image = Contains(c.mTrackerChecks[i], "/t/image");
     if (image) {
-      Check(c.mTrackerValues[i] == DHANYA_TRACKER_IMAGE_OR_MEDIA,
+      Check(c.mTrackerValues[i] == DHYANA_TRACKER_IMAGE_OR_MEDIA,
             "trackers: an image is said to be one (%#x)", c.mTrackerValues[i]);
     }
     if (Contains(c.mTrackerChecks[i], "/t/fetch")) {
@@ -1898,7 +1898,7 @@ void TestTrackers(const std::string& aHost, const std::string& aRoot,
   load(c, 1, pages.Url("top", "/trackers.html"), "done", 60);
   Check(c.TrackerChecks("/t/clean") == before && pages.Requests("/t/clean").size() == 2,
         "trackers: a second load doesn't ask again");
-  c.SendPrivacy(DHANYA_MSG_PRIVACY_POLICY, 0, 0, policy);
+  c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0, policy);
   load(c, 1, pages.Url("top", "/trackers.html"), "done", 60);
   Check(c.TrackerChecks("/t/clean") == before + 1, "trackers: it does after a policy");
 
@@ -1908,12 +1908,12 @@ void TestTrackers(const std::string& aHost, const std::string& aRoot,
   Check(c.TrackerChecks("/c/fetch") > 0, "trackers: those requests were held");
 
   // CEF continues a request whose callback is dropped, so nothing may drop one.
-  c.SendPrivacy(DHANYA_MSG_PRIVACY_POLICY, 0, 0, policy);
+  c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0, policy);
   c.mAnswerTrackers = false;
   size_t asked = c.TrackerChecks("/t/script");
   c.CreateView(4, pages.Url("top", "/trackers.html"), 400, 300, 1.0, 0, 0, false);
   c.WaitFor([&] { return c.TrackerChecks("/t/script") > asked; }, 10, "a held script");
-  c.Send(DHANYA_MSG_CLOSE_VIEW, 4);
+  c.Send(DHYANA_MSG_CLOSE_VIEW, 4);
   c.Drain(1);
   Check(pages.Requests("/t/script").empty(), "trackers: closing a view lets nothing go");
 
@@ -1925,7 +1925,7 @@ void TestTrackers(const std::string& aHost, const std::string& aRoot,
   double took = Now() - t0;
   Check(took > 9 && took < 35 && pages.Requests("/c/fetch").size() == loaded,
         "trackers: without an answer the request fails (after %.1f s)", took);
-  c.SendStr(DHANYA_MSG_LOAD_URI, 1, pages.Url("top", "/trackers.html"));
+  c.SendStr(DHYANA_MSG_LOAD_URI, 1, pages.Url("top", "/trackers.html"));
   c.Drain(0.5);
   stop(c);
   Check(pages.Requests("/t/script").empty() && pages.Requests("/t/fetch").empty(),
@@ -1952,13 +1952,13 @@ int main(int argc, char* argv[]) {
     else if (!strcmp(argv[i], "--verbose")) gVerbose = true;
   }
   if (host.empty()) {
-    fprintf(stderr, "usage: %s --host=<dhanya-cef-host> [--out=dir] [--shared] [--fences] "
+    fprintf(stderr, "usage: %s --host=<dhyana-cef-host> [--out=dir] [--shared] [--fences] "
                     "[--offline] [--accessibility] [--trackers] [--verbose]\n", argv[0]);
     return 2;
   }
   signal(SIGPIPE, SIG_IGN);
   mkdir(gOut.c_str(), 0755);
-  char rootTmpl[] = "/tmp/dhanya-cef-host-test-XXXXXX";
+  char rootTmpl[] = "/tmp/dhyana-cef-host-test-XXXXXX";
   std::string root = mkdtemp(rootTmpl);
   root += "/engines/blink";
   const char* display = getenv("DISPLAY");
@@ -2009,11 +2009,11 @@ int main(int argc, char* argv[]) {
   if (!Check(c.Spawn(host, root, ozone), "spawn host")) return 1;
 
   // 1. Hello
-  DhanyaHello hello{DHANYA_HOST_PROTOCOL_VERSION, uint32_t(getpid())};
-  c.Send(DHANYA_MSG_HELLO, 0, [&](DhanyaWriter& w) {
-    dhanya_write_struct(&w, &hello);
-    dhanya_write_cstr(&w, "dhanya-cef-host-test");
-    dhanya_write_u32(&w, DHANYA_GECKO_PIP | (fences ? DHANYA_GECKO_FRAME_FENCES : 0u));
+  DhyanaHello hello{DHYANA_HOST_PROTOCOL_VERSION, uint32_t(getpid())};
+  c.Send(DHYANA_MSG_HELLO, 0, [&](DhyanaWriter& w) {
+    dhyana_write_struct(&w, &hello);
+    dhyana_write_cstr(&w, "dhyana-cef-host-test");
+    dhyana_write_u32(&w, DHYANA_GECKO_PIP | (fences ? DHYANA_GECKO_FRAME_FENCES : 0u));
   });
   CHECK_AFTER(c.WaitFor([&] { return c.mHello; }, 30, "HelloReply"),
         "HelloReply after %.0f ms", (Now() - t0) * 1000);
@@ -2032,14 +2032,14 @@ int main(int argc, char* argv[]) {
     for (auto& k : kCodecs) {
       bool plays = Contains(got, (std::string(k.file) + "=video").c_str()) ||
                    Contains(got, (std::string(k.file) + "=audio").c_str());
-      if (k.patchedOnly && !plays && !(c.mCaps & DHANYA_CAP_DEVTOOLS)) {
+      if (k.patchedOnly && !plays && !(c.mCaps & DHYANA_CAP_DEVTOOLS)) {
         Say("%s doesn't play in stock CEF", k.what);
       } else {
         Check(plays, "%s plays (%s)", k.what, k.file);
       }
     }
     Say("%s", got.c_str());
-    c.Send(DHANYA_MSG_CLOSE_VIEW, K);
+    c.Send(DHYANA_MSG_CLOSE_VIEW, K);
   };
   if (codecsOnly) {
     checkCodecs();
@@ -2059,7 +2059,7 @@ int main(int argc, char* argv[]) {
   const uint32_t V = 1;
   if (onlyAx) {
     TestAccessibility(c, pages, V, useShared);
-    c.Send(DHANYA_MSG_SHUTDOWN, 0);
+    c.Send(DHYANA_MSG_SHUTDOWN, 0);
     double took = 0;
     int code = WaitExit(c.Pid(), 15, &took);
     Check(code == 0, "host exits after Shutdown (%d, %.1f s)", code, took);
@@ -2089,14 +2089,14 @@ int main(int argc, char* argv[]) {
           "Chromium uses our spelling dictionary (%s)", opened.c_str());
   }
   if (useShared) {
-    Check(c.View(V).dmabufSetups[0] == int(DHANYA_DMABUF_RING),
+    Check(c.View(V).dmabufSetups[0] == int(DHYANA_DMABUF_RING),
           "dmabuf ring of %d slots, %dx%d", c.View(V).dmabufSetups[0],
           c.View(V).dmabufW, c.View(V).dmabufH);
     Check(c.View(V).dmabufReadbacks > 0, "dmabuf slots map and read back (%d)",
           c.View(V).dmabufReadbacks);
     if (fences) {
       Check(c.View(V).fences > 0 && c.View(V).framesWithoutFence == 0,
-            "with DHANYA_GECKO_FRAME_FENCES every FrameDmabuf has a fence (%d, %d without)",
+            "with DHYANA_GECKO_FRAME_FENCES every FrameDmabuf has a fence (%d, %d without)",
             c.View(V).fences, c.View(V).framesWithoutFence);
       Check(c.View(V).fencesSignaled == c.View(V).fences, "fences signal (%d of %d)",
             c.View(V).fencesSignaled, c.View(V).fences);
@@ -2119,7 +2119,7 @@ int main(int argc, char* argv[]) {
 
   // 4. A heavier page.
   if (!offline) {
-    c.SendStr(DHANYA_MSG_LOAD_URI, V, "https://en.wikipedia.org/wiki/Chromium_(web_browser)");
+    c.SendStr(DHYANA_MSG_LOAD_URI, V, "https://en.wikipedia.org/wiki/Chromium_(web_browser)");
     loaded = c.WaitFor(
         [&] { return Contains(c.View(V).title, "Chromium") && !c.View(V).loading; },
         90, "wikipedia to load");
@@ -2132,7 +2132,7 @@ int main(int argc, char* argv[]) {
     Check(!c.View(V).favicons.empty(), "favicon urls (%zu)", c.View(V).favicons.size());
 
     // 5. Back.
-    c.Send(DHANYA_MSG_GO_BACK, V);
+    c.Send(DHYANA_MSG_GO_BACK, V);
     CHECK_AFTER(c.WaitFor(
               [&] {
                 return Contains(c.View(V).url, "example.com") &&
@@ -2146,7 +2146,7 @@ int main(int argc, char* argv[]) {
   // 6. Resize with a device pixel ratio.
   if (!useShared) {
     int setups = c.View(V).shmSetups[0];
-    c.SendStruct(DHANYA_MSG_SET_SIZE, V, DhanyaSetSize{800, 600, 2.0});
+    c.SendStruct(DHYANA_MSG_SET_SIZE, V, DhyanaSetSize{800, 600, 2.0});
     CHECK_AFTER(c.WaitFor(
               [&] {
                 return c.View(V).shmSetups[0] > setups && c.View(V).shm[0].w == 1600 &&
@@ -2157,18 +2157,18 @@ int main(int argc, char* argv[]) {
           c.View(V).shm[0].h);
     c.Drain(0.5);
     DumpFrame(c, V, "example-2x.png");
-    c.SendStruct(DHANYA_MSG_SET_SIZE, V, DhanyaSetSize{1024, 768, 1.0});
+    c.SendStruct(DHYANA_MSG_SET_SIZE, V, DhyanaSetSize{1024, 768, 1.0});
     c.WaitFor([&] { return c.View(V).shm[0].w == 1024; }, 15, "1024x768 again");
   }
 
   // 7. Input: click a link, type into a field, IME, a <select> popup, wheel.
-  c.SendStr(DHANYA_MSG_LOAD_URI, V, pages.Url("/input.html"));
+  c.SendStr(DHYANA_MSG_LOAD_URI, V, pages.Url("/input.html"));
   CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "input-ready" && !c.View(V).loading; },
                   30, "input page"),
         "input page loaded");
-  c.SendStruct(DHANYA_MSG_SET_FOCUS, V, DhanyaBool{1});
+  c.SendStruct(DHYANA_MSG_SET_FOCUS, V, DhyanaBool{1});
   c.Drain(0.5);
-  c.Mouse(V, DHANYA_MOUSE_MOVE, 100, 100, DHANYA_BUTTON_NONE, 0);
+  c.Mouse(V, DHYANA_MOUSE_MOVE, 100, 100, DHYANA_BUTTON_NONE, 0);
   c.WaitFor([&] { return c.View(V).cursor == "pointer"; }, 5, "pointer cursor");
   Check(c.View(V).cursor == "pointer", "cursor over the link: %s", c.View(V).cursor.c_str());
   c.Click(V, 100, 100);
@@ -2189,13 +2189,13 @@ int main(int argc, char* argv[]) {
   c.Type(V, "i");
   c.WaitFor([&] { return c.View(V).title == "typed:hi"; }, 10, "typed:hi again");
   // IME: compose, then commit.
-  c.Send(DHANYA_MSG_IME_SET_COMPOSITION, V, [&](DhanyaWriter& w) {
-    DhanyaImeSetComposition sc{1};
-    dhanya_write_struct(&w, &sc);
-    dhanya_write_cstr(&w, "\xe3\x81\x82");  // あ
+  c.Send(DHYANA_MSG_IME_SET_COMPOSITION, V, [&](DhyanaWriter& w) {
+    DhyanaImeSetComposition sc{1};
+    dhyana_write_struct(&w, &sc);
+    dhyana_write_cstr(&w, "\xe3\x81\x82");  // あ
   });
   c.Drain(0.3);
-  c.SendStr(DHANYA_MSG_IME_COMMIT, V, "\xe3\x81\x82");
+  c.SendStr(DHYANA_MSG_IME_COMMIT, V, "\xe3\x81\x82");
   CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "typed:hi\xe3\x81\x82"; }, 10,
                   "IME commit"),
         "IME composition + commit (title \"%s\")", c.View(V).title.c_str());
@@ -2219,8 +2219,8 @@ int main(int argc, char* argv[]) {
   CHECK_AFTER(c.WaitFor([&] { return !c.View(V).popupShown; }, 10, "popup hide"),
         "Escape closes the popup");
 
-  DhanyaWheel wheel{500, 600, 0, 3, DHANYA_WHEEL_DELTA_LINE, 0};
-  c.SendStruct(DHANYA_MSG_WHEEL, V, wheel);
+  DhyanaWheel wheel{500, 600, 0, 3, DHYANA_WHEEL_DELTA_LINE, 0};
+  c.SendStruct(DHYANA_MSG_WHEEL, V, wheel);
   CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "scrolled"; }, 10, "scroll"),
         "wheel scrolls the page");
 
@@ -2229,7 +2229,7 @@ int main(int argc, char* argv[]) {
 
   // 7b. Context menus: link, selection, <input>; select-all, copy, paste.
   {
-    c.SendStr(DHANYA_MSG_LOAD_URI, V, pages.Url("/menu.html"));
+    c.SendStr(DHYANA_MSG_LOAD_URI, V, pages.Url("/menu.html"));
     CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "menu-ready" && !c.View(V).loading; },
                           30, "menu page"),
                 "menu page loaded");
@@ -2240,32 +2240,32 @@ int main(int argc, char* argv[]) {
     const ContextMenu* m = c.OpenMenu(V, 40, 35);
     if (Check(m != nullptr, "right-click on a link sends ContextMenu")) {
       ContextMenu cm = *m;
-      Check((cm.m.typeFlags & DHANYA_CM_TYPE_LINK) && (cm.m.typeFlags & DHANYA_CM_TYPE_PAGE) &&
+      Check((cm.m.typeFlags & DHYANA_CM_TYPE_LINK) && (cm.m.typeFlags & DHYANA_CM_TYPE_PAGE) &&
                 Contains(cm.linkUrl, "/target.html"),
             "link menu: type %#x, linkUrl %s", cm.m.typeFlags, cm.linkUrl.c_str());
       Check(Contains(cm.pageUrl, "/menu.html") && Contains(cm.frameUrl, "/menu.html"),
             "link menu: pageUrl %s, frameUrl %s", cm.pageUrl.c_str(), cm.frameUrl.c_str());
       Check(cm.m.x == 40 && cm.m.y == 35, "menu x/y match the mouse (%g,%g)", cm.m.x, cm.m.y);
-      c.MenuCommand(V, cm.m.requestId, DHANYA_CM_CANCEL);
+      c.MenuCommand(V, cm.m.requestId, DHYANA_CM_CANCEL);
       c.Drain(0.3);
     }
 
     // A selection: double-click a word, then right-click it.
-    c.Mouse(V, DHANYA_MOUSE_MOVE, 60, 140, DHANYA_BUTTON_NONE, 0);
-    c.Mouse(V, DHANYA_MOUSE_DOWN, 60, 140, DHANYA_BUTTON_LEFT, 1);
-    c.Mouse(V, DHANYA_MOUSE_UP, 60, 140, DHANYA_BUTTON_LEFT, 1);
-    c.Mouse(V, DHANYA_MOUSE_DOWN, 60, 140, DHANYA_BUTTON_LEFT, 2);
-    c.Mouse(V, DHANYA_MOUSE_UP, 60, 140, DHANYA_BUTTON_LEFT, 2);
+    c.Mouse(V, DHYANA_MOUSE_MOVE, 60, 140, DHYANA_BUTTON_NONE, 0);
+    c.Mouse(V, DHYANA_MOUSE_DOWN, 60, 140, DHYANA_BUTTON_LEFT, 1);
+    c.Mouse(V, DHYANA_MOUSE_UP, 60, 140, DHYANA_BUTTON_LEFT, 1);
+    c.Mouse(V, DHYANA_MOUSE_DOWN, 60, 140, DHYANA_BUTTON_LEFT, 2);
+    c.Mouse(V, DHYANA_MOUSE_UP, 60, 140, DHYANA_BUTTON_LEFT, 2);
     c.Drain(0.3);
     m = c.OpenMenu(V, 60, 140);
     if (Check(m != nullptr, "right-click on a selection sends ContextMenu")) {
       ContextMenu cm = *m;
-      Check((cm.m.typeFlags & DHANYA_CM_TYPE_SELECTION) && cm.selection == "selectme" &&
-                (cm.m.editFlags & DHANYA_CM_EDIT_CAN_COPY) &&
-                !(cm.m.typeFlags & DHANYA_CM_TYPE_LINK),
+      Check((cm.m.typeFlags & DHYANA_CM_TYPE_SELECTION) && cm.selection == "selectme" &&
+                (cm.m.editFlags & DHYANA_CM_EDIT_CAN_COPY) &&
+                !(cm.m.typeFlags & DHYANA_CM_TYPE_LINK),
             "selection menu: type %#x, edit %#x, selection \"%s\"", cm.m.typeFlags,
             cm.m.editFlags, cm.selection.c_str());
-      c.MenuCommand(V, cm.m.requestId, DHANYA_CM_CANCEL);
+      c.MenuCommand(V, cm.m.requestId, DHYANA_CM_CANCEL);
       c.Drain(0.3);
     }
 
@@ -2275,20 +2275,20 @@ int main(int argc, char* argv[]) {
     m = c.OpenMenu(V, 200, 245);
     if (Check(m != nullptr, "right-click on an <input> sends ContextMenu")) {
       ContextMenu cm = *m;
-      Check((cm.m.typeFlags & DHANYA_CM_TYPE_EDITABLE) &&
-                (cm.m.editFlags & DHANYA_CM_EDIT_CAN_SELECT_ALL),
+      Check((cm.m.typeFlags & DHYANA_CM_TYPE_EDITABLE) &&
+                (cm.m.editFlags & DHYANA_CM_EDIT_CAN_SELECT_ALL),
             "input menu: type %#x, edit %#x (editable, can select all)", cm.m.typeFlags,
             cm.m.editFlags);
-      c.MenuCommand(V, cm.m.requestId, DHANYA_CM_SELECT_ALL);
+      c.MenuCommand(V, cm.m.requestId, DHYANA_CM_SELECT_ALL);
       c.Drain(0.3);
     }
     m = c.OpenMenu(V, 200, 245);
     if (Check(m != nullptr, "second menu on the <input>")) {
       ContextMenu cm = *m;
-      Check(cm.selection == "copy me" && (cm.m.editFlags & DHANYA_CM_EDIT_CAN_COPY),
+      Check(cm.selection == "copy me" && (cm.m.editFlags & DHYANA_CM_EDIT_CAN_COPY),
             "select-all selected the field (selection \"%s\", edit %#x)",
             cm.selection.c_str(), cm.m.editFlags);
-      c.MenuCommand(V, cm.m.requestId, DHANYA_CM_COPY);
+      c.MenuCommand(V, cm.m.requestId, DHYANA_CM_COPY);
       c.Drain(0.3);
     }
     c.Click(V, 200, 345);
@@ -2296,9 +2296,9 @@ int main(int argc, char* argv[]) {
     m = c.OpenMenu(V, 200, 345);
     if (Check(m != nullptr, "menu on the empty <input>")) {
       ContextMenu cm = *m;
-      Check(cm.m.editFlags & DHANYA_CM_EDIT_CAN_PASTE, "clipboard has the copy (edit %#x)",
+      Check(cm.m.editFlags & DHYANA_CM_EDIT_CAN_PASTE, "clipboard has the copy (edit %#x)",
             cm.m.editFlags);
-      c.MenuCommand(V, cm.m.requestId, DHANYA_CM_PASTE);
+      c.MenuCommand(V, cm.m.requestId, DHYANA_CM_PASTE);
       CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "pasted:copy me"; }, 5, "paste"),
                   "copy + paste through the clipboard (title \"%s\")",
                   c.View(V).title.c_str());
@@ -2311,10 +2311,10 @@ int main(int argc, char* argv[]) {
       m = c.OpenMenu(V, 300, 245);
       if (Check(m != nullptr, "menu on #a for the unfocused case")) {
         uint32_t id = m->m.requestId;
-        c.SendStruct(DHANYA_MSG_SET_FOCUS, V, DhanyaBool{0});
-        c.MenuCommand(V, id, DHANYA_CM_SELECT_ALL);
+        c.SendStruct(DHYANA_MSG_SET_FOCUS, V, DhyanaBool{0});
+        c.MenuCommand(V, id, DHYANA_CM_SELECT_ALL);
         c.Drain(0.3);
-        c.SendStruct(DHANYA_MSG_SET_FOCUS, V, DhanyaBool{1});
+        c.SendStruct(DHYANA_MSG_SET_FOCUS, V, DhyanaBool{1});
         c.Drain(0.2);
       }
       m = c.OpenMenu(V, 300, 245);
@@ -2322,10 +2322,10 @@ int main(int argc, char* argv[]) {
         Check(m->selection == "copy me", "unfocused SELECT_ALL worked (selection \"%s\")",
               m->selection.c_str());
         uint32_t id = m->m.requestId;
-        c.SendStruct(DHANYA_MSG_SET_FOCUS, V, DhanyaBool{0});
-        c.MenuCommand(V, id, DHANYA_CM_COPY);
+        c.SendStruct(DHYANA_MSG_SET_FOCUS, V, DhyanaBool{0});
+        c.MenuCommand(V, id, DHYANA_CM_COPY);
         c.Drain(0.3);
-        c.SendStruct(DHANYA_MSG_SET_FOCUS, V, DhanyaBool{1});
+        c.SendStruct(DHYANA_MSG_SET_FOCUS, V, DhyanaBool{1});
         c.Drain(0.2);
       }
       c.Click(V, 400, 345);  // caret at the end of #b's "copy me"
@@ -2333,10 +2333,10 @@ int main(int argc, char* argv[]) {
       m = c.OpenMenu(V, 400, 345);
       if (Check(m != nullptr, "menu on #b for the unfocused paste")) {
         uint32_t id = m->m.requestId;
-        c.SendStruct(DHANYA_MSG_SET_FOCUS, V, DhanyaBool{0});
-        c.MenuCommand(V, id, DHANYA_CM_PASTE);
+        c.SendStruct(DHYANA_MSG_SET_FOCUS, V, DhyanaBool{0});
+        c.MenuCommand(V, id, DHYANA_CM_PASTE);
         c.Drain(0.3);
-        c.SendStruct(DHANYA_MSG_SET_FOCUS, V, DhanyaBool{1});
+        c.SendStruct(DHYANA_MSG_SET_FOCUS, V, DhyanaBool{1});
         CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "pasted:copy mecopy me"; }, 5,
                               "unfocused paste"),
                     "copy + paste while unfocused (title \"%s\")", c.View(V).title.c_str());
@@ -2346,11 +2346,11 @@ int main(int argc, char* argv[]) {
     // An image: media type and srcUrl.
     m = c.OpenMenu(V, 70, 470);
     if (Check(m != nullptr, "right-click on an <img> sends ContextMenu")) {
-      Check((m->m.typeFlags & DHANYA_CM_TYPE_MEDIA) && m->m.mediaType == DHANYA_CM_MEDIA_IMAGE &&
+      Check((m->m.typeFlags & DHYANA_CM_TYPE_MEDIA) && m->m.mediaType == DHYANA_CM_MEDIA_IMAGE &&
                 m->srcUrl.compare(0, 15, "data:image/png;") == 0,
             "image menu: type %#x, media %u, src %.30s", m->m.typeFlags, m->m.mediaType,
             m->srcUrl.c_str());
-      c.MenuCommand(V, m->m.requestId, DHANYA_CM_CANCEL);
+      c.MenuCommand(V, m->m.requestId, DHYANA_CM_CANCEL);
       c.Drain(0.3);
     }
 
@@ -2358,7 +2358,7 @@ int main(int argc, char* argv[]) {
     m = c.OpenMenu(V, 600, 600);
     if (Check(m != nullptr, "menu for view-source")) {
       c.mNewWindows.clear();
-      c.MenuCommand(V, m->m.requestId, DHANYA_CM_VIEW_SOURCE);
+      c.MenuCommand(V, m->m.requestId, DHYANA_CM_VIEW_SOURCE);
       CHECK_AFTER(c.WaitFor([&] { return !c.mNewWindows.empty(); }, 5, "view-source request"),
                   "VIEW_SOURCE sends NewWindowRequest");
       if (!c.mNewWindows.empty()) {
@@ -2366,7 +2366,7 @@ int main(int argc, char* argv[]) {
         Check(nw.url.compare(0, 12, "view-source:") == 0 && Contains(nw.url, "/menu.html") &&
                   nw.disposition == "new-foreground-tab",
               "  ... for %s (%s)", nw.url.c_str(), nw.disposition.c_str());
-        c.SendStruct(DHANYA_MSG_NEW_WINDOW_REPLY, V, DhanyaNewWindowReply{nw.requestId, 0, 0});
+        c.SendStruct(DHYANA_MSG_NEW_WINDOW_REPLY, V, DhyanaNewWindowReply{nw.requestId, 0, 0});
         c.mNewWindows.clear();
       }
       c.Drain(0.3);
@@ -2382,19 +2382,19 @@ int main(int argc, char* argv[]) {
                   "the ContextMenu key opens a menu");
       if (c.mMenus.size() > before) {
         const ContextMenu& cm = c.mMenus.back();
-        Check(cm.m.typeFlags & DHANYA_CM_TYPE_EDITABLE, "  ... for the focused <input> (type %#x)",
+        Check(cm.m.typeFlags & DHYANA_CM_TYPE_EDITABLE, "  ... for the focused <input> (type %#x)",
               cm.m.typeFlags);
-        c.MenuCommand(V, cm.m.requestId, DHANYA_CM_CANCEL);
+        c.MenuCommand(V, cm.m.requestId, DHYANA_CM_CANCEL);
         c.Drain(0.3);
       }
       before = c.mMenus.size();
-      c.Key(V, DHANYA_KEY_DOWN, "Shift", "ShiftLeft", 16, "", DHANYA_MOD_SHIFT);
-      c.Press(V, "F10", 121, DHANYA_MOD_SHIFT);
-      c.Key(V, DHANYA_KEY_UP, "Shift", "ShiftLeft", 16, "", 0);
+      c.Key(V, DHYANA_KEY_DOWN, "Shift", "ShiftLeft", 16, "", DHYANA_MOD_SHIFT);
+      c.Press(V, "F10", 121, DHYANA_MOD_SHIFT);
+      c.Key(V, DHYANA_KEY_UP, "Shift", "ShiftLeft", 16, "", 0);
       CHECK_AFTER(c.WaitFor([&] { return c.mMenus.size() > before; }, 5, "Shift+F10"),
                   "Shift+F10 opens a menu");
       if (c.mMenus.size() > before) {
-        c.MenuCommand(V, c.mMenus.back().m.requestId, DHANYA_CM_CANCEL);
+        c.MenuCommand(V, c.mMenus.back().m.requestId, DHYANA_CM_CANCEL);
         c.Drain(0.3);
       }
     }
@@ -2403,12 +2403,12 @@ int main(int argc, char* argv[]) {
     m = c.OpenMenu(V, 600, 600);
     if (Check(m != nullptr, "menu on the page background")) {
       uint32_t id = m->m.requestId;
-      Check((m->m.typeFlags & DHANYA_CM_TYPE_PAGE) &&
-                !(m->m.typeFlags & (DHANYA_CM_TYPE_LINK | DHANYA_CM_TYPE_SELECTION |
-                                    DHANYA_CM_TYPE_EDITABLE | DHANYA_CM_TYPE_MEDIA)),
+      Check((m->m.typeFlags & DHYANA_CM_TYPE_PAGE) &&
+                !(m->m.typeFlags & (DHYANA_CM_TYPE_LINK | DHYANA_CM_TYPE_SELECTION |
+                                    DHYANA_CM_TYPE_EDITABLE | DHYANA_CM_TYPE_MEDIA)),
             "page menu: type %#x", m->m.typeFlags);
       c.mMenusClosed.clear();
-      c.SendStr(DHANYA_MSG_LOAD_URI, V, pages.Url("/target.html"));
+      c.SendStr(DHYANA_MSG_LOAD_URI, V, pages.Url("/target.html"));
       CHECK_AFTER(c.WaitFor(
                       [&] {
                         return !c.mMenusClosed.empty() && c.View(V).title == "target" &&
@@ -2419,7 +2419,7 @@ int main(int argc, char* argv[]) {
                   c.mMenusClosed.empty() ? 0 : c.mMenusClosed[0]);
       Check(c.mMenusClosed.size() == 1 && c.mMenusClosed[0] == id,
             "  ... for the open menu %u", id);
-      c.MenuCommand(V, id, DHANYA_CM_BACK);
+      c.MenuCommand(V, id, DHYANA_CM_BACK);
       c.Drain(1.0);
       Check(Contains(c.View(V).url, "/target.html"), "a stale BACK is ignored (url %s)",
             c.View(V).url.c_str());
@@ -2428,7 +2428,7 @@ int main(int argc, char* argv[]) {
       c.WaitFor([&] { return c.View(V).frames[0] > f0; }, 5, "target frame");
       m = c.OpenMenu(V, 300, 300);
       if (Check(m != nullptr, "menu on the target page")) {
-        c.MenuCommand(V, m->m.requestId, DHANYA_CM_BACK);
+        c.MenuCommand(V, m->m.requestId, DHYANA_CM_BACK);
         CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "menu-ready"; }, 10, "back"),
                     "BACK from the menu (title \"%s\")", c.View(V).title.c_str());
       }
@@ -2436,34 +2436,34 @@ int main(int argc, char* argv[]) {
 
     // x/y stay CSS px at 2x.
     if (!useShared) {
-      c.SendStruct(DHANYA_MSG_SET_SIZE, V, DhanyaSetSize{1024, 768, 2.0});
+      c.SendStruct(DHYANA_MSG_SET_SIZE, V, DhyanaSetSize{1024, 768, 2.0});
       c.WaitFor([&] { return c.View(V).shm[0].w == 2048; }, 15, "2048x1536");
       c.Drain(0.3);
       m = c.OpenMenu(V, 40, 35);
       if (Check(m != nullptr, "menu at 2x")) {
-        Check(m->m.x == 40 && m->m.y == 35 && (m->m.typeFlags & DHANYA_CM_TYPE_LINK),
+        Check(m->m.x == 40 && m->m.y == 35 && (m->m.typeFlags & DHYANA_CM_TYPE_LINK),
               "at 2x the menu is at the mouse's CSS px (%g,%g, type %#x)", m->m.x, m->m.y,
               m->m.typeFlags);
         // Hiding the view drops it.
         c.mMenusClosed.clear();
-        c.SendStruct(DHANYA_MSG_SET_ACTIVE, V, DhanyaBool{0});
+        c.SendStruct(DHYANA_MSG_SET_ACTIVE, V, DhyanaBool{0});
         CHECK_AFTER(c.WaitFor([&] { return !c.mMenusClosed.empty(); }, 5, "closed on hide"),
                     "SetActive(false) drops the menu");
-        c.SendStruct(DHANYA_MSG_SET_ACTIVE, V, DhanyaBool{1});
+        c.SendStruct(DHYANA_MSG_SET_ACTIVE, V, DhyanaBool{1});
       }
-      c.SendStruct(DHANYA_MSG_SET_SIZE, V, DhanyaSetSize{1024, 768, 1.0});
+      c.SendStruct(DHYANA_MSG_SET_SIZE, V, DhyanaSetSize{1024, 768, 1.0});
       c.WaitFor([&] { return c.View(V).shm[0].w == 1024; }, 15, "1024x768 again");
     }
   }
 
   // 7c. DevTools: one more windowless view, Gecko's id. Needs a CEF with
-  // CEF_HAS_OSR_DEVTOOLS; the host advertises DHANYA_CAP_DEVTOOLS only then.
-  if (!(c.mCaps & DHANYA_CAP_DEVTOOLS)) {
-    Say("SKIP DevTools: host doesn't advertise DHANYA_CAP_DEVTOOLS (capabilities %#x)",
+  // CEF_HAS_OSR_DEVTOOLS; the host advertises DHYANA_CAP_DEVTOOLS only then.
+  if (!(c.mCaps & DHYANA_CAP_DEVTOOLS)) {
+    Say("SKIP DevTools: host doesn't advertise DHYANA_CAP_DEVTOOLS (capabilities %#x)",
          c.mCaps);
   } else {
     auto showDevTools = [&](uint32_t aInspected, uint32_t aId, double aX, double aY) {
-      DhanyaShowDevTools d{};
+      DhyanaShowDevTools d{};
       d.cssWidth = 900;
       d.cssHeight = 500;
       d.devicePixelRatio = 1.0;
@@ -2472,10 +2472,10 @@ int main(int argc, char* argv[]) {
       d.devtoolsViewId = aId;
       d.wantsShared = useShared;
       d.frameRate = 60;
-      c.SendStruct(DHANYA_MSG_SHOW_DEVTOOLS, aInspected, d);
+      c.SendStruct(DHYANA_MSG_SHOW_DEVTOOLS, aInspected, d);
     };
     const uint32_t D = 40;
-    showDevTools(V, D, DHANYA_DEVTOOLS_NO_POINT, DHANYA_DEVTOOLS_NO_POINT);
+    showDevTools(V, D, DHYANA_DEVTOOLS_NO_POINT, DHYANA_DEVTOOLS_NO_POINT);
     CHECK_AFTER(c.WaitFor([&] { return c.View(D).created; }, 20, "DevTools ViewCreated"),
                 "ShowDevTools: ViewCreated for DevTools view %u", D);
     CHECK_AFTER(c.WaitFor([&] { return c.View(D).frames[0] > 0; }, 20, "DevTools frames"),
@@ -2495,9 +2495,9 @@ int main(int argc, char* argv[]) {
 
     // Input reaches DevTools: a click and a resize repaint it.
     int f0 = c.View(D).frames[0];
-    c.SendStruct(DHANYA_MSG_SET_FOCUS, D, DhanyaBool{1});
+    c.SendStruct(DHYANA_MSG_SET_FOCUS, D, DhyanaBool{1});
     c.Click(D, 200, 15);
-    c.SendStruct(DHANYA_MSG_SET_SIZE, D, DhanyaSetSize{700, 400, 1.0});
+    c.SendStruct(DHYANA_MSG_SET_SIZE, D, DhyanaSetSize{700, 400, 1.0});
     CHECK_AFTER(c.WaitFor(
                     [&] {
                       return c.View(D).frames[0] > f0 &&
@@ -2506,7 +2506,7 @@ int main(int argc, char* argv[]) {
                     10, "DevTools resize"),
                 "DevTools takes input and SetSize (%dx%d)", c.View(D).shm[0].w,
                 c.View(D).shm[0].h);
-    c.SendStruct(DHANYA_MSG_SET_FOCUS, D, DhanyaBool{0});
+    c.SendStruct(DHYANA_MSG_SET_FOCUS, D, DhyanaBool{0});
 
     // Again, with a point: no second view, the open one inspects.
     showDevTools(V, D + 1, 40, 35);
@@ -2514,7 +2514,7 @@ int main(int argc, char* argv[]) {
     Check(!c.View(D + 1).created && !c.View(D).closed,
           "a second ShowDevTools reuses the open DevTools");
 
-    c.Send(DHANYA_MSG_CLOSE_DEVTOOLS, V);
+    c.Send(DHYANA_MSG_CLOSE_DEVTOOLS, V);
     CHECK_AFTER(c.WaitFor([&] { return c.View(D).closed; }, 10, "DevTools closed"),
                 "CloseDevTools: ViewClosed for the DevTools view");
     c.Drain(0.5);
@@ -2526,36 +2526,36 @@ int main(int argc, char* argv[]) {
                           20, "DevTools again"),
                 "DevTools opens again after closing (view %u)", D + 2);
     // CLOSE_VIEW on the DevTools id closes it too, with no ViewClosed.
-    c.Send(DHANYA_MSG_CLOSE_VIEW, D + 2);
+    c.Send(DHYANA_MSG_CLOSE_VIEW, D + 2);
     c.Drain(1.0);
     Check(!c.View(D + 2).closed, "CloseView(devtools) sends no ViewClosed");
-    showDevTools(V, D + 3, DHANYA_DEVTOOLS_NO_POINT, DHANYA_DEVTOOLS_NO_POINT);
+    showDevTools(V, D + 3, DHYANA_DEVTOOLS_NO_POINT, DHYANA_DEVTOOLS_NO_POINT);
     CHECK_AFTER(c.WaitFor([&] { return c.View(D + 3).created; }, 20, "DevTools after CloseView"),
                 "  ... and DevTools opens again after it");
 
     // Closing the inspected view takes DevTools with it.
     const uint32_t I = 50;
-    c.CreateView(I, pages.Url("/menu.html"), 600, 400, 1.0, 0, DHANYA_CONTEXT_PRIVATE, useShared);
+    c.CreateView(I, pages.Url("/menu.html"), 600, 400, 1.0, 0, DHYANA_CONTEXT_PRIVATE, useShared);
     c.WaitFor([&] { return c.View(I).created && c.View(I).title == "menu-ready"; }, 20,
               "private view for DevTools");
-    showDevTools(I, I + 1, DHANYA_DEVTOOLS_NO_POINT, DHANYA_DEVTOOLS_NO_POINT);
+    showDevTools(I, I + 1, DHYANA_DEVTOOLS_NO_POINT, DHYANA_DEVTOOLS_NO_POINT);
     CHECK_AFTER(c.WaitFor([&] { return c.View(I + 1).created && c.View(I + 1).frames[0] > 0; },
                           20, "private DevTools"),
                 "DevTools for a private view");
-    c.Send(DHANYA_MSG_CLOSE_VIEW, I);
+    c.Send(DHYANA_MSG_CLOSE_VIEW, I);
     CHECK_AFTER(c.WaitFor([&] { return c.View(I + 1).closed; }, 10, "DevTools follows"),
                 "closing the inspected view closes its DevTools (ViewClosed)");
     // DevTools of view V (D+3) is still open; it goes at Shutdown.
   }
 
   // 7d. Vsync-driven frames: a view created with
-  // DHANYA_VIEW_EXTERNAL_BEGIN_FRAME paints only on BEGIN_FRAME.
+  // DHYANA_VIEW_EXTERNAL_BEGIN_FRAME paints only on BEGIN_FRAME.
   {
-    Check((c.mCaps & DHANYA_CAP_EXTERNAL_BEGIN_FRAME) && (c.mCaps & DHANYA_CAP_SET_FRAME_RATE),
+    Check((c.mCaps & DHYANA_CAP_EXTERNAL_BEGIN_FRAME) && (c.mCaps & DHYANA_CAP_SET_FRAME_RATE),
           "HelloReply advertises BEGIN_FRAME and SET_FRAME_RATE (capabilities %#x)", c.mCaps);
     const uint32_t E = 60;
     c.CreateView(E, pages.Url("/menu.html"), 400, 300, 1.0, 0, 0, useShared,
-                 DHANYA_VIEW_EXTERNAL_BEGIN_FRAME);
+                 DHYANA_VIEW_EXTERNAL_BEGIN_FRAME);
     CHECK_AFTER(c.WaitFor([&] { return c.View(E).created; }, 20, "vsync view"),
                 "ViewCreated with viewFlags after the url");
     c.Drain(2.0);
@@ -2563,52 +2563,52 @@ int main(int argc, char* argv[]) {
     auto beginFrames = [&](uint32_t aView, double aSeconds, int aHz) {
       double end = Now() + aSeconds;
       while (Now() < end) {
-        c.Send(DHANYA_MSG_BEGIN_FRAME, aView);
+        c.Send(DHYANA_MSG_BEGIN_FRAME, aView);
         c.Drain(1.0 / aHz);  // Pump is private
       }
     };
     beginFrames(E, 2.0, 60);
     Check(c.View(E).frames[0] > 0, "BEGIN_FRAME produces frames (%d)", c.View(E).frames[0]);
-    c.SendStruct(DHANYA_MSG_SET_FRAME_RATE, E, DhanyaSetFrameRate{144});
-    c.SendStruct(DHANYA_MSG_SET_FRAME_RATE, E, DhanyaSetFrameRate{0});  // clamped to 1
-    c.SendStruct(DHANYA_MSG_SET_FRAME_RATE, E, DhanyaSetFrameRate{60});
-    c.SendStruct(DHANYA_MSG_SET_SIZE, E, DhanyaSetSize{500, 350, 1.0});
+    c.SendStruct(DHYANA_MSG_SET_FRAME_RATE, E, DhyanaSetFrameRate{144});
+    c.SendStruct(DHYANA_MSG_SET_FRAME_RATE, E, DhyanaSetFrameRate{0});  // clamped to 1
+    c.SendStruct(DHYANA_MSG_SET_FRAME_RATE, E, DhyanaSetFrameRate{60});
+    c.SendStruct(DHYANA_MSG_SET_SIZE, E, DhyanaSetSize{500, 350, 1.0});
     int before = c.View(E).frames[0];
     beginFrames(E, 2.0, 60);
     Check(c.View(E).frames[0] > before, "SET_FRAME_RATE, then a resize repaints on BEGIN_FRAME (%d)",
           c.View(E).frames[0] - before);
     // Harmless: BEGIN_FRAME to a view CEF drives itself, an unknown type.
-    c.Send(DHANYA_MSG_BEGIN_FRAME, V);
-    c.SendStruct(DHANYA_MSG_SET_FRAME_RATE, V, DhanyaSetFrameRate{60});
+    c.Send(DHYANA_MSG_BEGIN_FRAME, V);
+    c.SendStruct(DHYANA_MSG_SET_FRAME_RATE, V, DhyanaSetFrameRate{60});
     c.Send(63, V);
-    c.Send(DHANYA_MSG_CLOSE_VIEW, E);
+    c.Send(DHYANA_MSG_CLOSE_VIEW, E);
     c.Drain(0.5);
     Check(!c.mEof, "host ignores BEGIN_FRAME without the flag and unknown types");
   }
 
   // 7e. Device choosers, with whatever devices this machine has.
-  if (!(c.mCaps & DHANYA_CAP_DEVICE_CHOOSER)) {
+  if (!(c.mCaps & DHYANA_CAP_DEVICE_CHOOSER)) {
     Say("this CEF has no device choosers (stock build); skipping them");
   } else {
     struct Api {
       const char* name;
       uint32_t kind;
-    } apis[] = {{"usb", DHANYA_DC_KIND_USB},
-                {"hid", DHANYA_DC_KIND_HID},
-                {"serial", DHANYA_DC_KIND_SERIAL},
-                {"bluetooth", DHANYA_DC_KIND_BLUETOOTH}};
+    } apis[] = {{"usb", DHYANA_DC_KIND_USB},
+                {"hid", DHYANA_DC_KIND_HID},
+                {"serial", DHYANA_DC_KIND_SERIAL},
+                {"bluetooth", DHYANA_DC_KIND_BLUETOOTH}};
     const uint32_t W = 60;
-    c.CreateView(W, "about:blank", 800, 600, 1.0, 0, DHANYA_CONTEXT_PRIVATE, useShared);
+    c.CreateView(W, "about:blank", 800, 600, 1.0, 0, DHYANA_CONTEXT_PRIVATE, useShared);
     c.WaitFor([&] { return c.View(W).created; }, 10, "device view");
     auto reply = [&](uint32_t aRequest, uint32_t aAction, uint32_t aOption) {
-      c.SendStruct(DHANYA_MSG_DEVICE_CHOOSER_REPLY, W,
-                   DhanyaDeviceChooserReply{aRequest, aAction, aOption});
+      c.SendStruct(DHYANA_MSG_DEVICE_CHOOSER_REPLY, W,
+                   DhyanaDeviceChooserReply{aRequest, aAction, aOption});
     };
     auto load = [&](const std::string& aApi) {
       // Through another page, so that a new fragment is a new document.
-      c.SendStr(DHANYA_MSG_LOAD_URI, W, "about:blank");
+      c.SendStr(DHYANA_MSG_LOAD_URI, W, "about:blank");
       c.WaitFor([&] { return Contains(c.View(W).url, "about:blank"); }, 10, "blank page");
-      c.SendStr(DHANYA_MSG_LOAD_URI, W, pages.Url("/devices.html") + "#" + aApi);
+      c.SendStr(DHYANA_MSG_LOAD_URI, W, pages.Url("/devices.html") + "#" + aApi);
       c.WaitFor([&] { return c.View(W).title == "devices-ready"; }, 20, "devices page");
     };
     // Loads the page and clicks until a chooser shows. Chromium drops early input,
@@ -2646,25 +2646,25 @@ int main(int argc, char* argv[]) {
       auto options = c.mChoosers.back().options;
       for (auto& o : options) Say("    %s option %u: %s", api.name, o.first, o.second.c_str());
       // Serial ports exist without Bluetooth, so its adapter may be off.
-      if (!options.empty() && api.kind != DHANYA_DC_KIND_SERIAL) {
-        Check(!(c.mChoosers.back().m.state & DHANYA_DC_STATE_ADAPTER_OFF),
+      if (!options.empty() && api.kind != DHYANA_DC_KIND_SERIAL) {
+        Check(!(c.mChoosers.back().m.state & DHYANA_DC_STATE_ADAPTER_OFF),
               "  devices are listed, so the adapter is not reported off");
       }
 
       // An id that doesn't exist must not grant a neighbour.
       std::string error = std::string("err:") + api.name + ":NotFoundError";
-      reply(request, DHANYA_DC_REPLY_SELECT, 0xFFFFFF);
+      reply(request, DHYANA_DC_REPLY_SELECT, 0xFFFFFF);
       CHECK_AFTER(c.WaitFor([&] { return c.View(W).title == error; }, 5, "rejection"),
                   "  selecting an unknown device rejects (\"%s\")", c.View(W).title.c_str());
 
       dc = open(api.name);
       if (!Check(dc != nullptr, "  the chooser shows again")) continue;
-      reply(dc->m.requestId, DHANYA_DC_REPLY_CANCEL, 0);
+      reply(dc->m.requestId, DHYANA_DC_REPLY_CANCEL, 0);
       CHECK_AFTER(c.WaitFor([&] { return c.View(W).title == error; }, 5, "cancel"),
                   "  cancel rejects (\"%s\")", c.View(W).title.c_str());
 
       // Bluetooth pairing depends on what is nearby: not selected here.
-      if (options.empty() || api.kind == DHANYA_DC_KIND_BLUETOOTH) {
+      if (options.empty() || api.kind == DHYANA_DC_KIND_BLUETOOTH) {
         Say("  %s: nothing selected here", api.name);
         continue;
       }
@@ -2672,7 +2672,7 @@ int main(int argc, char* argv[]) {
       if (!Check(dc != nullptr, "  the chooser shows a third time")) continue;
       c.WaitFor([&] { return !c.mChoosers.back().options.empty(); }, 5, "a device");
       if (c.mChoosers.back().options.empty()) continue;
-      reply(c.mChoosers.back().m.requestId, DHANYA_DC_REPLY_SELECT,
+      reply(c.mChoosers.back().m.requestId, DHYANA_DC_REPLY_SELECT,
             c.mChoosers.back().options.begin()->first);
       std::string ok = std::string("ok:") + api.name + ":";
       CHECK_AFTER(c.WaitFor([&] { return c.View(W).title.rfind(ok, 0) == 0; }, 5, "grant"),
@@ -2683,17 +2683,17 @@ int main(int argc, char* argv[]) {
     // Navigating away drops the chooser.
     if (Chooser* dc = open("usb")) {
       (void)dc;
-      c.SendStr(DHANYA_MSG_LOAD_URI, W, pages.Url("/target.html"));
+      c.SendStr(DHYANA_MSG_LOAD_URI, W, pages.Url("/target.html"));
       CHECK_AFTER(c.WaitFor([&] { return c.mChoosers.back().closed; }, 10, "chooser closed"),
                   "navigating sends DeviceChooserClose");
     }
-    c.Send(DHANYA_MSG_CLOSE_VIEW, W);
+    c.Send(DHYANA_MSG_CLOSE_VIEW, W);
     c.Drain(0.3);
   }
 
   // 8. New windows: window.open keeps its opener.
   int framesBefore = c.View(V).frames[0];
-  c.SendStr(DHANYA_MSG_LOAD_URI, V, pages.Url("/opener.html"));
+  c.SendStr(DHYANA_MSG_LOAD_URI, V, pages.Url("/opener.html"));
   // Input before the page's first frame is dropped by Chromium.
   c.WaitFor([&] {
     return c.View(V).title == "opener" && !c.View(V).loading &&
@@ -2712,23 +2712,23 @@ int main(int argc, char* argv[]) {
     NewWindow nw = c.mNewWindows.back();
     Check(nw.gesture && nw.opener == V, "request has the opener and a user gesture");
     const uint32_t P = 7;
-    c.SendStruct(DHANYA_MSG_NEW_WINDOW_REPLY, V, DhanyaNewWindowReply{nw.requestId, 1, P});
+    c.SendStruct(DHYANA_MSG_NEW_WINDOW_REPLY, V, DhyanaNewWindowReply{nw.requestId, 1, P});
     CHECK_AFTER(c.WaitFor([&] { return c.View(P).created; }, 10, "adopted view"),
           "adopted window becomes view %u", P);
-    c.SendStruct(DHANYA_MSG_SET_SIZE, P, DhanyaSetSize{640, 480, 1.0});
+    c.SendStruct(DHYANA_MSG_SET_SIZE, P, DhyanaSetSize{640, 480, 1.0});
     CHECK_AFTER(c.WaitFor([&] { return c.View(P).title == "child-of-opener"; }, 10,
                     "child title"),
           "opener scripted the adopted window (title \"%s\")", c.View(P).title.c_str());
     CHECK_AFTER(c.WaitFor([&] { return c.View(P).frames[0] > 0; }, 10, "adopted frames"),
           "adopted window paints");
-    c.Send(DHANYA_MSG_CLOSE_VIEW, P);
+    c.Send(DHYANA_MSG_CLOSE_VIEW, P);
 
     // Deny closes it again.
     c.mNewWindows.clear();
     c.Click(V, 100, 100);
     if (c.WaitFor([&] { return !c.mNewWindows.empty(); }, 10, "second request")) {
-      c.SendStruct(DHANYA_MSG_NEW_WINDOW_REPLY, V,
-                   DhanyaNewWindowReply{c.mNewWindows.back().requestId, 0, 0});
+      c.SendStruct(DHYANA_MSG_NEW_WINDOW_REPLY, V,
+                   DhyanaNewWindowReply{c.mNewWindows.back().requestId, 0, 0});
       c.Drain(1.0);
       Check(!c.View(8).created, "denied window is not created");
     }
@@ -2737,7 +2737,7 @@ int main(int argc, char* argv[]) {
   // 9. Containers and private browsing.
   if (!offline) {
     c.CreateView(2, "https://example.com/", 800, 600, 1.0, 5, 0, useShared);
-    c.CreateView(3, "https://example.com/", 800, 600, 1.0, 0, DHANYA_CONTEXT_PRIVATE,
+    c.CreateView(3, "https://example.com/", 800, 600, 1.0, 0, DHYANA_CONTEXT_PRIVATE,
                  useShared);
     CHECK_AFTER(c.WaitFor([&] {
             return c.View(2).title == "Example Domain" && c.View(3).title == "Example Domain";
@@ -2746,8 +2746,8 @@ int main(int argc, char* argv[]) {
     struct stat st;
     Check(stat((root + "/ctx-5").c_str(), &st) == 0 && S_ISDIR(st.st_mode),
           "container data in %s/ctx-5", root.c_str());
-    c.Send(DHANYA_MSG_CLOSE_VIEW, 2);
-    c.Send(DHANYA_MSG_CLOSE_VIEW, 3);
+    c.Send(DHYANA_MSG_CLOSE_VIEW, 2);
+    c.Send(DHYANA_MSG_CLOSE_VIEW, 3);
   }
 
   // 9a. No DRM unless Gecko allows it (HELLO here doesn't): Widevine is
@@ -2756,7 +2756,7 @@ int main(int argc, char* argv[]) {
     const struct { uint32_t view, ctx, flags; const char* what; } kinds[] = {
         {20, 0, 0, "default"},
         {21, 6, 0, "container"},
-        {22, 0, DHANYA_CONTEXT_PRIVATE, "private"},
+        {22, 0, DHYANA_CONTEXT_PRIVATE, "private"},
     };
     for (auto& k : kinds) {
       size_t before = c.mEmeBlocked.size();
@@ -2770,102 +2770,102 @@ int main(int argc, char* argv[]) {
       Check(c.mEmeBlocked.size() == before + 1 &&
                 c.mEmeBlocked.back() == "com.widevine.alpha main " + pages.Url("/eme.html"),
             "  ... one EmeBlocked (%zu)", c.mEmeBlocked.size() - before);
-      c.Send(DHANYA_MSG_CLOSE_VIEW, k.view);
+      c.Send(DHYANA_MSG_CLOSE_VIEW, k.view);
     }
   }
 
   // 9c. The media session reaches Gecko and its actions reach the page.
-  if (!(c.mCaps & DHANYA_CAP_MEDIA_SESSION)) {
+  if (!(c.mCaps & DHYANA_CAP_MEDIA_SESSION)) {
     Say("SKIP media session: this CEF has no cef-media-session.diff");
   } else {
     const uint32_t M = 30;
     auto action = [&](uint32_t a, double value = 0) {
-      DhanyaMediaAction ma{a, value};
-      c.Send(DHANYA_MSG_MEDIA_ACTION, M,
-             [&](DhanyaWriter& w) { dhanya_write_struct(&w, &ma); });
+      DhyanaMediaAction ma{a, value};
+      c.Send(DHYANA_MSG_MEDIA_ACTION, M,
+             [&](DhyanaWriter& w) { dhyana_write_struct(&w, &ma); });
     };
     ViewState& v = c.View(M);
     c.CreateView(M, pages.Url("/media.html"), 400, 300, 1.0, 0, 0, false);
     c.WaitFor([&] { return v.title == "media-ready" && v.frames[0] > 0; }, 30, "media page");
-    Check(!(v.media.flags & DHANYA_MEDIA_CONTROLLABLE), "nothing to control before playing");
+    Check(!(v.media.flags & DHYANA_MEDIA_CONTROLLABLE), "nothing to control before playing");
     c.Click(M, 100, 100);
     CHECK_AFTER(c.WaitFor([&] {
-      return (v.media.flags & (DHANYA_MEDIA_CONTROLLABLE | DHANYA_MEDIA_PLAYING)) ==
-             (DHANYA_MEDIA_CONTROLLABLE | DHANYA_MEDIA_PLAYING);
+      return (v.media.flags & (DHYANA_MEDIA_CONTROLLABLE | DHYANA_MEDIA_PLAYING)) ==
+             (DHYANA_MEDIA_CONTROLLABLE | DHYANA_MEDIA_PLAYING);
     }, 15, "playing session"), "playing media can be controlled (title \"%s\")", v.title.c_str());
-    c.WaitFor([&] { return v.mediaTitle == "Tone" && (v.media.flags & DHANYA_MEDIA_HAS_POSITION); },
+    c.WaitFor([&] { return v.mediaTitle == "Tone" && (v.media.flags & DHYANA_MEDIA_HAS_POSITION); },
               5, "metadata");
     Check(v.mediaTitle == "Tone" && v.mediaArtist == "Dhyana" && v.mediaAlbum == "Tests",
           "its metadata (\"%s\", \"%s\")", v.mediaTitle.c_str(), v.mediaArtist.c_str());
-    Check((v.media.flags & DHANYA_MEDIA_HAS_POSITION) && v.media.duration > 29 &&
+    Check((v.media.flags & DHYANA_MEDIA_HAS_POSITION) && v.media.duration > 29 &&
               v.media.duration < 31,
           "its duration (%.1f s)", v.media.duration);
-    Check(v.media.actions & (1u << DHANYA_MEDIA_NEXT_TRACK), "next track is supported");
-    CHECK_AFTER(c.WaitFor([&] { return v.frames[DHANYA_LAYER_ARTWORK] > 0; }, 10, "artwork"),
-                "its artwork, decoded (%dx%d)", v.shm[DHANYA_LAYER_ARTWORK].w,
-                v.shm[DHANYA_LAYER_ARTWORK].h);
+    Check(v.media.actions & (1u << DHYANA_MEDIA_NEXT_TRACK), "next track is supported");
+    CHECK_AFTER(c.WaitFor([&] { return v.frames[DHYANA_LAYER_ARTWORK] > 0; }, 10, "artwork"),
+                "its artwork, decoded (%dx%d)", v.shm[DHYANA_LAYER_ARTWORK].w,
+                v.shm[DHYANA_LAYER_ARTWORK].h);
     CHECK_AFTER(c.WaitFor([&] { return v.audible == 1; }, 10, "audible"), "it is audible");
-    action(DHANYA_MEDIA_NEXT_TRACK);
+    action(DHYANA_MEDIA_NEXT_TRACK);
     CHECK_AFTER(c.WaitFor([&] { return v.title == "next"; }, 5, "next"), "next track");
-    action(DHANYA_MEDIA_SEEK_TO, 20);
+    action(DHYANA_MEDIA_SEEK_TO, 20);
     CHECK_AFTER(c.WaitFor([&] { return v.title == "seek:20"; }, 5, "seek"), "seek to 20 s");
-    action(DHANYA_MEDIA_PAUSE);
+    action(DHYANA_MEDIA_PAUSE);
     CHECK_AFTER(c.WaitFor([&] {
-      return v.title == "paused" && !(v.media.flags & DHANYA_MEDIA_PLAYING);
+      return v.title == "paused" && !(v.media.flags & DHYANA_MEDIA_PLAYING);
     }, 5, "paused"), "pause");
     CHECK_AFTER(c.WaitFor([&] { return v.audible == 0; }, 10, "silent"), "  ... and silent");
-    action(DHANYA_MEDIA_PLAY);
+    action(DHYANA_MEDIA_PLAY);
     CHECK_AFTER(c.WaitFor([&] { return v.title == "playing"; }, 5, "playing"), "play again");
-    c.SendStr(DHANYA_MSG_LOAD_URI, M, pages.Url("/target.html"));
-    CHECK_AFTER(c.WaitFor([&] { return !(v.media.flags & DHANYA_MEDIA_CONTROLLABLE); }, 10,
+    c.SendStr(DHYANA_MSG_LOAD_URI, M, pages.Url("/target.html"));
+    CHECK_AFTER(c.WaitFor([&] { return !(v.media.flags & DHYANA_MEDIA_CONTROLLABLE); }, 10,
                           "session end"),
                 "leaving the page ends the session");
-    c.Send(DHANYA_MSG_CLOSE_VIEW, M);
+    c.Send(DHYANA_MSG_CLOSE_VIEW, M);
   }
 
   // 9d. Picture-in-picture: the video's frames, sized to Gecko's window.
-  if (!(c.mCaps & DHANYA_CAP_PIP)) {
+  if (!(c.mCaps & DHYANA_CAP_PIP)) {
     Say("SKIP picture-in-picture: this CEF has no cef-osr-picture-in-picture.diff");
   } else {
     const uint32_t P = 31;
     ViewState& v = c.View(P);
     auto command = [&](uint32_t id) {
-      DhanyaPipCommand pc{id};
-      c.Send(DHANYA_MSG_PIP_COMMAND, P,
-             [&](DhanyaWriter& w) { dhanya_write_struct(&w, &pc); });
+      DhyanaPipCommand pc{id};
+      c.Send(DHYANA_MSG_PIP_COMMAND, P,
+             [&](DhyanaWriter& w) { dhyana_write_struct(&w, &pc); });
     };
     c.CreateView(P, pages.Url("/pip.html"), 400, 300, 1.0, 0, 0, false);
     CHECK_AFTER(c.WaitFor([&] { return v.title == "pip-ready" && v.frames[0] > 0; }, 30, "video"),
                 "a playing video");
-    DhanyaPipEnter pe{100, 90};
-    c.Send(DHANYA_MSG_PIP_ENTER, P, [&](DhanyaWriter& w) { dhanya_write_struct(&w, &pe); });
+    DhyanaPipEnter pe{100, 90};
+    c.Send(DHYANA_MSG_PIP_ENTER, P, [&](DhyanaWriter& w) { dhyana_write_struct(&w, &pe); });
     CHECK_AFTER(c.WaitFor([&] { return v.pip.active && v.title == "pip-in"; }, 10, "pip"),
                 "the video at a point enters picture-in-picture");
-    DhanyaPipSize ps{320, 320};
-    c.Send(DHANYA_MSG_PIP_SIZE, P, [&](DhanyaWriter& w) { dhanya_write_struct(&w, &ps); });
-    CHECK_AFTER(c.WaitFor([&] { return v.shm[DHANYA_LAYER_PIP].w == 320; }, 10, "pip size"),
-                "frames fit the window (%dx%d)", v.shm[DHANYA_LAYER_PIP].w,
-                v.shm[DHANYA_LAYER_PIP].h);
-    Check(v.shm[DHANYA_LAYER_PIP].h == 180, "  ... in the video's shape");
-    int before = v.frames[DHANYA_LAYER_PIP];
-    CHECK_AFTER(c.WaitFor([&] { return v.frames[DHANYA_LAYER_PIP] > before + 5; }, 5, "pip frames"),
-                "  ... and keep coming (%d)", v.frames[DHANYA_LAYER_PIP]);
+    DhyanaPipSize ps{320, 320};
+    c.Send(DHYANA_MSG_PIP_SIZE, P, [&](DhyanaWriter& w) { dhyana_write_struct(&w, &ps); });
+    CHECK_AFTER(c.WaitFor([&] { return v.shm[DHYANA_LAYER_PIP].w == 320; }, 10, "pip size"),
+                "frames fit the window (%dx%d)", v.shm[DHYANA_LAYER_PIP].w,
+                v.shm[DHYANA_LAYER_PIP].h);
+    Check(v.shm[DHYANA_LAYER_PIP].h == 180, "  ... in the video's shape");
+    int before = v.frames[DHYANA_LAYER_PIP];
+    CHECK_AFTER(c.WaitFor([&] { return v.frames[DHYANA_LAYER_PIP] > before + 5; }, 5, "pip frames"),
+                "  ... and keep coming (%d)", v.frames[DHYANA_LAYER_PIP]);
     // A hidden tab goes on playing in the window.
-    c.Send(DHANYA_MSG_SET_ACTIVE, P, [&](DhanyaWriter& w) {
-      DhanyaBool off{0};
-      dhanya_write_struct(&w, &off);
+    c.Send(DHYANA_MSG_SET_ACTIVE, P, [&](DhyanaWriter& w) {
+      DhyanaBool off{0};
+      dhyana_write_struct(&w, &off);
     });
     c.Drain(0.5);
-    before = v.frames[DHANYA_LAYER_PIP];
-    CHECK_AFTER(c.WaitFor([&] { return v.frames[DHANYA_LAYER_PIP] > before + 5; }, 5,
+    before = v.frames[DHYANA_LAYER_PIP];
+    CHECK_AFTER(c.WaitFor([&] { return v.frames[DHYANA_LAYER_PIP] > before + 5; }, 5,
                           "pip frames, tab hidden"),
                 "  ... also while its tab is hidden");
-    command(DHANYA_PIP_TOGGLE_PLAYBACK);
+    command(DHYANA_PIP_TOGGLE_PLAYBACK);
     CHECK_AFTER(c.WaitFor([&] { return v.pip.active && !v.pip.playing; }, 5, "pip pause"), "pause");
-    command(DHANYA_PIP_CLOSE);
+    command(DHYANA_PIP_CLOSE);
     CHECK_AFTER(c.WaitFor([&] { return !v.pip.active && v.title == "pip-out"; }, 10, "pip end"),
                 "the video goes back into the page");
-    c.Send(DHANYA_MSG_CLOSE_VIEW, P);
+    c.Send(DHYANA_MSG_CLOSE_VIEW, P);
   }
 
   // 9e. Codecs, with --media=<Firefox source>/dom/media/test.
@@ -2874,32 +2874,32 @@ int main(int argc, char* argv[]) {
   // 9b. A private context keeps cookies while used, and starts empty again
   // once its last view is gone.
   {
-    c.CreateView(4, pages.Url("/cookie.html"), 400, 300, 1.0, 0, DHANYA_CONTEXT_PRIVATE,
+    c.CreateView(4, pages.Url("/cookie.html"), 400, 300, 1.0, 0, DHYANA_CONTEXT_PRIVATE,
                  false);
     CHECK_AFTER(c.WaitFor([&] { return c.View(4).title == "cookie:"; }, 30, "cookie page"),
                 "private view starts without cookies (title \"%s\")",
                 c.View(4).title.c_str());
-    c.Send(DHANYA_MSG_RELOAD, 4, [&](DhanyaWriter& w) {
-      DhanyaReload rl{0};
-      dhanya_write_struct(&w, &rl);
+    c.Send(DHYANA_MSG_RELOAD, 4, [&](DhyanaWriter& w) {
+      DhyanaReload rl{0};
+      dhyana_write_struct(&w, &rl);
     });
     CHECK_AFTER(c.WaitFor([&] { return c.View(4).title == "cookie:p=1"; }, 30, "cookie kept"),
                 "private view keeps its cookie across a reload (title \"%s\")",
                 c.View(4).title.c_str());
-    c.Send(DHANYA_MSG_CLOSE_VIEW, 4);
+    c.Send(DHYANA_MSG_CLOSE_VIEW, 4);
     c.Drain(0.5);
-    c.CreateView(5, pages.Url("/cookie.html"), 400, 300, 1.0, 0, DHANYA_CONTEXT_PRIVATE,
+    c.CreateView(5, pages.Url("/cookie.html"), 400, 300, 1.0, 0, DHYANA_CONTEXT_PRIVATE,
                  false);
     CHECK_AFTER(c.WaitFor([&] { return Contains(c.View(5).title, "cookie:"); }, 30,
                           "second private view"),
                 "a new private session has no cookies (title \"%s\")",
                 c.View(5).title.c_str());
     Check(c.View(5).title == "cookie:", "  ... and the title is exactly \"cookie:\"");
-    c.Send(DHANYA_MSG_CLOSE_VIEW, 5);
+    c.Send(DHYANA_MSG_CLOSE_VIEW, 5);
   }
 
   // 10. Backpressure: stop acking while the page animates.
-  c.SendStr(DHANYA_MSG_LOAD_URI, V, pages.Url("/animated.html"));
+  c.SendStr(DHYANA_MSG_LOAD_URI, V, pages.Url("/animated.html"));
   c.WaitFor([&] { return c.View(V).title == "animated" && !c.View(V).loading; }, 30,
             "animated page");
   c.Drain(0.5);
@@ -2908,7 +2908,7 @@ int main(int argc, char* argv[]) {
   int before = c.View(V).frames[0];
   c.Drain(1.5);
   int sent = c.View(V).frames[0] - before;
-  int limit = useShared ? int(DHANYA_DMABUF_RING) : 2;
+  int limit = useShared ? int(DHYANA_DMABUF_RING) : 2;
   Check(sent >= 1 && sent <= limit, "no ack: host sent %d frame(s), at most %d", sent, limit);
   // Other views, such as devtools, may have frames waiting too.
   auto held = std::find_if(c.mHeldAcks.begin(), c.mHeldAcks.end(),
@@ -2941,13 +2941,13 @@ int main(int argc, char* argv[]) {
       for (pid_t p : renderers) kill(p, SIGKILL);
       CHECK_AFTER(c.WaitFor([&] { return c.View(V).rendererGone >= 0; }, 10, "RendererGone"),
             "killing the renderer sends RendererGone (status %d)", c.View(V).rendererGone);
-      Check(c.View(V).rendererGone == DHANYA_RENDERER_KILLED ||
-                c.View(V).rendererGone == DHANYA_RENDERER_CRASHED,
+      Check(c.View(V).rendererGone == DHYANA_RENDERER_KILLED ||
+                c.View(V).rendererGone == DHYANA_RENDERER_CRASHED,
             "status is killed/crashed");
       c.View(V).title.clear();
-      c.Send(DHANYA_MSG_RELOAD, V, [&](DhanyaWriter& w) {
-        DhanyaReload rl{0};
-        dhanya_write_struct(&w, &rl);
+      c.Send(DHYANA_MSG_RELOAD, V, [&](DhyanaWriter& w) {
+        DhyanaReload rl{0};
+        dhyana_write_struct(&w, &rl);
       });
       CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "animated"; }, 30, "reload"),
             "Reload brings the page back after the crash");
@@ -2959,7 +2959,7 @@ int main(int argc, char* argv[]) {
 
   // 12. Shutdown.
   {
-    c.Send(DHANYA_MSG_SHUTDOWN, 0);
+    c.Send(DHYANA_MSG_SHUTDOWN, 0);
     double elapsed = 0;
     int code = WaitExit(c.Pid(), 5, &elapsed);
     Check(code == 0, "Shutdown: host exited with %d after %.0f ms", code, elapsed * 1000);
@@ -2972,16 +2972,16 @@ int main(int argc, char* argv[]) {
     Client c3;
     std::string root3 = root + "-de";
     if (c3.Spawn(host, root3, ozone, "de")) {
-      c3.Send(DHANYA_MSG_HELLO, 0, [&](DhanyaWriter& w) {
-        dhanya_write_struct(&w, &hello);
-        dhanya_write_cstr(&w, "spelling-test");
+      c3.Send(DHYANA_MSG_HELLO, 0, [&](DhyanaWriter& w) {
+        dhyana_write_struct(&w, &hello);
+        dhyana_write_cstr(&w, "spelling-test");
       });
       c3.WaitFor([&] { return c3.mHello; }, 30, "HelloReply (3)");
       c3.CreateView(1, DataUrl("<title>de</title>"), 400, 300, 1, 0, 0, false);
       c3.WaitFor([&] { return c3.View(1).title == "de"; }, 30, "German page");
       c3.Drain(1.0);
       std::string opened = OpenDictionary(c3.Pid());
-      c3.Send(DHANYA_MSG_SHUTDOWN, 0);
+      c3.Send(DHYANA_MSG_SHUTDOWN, 0);
       double elapsed = 0;
       if (WaitExit(c3.Pid(), 8, &elapsed) < 0) kill(c3.Pid(), SIGKILL);
       c3.CloseSocket();
@@ -3000,14 +3000,14 @@ int main(int argc, char* argv[]) {
     Client c2;
     std::string root2 = root + "-eof";
     if (c2.Spawn(host, root2, ozone)) {
-      c2.Send(DHANYA_MSG_HELLO, 0, [&](DhanyaWriter& w) {
-        dhanya_write_struct(&w, &hello);
-        dhanya_write_cstr(&w, "eof-test");
+      c2.Send(DHYANA_MSG_HELLO, 0, [&](DhyanaWriter& w) {
+        dhyana_write_struct(&w, &hello);
+        dhyana_write_cstr(&w, "eof-test");
       });
       c2.WaitFor([&] { return c2.mHello; }, 30, "HelloReply (2)");
       c2.CreateView(1, DataUrl("<title>eof</title>"), 400, 300, 1, 0, 0, false);
       c2.WaitFor([&] { return c2.View(1).title == "eof"; }, 30, "eof page");
-      std::vector<pid_t> helpers = FindDescendants(c2.Pid(), "dhanya-cef-helper");
+      std::vector<pid_t> helpers = FindDescendants(c2.Pid(), "dhyana-cef-helper");
       c2.CloseSocket();
       double elapsed = 0;
       int code = WaitExit(c2.Pid(), 8, &elapsed);

@@ -9,7 +9,7 @@
 #include "ARIAMap.h"
 #include "CefHostMessages.h"
 #include "CefView.h"
-#include "DhanyaHostProtocol.h"
+#include "DhyanaHostProtocol.h"
 #include "DocAccessible.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/PresShell.h"
@@ -147,17 +147,17 @@ void SetAtom(AccAttributes* aFields, nsAtom* aKey, const nsCString& aValue) {
 /** The text a client gets as the value, where Gecko can't work it out. */
 const nsCString& TextValue(const AxNode& aNode) {
   const AxSource& src = *aNode.mSource;
-  if (!src.Str(DHANYA_AX_ARIA_VALUE_TEXT).IsEmpty()) {
-    return src.Str(DHANYA_AX_ARIA_VALUE_TEXT);
+  if (!src.Str(DHYANA_AX_ARIA_VALUE_TEXT).IsEmpty()) {
+    return src.Str(DHYANA_AX_ARIA_VALUE_TEXT);
   }
   switch (aNode.mRole) {
     case roles::LINK:
-      return src.Str(DHANYA_AX_URL);
+      return src.Str(DHYANA_AX_URL);
     case roles::COMBOBOX:
     case roles::EDITCOMBOBOX:
     case roles::DATE_EDITOR:
     case roles::TIME_EDITOR:
-      return src.Str(DHANYA_AX_VALUE);
+      return src.Str(DHYANA_AX_VALUE);
     default:
       return EmptyCString();
   }
@@ -178,8 +178,8 @@ void AddTextBounds(AccAttributes* aFields, const AxNode& aNode,
     if (box.mStartsLine && start < std::max(length, 1u)) {
       lines.AppendElement(int32_t(start));
     }
-    const auto* ends = box.mSource->List(DHANYA_AX_CHARACTER_OFFSETS);
-    const bool rtl = box.mSource->Int(DHANYA_AX_TEXT_DIRECTION) == 2;
+    const auto* ends = box.mSource->List(DHYANA_AX_CHARACTER_OFFSETS);
+    const bool rtl = box.mSource->Int(DHYANA_AX_TEXT_DIRECTION) == 2;
     double from = 0;
     for (uint32_t i = 0; i < count; ++i) {
       const double to = ends && i < ends->Length() ? (*ends)[i] : from;
@@ -225,39 +225,39 @@ already_AddRefed<AccAttributes> FieldsFor(const AxDocument& aDoc,
     }
     AddTextBounds(fields, aNode, aDoc.mAppUnitsPerPixel);
   } else if (aNode.mUseName) {
-    SetStr(fields, CacheKey::Name, src.Str(DHANYA_AX_NAME));
+    SetStr(fields, CacheKey::Name, src.Str(DHYANA_AX_NAME));
   }
   if (!aNode.IsText() && aNode.mChildren.IsEmpty() && aNode.mId &&
-      !src.Int(DHANYA_AX_PREVIOUS_ON_LINE_ID)) {
+      !src.Int(DHYANA_AX_PREVIOUS_ON_LINE_ID)) {
     fields->SetAttribute(CacheKey::TextLineStarts, nsTArray<int32_t>{0});
   }
 
-  SetStr(fields, CacheKey::Description, src.Str(DHANYA_AX_DESCRIPTION));
+  SetStr(fields, CacheKey::Description, src.Str(DHYANA_AX_DESCRIPTION));
   SetStr(fields, CacheKey::TextValue, TextValue(aNode));
-  SetStr(fields, CacheKey::HTMLPlaceholder, src.Str(DHANYA_AX_PLACEHOLDER));
-  SetStr(fields, CacheKey::Tooltip, src.Str(DHANYA_AX_TOOLTIP));
-  SetStr(fields, CacheKey::AccessKey, src.Str(DHANYA_AX_ACCESS_KEY));
+  SetStr(fields, CacheKey::HTMLPlaceholder, src.Str(DHYANA_AX_PLACEHOLDER));
+  SetStr(fields, CacheKey::Tooltip, src.Str(DHYANA_AX_TOOLTIP));
+  SetStr(fields, CacheKey::AccessKey, src.Str(DHYANA_AX_ACCESS_KEY));
   if (aNode.mType == eImageType) {
-    SetStr(fields, CacheKey::SrcURL, src.Str(DHANYA_AX_URL));
+    SetStr(fields, CacheKey::SrcURL, src.Str(DHYANA_AX_URL));
   }
-  SetAtom(fields, CacheKey::TagName, src.Str(DHANYA_AX_HTML_TAG));
-  SetAtom(fields, CacheKey::InputType, src.Str(DHANYA_AX_INPUT_TYPE));
-  SetAtom(fields, CacheKey::CSSDisplay, src.Str(DHANYA_AX_DISPLAY));
-  SetAtom(fields, CacheKey::Language, src.Str(DHANYA_AX_LANGUAGE));
-  SetAtom(fields, CacheKey::DOMNodeID, src.Str(DHANYA_AX_HTML_ID));
-  SetAtom(fields, CacheKey::DOMNodeClass, src.Str(DHANYA_AX_CLASS_NAME));
+  SetAtom(fields, CacheKey::TagName, src.Str(DHYANA_AX_HTML_TAG));
+  SetAtom(fields, CacheKey::InputType, src.Str(DHYANA_AX_INPUT_TYPE));
+  SetAtom(fields, CacheKey::CSSDisplay, src.Str(DHYANA_AX_DISPLAY));
+  SetAtom(fields, CacheKey::Language, src.Str(DHYANA_AX_LANGUAGE));
+  SetAtom(fields, CacheKey::DOMNodeID, src.Str(DHYANA_AX_HTML_ID));
+  SetAtom(fields, CacheKey::DOMNodeClass, src.Str(DHYANA_AX_CLASS_NAME));
   if (aNode.mRoleMap == aria::NO_ROLE_MAP_ENTRY_INDEX) {
-    SetStr(fields, CacheKey::ARIARole, src.Str(DHANYA_AX_ROLE));
+    SetStr(fields, CacheKey::ARIARole, src.Str(DHYANA_AX_ROLE));
   }
 
-  // DHANYA_AX_VALUES_ACTION, without clickAncestor: Gecko finds that itself.
+  // DHYANA_AX_VALUES_ACTION, without clickAncestor: Gecko finds that itself.
   static constexpr const char* kActions[] = {
       nullptr, "activate", "check", "click", nullptr,
       "jump",  "open",     "press", "select", "uncheck"};
-  const int32_t action = src.Int(DHANYA_AX_DEFAULT_ACTION_VERB);
+  const int32_t action = src.Int(DHYANA_AX_DEFAULT_ACTION_VERB);
   if (action > 0 && size_t(action) < std::size(kActions) && kActions[action]) {
     SetAtom(fields, CacheKey::PrimaryAction, nsCString(kActions[action]));
-  } else if (src.Int(DHANYA_AX_CLICKABLE)) {
+  } else if (src.Int(DHYANA_AX_CLICKABLE)) {
     SetAtom(fields, CacheKey::PrimaryAction, "click"_ns);
   }
 
@@ -266,10 +266,10 @@ already_AddRefed<AccAttributes> FieldsFor(const AxDocument& aDoc,
       nsAtom* mKey;
       uint8_t mFrom;
     } numbers[] = {
-        {CacheKey::NumericValue, DHANYA_AX_VALUE_FOR_RANGE},
-        {CacheKey::MinValue, DHANYA_AX_MIN_VALUE_FOR_RANGE},
-        {CacheKey::MaxValue, DHANYA_AX_MAX_VALUE_FOR_RANGE},
-        {CacheKey::Step, DHANYA_AX_STEP_VALUE_FOR_RANGE},
+        {CacheKey::NumericValue, DHYANA_AX_VALUE_FOR_RANGE},
+        {CacheKey::MinValue, DHYANA_AX_MIN_VALUE_FOR_RANGE},
+        {CacheKey::MaxValue, DHYANA_AX_MAX_VALUE_FOR_RANGE},
+        {CacheKey::Step, DHYANA_AX_STEP_VALUE_FOR_RANGE},
     };
     for (const auto& number : numbers) {
       if (const float* value = src.Float(number.mFrom)) {
@@ -278,7 +278,7 @@ already_AddRefed<AccAttributes> FieldsFor(const AxDocument& aDoc,
     }
   }
 
-  const int32_t level = src.Int(DHANYA_AX_HIERARCHICAL_LEVEL);
+  const int32_t level = src.Int(DHYANA_AX_HIERARCHICAL_LEVEL);
   if (level > 0) {
     fields->SetAttribute(aNode.mRole == roles::HEADING
                              ? static_cast<nsAtom*>(CacheKey::HeadingLevel)
@@ -286,16 +286,16 @@ already_AddRefed<AccAttributes> FieldsFor(const AxDocument& aDoc,
                          int32_t(level));
   }
   // Gecko works out positions by itself; the page's own word comes first.
-  if (const int32_t size = src.Int(DHANYA_AX_SET_SIZE); size > 0) {
+  if (const int32_t size = src.Int(DHYANA_AX_SET_SIZE); size > 0) {
     fields->SetAttribute(nsGkAtoms::aria_setsize, int32_t(size));
   }
-  if (const int32_t pos = src.Int(DHANYA_AX_POS_IN_SET); pos > 0) {
+  if (const int32_t pos = src.Int(DHYANA_AX_POS_IN_SET); pos > 0) {
     fields->SetAttribute(nsGkAtoms::aria_posinset, int32_t(pos));
   }
   if (aNode.mGenericTypes & eTableCell) {
     // Bounded: Gecko builds a map of all the places a cell covers.
-    const int32_t cols = src.Int(DHANYA_AX_TABLE_CELL_COLUMN_SPAN);
-    const int32_t rows = src.Int(DHANYA_AX_TABLE_CELL_ROW_SPAN);
+    const int32_t cols = src.Int(DHYANA_AX_TABLE_CELL_COLUMN_SPAN);
+    const int32_t rows = src.Int(DHYANA_AX_TABLE_CELL_ROW_SPAN);
     if (cols > 1) {
       fields->SetAttribute(CacheKey::ColSpan, std::min(cols, 1000));
     }
@@ -303,7 +303,7 @@ already_AddRefed<AccAttributes> FieldsFor(const AxDocument& aDoc,
       fields->SetAttribute(CacheKey::RowSpan, std::min(rows, 1000));
     }
   }
-  if (src.mRole == DHANYA_AX_ROLE_LAYOUT_TABLE) {
+  if (src.mRole == DHYANA_AX_ROLE_LAYOUT_TABLE) {
     fields->SetAttribute(CacheKey::TableLayoutGuess, true);
   }
 
@@ -311,12 +311,12 @@ already_AddRefed<AccAttributes> FieldsFor(const AxDocument& aDoc,
     nsStaticAtom* mKey;
     uint8_t mFrom;
   } kRelations[] = {
-      {nsGkAtoms::aria_labelledby, DHANYA_AX_LABELLEDBY_IDS},
-      {nsGkAtoms::aria_describedby, DHANYA_AX_DESCRIBEDBY_IDS},
-      {nsGkAtoms::aria_controls, DHANYA_AX_CONTROLS_IDS},
-      {nsGkAtoms::aria_details, DHANYA_AX_DETAILS_IDS},
-      {nsGkAtoms::aria_flowto, DHANYA_AX_FLOWTO_IDS},
-      {nsGkAtoms::aria_errormessage, DHANYA_AX_ERROR_MESSAGE_IDS},
+      {nsGkAtoms::aria_labelledby, DHYANA_AX_LABELLEDBY_IDS},
+      {nsGkAtoms::aria_describedby, DHYANA_AX_DESCRIBEDBY_IDS},
+      {nsGkAtoms::aria_controls, DHYANA_AX_CONTROLS_IDS},
+      {nsGkAtoms::aria_details, DHYANA_AX_DETAILS_IDS},
+      {nsGkAtoms::aria_flowto, DHYANA_AX_FLOWTO_IDS},
+      {nsGkAtoms::aria_errormessage, DHYANA_AX_ERROR_MESSAGE_IDS},
   };
   for (const auto& relation : kRelations) {
     nsTArray<uint64_t> ids;
@@ -334,26 +334,26 @@ already_AddRefed<AccAttributes> FieldsFor(const AxDocument& aDoc,
   }
 
   auto aria = MakeRefPtr<AccAttributes>();
-  SetStr(aria, nsGkAtoms::aria_live, src.Str(DHANYA_AX_LIVE_STATUS));
-  SetStr(aria, nsGkAtoms::aria_relevant, src.Str(DHANYA_AX_LIVE_RELEVANT));
-  if (src.Int(DHANYA_AX_LIVE_ATOMIC)) {
+  SetStr(aria, nsGkAtoms::aria_live, src.Str(DHYANA_AX_LIVE_STATUS));
+  SetStr(aria, nsGkAtoms::aria_relevant, src.Str(DHYANA_AX_LIVE_RELEVANT));
+  if (src.Int(DHYANA_AX_LIVE_ATOMIC)) {
     aria->SetAttribute(nsGkAtoms::aria_atomic,
                        RefPtr<nsAtom>(nsGkAtoms::_true));
   }
-  if (src.Int(DHANYA_AX_BUSY)) {
+  if (src.Int(DHYANA_AX_BUSY)) {
     aria->SetAttribute(nsGkAtoms::aria_busy, RefPtr<nsAtom>(nsGkAtoms::_true));
   }
   static constexpr const char* kCurrent[] = {
       nullptr, nullptr, "true", "page", "step", "location", "date", "time"};
-  const int32_t current = src.Int(DHANYA_AX_ARIA_CURRENT_STATE);
+  const int32_t current = src.Int(DHYANA_AX_ARIA_CURRENT_STATE);
   if (current > 0 && size_t(current) < std::size(kCurrent) &&
       kCurrent[current]) {
     SetStr(aria, nsGkAtoms::aria_current, nsCString(kCurrent[current]));
   }
   SetStr(aria, nsGkAtoms::aria_roledescription,
-         src.Str(DHANYA_AX_ROLE_DESCRIPTION));
+         src.Str(DHYANA_AX_ROLE_DESCRIPTION));
   SetStr(aria, nsGkAtoms::aria_keyshortcuts,
-         src.Str(DHANYA_AX_KEY_SHORTCUTS));
+         src.Str(DHYANA_AX_KEY_SHORTCUTS));
   if (aria->Count()) {
     fields->SetAttribute(CacheKey::ARIAAttributes, std::move(aria));
   }
@@ -551,7 +551,7 @@ void CefAccessibility::HandleUpdate(cefhost::InMessage& aMsg) {
   if (aMsg.mIsFirst) {
     mStream.ClearAndRetainStorage();
   }
-  bool ok = mStream.Length() + aMsg.mBytes.Length() <= DHANYA_AX_MAX_STREAM;
+  bool ok = mStream.Length() + aMsg.mBytes.Length() <= DHYANA_AX_MAX_STREAM;
   if (ok) {
     mStream.AppendElements(aMsg.mBytes);
     if (!aMsg.mIsLast) {
@@ -804,21 +804,21 @@ void CefAccessibility::ApplyChanges(const AxDocument& aOld) {
     const AxSource& x = *a.mSource;
     const AxSource& y = *b.mSource;
     if ((a.mUseName || b.mUseName) &&
-        x.Str(DHANYA_AX_NAME) != y.Str(DHANYA_AX_NAME)) {
+        x.Str(DHYANA_AX_NAME) != y.Str(DHYANA_AX_NAME)) {
       (void)doc->RecvEvent(b.mId, nsIAccessibleEvent::EVENT_NAME_CHANGE);
     }
-    if (x.Str(DHANYA_AX_DESCRIPTION) != y.Str(DHANYA_AX_DESCRIPTION)) {
+    if (x.Str(DHYANA_AX_DESCRIPTION) != y.Str(DHYANA_AX_DESCRIPTION)) {
       (void)doc->RecvEvent(b.mId, nsIAccessibleEvent::EVENT_DESCRIPTION_CHANGE);
     }
-    const float* before = x.Float(DHANYA_AX_VALUE_FOR_RANGE);
-    const float* after = y.Float(DHANYA_AX_VALUE_FOR_RANGE);
+    const float* before = x.Float(DHYANA_AX_VALUE_FOR_RANGE);
+    const float* after = y.Float(DHYANA_AX_VALUE_FOR_RANGE);
     if ((b.mGenericTypes & eNumericValue) &&
         (!before != !after || (before && *before != *after))) {
       (void)doc->RecvEvent(b.mId, nsIAccessibleEvent::EVENT_VALUE_CHANGE);
     }
     if (TextValue(a) != TextValue(b) ||
         (b.IsTextControl() &&
-         x.Str(DHANYA_AX_VALUE) != y.Str(DHANYA_AX_VALUE))) {
+         x.Str(DHYANA_AX_VALUE) != y.Str(DHYANA_AX_VALUE))) {
       (void)doc->RecvEvent(b.mId, nsIAccessibleEvent::EVENT_TEXT_VALUE_CHANGE);
     }
   }
@@ -831,9 +831,9 @@ void CefAccessibility::FireHostEvents(const nsTArray<AxEvent>& aEvents) {
     if (!current->Find(event.mId)) {
       continue;
     }
-    if (event.mType == DHANYA_AX_EVENT_ALERT) {
+    if (event.mType == DHYANA_AX_EVENT_ALERT) {
       (void)doc->RecvEvent(event.mId, nsIAccessibleEvent::EVENT_ALERT);
-    } else if (event.mType == DHANYA_AX_EVENT_SCROLLED_TO_ANCHOR) {
+    } else if (event.mType == DHYANA_AX_EVENT_SCROLLED_TO_ANCHOR) {
       (void)doc->RecvEvent(event.mId, nsIAccessibleEvent::EVENT_SCROLLING_START);
     }
   }
@@ -978,12 +978,12 @@ void CefAccessibility::TakeFocus(uint64_t aID) {
     }
   }
   if (aID) {
-    SendAction(DHANYA_A11Y_FOCUS, aID);
+    SendAction(DHYANA_A11Y_FOCUS, aID);
   }
 }
 
 void CefAccessibility::DoAction(uint64_t aID) {
-  SendAction(DHANYA_A11Y_DEFAULT_ACTION, aID);
+  SendAction(DHYANA_A11Y_DEFAULT_ACTION, aID);
 }
 
 void CefAccessibility::ScrollTo(uint64_t aID, uint32_t aScrollType) {
@@ -1000,19 +1000,19 @@ void CefAccessibility::ScrollTo(uint64_t aID, uint32_t aScrollType) {
     default:
       break;
   }
-  SendAction(DHANYA_A11Y_SCROLL_INTO_VIEW, aID, where);
+  SendAction(DHYANA_A11Y_SCROLL_INTO_VIEW, aID, where);
 }
 
 void CefAccessibility::SetNumericValue(uint64_t aID, double aValue) {
   nsAutoString text;
   text.AppendFloat(aValue);
-  SendAction(DHANYA_A11Y_SET_VALUE, aID, 0, text);
+  SendAction(DHYANA_A11Y_SET_VALUE, aID, 0, text);
 }
 
 void CefAccessibility::ReplaceText(uint64_t aID, const nsAString& aText) {
   // A message holds 64 KiB; a longer text would arrive empty.
   if (aText.Length() <= 20000) {
-    SendAction(DHANYA_A11Y_SET_VALUE, aID, 0, aText);
+    SendAction(DHYANA_A11Y_SET_VALUE, aID, 0, aText);
   }
 }
 
@@ -1064,7 +1064,7 @@ void CefAccessibility::SetTextSelection(uint64_t aStartID, int32_t aStartOffset,
                                                           : nsString();
   };
   mView->Send(cefhost::A11yAction(
-      mView->Id(), DHANYA_A11Y_SET_SELECTION, start.mNode->mTree,
+      mView->Id(), DHYANA_A11Y_SET_SELECTION, start.mNode->mTree,
       start.mNode->mSource->mId, start.mOffset, end.mNode->mSource->mId,
       end.mOffset, text(start.mNode), text(end.mNode)));
 }

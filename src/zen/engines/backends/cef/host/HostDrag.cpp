@@ -9,7 +9,7 @@
 #include "include/cef_parser.h"
 #include "include/cef_stream.h"
 
-namespace dhanya {
+namespace dhyana {
 
 namespace {
 
@@ -125,4 +125,4 @@ bool DragCommand(HostView* aView, const std::string& aType, UIDict aMsg) {
   return true;
 }
 
-}  // namespace dhanya
+}  // namespace dhyana

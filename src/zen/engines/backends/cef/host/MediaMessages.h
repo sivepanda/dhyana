@@ -2,17 +2,17 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// What dhanya-cef-helper's renderer hook sends dhanya-cef-host.
+// What dhyana-cef-helper's renderer hook sends dhyana-cef-host.
 
-#ifndef DhanyaMediaMessages_h
-#define DhanyaMediaMessages_h
+#ifndef DhyanaMediaMessages_h
+#define DhyanaMediaMessages_h
 
 #include <string>
 
-namespace dhanya {
+namespace dhyana {
 
 // One string argument: the key system.
-inline constexpr char kEmeBlockedMessage[] = "dhanya.emeBlocked";
+inline constexpr char kEmeBlockedMessage[] = "dhyana.emeBlocked";
 
 // The DRM systems worth telling Gecko about. Names with a suffix
 // ("com.microsoft.playready.recommendation") are reported by their family.
@@ -37,6 +37,6 @@ inline const char* KeySystemFamily(const std::string& aName) {
   return nullptr;
 }
 
-}  // namespace dhanya
+}  // namespace dhyana
 
 #endif

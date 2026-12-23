@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-// Shared helpers for fetch-engines.mjs and bump-engines.mjs (Dhanya).
+// Shared helpers for fetch-engines.mjs and bump-engines.mjs (Dhyana).
 
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync } from 'node:fs';
@@ -17,10 +17,10 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 export const ENGINES_JSON = path.join(ROOT, 'engines.json');
 export const DEPS = path.join(ROOT, 'engine-deps');
 export const CACHE = path.join(DEPS, '.cache');
-export const STAMP = '.dhanya-engine.json';
+export const STAMP = '.dhyana-engine.json';
 // Where scripts/build-patched-cef.sh puts its archives.
 export const ARCHIVES =
-  process.env.DHANYA_ENGINE_ARCHIVES || path.join(os.homedir(), '.local/share/dhanya/engine-archives');
+  process.env.DHYANA_ENGINE_ARCHIVES || path.join(os.homedir(), '.local/share/dhyana/engine-archives');
 export const CEF_PLATFORMS = ['linux64', 'linuxarm64'];
 
 export function logger(name) {

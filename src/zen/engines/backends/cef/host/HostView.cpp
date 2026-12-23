@@ -26,7 +26,7 @@
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 
-namespace dhanya {
+namespace dhyana {
 
 namespace {
 
@@ -391,12 +391,12 @@ void CloseIfLingering(int aBrowserId) {
 }
 
 void HandleNewWindowReply(uint32_t aOpenerId,
-                          const DhanyaNewWindowReply& aReply) {
+                          const DhyanaNewWindowReply& aReply) {
   auto it = gRequests.find(aReply.requestId);
   if (it == gRequests.end()) {
     // The new window (or its opener) went away before Gecko answered.
     if (aReply.allow && aReply.newViewId && !gViews.count(aReply.newViewId)) {
-      Msg(DHANYA_MSG_VIEW_CLOSED, aReply.newViewId).Send();
+      Msg(DHYANA_MSG_VIEW_CLOSED, aReply.newViewId).Send();
     }
     return;
   }
@@ -438,10 +438,10 @@ HostView::HostView(uint32_t aViewId, const ViewParams& aParams)
     : mViewId(aViewId),
       mUI(new HostUI(this)),
       mParams(aParams),
-      mShm{{aViewId, DHANYA_LAYER_MAIN}, {aViewId, DHANYA_LAYER_POPUP}},
-      mDmabuf{{aViewId, DHANYA_LAYER_MAIN}, {aViewId, DHANYA_LAYER_POPUP}},
-      mPip(aViewId, DHANYA_LAYER_PIP),
-      mArtwork(aViewId, DHANYA_LAYER_ARTWORK) {
+      mShm{{aViewId, DHYANA_LAYER_MAIN}, {aViewId, DHYANA_LAYER_POPUP}},
+      mDmabuf{{aViewId, DHYANA_LAYER_MAIN}, {aViewId, DHYANA_LAYER_POPUP}},
+      mPip(aViewId, DHYANA_LAYER_PIP),
+      mArtwork(aViewId, DHYANA_LAYER_ARTWORK) {
   mShared = aParams.wantsShared && gConfig.sharedTextureSupported;
 }
 
@@ -476,12 +476,12 @@ bool HostView::Create(const std::string& aUrl,
   return true;
 }
 
-void HostView::ShowDevTools(const DhanyaShowDevTools& aMsg) {
+void HostView::ShowDevTools(const DhyanaShowDevTools& aMsg) {
   if (!Live()) return;
 #ifndef CEF_HAS_OSR_DEVTOOLS
   // Not advertised (see HELLO_REPLY): refuse rather than open a CEF window.
   Log(0, "view %u: ShowDevTools needs a CEF with CEF_HAS_OSR_DEVTOOLS", mViewId);
-  Msg(DHANYA_MSG_VIEW_CLOSED, aMsg.devtoolsViewId).Send();
+  Msg(DHYANA_MSG_VIEW_CLOSED, aMsg.devtoolsViewId).Send();
   return;
 #endif
   CefPoint point;
@@ -499,7 +499,7 @@ void HostView::ShowDevTools(const DhanyaShowDevTools& aMsg) {
   uint32_t id = aMsg.devtoolsViewId;
   if (!id || gViews.count(id) || !mBrowser || gShuttingDown) {
     Log(0, "view %u: can't open DevTools as view %u", mViewId, id);
-    if (id && !gViews.count(id)) Msg(DHANYA_MSG_VIEW_CLOSED, id).Send();
+    if (id && !gViews.count(id)) Msg(DHYANA_MSG_VIEW_CLOSED, id).Send();
     return;
   }
   ViewParams p = mParams;
@@ -583,7 +583,7 @@ void HostView::Adopt(uint32_t aViewId) {
   }
   mPip.SetViewId(aViewId);
   mArtwork.SetViewId(aViewId);
-  Msg(DHANYA_MSG_VIEW_CREATED, mViewId).Send();
+  Msg(DHYANA_MSG_VIEW_CREATED, mViewId).Send();
   mActive = true;
   auto host = mBrowser->GetHost();
   host->WasHidden(false);
@@ -592,14 +592,14 @@ void HostView::Adopt(uint32_t aViewId) {
   std::string url = mBrowser->GetMainFrame()->GetURL();
   if (!url.empty()) {
     mLastUrl = url;
-    Msg(DHANYA_MSG_URL_CHANGED, mViewId).Struct(DhanyaUrlChanged{0}).Str(url).Send();
+    Msg(DHYANA_MSG_URL_CHANGED, mViewId).Struct(DhyanaUrlChanged{0}).Str(url).Send();
   }
-  DhanyaLoadingState ls{uint32_t(mBrowser->IsLoading()),
+  DhyanaLoadingState ls{uint32_t(mBrowser->IsLoading()),
                         uint32_t(mBrowser->CanGoBack()),
                         uint32_t(mBrowser->CanGoForward())};
-  Msg(DHANYA_MSG_LOADING_STATE, mViewId).Struct(ls).Send();
+  Msg(DHYANA_MSG_LOADING_STATE, mViewId).Struct(ls).Send();
   if (!mLastTitle.empty()) {
-    Msg(DHANYA_MSG_TITLE_CHANGED, mViewId).Str(mLastTitle).Send();
+    Msg(DHYANA_MSG_TITLE_CHANGED, mViewId).Str(mLastTitle).Send();
   }
   mLastHistory.clear();
   SendHistory();
@@ -762,15 +762,15 @@ void HostView::SetMuted(bool aMuted) {
 
 uint32_t HostView::CefModifiers(uint32_t aDom) const {
   uint32_t m = 0;
-  if (aDom & DHANYA_MOD_SHIFT) m |= EVENTFLAG_SHIFT_DOWN;
-  if (aDom & DHANYA_MOD_CONTROL) m |= EVENTFLAG_CONTROL_DOWN;
-  if (aDom & DHANYA_MOD_ALT) m |= EVENTFLAG_ALT_DOWN;
-  if (aDom & DHANYA_MOD_META) m |= EVENTFLAG_COMMAND_DOWN;
-  if (aDom & DHANYA_MOD_CAPSLOCK) m |= EVENTFLAG_CAPS_LOCK_ON;
+  if (aDom & DHYANA_MOD_SHIFT) m |= EVENTFLAG_SHIFT_DOWN;
+  if (aDom & DHYANA_MOD_CONTROL) m |= EVENTFLAG_CONTROL_DOWN;
+  if (aDom & DHYANA_MOD_ALT) m |= EVENTFLAG_ALT_DOWN;
+  if (aDom & DHYANA_MOD_META) m |= EVENTFLAG_COMMAND_DOWN;
+  if (aDom & DHYANA_MOD_CAPSLOCK) m |= EVENTFLAG_CAPS_LOCK_ON;
   return m;
 }
 
-void HostView::Mouse(const DhanyaMouse& aMouse) {
+void HostView::Mouse(const DhyanaMouse& aMouse) {
   if (!mBrowser) return;
   auto host = mBrowser->GetHost();
   CefMouseEvent e;
@@ -779,15 +779,15 @@ void HostView::Mouse(const DhanyaMouse& aMouse) {
   uint32_t flag = 0;
   CefBrowserHost::MouseButtonType type = MBT_LEFT;
   switch (aMouse.button) {
-    case DHANYA_BUTTON_LEFT:
+    case DHYANA_BUTTON_LEFT:
       flag = EVENTFLAG_LEFT_MOUSE_BUTTON;
       type = MBT_LEFT;
       break;
-    case DHANYA_BUTTON_MIDDLE:
+    case DHYANA_BUTTON_MIDDLE:
       flag = EVENTFLAG_MIDDLE_MOUSE_BUTTON;
       type = MBT_MIDDLE;
       break;
-    case DHANYA_BUTTON_RIGHT:
+    case DHYANA_BUTTON_RIGHT:
       flag = EVENTFLAG_RIGHT_MOUSE_BUTTON;
       type = MBT_RIGHT;
       break;
@@ -796,13 +796,13 @@ void HostView::Mouse(const DhanyaMouse& aMouse) {
   }
   int clicks = aMouse.clickCount > 0 ? aMouse.clickCount : 1;
   switch (aMouse.type) {
-    case DHANYA_MOUSE_DOWN:
+    case DHYANA_MOUSE_DOWN:
       if (!flag) return;
       mButtons |= flag;
       e.modifiers = CefModifiers(aMouse.modifiers) | mButtons;
       host->SendMouseClickEvent(e, type, false, clicks);
       break;
-    case DHANYA_MOUSE_UP:
+    case DHYANA_MOUSE_UP:
       if (!flag) {
         // DOM buttons 3 and 4 are back / forward.
         if (aMouse.button == 3) GoBack();
@@ -813,19 +813,19 @@ void HostView::Mouse(const DhanyaMouse& aMouse) {
       mButtons &= ~flag;
       host->SendMouseClickEvent(e, type, true, clicks);
       break;
-    case DHANYA_MOUSE_MOVE:
-    case DHANYA_MOUSE_ENTER:
+    case DHYANA_MOUSE_MOVE:
+    case DHYANA_MOUSE_ENTER:
       e.modifiers = CefModifiers(aMouse.modifiers) | mButtons;
       host->SendMouseMoveEvent(e, false);
       break;
-    case DHANYA_MOUSE_LEAVE:
+    case DHYANA_MOUSE_LEAVE:
       e.modifiers = CefModifiers(aMouse.modifiers) | mButtons;
       host->SendMouseMoveEvent(e, true);
       break;
   }
 }
 
-void HostView::Wheel(const DhanyaWheel& aWheel) {
+void HostView::Wheel(const DhyanaWheel& aWheel) {
   if (!mBrowser) return;
   CefMouseEvent e;
   e.x = int(lround(aWheel.x));
@@ -833,10 +833,10 @@ void HostView::Wheel(const DhanyaWheel& aWheel) {
   e.modifiers = CefModifiers(aWheel.modifiers) | mButtons;
   double sx = 1, sy = 1;
   switch (aWheel.deltaMode) {
-    case DHANYA_WHEEL_DELTA_LINE:
+    case DHYANA_WHEEL_DELTA_LINE:
       sx = sy = kPixelsPerLine;
       break;
-    case DHANYA_WHEEL_DELTA_PAGE:
+    case DHYANA_WHEEL_DELTA_PAGE:
       sx = mParams.cssWidth;
       sy = mParams.cssHeight;
       break;
@@ -852,7 +852,7 @@ void HostView::Wheel(const DhanyaWheel& aWheel) {
   mBrowser->GetHost()->SendMouseWheelEvent(e, dx, dy);
 }
 
-void HostView::Key(const DhanyaKey& aKey, const std::string& aKeyName,
+void HostView::Key(const DhyanaKey& aKey, const std::string& aKeyName,
                    const std::string& aCode, const std::string& aText) {
   if (!mBrowser) return;
   auto host = mBrowser->GetHost();
@@ -874,7 +874,7 @@ void HostView::Key(const DhanyaKey& aKey, const std::string& aKeyName,
   std::string text = aText;
   // Enter inserts "\r" (form submit, newline), as Chromium's own key
   // conversion does; the frontend sends no text for it.
-  if (text.empty() && aKeyName == "Enter" && aKey.type != DHANYA_KEY_UP) {
+  if (text.empty() && aKeyName == "Enter" && aKey.type != DHYANA_KEY_UP) {
     text = "\r";
   }
   // SendKeyboardEvent carries at most 3 UTF-16 units of text.
@@ -883,7 +883,7 @@ void HostView::Key(const DhanyaKey& aKey, const std::string& aKeyName,
   bool textFits = !all16.empty() && all16.size() <= 3;
   if (textFits) memcpy(text16, all16.data(), all16.size() * sizeof(char16_t));
 
-  static const bool sLegacy = getenv("DHANYA_CEF_LEGACY_KEYS") != nullptr;
+  static const bool sLegacy = getenv("DHYANA_CEF_LEGACY_KEYS") != nullptr;
   auto send = [&](cef_key_event_type_t aType, bool aWithText) {
     if (sLegacy) {
       CefKeyEvent k;
@@ -912,7 +912,7 @@ void HostView::Key(const DhanyaKey& aKey, const std::string& aKeyName,
   };
 
   switch (aKey.type) {
-    case DHANYA_KEY_DOWN:
+    case DHYANA_KEY_DOWN:
       if ((mods & (EVENTFLAG_CONTROL_DOWN | EVENTFLAG_ALT_DOWN |
                    EVENTFLAG_COMMAND_DOWN)) ||
           (vk >= 0x70 && vk <= 0x7B) || vk == 0x1B) {  // F1-F12, Escape
@@ -927,14 +927,14 @@ void HostView::Key(const DhanyaKey& aKey, const std::string& aKeyName,
         }
       }
       break;
-    case DHANYA_KEY_PRESS:
+    case DHYANA_KEY_PRESS:
       if (textFits) {
         send(KEYEVENT_CHAR, true);
       } else if (!text.empty()) {
         host->ImeCommitText(text, CefRange::InvalidRange(), 0);
       }
       break;
-    case DHANYA_KEY_UP:
+    case DHYANA_KEY_UP:
       send(KEYEVENT_KEYUP, false);
       break;
   }
@@ -971,12 +971,12 @@ void HostView::ImeCancel() {
   mBrowser->GetHost()->ImeCancelComposition();
 }
 
-void HostView::FrameAck(const DhanyaFrameAck& aAck) {
-  if (aAck.layer == DHANYA_LAYER_PIP) {
+void HostView::FrameAck(const DhyanaFrameAck& aAck) {
+  if (aAck.layer == DHYANA_LAYER_PIP) {
     mPip.Ack(aAck.generation, aAck.index);
     return;
   }
-  if (aAck.layer == DHANYA_LAYER_ARTWORK) {
+  if (aAck.layer == DHYANA_LAYER_ARTWORK) {
     mArtwork.Release();  // Gecko has its copy; the next image is a new one
     return;
   }
@@ -1021,14 +1021,14 @@ void HostView::OnPopupShow(CefRefPtr<CefBrowser>, bool aShow) {
     mShm[1].Release();
     mDmabuf[1].Release();
   }
-  if (Live()) Msg(aShow ? DHANYA_MSG_POPUP_SHOW : DHANYA_MSG_POPUP_HIDE, mViewId).Send();
+  if (Live()) Msg(aShow ? DHYANA_MSG_POPUP_SHOW : DHYANA_MSG_POPUP_HIDE, mViewId).Send();
 }
 
 void HostView::OnPopupSize(CefRefPtr<CefBrowser>, const CefRect& aRect) {
   if (!Live()) return;
-  DhanyaRectF r{double(aRect.x), double(aRect.y), double(aRect.width),
+  DhyanaRectF r{double(aRect.x), double(aRect.y), double(aRect.width),
                 double(aRect.height)};
-  Msg(DHANYA_MSG_POPUP_RECT, mViewId).Struct(r).Send();
+  Msg(DHYANA_MSG_POPUP_RECT, mViewId).Struct(r).Send();
 }
 
 void HostView::OnPaint(CefRefPtr<CefBrowser>, PaintElementType aType,
@@ -1072,11 +1072,11 @@ void HostView::OnImeCompositionRangeChanged(CefRefPtr<CefBrowser>,
     x1 = std::max(x1, r.x + r.width);
     y1 = std::max(y1, r.y + r.height);
   }
-  DhanyaImeRange m{};
-  m.caret = DhanyaRectF{double(x0), double(y0), double(x1 - x0), double(y1 - y0)};
+  DhyanaImeRange m{};
+  m.caret = DhyanaRectF{double(x0), double(y0), double(x1 - x0), double(y1 - y0)};
   m.from = aRange.from;
   m.to = aRange.to;
-  Msg(DHANYA_MSG_IME_RANGE, mViewId).Struct(m).Send();
+  Msg(DHYANA_MSG_IME_RANGE, mViewId).Struct(m).Send();
   mUI->ImeRange(x0, y0, x1 - x0, y1 - y0);
 }
 
@@ -1132,8 +1132,8 @@ void HostView::OnBeforePopupAborted(CefRefPtr<CefBrowser>, int aPopupId) {
 void HostView::SendNewWindowRequest(uint32_t aRequestId, const std::string& aUrl,
                                     cef_window_open_disposition_t aDisposition,
                                     bool aGesture) {
-  DhanyaNewWindowRequest r{aRequestId, uint32_t(aGesture)};
-  Msg(DHANYA_MSG_NEW_WINDOW_REQUEST, mViewId)
+  DhyanaNewWindowRequest r{aRequestId, uint32_t(aGesture)};
+  Msg(DHYANA_MSG_NEW_WINDOW_REQUEST, mViewId)
       .Struct(r)
       .Str(aUrl.size() > 32768 ? aUrl.substr(0, 32768) : aUrl)
       .Str(DispositionName(aDisposition))
@@ -1174,7 +1174,7 @@ void HostView::OnAfterCreated(CefRefPtr<CefBrowser> aBrowser) {
     aBrowser->GetMainFrame()->LoadURL(mPendingLoad);
     mPendingLoad.clear();
   }
-  if (mViewId) Msg(DHANYA_MSG_VIEW_CREATED, mViewId).Send();
+  if (mViewId) Msg(DHYANA_MSG_VIEW_CREATED, mViewId).Send();
 }
 
 void HostView::OnBeforeClose(CefRefPtr<CefBrowser>) {
@@ -1204,7 +1204,7 @@ void HostView::OnBeforeClose(CefRefPtr<CefBrowser>) {
   if (mViewId && !mCloseRequested) {
     auto it = gViews.find(mViewId);
     if (it != gViews.end() && it->second.get() == this) gViews.erase(it);
-    Msg(DHANYA_MSG_VIEW_CLOSED, mViewId).Send();
+    Msg(DHYANA_MSG_VIEW_CLOSED, mViewId).Send();
   }
   MaybeFinishShutdown();
 }
@@ -1215,9 +1215,9 @@ void HostView::OnLoadingStateChange(CefRefPtr<CefBrowser>, bool aLoading,
                                     bool aCanGoBack, bool aCanGoForward) {
   if (!aLoading) mCrossDocPending = false;
   if (!Live()) return;
-  DhanyaLoadingState s{uint32_t(aLoading), uint32_t(aCanGoBack),
+  DhyanaLoadingState s{uint32_t(aLoading), uint32_t(aCanGoBack),
                        uint32_t(aCanGoForward)};
-  Msg(DHANYA_MSG_LOADING_STATE, mViewId).Struct(s).Send();
+  Msg(DHYANA_MSG_LOADING_STATE, mViewId).Struct(s).Send();
   SendSecurityState(mViewId, mBrowser, mLastSecurity);
   SendHistory();
 }
@@ -1226,8 +1226,8 @@ void HostView::OnLoadError(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame,
                            ErrorCode aCode, const CefString& aText,
                            const CefString& aUrl) {
   if (!Live() || !aFrame->IsMain() || aCode == ERR_ABORTED) return;
-  Msg(DHANYA_MSG_LOAD_ERROR, mViewId)
-      .Struct(DhanyaLoadError{int32_t(aCode)})
+  Msg(DHYANA_MSG_LOAD_ERROR, mViewId)
+      .Struct(DhyanaLoadError{int32_t(aCode)})
       .Str(aUrl.ToString().substr(0, 32768))
       .Str(aText.ToString())
       .Send();
@@ -1248,8 +1248,8 @@ void HostView::OnAddressChange(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame
   mLastUrl = url;
   // data: URLs can be long; Gecko only needs to show something sane.
   if (url.size() > 60000) url.resize(60000);
-  Msg(DHANYA_MSG_URL_CHANGED, mViewId)
-      .Struct(DhanyaUrlChanged{uint32_t(sameDocument)})
+  Msg(DHYANA_MSG_URL_CHANGED, mViewId)
+      .Struct(DhyanaUrlChanged{uint32_t(sameDocument)})
       .Str(url)
       .Send();
   SendHistory();
@@ -1260,14 +1260,14 @@ void HostView::OnTitleChange(CefRefPtr<CefBrowser>, const CefString& aTitle) {
   if (t.size() > 8192) t.resize(8192);
   mLastTitle = t;
   if (!Live()) return;
-  Msg(DHANYA_MSG_TITLE_CHANGED, mViewId).Str(t).Send();
+  Msg(DHYANA_MSG_TITLE_CHANGED, mViewId).Str(t).Send();
   SendHistory();
 }
 
 void HostView::OnFaviconURLChange(CefRefPtr<CefBrowser>,
                                   const std::vector<CefString>& aUrls) {
   if (!Live()) return;
-  Msg msg(DHANYA_MSG_FAVICON_CHANGED, mViewId);
+  Msg msg(DHYANA_MSG_FAVICON_CHANGED, mViewId);
   std::vector<std::string> urls;
   size_t total = 0;
   for (const CefString& u : aUrls) {
@@ -1276,7 +1276,7 @@ void HostView::OnFaviconURLChange(CefRefPtr<CefBrowser>,
     total += s.size() + 4;
     urls.push_back(std::move(s));
   }
-  msg.Struct(DhanyaCount{uint32_t(urls.size())});
+  msg.Struct(DhyanaCount{uint32_t(urls.size())});
   for (const std::string& s : urls) msg.Str(s);
   msg.Send();
 }
@@ -1285,12 +1285,12 @@ void HostView::OnStatusMessage(CefRefPtr<CefBrowser>, const CefString& aText) {
   if (!Live()) return;
   std::string t = aText.ToString();
   if (t.size() > 8192) t.resize(8192);
-  Msg(DHANYA_MSG_STATUS, mViewId).Str(t).Send();
+  Msg(DHYANA_MSG_STATUS, mViewId).Str(t).Send();
 }
 
 void HostView::OnLoadingProgressChange(CefRefPtr<CefBrowser>, double aProgress) {
   if (!Live()) return;
-  Msg(DHANYA_MSG_LOAD_PROGRESS, mViewId).Struct(DhanyaLoadProgress{aProgress}).Send();
+  Msg(DHYANA_MSG_LOAD_PROGRESS, mViewId).Struct(DhyanaLoadProgress{aProgress}).Send();
 }
 
 bool HostView::OnCursorChange(CefRefPtr<CefBrowser>, CefCursorHandle,
@@ -1300,7 +1300,7 @@ bool HostView::OnCursorChange(CefRefPtr<CefBrowser>, CefCursorHandle,
   if (mLastCursorSet && name == mLastCursor) return true;
   mLastCursorSet = true;
   mLastCursor = name;
-  Msg(DHANYA_MSG_CURSOR, mViewId).Str(name).Send();
+  Msg(DHYANA_MSG_CURSOR, mViewId).Str(name).Send();
   return true;
 }
 
@@ -1366,12 +1366,12 @@ void HostView::RequestNewTab(const std::string& aUrl,
 void HostView::OnRenderProcessTerminated(CefRefPtr<CefBrowser>,
                                          TerminationStatus aStatus, int aCode,
                                          const CefString& aError) {
-  uint32_t status = DHANYA_RENDERER_ABNORMAL;
+  uint32_t status = DHYANA_RENDERER_ABNORMAL;
   switch (aStatus) {
-    case TS_PROCESS_WAS_KILLED: status = DHANYA_RENDERER_KILLED; break;
-    case TS_PROCESS_CRASHED: status = DHANYA_RENDERER_CRASHED; break;
-    case TS_PROCESS_OOM: status = DHANYA_RENDERER_OOM; break;
-    case TS_LAUNCH_FAILED: status = DHANYA_RENDERER_LAUNCH_FAILED; break;
+    case TS_PROCESS_WAS_KILLED: status = DHYANA_RENDERER_KILLED; break;
+    case TS_PROCESS_CRASHED: status = DHYANA_RENDERER_CRASHED; break;
+    case TS_PROCESS_OOM: status = DHYANA_RENDERER_OOM; break;
+    case TS_LAUNCH_FAILED: status = DHYANA_RENDERER_LAUNCH_FAILED; break;
     default: break;
   }
   Log(0, "view %u: renderer gone (status %d, code %d)", mViewId, int(aStatus),
@@ -1381,8 +1381,8 @@ void HostView::OnRenderProcessTerminated(CefRefPtr<CefBrowser>,
   mAccessibility->Disable();
   CloseDevTools();
   if (!Live()) return;
-  Msg(DHANYA_MSG_RENDERER_GONE, mViewId)
-      .Struct(DhanyaRendererGone{status, int32_t(aCode)})
+  Msg(DHYANA_MSG_RENDERER_GONE, mViewId)
+      .Struct(DhyanaRendererGone{status, int32_t(aCode)})
       .Str(aError.ToString())
       .Send();
 }
@@ -1422,56 +1422,56 @@ bool HostView::RunContextMenu(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame,
   uint32_t truncated = 0;
   std::vector<CefString> suggestions;
   aParams->GetDictionarySuggestions(suggestions);
-  if (suggestions.size() > DHANYA_CM_MAX_SUGGESTIONS) {
-    suggestions.resize(DHANYA_CM_MAX_SUGGESTIONS);
+  if (suggestions.size() > DHYANA_CM_MAX_SUGGESTIONS) {
+    suggestions.resize(DHYANA_CM_MAX_SUGGESTIONS);
   }
   uint32_t requestId = ++gNextMenuId;
   if (!requestId) requestId = ++gNextMenuId;
   std::string pageUrl = aParams->GetPageUrl().ToString();
   std::string misspelled = aParams->GetMisspelledWord().ToString();
 
-  DhanyaContextMenu m{};
+  DhyanaContextMenu m{};
   m.x = aParams->GetXCoord();
   m.y = aParams->GetYCoord();
   m.requestId = requestId;
   m.typeFlags = uint32_t(aParams->GetTypeFlags()) & 63u;
   m.mediaType = uint32_t(aParams->GetMediaType());
-  if (m.mediaType > DHANYA_CM_MEDIA_PLUGIN) m.mediaType = DHANYA_CM_MEDIA_NONE;
+  if (m.mediaType > DHYANA_CM_MEDIA_PLUGIN) m.mediaType = DHYANA_CM_MEDIA_NONE;
   m.mediaFlags = uint32_t(aParams->GetMediaStateFlags()) &
-                 (DHANYA_CM_MEDIAFLAG_IN_ERROR | DHANYA_CM_MEDIAFLAG_PAUSED |
-                  DHANYA_CM_MEDIAFLAG_MUTED | DHANYA_CM_MEDIAFLAG_LOOP |
-                  DHANYA_CM_MEDIAFLAG_CAN_SAVE | DHANYA_CM_MEDIAFLAG_HAS_AUDIO |
-                  DHANYA_CM_MEDIAFLAG_CONTROLS);
+                 (DHYANA_CM_MEDIAFLAG_IN_ERROR | DHYANA_CM_MEDIAFLAG_PAUSED |
+                  DHYANA_CM_MEDIAFLAG_MUTED | DHYANA_CM_MEDIAFLAG_LOOP |
+                  DHYANA_CM_MEDIAFLAG_CAN_SAVE | DHYANA_CM_MEDIAFLAG_HAS_AUDIO |
+                  DHYANA_CM_MEDIAFLAG_CONTROLS);
   m.editFlags = uint32_t(aParams->GetEditStateFlags()) & 127u;
   m.isSpellcheckable = uint32_t(aParams->IsSpellCheckEnabled());
   m.hasImageContents = uint32_t(aParams->HasImageContents());
   m.suggestionCount = uint32_t(suggestions.size());
 
-  std::string link = Capped(aParams->GetLinkUrl().ToString(), DHANYA_CM_MAX_URL,
-                            DHANYA_CM_TRUNCATED_LINK, truncated);
+  std::string link = Capped(aParams->GetLinkUrl().ToString(), DHYANA_CM_MAX_URL,
+                            DHYANA_CM_TRUNCATED_LINK, truncated);
   std::string title = Capped(aParams->GetTitleText().ToString(),
-                             DHANYA_CM_MAX_SHORT, DHANYA_CM_TRUNCATED_OTHER,
+                             DHYANA_CM_MAX_SHORT, DHYANA_CM_TRUNCATED_OTHER,
                              truncated);
   std::string src = Capped(aParams->GetSourceUrl().ToString(),
-                           DHANYA_CM_MAX_URL, DHANYA_CM_TRUNCATED_SRC, truncated);
-  std::string page = Capped(pageUrl, DHANYA_CM_MAX_URL,
-                            DHANYA_CM_TRUNCATED_OTHER, truncated);
+                           DHYANA_CM_MAX_URL, DHYANA_CM_TRUNCATED_SRC, truncated);
+  std::string page = Capped(pageUrl, DHYANA_CM_MAX_URL,
+                            DHYANA_CM_TRUNCATED_OTHER, truncated);
   std::string frame = Capped(aParams->GetFrameUrl().ToString(),
-                             DHANYA_CM_MAX_URL, DHANYA_CM_TRUNCATED_OTHER,
+                             DHYANA_CM_MAX_URL, DHYANA_CM_TRUNCATED_OTHER,
                              truncated);
   std::string selection = Capped(aParams->GetSelectionText().ToString(),
-                                 DHANYA_CM_MAX_TEXT,
-                                 DHANYA_CM_TRUNCATED_SELECTION, truncated);
-  std::string word = Capped(misspelled, DHANYA_CM_MAX_SHORT,
-                            DHANYA_CM_TRUNCATED_OTHER, truncated);
+                                 DHYANA_CM_MAX_TEXT,
+                                 DHYANA_CM_TRUNCATED_SELECTION, truncated);
+  std::string word = Capped(misspelled, DHYANA_CM_MAX_SHORT,
+                            DHYANA_CM_TRUNCATED_OTHER, truncated);
   std::vector<std::string> sugg;
   for (auto& s : suggestions) {
-    sugg.push_back(Capped(s.ToString(), DHANYA_CM_MAX_SHORT,
-                          DHANYA_CM_TRUNCATED_OTHER, truncated));
+    sugg.push_back(Capped(s.ToString(), DHYANA_CM_MAX_SHORT,
+                          DHYANA_CM_TRUNCATED_OTHER, truncated));
   }
   m.truncated = truncated;
 
-  Msg msg(DHANYA_MSG_CONTEXT_MENU, mViewId);
+  Msg msg(DHYANA_MSG_CONTEXT_MENU, mViewId);
   msg.Struct(m).Str(link).Str(title).Str(src).Str(page).Str(frame)
       .Str(selection).Str(word);
   for (auto& s : sugg) msg.Str(s);
@@ -1510,13 +1510,13 @@ void HostView::CancelContextMenu(bool aNotify, const char* aWhy) {
   Log(1, "view %u: context menu %u dropped (%s)", mViewId, id, aWhy);
   if (callback) callback->Cancel();
   if (aNotify && mViewId) {
-    Msg(DHANYA_MSG_CONTEXT_MENU_CLOSED, mViewId)
-        .Struct(DhanyaContextMenuClosed{id})
+    Msg(DHYANA_MSG_CONTEXT_MENU_CLOSED, mViewId)
+        .Struct(DhyanaContextMenuClosed{id})
         .Send();
   }
 }
 
-void HostView::ContextMenuCommand(const DhanyaContextMenuCommand& aCmd,
+void HostView::ContextMenuCommand(const DhyanaContextMenuCommand& aCmd,
                                   const std::string& aArg) {
   if (!mMenuRequestId || aCmd.requestId != mMenuRequestId) {
     Log(1, "view %u: stale context menu command %u for %u", mViewId,
@@ -1540,28 +1540,28 @@ void HostView::ContextMenuCommand(const DhanyaContextMenuCommand& aCmd,
   Log(1, "view %u: context menu %u command %u", mViewId, aCmd.requestId,
       aCmd.command);
   switch (aCmd.command) {
-    case DHANYA_CM_CANCEL: break;
-    case DHANYA_CM_BACK: GoBack(); break;
-    case DHANYA_CM_FORWARD: GoForward(); break;
-    case DHANYA_CM_RELOAD: Reload(false); break;
-    case DHANYA_CM_STOP: Stop(); break;
-    case DHANYA_CM_UNDO: frame->Undo(); break;
-    case DHANYA_CM_REDO: frame->Redo(); break;
-    case DHANYA_CM_CUT: frame->Cut(); break;
-    case DHANYA_CM_COPY: frame->Copy(); break;
-    case DHANYA_CM_PASTE: frame->Paste(); break;
-    case DHANYA_CM_PASTE_PLAIN: frame->PasteAndMatchStyle(); break;
-    case DHANYA_CM_DELETE: frame->Delete(); break;
-    case DHANYA_CM_SELECT_ALL: frame->SelectAll(); break;
-    case DHANYA_CM_REPLACE_MISSPELLING:
+    case DHYANA_CM_CANCEL: break;
+    case DHYANA_CM_BACK: GoBack(); break;
+    case DHYANA_CM_FORWARD: GoForward(); break;
+    case DHYANA_CM_RELOAD: Reload(false); break;
+    case DHYANA_CM_STOP: Stop(); break;
+    case DHYANA_CM_UNDO: frame->Undo(); break;
+    case DHYANA_CM_REDO: frame->Redo(); break;
+    case DHYANA_CM_CUT: frame->Cut(); break;
+    case DHYANA_CM_COPY: frame->Copy(); break;
+    case DHYANA_CM_PASTE: frame->Paste(); break;
+    case DHYANA_CM_PASTE_PLAIN: frame->PasteAndMatchStyle(); break;
+    case DHYANA_CM_DELETE: frame->Delete(); break;
+    case DHYANA_CM_SELECT_ALL: frame->SelectAll(); break;
+    case DHYANA_CM_REPLACE_MISSPELLING:
       if (!aArg.empty()) host->ReplaceMisspelling(aArg);
       break;
-    case DHANYA_CM_ADD_TO_DICTIONARY: {
+    case DHYANA_CM_ADD_TO_DICTIONARY: {
       std::string word = aArg.empty() ? misspelled : aArg;
       if (!word.empty()) host->AddWordToDictionary(word);
       break;
     }
-    case DHANYA_CM_VIEW_SOURCE: {
+    case DHYANA_CM_VIEW_SOURCE: {
       std::string url = frame->GetURL().ToString();
       if (url.empty()) url = pageUrl;
       if (!url.empty() && url.compare(0, 12, "view-source:") != 0) {
@@ -1569,7 +1569,7 @@ void HostView::ContextMenuCommand(const DhanyaContextMenuCommand& aCmd,
       }
       break;
     }
-    case DHANYA_CM_INSPECT:
+    case DHYANA_CM_INSPECT:
       Log(0, "view %u: inspect is not supported yet", mViewId);
       break;
     default:
@@ -1608,7 +1608,7 @@ void HostView::SendHistory() {
   int cur = v->current < 0 ? n - 1 : v->current;
   // A window around the current entry that fits one message.
   auto cost = [&](int i) { return e[size_t(i)].first.size() + e[size_t(i)].second.size() + 8; };
-  size_t budget = DHANYA_MAX_MESSAGE - 256;
+  size_t budget = DHYANA_MAX_MESSAGE - 256;
   int lo = cur, hi = cur;
   size_t used = n ? cost(cur) : 0;
   if (!n) lo = 0, hi = -1;
@@ -1624,10 +1624,10 @@ void HostView::SendHistory() {
       grew = true;
     }
   }
-  DhanyaHistory h{n ? cur : -1, uint32_t(n), uint32_t(lo), uint32_t(hi - lo + 1)};
+  DhyanaHistory h{n ? cur : -1, uint32_t(n), uint32_t(lo), uint32_t(hi - lo + 1)};
   std::string key;
   key.append(reinterpret_cast<const char*>(&h), sizeof h);
-  Msg msg(DHANYA_MSG_HISTORY, mViewId);
+  Msg msg(DHYANA_MSG_HISTORY, mViewId);
   msg.Struct(h);
   for (int i = lo; i <= hi; ++i) {
     msg.Str(e[size_t(i)].first).Str(e[size_t(i)].second);
@@ -1641,4 +1641,4 @@ void HostView::SendHistory() {
   msg.Send();
 }
 
-}  // namespace dhanya
+}  // namespace dhyana

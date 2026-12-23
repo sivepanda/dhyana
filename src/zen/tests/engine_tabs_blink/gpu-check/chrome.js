@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Runs in the browser window (chrome privileges), sent by run.mjs over
-// WebDriver BiDi. Defines globalThis.__dhanyaCheck; run.mjs calls its
+// WebDriver BiDi. Defines globalThis.__dhyanaCheck; run.mjs calls its
 // functions and gets JSON back. Mirrors browser_blink_perf.js and
 // browser_gecko_scroll_perf.js, without mochitest.
 
@@ -193,7 +193,7 @@
       return { skipped: "no Hyprland window for this pid" };
     }
     let home = me.workspace?.name;
-    await sh(`hyprctl dispatch movetoworkspacesilent special:dhanyacheck,address:${me.address}`);
+    await sh(`hyprctl dispatch movetoworkspacesilent special:dhyanacheck,address:${me.address}`);
     surface.resetFrameStats();
     await sleep(aMs);
     let whileHidden = surface.frameStats;
@@ -256,7 +256,7 @@
     };
   }
 
-  globalThis.__dhanyaCheck = {
+  globalThis.__dhyanaCheck = {
     info: () => gfxInfo(),
 
     /** The test window as Hyprland sees it (is it on screen, focused?). */

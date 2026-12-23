@@ -3,7 +3,7 @@
 
 "use strict";
 
-// Killing dhanya-cef-host crashes every Blink tab but not Gecko, and a reload
+// Killing dhyana-cef-host crashes every Blink tab but not Gecko, and a reload
 // starts a new host.
 
 add_setup(setupBlink);

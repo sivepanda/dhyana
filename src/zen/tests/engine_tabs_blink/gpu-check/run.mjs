@@ -8,7 +8,7 @@
 // test pages itself.
 //
 //   node src/zen/tests/engine_tabs_blink/gpu-check/run.mjs <dir with zen>
-//        [--seconds 4] [--only name,name] [--out /tmp/dhanya-gpu-check]
+//        [--seconds 4] [--only name,name] [--out /tmp/dhyana-gpu-check]
 //
 // Each run starts the browser with a fresh profile (a window opens; leave
 // it alone), scrolls a long page for a few seconds, and quits. Logs and
@@ -37,7 +37,7 @@ const BINARY = fs.existsSync(path.join(appDir, "zen", "zen"))
   ? path.join(appDir, "zen", "zen")
   : path.join(appDir, "zen");
 const SECONDS = Number(opt("seconds", "4"));
-const OUT = opt("out", "/tmp/dhanya-gpu-check");
+const OUT = opt("out", "/tmp/dhyana-gpu-check");
 const ONLY = opt("only", "")?.split(",").filter(Boolean);
 // --profile: Gecko profiler on the main thread during the scroll (Blink runs).
 const PROFILE = args.includes("--profile");
@@ -77,7 +77,7 @@ const RUNS = [
   { name: "blink-spinner-shm", kind: "blink", page: "blink_anim.html", title: "Blink anim", input: false, prefs: CPU_FRAMES },
   { name: "blink-spinner-dmabuf", kind: "blink", page: "blink_anim.html", title: "Blink anim", input: false, prefs: AUTO },
   { name: "blink-linear", kind: "blink", prefs: GPU_FRAMES,
-    env: { DHANYA_CEF_DMABUF_LINEAR: "1" }, onlyIfDmabufFailed: true },
+    env: { DHYANA_CEF_DMABUF_LINEAR: "1" }, onlyIfDmabufFailed: true },
   { name: "gecko-native", kind: "gecko", prefs: NATIVE },
   { name: "blink-native", kind: "blink", prefs: { ...AUTO, ...NATIVE } },
   { name: "gecko-gpu-process", kind: "gecko", prefs: GPU_PROCESS },
@@ -170,7 +170,7 @@ async function launch(run) {
         ...process.env,
         ...run.env,
         MOZ_LOG: "ZenCefHost:5,WidgetCompositor:4,webrender::tile_cache:3" +
-          (process.env.DHANYA_CHECK_MOZ_LOG ? `,${process.env.DHANYA_CHECK_MOZ_LOG}` : ""),
+          (process.env.DHYANA_CHECK_MOZ_LOG ? `,${process.env.DHYANA_CHECK_MOZ_LOG}` : ""),
         MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1",
       },
       stdio: ["ignore", "pipe", "pipe"],
@@ -292,23 +292,23 @@ async function doRun(run, base) {
     await bidi.send("session.new", { capabilities: {} });
     let chrome = await chromeContext(bidi);
     await bidi.evaluate(chrome, fs.readFileSync(path.join(HERE, "chrome.js"), "utf8"));
-    result.gfx = JSON.parse(await bidi.evaluate(chrome, "JSON.stringify(__dhanyaCheck.info())"));
-    result.window = JSON.parse(await bidi.evaluate(chrome, "__dhanyaCheck.windowState().then(JSON.stringify)"));
+    result.gfx = JSON.parse(await bidi.evaluate(chrome, "JSON.stringify(__dhyanaCheck.info())"));
+    result.window = JSON.parse(await bidi.evaluate(chrome, "__dhyanaCheck.windowState().then(JSON.stringify)"));
     let page = `${base}/${run.page || "blink_long.html"}`;
     if (run.kind === "blink") {
       result.blink = JSON.parse(
         await bidi.evaluate(
           chrome,
-          `__dhanyaCheck.blink(${JSON.stringify(page)}, ${SECONDS}, ${
+          `__dhyanaCheck.blink(${JSON.stringify(page)}, ${SECONDS}, ${
             PROFILE ? JSON.stringify(path.join(OUT, `${run.name}.profile.json`)) : "null"
           }, ${JSON.stringify({ title: run.title || "Blink long", input: run.input ?? true, hide: run.hide || 0 })}).then(JSON.stringify)`
         )
       );
     } else {
-      result.tab = await bidi.evaluate(chrome, `__dhanyaCheck.geckoOpen(${JSON.stringify(page)})`);
+      result.tab = await bidi.evaluate(chrome, `__dhyanaCheck.geckoOpen(${JSON.stringify(page)})`);
       let content = await contentContext(bidi, page);
       await bidi.evaluate(content, RECORDER);
-      let scroll = JSON.parse(await bidi.evaluate(chrome, `__dhanyaCheck.geckoScroll(${SECONDS}).then(JSON.stringify)`));
+      let scroll = JSON.parse(await bidi.evaluate(chrome, `__dhyanaCheck.geckoScroll(${SECONDS}).then(JSON.stringify)`));
       let data = JSON.parse(await bidi.evaluate(content, "JSON.stringify(__perf)"));
       let t = geckoTimes(data);
       result.gecko = {
@@ -318,7 +318,7 @@ async function doRun(run, base) {
         inputToFrameMs: percentiles(t.latency),
         ...scroll,
       };
-      await bidi.evaluate(chrome, "__dhanyaCheck.geckoClose()");
+      await bidi.evaluate(chrome, "__dhyanaCheck.geckoClose()");
     }
     await bidi.send("browser.close").catch(() => {});
   } catch (e) {

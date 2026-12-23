@@ -8,7 +8,7 @@ index c562f58..7b29576 100644
        break;
 +#endif
 +#ifdef MOZ_WIDGET_GTK
-+    // dhanya: dmabufs only from the UI process's own bridge (Blink tabs'
++    // dhyana: dmabufs only from the UI process's own bridge (Blink tabs'
 +    // GPU frames, shown through a video's async ImageContainer so they can
 +    // get a native layer). Content processes still can't send them.
 +    case SurfaceDescriptor::TSurfaceDescriptorDMABuf:

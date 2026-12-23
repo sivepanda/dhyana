@@ -268,9 +268,9 @@ void CefHost::HandleShmSetup(cefhost::InMessage& aMsg) {
 }
 
 /** The old path, kept for comparing: a new surface and a full copy per
- * frame. DHANYA_CEF_NO_SURFACE_POOL=1. */
+ * frame. DHYANA_CEF_NO_SURFACE_POOL=1. */
 static bool UseSurfacePool() {
-  static const bool sPool = !getenv("DHANYA_CEF_NO_SURFACE_POOL");
+  static const bool sPool = !getenv("DHYANA_CEF_NO_SURFACE_POOL");
   return sPool;
 }
 
@@ -368,7 +368,7 @@ void CefHost::HandleShm(cefhost::InMessage& aMsg) {
           // WebRender uploads only this much of a surface it already has.
           surface->Invalidate(damage.GetBounds());
         }
-        static const bool sVerify = !!getenv("DHANYA_CEF_VERIFY_POOL");
+        static const bool sVerify = !!getenv("DHYANA_CEF_VERIFY_POOL");
         if (sVerify) {
           // Test aid: the surface must now equal the whole frame.
           uint32_t badRows = 0;

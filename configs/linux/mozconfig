@@ -45,7 +45,7 @@ if test "$ZEN_RELEASE"; then
     export STRIP_FLAGS="--strip-debug --strip-unneeded"
 fi
 
-# dhanya: Blink engine tabs through CEF. The CEF distribution is fetched into
+# dhyana: Blink engine tabs through CEF. The CEF distribution is fetched into
 # ../engine-deps/cef/ by `npm run download` (scripts/fetch-engines.mjs).
 ac_add_options --enable-zen-engine-blink
-# dhanya end
+# dhyana end

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// dhanya-cef-helper: CEF's browser_subprocess_path. Chromium launches it for
+// dhyana-cef-helper: CEF's browser_subprocess_path. Chromium launches it for
 // its zygote, renderer, GPU and utility processes; the sandbox is set up by
 // CEF inside CefExecuteProcess.
 
@@ -21,8 +21,8 @@ namespace {
 class HelperApp final : public CefApp, public CefRenderProcessHandler {
  public:
   HelperApp() {
-    Add(dhanya::CreateMediaApp());
-    Add(dhanya::CreateAutofillApp());  // null without our CEF patch
+    Add(dhyana::CreateMediaApp());
+    Add(dhyana::CreateAutofillApp());  // null without our CEF patch
   }
 
   CefRefPtr<CefRenderProcessHandler> GetRenderProcessHandler() override {

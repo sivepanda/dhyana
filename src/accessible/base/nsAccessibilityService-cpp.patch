@@ -6,7 +6,7 @@ index a198ce5efc3ed8a49c0d867c7751d7b913cc5bee..0cafe9740144a4b29363a7e1bd584c24
  #include "nsMenuPopupFrame.h"
  #include "nsTreeBodyFrame.h"
  #include "nsTreeUtils.h"
-+#include "mozilla/zen/EngineDocument.h"  // dhanya
++#include "mozilla/zen/EngineDocument.h"  // dhyana
  
  using namespace mozilla;
  using namespace mozilla::a11y;
@@ -14,7 +14,7 @@ index a198ce5efc3ed8a49c0d867c7751d7b913cc5bee..0cafe9740144a4b29363a7e1bd584c24
    // Attempt to create an accessible based on what we know.
    RefPtr<LocalAccessible> newAcc;
  
-+  // dhanya: the element that shows another engine's page.
++  // dhyana: the element that shows another engine's page.
 +  if (::zen::EngineDocument::Get(content)) {
 +    newAcc = MakeRefPtr<OuterDocAccessible>(content, document);
 +    document->BindToDocument(newAcc, nullptr);

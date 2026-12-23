@@ -7,7 +7,7 @@ index 0934995e0bc3b84022f287db809cfdb69d357024..f21bff056a1dc3a94b330c6e0c799312
      set browser(val) {
        function setFindbarInActor(browser, findbar) {
 -        if (!browser.frameLoader) {
-+        if (!browser.frameLoader || !browser.browsingContext) { // dhanya: engine tabs have no actors
++        if (!browser.frameLoader || !browser.browsingContext) { // dhyana: engine tabs have no actors
            return;
          }
  

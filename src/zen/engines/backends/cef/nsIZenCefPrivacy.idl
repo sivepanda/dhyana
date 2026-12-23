@@ -10,7 +10,7 @@ interface nsIZenEngineView;
 [scriptable, uuid(6b0f7a53-1f0e-4c39-9f5b-2a8d1c7e4f60)]
 interface nsIZenCefPrivacyDelegate : nsISupports {
   /**
-   * @param type DHANYA_MSG_CHECK_NAVIGATION, _CLEAR_DATA_DONE,
+   * @param type DHYANA_MSG_CHECK_NAVIGATION, _CLEAR_DATA_DONE,
    * _SECURITY_STATE or _CHECK_TRACKER.
    * @param view the view it is about, or null.
    */

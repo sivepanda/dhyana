@@ -7,7 +7,7 @@
 
 #include "CefHostMessages.h"
 
-// Checks of the frame buffer setups dhanya-cef-host sends. The host is the
+// Checks of the frame buffer setups dhyana-cef-host sends. The host is the
 // less trusted process: a bad size, stride or offset must never make Gecko
 // read outside a buffer (SIGBUS on a short memfd, a GPU fault on a short
 // dmabuf). Each returns nullptr if the setup is fine, else why not.

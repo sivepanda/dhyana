@@ -9,8 +9,8 @@
 
 #include "CefView.h"
 #include "CefHostMessages.h"
-#include "DhanyaHostIpc.h"
-#include "DhanyaHostProtocol.h"
+#include "DhyanaHostIpc.h"
+#include "DhyanaHostProtocol.h"
 #include "js/Array.h"
 #include "js/PropertyAndElement.h"
 #include "jsapi.h"
@@ -31,15 +31,15 @@ namespace {
 
 const char* KindName(uint32_t aKind) {
   switch (aKind) {
-    case DHANYA_DC_KIND_USB:
+    case DHYANA_DC_KIND_USB:
       return "usb";
-    case DHANYA_DC_KIND_HID:
+    case DHYANA_DC_KIND_HID:
       return "hid";
-    case DHANYA_DC_KIND_SERIAL:
+    case DHYANA_DC_KIND_SERIAL:
       return "serial";
-    case DHANYA_DC_KIND_BLUETOOTH:
+    case DHYANA_DC_KIND_BLUETOOTH:
       return "bluetooth";
-    case DHANYA_DC_KIND_BLUETOOTH_SCAN:
+    case DHYANA_DC_KIND_BLUETOOTH_SCAN:
       return "bluetooth-scan";
     default:
       return "other";
@@ -72,15 +72,15 @@ bool DefineUTF8(JSContext* aCx, JS::Handle<JSObject*> aObj, const char* aName,
 
 bool DefineState(JSContext* aCx, JS::Handle<JSObject*> aObj, uint32_t aState) {
   return DefineBool(aCx, aObj, "adapterOff",
-                    aState & DHANYA_DC_STATE_ADAPTER_OFF) &&
-         DefineBool(aCx, aObj, "scanning", aState & DHANYA_DC_STATE_SCANNING) &&
+                    aState & DHYANA_DC_STATE_ADAPTER_OFF) &&
+         DefineBool(aCx, aObj, "scanning", aState & DHYANA_DC_STATE_SCANNING) &&
          DefineBool(aCx, aObj, "initialized",
-                    aState & DHANYA_DC_STATE_INITIALIZED);
+                    aState & DHYANA_DC_STATE_INITIALIZED);
 }
 
-/** Reads one DhanyaDeviceOption (+ name if aWithName) into a JS object. */
-JSObject* ReadOption(JSContext* aCx, DhanyaReader& aR,
-                     const DhanyaDeviceOption& aOption, bool aWithName) {
+/** Reads one DhyanaDeviceOption (+ name if aWithName) into a JS object. */
+JSObject* ReadOption(JSContext* aCx, DhyanaReader& aR,
+                     const DhyanaDeviceOption& aOption, bool aWithName) {
   JS::Rooted<JSObject*> obj(aCx, JS_NewPlainObject(aCx));
   if (!obj || !DefineNumber(aCx, obj, "id", aOption.id)) {
     return nullptr;
@@ -90,13 +90,13 @@ JSObject* ReadOption(JSContext* aCx, DhanyaReader& aR,
   }
   const char* name;
   uint32_t len;
-  dhanya_read_str(&aR, &name, &len);
+  dhyana_read_str(&aR, &name, &len);
   if (aR.error || !DefineUTF8(aCx, obj, "name", name, len) ||
       !DefineNumber(aCx, obj, "signal", aOption.signal) ||
       !DefineBool(aCx, obj, "paired",
-                  aOption.flags & DHANYA_DC_OPTION_PAIRED) ||
+                  aOption.flags & DHYANA_DC_OPTION_PAIRED) ||
       !DefineBool(aCx, obj, "connected",
-                  aOption.flags & DHANYA_DC_OPTION_CONNECTED)) {
+                  aOption.flags & DHYANA_DC_OPTION_CONNECTED)) {
     return nullptr;
   }
   return obj;
@@ -105,13 +105,13 @@ JSObject* ReadOption(JSContext* aCx, DhanyaReader& aR,
 }  // namespace
 
 void CefView::HandleDeviceChooser(const cefhost::InMessage& aMsg) {
-  DhanyaReader r{aMsg.mRaw.Elements(), uint32_t(aMsg.mRaw.Length()), 0, 0};
+  DhyanaReader r{aMsg.mRaw.Elements(), uint32_t(aMsg.mRaw.Length()), 0, 0};
   nsCOMPtr<nsIZenEngineDeviceChooserDelegate> delegate =
       do_QueryInterface(mDelegate);
 
-  if (aMsg.mRawType == DHANYA_MSG_DEVICE_CHOOSER_CLOSE) {
-    DhanyaDeviceChooserClose c;
-    dhanya_read_struct(&r, &c, sizeof c);
+  if (aMsg.mRawType == DHYANA_MSG_DEVICE_CHOOSER_CLOSE) {
+    DhyanaDeviceChooserClose c;
+    dhyana_read_struct(&r, &c, sizeof c);
     CHOOSER_LOG("view %u: host closed device chooser %u", mId, c.requestId);
     if (!r.error && mChooserRequest == mozilla::Some(c.requestId)) {
       mChooserRequest.reset();
@@ -132,12 +132,12 @@ void CefView::HandleDeviceChooser(const cefhost::InMessage& aMsg) {
     return;
   }
 
-  if (aMsg.mRawType == DHANYA_MSG_DEVICE_CHOOSER_SHOW) {
-    DhanyaDeviceChooserShow s;
-    dhanya_read_struct(&r, &s, sizeof s);
+  if (aMsg.mRawType == DHYANA_MSG_DEVICE_CHOOSER_SHOW) {
+    DhyanaDeviceChooserShow s;
+    dhyana_read_struct(&r, &s, sizeof s);
     const char* origin;
     uint32_t originLen;
-    dhanya_read_str(&r, &origin, &originLen);
+    dhyana_read_str(&r, &origin, &originLen);
     if (r.error) {
       CHOOSER_LOG("view %u: malformed device chooser", mId);
       return;
@@ -148,14 +148,14 @@ void CefView::HandleDeviceChooser(const cefhost::InMessage& aMsg) {
     mChooserRequest = mozilla::Some(s.requestId);
     auto cancel = [&] {
       Send(cefhost::DeviceChooserReply(mId, s.requestId,
-                                       DHANYA_DC_REPLY_CANCEL, 0));
+                                       DHYANA_DC_REPLY_CANCEL, 0));
       mChooserRequest.reset();
     };
     if (!delegate || !Alive()) {
       cancel();
       return;
     }
-    uint32_t count = std::min(s.optionCount, DHANYA_DC_MAX_INITIAL);
+    uint32_t count = std::min(s.optionCount, DHYANA_DC_MAX_INITIAL);
     JS::Rooted<JSObject*> options(cx, JS::NewArrayObject(cx, count));
     JS::Rooted<JS::Value> kind(cx);
     bool ok = options &&
@@ -163,8 +163,8 @@ void CefView::HandleDeviceChooser(const cefhost::InMessage& aMsg) {
                                                 KindName(s.kind)),
                                         &kind);
     for (uint32_t i = 0; ok && i < count; ++i) {
-      DhanyaDeviceOption o;
-      dhanya_read_struct(&r, &o, sizeof o);
+      DhyanaDeviceOption o;
+      dhyana_read_struct(&r, &o, sizeof o);
       JS::Rooted<JSObject*> opt(cx, r.error ? nullptr
                                             : ReadOption(cx, r, o, true));
       ok = opt && JS_DefineElement(cx, options, i, opt, JSPROP_ENUMERATE);
@@ -182,9 +182,9 @@ void CefView::HandleDeviceChooser(const cefhost::InMessage& aMsg) {
     return;
   }
 
-  if (aMsg.mRawType == DHANYA_MSG_DEVICE_CHOOSER_UPDATE) {
-    DhanyaDeviceChooserUpdate u;
-    dhanya_read_struct(&r, &u, sizeof u);
+  if (aMsg.mRawType == DHYANA_MSG_DEVICE_CHOOSER_UPDATE) {
+    DhyanaDeviceChooserUpdate u;
+    dhyana_read_struct(&r, &u, sizeof u);
     if (r.error || mChooserRequest != mozilla::Some(u.requestId) ||
         !delegate) {
       return;
@@ -198,11 +198,11 @@ void CefView::HandleDeviceChooser(const cefhost::InMessage& aMsg) {
                   cx, NS_ConvertASCIItoUTF16(kOps[u.op]), &op) &&
               DefineNumber(cx, obj, "requestId", u.requestId) &&
               Define(cx, obj, "op", op);
-    if (u.op == DHANYA_DC_UPDATE_STATE) {
+    if (u.op == DHYANA_DC_UPDATE_STATE) {
       ok = ok && DefineState(cx, obj, u.state);
     } else {
       JS::Rooted<JSObject*> opt(
-          cx, ok ? ReadOption(cx, r, u.option, u.op != DHANYA_DC_UPDATE_REMOVE)
+          cx, ok ? ReadOption(cx, r, u.option, u.op != DHYANA_DC_UPDATE_REMOVE)
                  : nullptr);
       JS::Rooted<JS::Value> optVal(
           cx, opt ? JS::ObjectValue(*opt) : JS::UndefinedValue());
@@ -220,11 +220,11 @@ CefView::DeviceChooserReply(uint32_t aRequestId, const nsACString& aAction,
                             uint32_t aOptionId) {
   uint32_t action;
   if (aAction.EqualsLiteral("select")) {
-    action = DHANYA_DC_REPLY_SELECT;
+    action = DHYANA_DC_REPLY_SELECT;
   } else if (aAction.EqualsLiteral("cancel")) {
-    action = DHANYA_DC_REPLY_CANCEL;
+    action = DHYANA_DC_REPLY_CANCEL;
   } else if (aAction.EqualsLiteral("rescan")) {
-    action = DHANYA_DC_REPLY_RESCAN;
+    action = DHYANA_DC_REPLY_RESCAN;
   } else {
     return NS_ERROR_INVALID_ARG;
   }
@@ -234,7 +234,7 @@ CefView::DeviceChooserReply(uint32_t aRequestId, const nsACString& aAction,
   }
   CHOOSER_LOG("view %u: device chooser %u -> %s %u", mId, aRequestId,
               PromiseFlatCString(aAction).get(), aOptionId);
-  if (action != DHANYA_DC_REPLY_RESCAN) {
+  if (action != DHYANA_DC_REPLY_RESCAN) {
     mChooserRequest.reset();
   }
   if (Alive()) {

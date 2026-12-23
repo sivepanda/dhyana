@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-// Dhanya: `npm run engines:bump`. Points engines.json at the newest CEF
+// Dhyana: `npm run engines:bump`. Points engines.json at the newest CEF
 // build for the current Chrome stable on Linux, downloads the archives to
 // compute their SHA-256 (the CEF index only publishes SHA-1, which is
 // checked), and rewrites engines.json. Nothing else needs editing for a CEF
@@ -13,7 +13,7 @@
 //   npm run engines:bump -- --dry-run         # only show what it would pick
 //   npm run engines:bump -- --cef 158.0.7+g8900448+chromium-158.0.8127.108
 //   node scripts/bump-engines.mjs --json      # only print what it would pick, for
-//                                             # scripts (dhanya-update.py)
+//                                             # scripts (dhyana-update.py)
 
 import fs from 'node:fs/promises';
 import path from 'node:path';

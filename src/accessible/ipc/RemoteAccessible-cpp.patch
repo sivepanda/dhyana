@@ -6,7 +6,7 @@ index b2647e2f0392af2fd28fd5a64dfb51b0e766d58d..0070cdf6e96d4a55a64302a40eec8a57
  }
  
  LocalAccessible* RemoteAccessible::OuterDocOfRemoteBrowser() const {
-+  if (::zen::EngineDocument* engine = mDoc->Engine()) {  // dhanya
++  if (::zen::EngineDocument* engine = mDoc->Engine()) {  // dhyana
 +    dom::Element* element = engine->OwnerElement();
 +    DocAccessible* doc =
 +        element ? GetExistingDocAccessible(element->OwnerDoc()) : nullptr;
@@ -21,7 +21,7 @@ index b2647e2f0392af2fd28fd5a64dfb51b0e766d58d..0070cdf6e96d4a55a64302a40eec8a57
      return {};
    }
 -  if (dom::CanonicalBrowsingContext* cbc = mDoc->GetBrowsingContext()->Top()) {
-+  if (mDoc->Engine() && mDoc->mCachedFields) {  // dhanya
++  if (mDoc->Engine() && mDoc->mCachedFields) {  // dhyana
 +    auto perPixel = mDoc->mCachedFields->GetAttribute<int32_t>(
 +        CacheKey::AppUnitsPerDevPixel);
 +    return LayoutDeviceIntRect::ToAppUnits(
@@ -37,7 +37,7 @@ index b2647e2f0392af2fd28fd5a64dfb51b0e766d58d..0070cdf6e96d4a55a64302a40eec8a57
  
      auto* cbc = mDoc->GetBrowsingContext();
 -    if (cbc && !cbc->IsActive()) {
-+    if (mDoc->Engine() ? !mDoc->Engine()->IsShown()  // dhanya
++    if (mDoc->Engine() ? !mDoc->Engine()->IsShown()  // dhyana
 +                       : cbc && !cbc->IsActive()) {
        // If our browsing context is _not_ active, we're in a background tab
        // and inherently offscreen.
@@ -46,7 +46,7 @@ index b2647e2f0392af2fd28fd5a64dfb51b0e766d58d..0070cdf6e96d4a55a64302a40eec8a57
  }
  
  void RemoteAccessible::TakeFocus() const {
-+  if (::zen::EngineDocument* engine = mDoc->Engine()) {  // dhanya
++  if (::zen::EngineDocument* engine = mDoc->Engine()) {  // dhyana
 +    engine->TakeFocus(mID);
 +    return;
 +  }

@@ -2,22 +2,22 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-#ifndef dhanya_HostPrivacy_h
-#define dhanya_HostPrivacy_h
+#ifndef dhyana_HostPrivacy_h
+#define dhyana_HostPrivacy_h
 
 #include <string>
 
 #include "HostCommon.h"
 #include "include/cef_resource_request_handler.h"
 
-namespace dhanya {
+namespace dhyana {
 
 class HostView;
 
 // Requests and replies of the privacy range (HOST_PROTOCOL.md, Privacy).
 
 // PRIVACY_POLICY after startup, CLEAR_DATA, NAVIGATION_VERDICT. UI thread.
-void HandlePrivacyMessage(uint32_t aType, const DhanyaPrivacy& aBody,
+void HandlePrivacyMessage(uint32_t aType, const DhyanaPrivacy& aBody,
                           const std::string& aText);
 
 // Holds a request until Gecko has checked it: page and frame navigations
@@ -42,6 +42,6 @@ void NoteVisit(const std::string& aUrl);
 void SendSecurityState(uint32_t aViewId, CefRefPtr<CefBrowser> aBrowser,
                        int64_t& aLast);
 
-}  // namespace dhanya
+}  // namespace dhyana
 
 #endif

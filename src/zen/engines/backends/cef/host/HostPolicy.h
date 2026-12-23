@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-#ifndef dhanya_HostPolicy_h
-#define dhanya_HostPolicy_h
+#ifndef dhyana_HostPolicy_h
+#define dhyana_HostPolicy_h
 
 #include <string>
 #include <vector>
@@ -12,7 +12,7 @@
 #include "include/cef_command_line.h"
 #include "include/cef_request_context.h"
 
-namespace dhanya {
+namespace dhyana {
 
 // Zen's privacy settings as Chromium settings (HOST_PROTOCOL.md, Privacy).
 //
@@ -42,6 +42,6 @@ bool ApplyPolicy(CefRefPtr<CefRequestContext> aContext, bool aPrivate);
 void MergeSwitch(CefRefPtr<CefCommandLine> aCommandLine, const char* aSwitch,
                  const char* aNames);
 
-}  // namespace dhanya
+}  // namespace dhyana
 
 #endif

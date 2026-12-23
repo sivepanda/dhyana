@@ -13,7 +13,7 @@
 // Names and arguments of the process messages, shared with the helper.
 #include "../helper/AutofillMessages.h"
 
-namespace dhanya {
+namespace dhyana {
 
 #ifndef CEF_HAS_FRAME_ISOLATED_WORLD
 
@@ -33,7 +33,7 @@ void RescanAutofill(HostView&) {}
 namespace {
 
 bool HasValues(uint32_t aKind) {
-  return aKind == DHANYA_AUTOFILL_SUBMIT || aKind == DHANYA_AUTOFILL_EDITED;
+  return aKind == DHYANA_AUTOFILL_SUBMIT || aKind == DHYANA_AUTOFILL_EDITED;
 }
 
 // Never logs what a message holds, only that it was dropped.
@@ -43,7 +43,7 @@ void Dropped(const HostView& aView, const char* aWhy) {
 
 }  // namespace
 
-uint32_t AutofillCapability() { return DHANYA_CAP_AUTOFILL; }
+uint32_t AutofillCapability() { return DHYANA_CAP_AUTOFILL; }
 
 bool HandleAutofillMessage(HostView& aView, CefRefPtr<CefFrame> aFrame,
                            CefProcessId aSource,
@@ -58,7 +58,7 @@ bool HandleAutofillMessage(HostView& aView, CefRefPtr<CefFrame> aFrame,
     return true;
   }
   const int kind = args->GetInt(0);
-  if (kind < DHANYA_AUTOFILL_FORMS || kind > DHANYA_AUTOFILL_EDITED) {
+  if (kind < DHYANA_AUTOFILL_FORMS || kind > DHYANA_AUTOFILL_EDITED) {
     Dropped(aView, "unknown kind");
     return true;
   }
@@ -80,7 +80,7 @@ bool HandleAutofillMessage(HostView& aView, CefRefPtr<CefFrame> aFrame,
   size_t depth = 0;
   for (CefRefPtr<CefFrame> f = aFrame->GetParent(); f; f = f->GetParent()) {
     const std::string o = f->GetSecurityOrigin();
-    if (o.empty() || ++depth > DHANYA_AUTOFILL_MAX_ANCESTORS) {
+    if (o.empty() || ++depth > DHYANA_AUTOFILL_MAX_ANCESTORS) {
       Dropped(aView, "detached or too deep");
       return true;
     }
@@ -95,19 +95,19 @@ bool HandleAutofillMessage(HostView& aView, CefRefPtr<CefFrame> aFrame,
   const std::string frameId = aFrame->GetIdentifier();
   const std::string documentId = args->GetString(1);
   const std::string json = args->GetString(7);
-  if (frameId.size() > DHANYA_AUTOFILL_MAX_ID ||
-      documentId.size() > DHANYA_AUTOFILL_MAX_ID ||
-      origin.size() > DHANYA_AUTOFILL_MAX_ORIGIN ||
+  if (frameId.size() > DHYANA_AUTOFILL_MAX_ID ||
+      documentId.size() > DHYANA_AUTOFILL_MAX_ID ||
+      origin.size() > DHYANA_AUTOFILL_MAX_ORIGIN ||
       ancestors.size() >
-          DHANYA_AUTOFILL_MAX_ORIGIN * size_t(8) ||
-      json.size() > DHANYA_AUTOFILL_MAX_JSON) {
+          DHYANA_AUTOFILL_MAX_ORIGIN * size_t(8) ||
+      json.size() > DHYANA_AUTOFILL_MAX_JSON) {
     Dropped(aView, "too long");
     return true;
   }
 
-  DhanyaAutofillEvent event{};
+  DhyanaAutofillEvent event{};
   event.kind = uint32_t(kind);
-  if (kind == DHANYA_AUTOFILL_FOCUS || kind == DHANYA_AUTOFILL_INPUT) {
+  if (kind == DHYANA_AUTOFILL_FOCUS || kind == DHYANA_AUTOFILL_INPUT) {
     const CefRect rect = aFrame->ConvertRectToRootView(
         CefRect(args->GetInt(3), args->GetInt(4), args->GetInt(5),
                 args->GetInt(6)));
@@ -116,7 +116,7 @@ bool HandleAutofillMessage(HostView& aView, CefRefPtr<CefFrame> aFrame,
     event.width = rect.width;
     event.height = rect.height;
   }
-  Msg(DHANYA_MSG_AUTOFILL_EVENT, aView.Id())
+  Msg(DHYANA_MSG_AUTOFILL_EVENT, aView.Id())
       .Struct(event)
       .Str(frameId)
       .Str(documentId)
@@ -166,4 +166,4 @@ void RescanAutofill(HostView& aView) {
 
 #endif  // CEF_HAS_FRAME_ISOLATED_WORLD
 
-}  // namespace dhanya
+}  // namespace dhyana

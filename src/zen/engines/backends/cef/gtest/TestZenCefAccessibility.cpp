@@ -13,7 +13,7 @@
 
 #include "CefAccessibilityTree.h"
 #include "CefHostMessages.h"
-#include "DhanyaHostIpc.h"
+#include "DhyanaHostIpc.h"
 #include "gtest/gtest.h"
 #include "mozilla/a11y/States.h"
 #include "mozilla/a11y/AccTypes.h"
@@ -45,14 +45,14 @@ struct Stream {
                std::pair<int32_t, int32_t> aAnchor = {0, 0},
                std::pair<int32_t, int32_t> aCaret = {0, 0},
                uint32_t aFocusedTree = 0) {
-    Put(uint8_t(DHANYA_AX_TREE)).Put(aTree).Put(aParent).Put(aFocusedTree);
+    Put(uint8_t(DHYANA_AX_TREE)).Put(aTree).Put(aParent).Put(aFocusedTree);
     Put(uint8_t(1)).Put(aFocus);
     Put(aAnchor.first).Put(aAnchor.second);
     Put(aCaret.first).Put(aCaret.second);
     return Str("https://example.com/").Str("Title").Str("text/html");
   }
   Stream& Nodes(uint32_t aTree, int32_t aRoot, uint32_t aCount) {
-    return Put(uint8_t(DHANYA_AX_NODES))
+    return Put(uint8_t(DHYANA_AX_NODES))
         .Put(aTree)
         .Put(int32_t(0))
         .Put(aRoot)
@@ -90,8 +90,8 @@ struct Stream {
     return *this;
   }
   Stream& Text(int32_t aId, const std::string& aText) {
-    return Node(aId, DHANYA_AX_ROLE_STATIC_TEXT, {},
-                {{}, {{DHANYA_AX_NAME, aText}}, {}});
+    return Node(aId, DHYANA_AX_ROLE_STATIC_TEXT, {},
+                {{}, {{DHYANA_AX_NAME, aText}}, {}});
   }
 
   mozilla::Span<const uint8_t> Span() const {
@@ -154,34 +154,34 @@ constexpr uint32_t State(int aState) { return 1u << aState; }
 TEST(ZenCefAccessibility, Codec)
 {
   auto enable = cefhost::A11yEnable(3, true);
-  DhanyaMsgHeader h;
-  DhanyaReader r;
-  ASSERT_TRUE(dhanya_reader_init(&r, enable.mData.Elements(),
+  DhyanaMsgHeader h;
+  DhyanaReader r;
+  ASSERT_TRUE(dhyana_reader_init(&r, enable.mData.Elements(),
                                  enable.mData.Length(), &h));
-  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_A11Y_ENABLE));
+  EXPECT_EQ(h.type, uint32_t(DHYANA_MSG_A11Y_ENABLE));
   EXPECT_EQ(h.viewId, 3u);
 
-  auto action = cefhost::A11yAction(3, DHANYA_A11Y_SET_SELECTION, 2, 10, 1, 11,
+  auto action = cefhost::A11yAction(3, DHYANA_A11Y_SET_SELECTION, 2, 10, 1, 11,
                                     4, u"abc"_ns, u"d\u00e9f"_ns);
-  ASSERT_TRUE(dhanya_reader_init(&r, action.mData.Elements(),
+  ASSERT_TRUE(dhyana_reader_init(&r, action.mData.Elements(),
                                  action.mData.Length(), &h));
-  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_A11Y_ACTION));
-  DhanyaA11yAction a;
-  dhanya_read_struct(&r, &a, sizeof a);
-  EXPECT_EQ(a.action, DHANYA_A11Y_SET_SELECTION);
+  EXPECT_EQ(h.type, uint32_t(DHYANA_MSG_A11Y_ACTION));
+  DhyanaA11yAction a;
+  dhyana_read_struct(&r, &a, sizeof a);
+  EXPECT_EQ(a.action, DHYANA_A11Y_SET_SELECTION);
   EXPECT_EQ(a.tree, 2u);
   EXPECT_EQ(a.node, 10);
   EXPECT_EQ(a.start, 1);
   EXPECT_EQ(a.endNode, 11);
   EXPECT_EQ(a.end, 4);
 
-  uint8_t buf[DHANYA_MAX_MESSAGE];
-  DhanyaWriter w;
-  dhanya_writer_init(&w, buf, sizeof buf, DHANYA_MSG_A11Y_UPDATE, 3);
-  DhanyaA11yUpdate u{DHANYA_A11Y_FIRST | DHANYA_A11Y_LAST};
-  dhanya_write_struct(&w, &u);
-  dhanya_write_bytes(&w, "xyz", 3);
-  const uint32_t len = dhanya_writer_finish(&w, 1);
+  uint8_t buf[DHYANA_MAX_MESSAGE];
+  DhyanaWriter w;
+  dhyana_writer_init(&w, buf, sizeof buf, DHYANA_MSG_A11Y_UPDATE, 3);
+  DhyanaA11yUpdate u{DHYANA_A11Y_FIRST | DHYANA_A11Y_LAST};
+  dhyana_write_struct(&w, &u);
+  dhyana_write_bytes(&w, "xyz", 3);
+  const uint32_t len = dhyana_writer_finish(&w, 1);
   cefhost::InMessage msg;
   ASSERT_TRUE(cefhost::Decode(buf, len, {}, msg));
   EXPECT_EQ(msg.mKind, cefhost::InMessage::Kind::A11yUpdate);
@@ -198,21 +198,21 @@ TEST(ZenCefAccessibility, BuildsAPage)
   // inline boxes that must not show up.
   s.Tree(1, 0, 6, {5, 2}, {5, 2});
   s.Nodes(1, 1, 9);
-  s.Node(1, DHANYA_AX_ROLE_ROOT_WEB_AREA, {2, 3});
-  s.Node(2, DHANYA_AX_ROLE_HEADING, {4},
-         {{{DHANYA_AX_HIERARCHICAL_LEVEL, 1}}, {{DHANYA_AX_NAME, "Title"}}, {}});
+  s.Node(1, DHYANA_AX_ROLE_ROOT_WEB_AREA, {2, 3});
+  s.Node(2, DHYANA_AX_ROLE_HEADING, {4},
+         {{{DHYANA_AX_HIERARCHICAL_LEVEL, 1}}, {{DHYANA_AX_NAME, "Title"}}, {}});
   s.Text(4, "Title");
-  s.Node(3, DHANYA_AX_ROLE_GENERIC_CONTAINER, {10}, {},
-         State(DHANYA_AX_STATE_IGNORED));
-  s.Node(10, DHANYA_AX_ROLE_PARAGRAPH, {5, 6, 8}, {}, 0, {20, 100, 200, 20});
-  s.Node(5, DHANYA_AX_ROLE_STATIC_TEXT, {-1},
-         {{}, {{DHANYA_AX_NAME, "Some "}}, {}}, 0, {20, 100, 50, 20});
-  s.Node(-1, DHANYA_AX_ROLE_INLINE_TEXT_BOX, {},
+  s.Node(3, DHYANA_AX_ROLE_GENERIC_CONTAINER, {10}, {},
+         State(DHYANA_AX_STATE_IGNORED));
+  s.Node(10, DHYANA_AX_ROLE_PARAGRAPH, {5, 6, 8}, {}, 0, {20, 100, 200, 20});
+  s.Node(5, DHYANA_AX_ROLE_STATIC_TEXT, {-1},
+         {{}, {{DHYANA_AX_NAME, "Some "}}, {}}, 0, {20, 100, 50, 20});
+  s.Node(-1, DHYANA_AX_ROLE_INLINE_TEXT_BOX, {},
          {{},
-          {{DHANYA_AX_NAME, "Some "}},
-          {{DHANYA_AX_CHARACTER_OFFSETS, {10, 20, 30, 40, 50}}}},
+          {{DHYANA_AX_NAME, "Some "}},
+          {{DHYANA_AX_CHARACTER_OFFSETS, {10, 20, 30, 40, 50}}}},
          0, {20, 100, 50, 20});
-  s.Node(6, DHANYA_AX_ROLE_LINK, {7}, {}, State(DHANYA_AX_STATE_FOCUSABLE));
+  s.Node(6, DHYANA_AX_ROLE_LINK, {7}, {}, State(DHYANA_AX_STATE_FOCUSABLE));
   s.Text(8, " text");
   s.Nodes(1, 0, 1);
   s.Text(7, "link");
@@ -255,7 +255,7 @@ TEST(ZenCefAccessibility, BuildsAPage)
 
   // Another page.
   Stream other;
-  other.Tree(2).Nodes(2, 1, 1).Node(1, DHANYA_AX_ROLE_ROOT_WEB_AREA, {});
+  other.Tree(2).Nodes(2, 1, 1).Node(1, DHYANA_AX_ROLE_ROOT_WEB_AREA, {});
   ASSERT_TRUE(model.Apply(other.Span()));
   RefPtr<AxDocument> second = Derive(model);
   ASSERT_TRUE(second);
@@ -267,19 +267,19 @@ TEST(ZenCefAccessibility, FramesAndFields)
 {
   Stream s;
   s.Tree(1, 0, 2, {0, 0}, {0, 0}, 1).Nodes(1, 1, 5);
-  s.Node(1, DHANYA_AX_ROLE_ROOT_WEB_AREA, {2, 3});
-  s.Node(2, DHANYA_AX_ROLE_TEXT_FIELD, {4},
-         {{{DHANYA_AX_TEXT_SEL_START, 1}, {DHANYA_AX_TEXT_SEL_END, 99}},
-          {{DHANYA_AX_HTML_TAG, "input"}, {DHANYA_AX_VALUE, "abc"}},
+  s.Node(1, DHYANA_AX_ROLE_ROOT_WEB_AREA, {2, 3});
+  s.Node(2, DHYANA_AX_ROLE_TEXT_FIELD, {4},
+         {{{DHYANA_AX_TEXT_SEL_START, 1}, {DHYANA_AX_TEXT_SEL_END, 99}},
+          {{DHYANA_AX_HTML_TAG, "input"}, {DHYANA_AX_VALUE, "abc"}},
           {}},
-         State(DHANYA_AX_STATE_EDITABLE));
-  s.Node(4, DHANYA_AX_ROLE_GENERIC_CONTAINER, {5});
+         State(DHYANA_AX_STATE_EDITABLE));
+  s.Node(4, DHYANA_AX_ROLE_GENERIC_CONTAINER, {5});
   s.Text(5, "abc");
-  s.Node(3, DHANYA_AX_ROLE_IFRAME, {}, {{{DHANYA_AX_CHILD_TREE, 7}}, {}, {}}, 0,
+  s.Node(3, DHYANA_AX_ROLE_IFRAME, {}, {{{DHYANA_AX_CHILD_TREE, 7}}, {}, {}}, 0,
          {100, 50, 200, 200});
   s.Tree(7, 1).Nodes(7, 1, 2);
-  s.Node(1, DHANYA_AX_ROLE_ROOT_WEB_AREA, {2}, {}, 0, {0, 0, 200, 200});
-  s.Node(2, DHANYA_AX_ROLE_BUTTON, {}, {}, 0, {5, 6, 20, 20});
+  s.Node(1, DHYANA_AX_ROLE_ROOT_WEB_AREA, {2}, {}, 0, {0, 0, 200, 200});
+  s.Node(2, DHYANA_AX_ROLE_BUTTON, {}, {}, 0, {5, 6, 20, 20});
 
   AxModel model;
   ASSERT_TRUE(model.Apply(s.Span()));
@@ -301,12 +301,12 @@ TEST(ZenCefAccessibility, FramesAndFields)
 
   // The frame scrolls, then the page around it.
   Stream scroll;
-  scroll.Put(uint8_t(DHANYA_AX_SCROLL_OFFSET))
+  scroll.Put(uint8_t(DHYANA_AX_SCROLL_OFFSET))
       .Put(uint32_t(7))
       .Put(int32_t(1))
       .Put(int32_t(0))
       .Put(int32_t(4));
-  scroll.Put(uint8_t(DHANYA_AX_SCROLL)).Put(1.0f).Put(20.0f);
+  scroll.Put(uint8_t(DHYANA_AX_SCROLL)).Put(1.0f).Put(20.0f);
   ASSERT_TRUE(model.Apply(scroll.Span()));
   RefPtr<AxDocument> scrolled = Derive(model);
   ASSERT_TRUE(scrolled);
@@ -318,9 +318,9 @@ TEST(ZenCefAccessibility, RefusesMalformedStreams)
 {
   Stream good;
   good.Tree(1).Nodes(1, 1, 2);
-  good.Node(1, DHANYA_AX_ROLE_ROOT_WEB_AREA, {2});
-  good.Node(2, DHANYA_AX_ROLE_SLIDER, {},
-            {{}, {{DHANYA_AX_NAME, "x"}}, {{DHANYA_AX_CONTROLS_IDS, {1}}}});
+  good.Node(1, DHYANA_AX_ROLE_ROOT_WEB_AREA, {2});
+  good.Node(2, DHYANA_AX_ROLE_SLIDER, {},
+            {{}, {{DHYANA_AX_NAME, "x"}}, {{DHYANA_AX_CONTROLS_IDS, {1}}}});
   {
     AxModel model;
     EXPECT_TRUE(model.Apply(good.Span()));
@@ -350,12 +350,12 @@ TEST(ZenCefAccessibility, SurvivesNonsense)
   // table parts outside tables, infinite bounds.
   Stream s;
   s.Tree(1, 0, 77, {3, -5}, {3, 1000}, 9).Nodes(1, 1, 5);
-  s.Node(1, DHANYA_AX_ROLE_ROOT_WEB_AREA, {2, 2, 1, 3, 404});
-  s.Node(2, DHANYA_AX_ROLE_ROW, {1, 3});
-  s.Node(3, DHANYA_AX_ROLE_CELL, {2, 4}, {}, 0,
+  s.Node(1, DHYANA_AX_ROLE_ROOT_WEB_AREA, {2, 2, 1, 3, 404});
+  s.Node(2, DHYANA_AX_ROLE_ROW, {1, 3});
+  s.Node(3, DHYANA_AX_ROLE_CELL, {2, 4}, {}, 0,
          {INFINITY, NAN, -INFINITY, 1e30f});
-  s.Node(4, DHANYA_AX_ROLE_IFRAME, {}, {{{DHANYA_AX_CHILD_TREE, 1}}, {}, {}});
-  s.Node(0, DHANYA_AX_ROLE_BUTTON, {});
+  s.Node(4, DHYANA_AX_ROLE_IFRAME, {}, {{{DHYANA_AX_CHILD_TREE, 1}}, {}, {}});
+  s.Node(0, DHYANA_AX_ROLE_BUTTON, {});
   AxModel model;
   ASSERT_TRUE(model.Apply(s.Span()));
   RefPtr<AxDocument> doc = Derive(model);
@@ -368,8 +368,8 @@ TEST(ZenCefAccessibility, SurvivesNonsense)
   Stream d;
   d.Tree(1).Nodes(1, 1, 5000);
   for (int32_t i = 1; i <= 5000; ++i) {
-    d.Node(i, DHANYA_AX_ROLE_GENERIC_CONTAINER, {i + 1}, {},
-           i % 2 ? State(DHANYA_AX_STATE_IGNORED) : 0);
+    d.Node(i, DHYANA_AX_ROLE_GENERIC_CONTAINER, {i + 1}, {},
+           i % 2 ? State(DHYANA_AX_STATE_IGNORED) : 0);
   }
   ASSERT_TRUE(deep.Apply(d.Span()));
   RefPtr<AxDocument> cut = Derive(deep);
@@ -399,16 +399,16 @@ TEST(ZenCefAccessibility, SurvivesNonsense)
       }
       Stream::Attrs attrs;
       attrs.mStrs.push_back(
-          {DHANYA_AX_NAME, std::string(random(8), char('a' + random(20)))});
+          {DHYANA_AX_NAME, std::string(random(8), char('a' + random(20)))});
       if (!random(4)) {
-        attrs.mInts.push_back({DHANYA_AX_CHILD_TREE, int32_t(random(5))});
+        attrs.mInts.push_back({DHYANA_AX_CHILD_TREE, int32_t(random(5))});
       }
       if (!random(4)) {
         attrs.mInts.push_back(
-            {DHANYA_AX_ACTIVEDESCENDANT_ID, int32_t(random(40))});
+            {DHYANA_AX_ACTIVEDESCENDANT_ID, int32_t(random(40))});
       }
       if (!random(3)) {
-        attrs.mStrs.push_back({DHANYA_AX_HTML_TAG, "input"});
+        attrs.mStrs.push_back({DHYANA_AX_HTML_TAG, "input"});
       }
       r.Node(int32_t(random(40)) - 5, uint8_t(random(256)), children, attrs,
              random(1u << 16));

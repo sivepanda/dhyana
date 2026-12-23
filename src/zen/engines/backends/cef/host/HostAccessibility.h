@@ -3,23 +3,23 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Accessibility of one Blink view: Chromium's accessibility trees go to
-// Gecko as A11Y_UPDATE streams (DhanyaHostAccessibility.h), and A11Y_ACTION
+// Gecko as A11Y_UPDATE streams (DhyanaHostAccessibility.h), and A11Y_ACTION
 // comes back. Nothing is collected before A11Y_ENABLE. UI thread only.
 
-#ifndef DhanyaHostAccessibilityImpl_h
-#define DhanyaHostAccessibilityImpl_h
+#ifndef DhyanaHostAccessibilityImpl_h
+#define DhyanaHostAccessibilityImpl_h
 
 #include <deque>
 #include <map>
 #include <string>
 #include <vector>
 
-#include "DhanyaHostProtocol.h"
+#include "DhyanaHostProtocol.h"
 #include "include/cef_accessibility_handler.h"
 #include "include/cef_browser.h"
 #include "include/cef_devtools_message_observer.h"
 
-namespace dhanya {
+namespace dhyana {
 
 class HostAccessibility final : public CefAccessibilityHandler,
                                 public CefDevToolsMessageObserver {
@@ -33,7 +33,7 @@ class HostAccessibility final : public CefAccessibilityHandler,
   bool Enabled() const { return !!mBrowser; }
 
   // A11Y_ACTION.
-  void Action(const DhanyaA11yAction& aAction, const std::string& aText,
+  void Action(const DhyanaA11yAction& aAction, const std::string& aText,
               const std::string& aEndText);
   void OnScroll(double aX, double aY);
 
@@ -59,7 +59,7 @@ class HostAccessibility final : public CefAccessibilityHandler,
   // An action on its way through the DevTools protocol: the sessions that
   // may own its node are tried in turn, each in up to three steps.
   struct Job {
-    DhanyaA11yAction action;
+    DhyanaA11yAction action;
     std::string text, endText;
     std::vector<std::string> sessions;  // "" is the page itself
     size_t session = 0;
@@ -93,6 +93,6 @@ class HostAccessibility final : public CefAccessibilityHandler,
   IMPLEMENT_REFCOUNTING(HostAccessibility);
 };
 
-}  // namespace dhanya
+}  // namespace dhyana
 
 #endif

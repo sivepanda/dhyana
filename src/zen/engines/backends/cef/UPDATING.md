@@ -1,16 +1,16 @@
-# Updating Dhanya: the Blink engine (CEF) and the Zen base
+# Updating Dhyana: the Blink engine (CEF) and the Zen base
 
-Dhanya has two moving parts upstream:
+Dhyana has two moving parts upstream:
 
 - **CEF**, the Blink engine. A new build comes with every Chrome stable
   release, about weekly with the security fixes.
-- **Zen**, the browser Dhanya is forked from. Zen moves the Firefox base
+- **Zen**, the browser Dhyana is forked from. Zen moves the Firefox base
   itself through its `surfer.json`.
 
 Each update is one command plus a build. On the build host, one command does
 both sides without anyone there, builds and tests included.
 
-## Unattended updates: `scripts/dhanya-update.py`
+## Unattended updates: `scripts/dhyana-update.py`
 
 ```bash
 npm run update:auto
@@ -20,14 +20,14 @@ Run it on terra. For each side it:
 
 1. **Checks** for a new Zen release (published, not a prerelease) and for a new
    stable CEF. With nothing new it stops within seconds.
-2. **Makes a branch** in its own clone, `~/files/dev/projects/dhanya-update/repo`:
+2. **Makes a branch** in its own clone, `~/files/dev/projects/dhyana-update/repo`:
    `update/zen-<release>-on-<base commit>` or `update/cef-<version>-on-<base commit>`.
-   It never touches another working tree, `dhanya-base` or anyone's build tree.
+   It never touches another working tree, `dhyana-base` or anyone's build tree.
 3. **Checks the patches**, all of them, and lists every one that fails.
-4. **Builds and tests** through `dhanya-build`, in the trees `upd-zen` and `upd-cef`.
+4. **Builds and tests** through `dhyana-build`, in the trees `upd-zen` and `upd-cef`.
    Tests that fail are run again, and then without the update (tree
    `upd-base`), so the report separates new failures from flaky and old ones.
-5. **Reports** in `~/files/dev/projects/dhanya-update/reports/latest.md`; `--status`
+5. **Reports** in `~/files/dev/projects/dhyana-update/reports/latest.md`; `--status`
    prints it. It has the new commits, failing patches and their files, build and
    test results, and the `git fetch` line that gets the branch.
 
@@ -44,7 +44,7 @@ commit we took, and git merges against that one. The commit updates the file.
 That is why a conflict you settled once doesn't return, as it would after
 `git merge --squash`. Never edit the file by hand. Then Firefox, if Zen moved it: the new source is downloaded,
 checked and put into the build tree, changing only the files that differ. A
-`.patch` that both Zen and Dhanya changed is merged as Firefox source and
+`.patch` that both Zen and Dhyana changed is merged as Firefox source and
 diffed again, because as text it conflicts on every shifted line number. Edits
 that really overlap are reported as a conflict, with the code.
 
@@ -96,14 +96,14 @@ The exit status is 0 for nothing new or ready, 1 if something needs a person, an
 The timer is not installed by default. This enables it, on terra:
 
 ```bash
-systemctl --user link ~/files/dev/projects/dhanya-update/repo/scripts/systemd/dhanya-update.service && systemctl --user enable --now ~/files/dev/projects/dhanya-update/repo/scripts/systemd/dhanya-update.timer
+systemctl --user link ~/files/dev/projects/dhyana-update/repo/scripts/systemd/dhyana-update.service && systemctl --user enable --now ~/files/dev/projects/dhyana-update/repo/scripts/systemd/dhyana-update.timer
 ```
 
 It runs at 02:30 from the updater's clone, which follows the base branch, so
 the updater updates itself too. To stop it:
 
 ```bash
-systemctl --user disable --now dhanya-update.timer
+systemctl --user disable --now dhyana-update.timer
 ```
 
 The rest of this file is how to do each update by hand.
@@ -178,10 +178,10 @@ The device pickers and docked DevTools need small patches to CEF
 - **`engines.json`** keeps the stock build under `cef.platforms` and has the
   patched one under `cef.patched`.
 - **`npm run download:engines`** takes the patched archive when it is for the
-  same CEF version and is in `$DHANYA_ENGINE_ARCHIVES` (default
-  `~/.local/share/dhanya/engine-archives`), or has a `url` in `engines.json`.
+  same CEF version and is in `$DHYANA_ENGINE_ARCHIVES` (default
+  `~/.local/share/dhyana/engine-archives`), or has a `url` in `engines.json`.
   Otherwise it warns and takes stock CEF, which works without those two
-  features. `DHANYA_STOCK_CEF=1` forces stock.
+  features. `DHYANA_STOCK_CEF=1` forces stock.
 - **Security updates don't wait for the patched build:** after `engines:bump` the
   patched entry is for the old version and is ignored until you rebuild.
 
@@ -195,7 +195,7 @@ That makes the **dev** configuration: no ThinLTO or PGO, quicker to build but
 slower than stock CEF, so it must not ship. For a release, build the other one:
 
 ```bash
-DHANYA_CEF_CONFIG=release npm run engines:build-patched
+DHYANA_CEF_CONFIG=release npm run engines:build-patched
 ```
 
 It uses the flags of CEF's own Linux x64 builds plus H.264/AAC
@@ -204,15 +204,15 @@ directory, so the two don't disturb each other. `pin` records which one
 `engines.json` points at (`cef.patched.config`), and `download:engines` warns
 about a dev one.
 
-Set `DHANYA_CEF_SRC` to keep the sources somewhere other than
-`~/dhanya-cef-src`. The first build takes hours. After editing a patch,
+Set `DHYANA_CEF_SRC` to keep the sources somewhere other than
+`~/dhyana-cef-src`. The first build takes hours. After editing a patch,
 `-- patch build pack pin` is enough, but revert the old version of the patch
 in the CEF checkout first.
 
 The download step can't move an existing Chromium checkout to another CEF
 version (`automate-git.py` stops with "Current Chromium checkout ... is
 incorrect"). Delete `chromium_git/chromium/src` and `chromium_git/chromium/.gclient`
-first, or use a new `DHANYA_CEF_SRC`.
+first, or use a new `DHYANA_CEF_SRC`.
 
 If a patch no longer applies, fix it in the CEF checkout
 (`chromium_git/chromium/src/cef`) and write it back with
@@ -229,7 +229,7 @@ makes the commit, which works on any machine with a clone of this repository:
 npm run update:auto -- zen --no-build
 ```
 
-It clones into `~/files/dev/projects/dhanya-update`; `DHANYA_UPDATE_DIR` puts it
+It clones into `~/files/dev/projects/dhyana-update`; `DHYANA_UPDATE_DIR` puts it
 elsewhere. Don't use `git merge` or `git merge --squash` on Zen: the first brings
 in its history, the second its old conflicts at every update. If Zen moved the
 Firefox base (`surfer.json`), build with `npm run download`, `npm run import`,
@@ -237,18 +237,18 @@ Firefox base (`surfer.json`), build with `npm run download`, `npm run import`,
 
 ### Keeping upstream merges clean
 
-Dhanya's changes are laid out so Zen merges rarely conflict:
+Dhyana's changes are laid out so Zen merges rarely conflict:
 
-- **New files over edits.** Dhanya code lives in its own files:
-  `engines.json`, `scripts/*engines*.mjs`, `scripts/dhanya-update.py`, `zen-base.json`,
+- **New files over edits.** Dhyana code lives in its own files:
+  `engines.json`, `scripts/*engines*.mjs`, `scripts/dhyana-update.py`, `zen-base.json`,
   `src/zen/engines/**`.
-- **Edits to Zen's files are appended blocks** marked `# dhanya` …
-  `# dhanya end`, never changes in Zen's own lines:
+- **Edits to Zen's files are appended blocks** marked `# dhyana` …
+  `# dhyana end`, never changes in Zen's own lines:
   - `src/zen/moz.configure`: one `include()` of
     `src/zen/engines/backends/cef/moz.configure`.
   - `configs/linux/mozconfig`: `--enable-zen-engine-blink`.
   - `.gitignore`: `engine-deps/`.
-- **`package.json`** can't hold comments. Dhanya's scripts are the first
+- **`package.json`** can't hold comments. Dhyana's scripts are the first
   entries of `"scripts"` (`postdownload`, `download:engines`, `engines:bump`,
   `update:auto`), added without touching Zen's lines. `postdownload` is
   how `npm run download` fetches CEF after surfer's download, without
@@ -256,8 +256,8 @@ Dhanya's changes are laid out so Zen merges rarely conflict:
 - Code identifiers keep Zen's naming (`ZenCefRuntime`, `ZEN_ENGINE_BLINK`,
   `src/zen/`) for the same reason.
 
-If a conflict does show up in a `# dhanya` block, keep both sides: Zen's
-change and the Dhanya block after it.
+If a conflict does show up in a `# dhyana` block, keep both sides: Zen's
+change and the Dhyana block after it.
 
 ## Both at once
 

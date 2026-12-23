@@ -42,7 +42,7 @@ struct CefFrame {
 };
 
 /**
- * @brief One running dhanya-cef-host process and its socket.
+ * @brief One running dhyana-cef-host process and its socket.
  *
  * Created by CefBackend on the first view; a new one replaces it after a
  * crash. Messages are decoded on the channel's I/O thread. Frames are copied

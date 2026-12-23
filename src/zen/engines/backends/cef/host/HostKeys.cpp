@@ -12,7 +12,7 @@
 #include <string>
 #include <unordered_map>
 
-namespace dhanya {
+namespace dhyana {
 
 namespace {
 
@@ -113,4 +113,4 @@ KeyIds LookupKey(const std::string& aKey, const std::string& aCode) {
   return ids;
 }
 
-}  // namespace dhanya
+}  // namespace dhyana

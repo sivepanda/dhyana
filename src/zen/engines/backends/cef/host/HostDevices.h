@@ -8,19 +8,19 @@
 // Needs CEF built with patches/cef-device-chooser.diff, which adds
 // CefPermissionHandler::OnShowDeviceChooser and defines
 // CEF_HAS_DEVICE_CHOOSER. Against a stock CEF this compiles to stubs, the
-// host does not set DHANYA_CAP_DEVICE_CHOOSER, and Chromium cancels
+// host does not set DHYANA_CAP_DEVICE_CHOOSER, and Chromium cancels
 // every chooser itself (requestDevice() rejects with NotFoundError).
 
-#ifndef DhanyaHostDevices_h
-#define DhanyaHostDevices_h
+#ifndef DhyanaHostDevices_h
+#define DhyanaHostDevices_h
 
 #include <stdint.h>
 
-#include "DhanyaHostProtocol.h"
+#include "DhyanaHostProtocol.h"
 #include "include/cef_browser.h"
 #include "include/cef_permission_handler.h"
 
-namespace dhanya {
+namespace dhyana {
 
 // True when the patched CEF API is compiled in.
 constexpr bool kDeviceChoosersSupported =
@@ -48,7 +48,7 @@ class DeviceChooserSlot {
 #endif
 
   // DEVICE_CHOOSER_REPLY from Gecko.
-  void Reply(const DhanyaDeviceChooserReply& aReply);
+  void Reply(const DhyanaDeviceChooserReply& aReply);
 
   // Cancels the chooser, e.g. when the view closes; sends
   // DEVICE_CHOOSER_CLOSE if aNotify.
@@ -58,6 +58,6 @@ class DeviceChooserSlot {
   CefRefPtr<HostDeviceChooser> mCurrent;
 };
 
-}  // namespace dhanya
+}  // namespace dhyana
 
 #endif

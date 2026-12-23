@@ -5,16 +5,16 @@
 // The renderer half of passwords and autofill: runs AutofillContent.js in an
 // isolated world of every http(s) frame.
 
-#ifndef DhanyaAutofillRenderer_h
-#define DhanyaAutofillRenderer_h
+#ifndef DhyanaAutofillRenderer_h
+#define DhyanaAutofillRenderer_h
 
 #include "include/cef_app.h"
 
-namespace dhanya {
+namespace dhyana {
 
 // The CefApp of renderer processes, or null if this CEF can't do it.
 CefRefPtr<CefApp> CreateAutofillApp();
 
-}  // namespace dhanya
+}  // namespace dhyana
 
 #endif

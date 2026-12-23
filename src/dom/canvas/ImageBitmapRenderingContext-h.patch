@@ -6,7 +6,7 @@ index 29fe8f4..32bb5d9 100644
  
    void TransferImageBitmap(ImageBitmap& aImageBitmap, ErrorResult& aRv);
    void TransferFromImageBitmap(ImageBitmap* aImageBitmap, ErrorResult& aRv);
-+  // dhanya: shows aImage as TransferFromImageBitmap would, without an
++  // dhyana: shows aImage as TransferFromImageBitmap would, without an
 +  // ImageBitmap. A DMABUF image is shown as it is, with no readback (Blink
 +  // tabs' GPU frames).
 +  void SetImageForZen(layers::Image* aImage, ErrorResult& aRv);

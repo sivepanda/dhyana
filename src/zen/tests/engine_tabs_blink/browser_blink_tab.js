@@ -3,7 +3,7 @@
 
 "use strict";
 
-// A real Chromium page in a Dhanya tab: it loads, paints, takes clicks and
+// A real Chromium page in a Dhyana tab: it loads, paints, takes clicks and
 // keys from the element, and navigates back.
 
 add_setup(setupBlink);
@@ -16,7 +16,7 @@ add_task(async function test_blink_page_renders_and_responds() {
   Assert.equal(blinkBackend().hostPid, 0, "No host before the first Blink tab");
   let tab = await openBlinkTab(BLINK_PAGE_1);
   let browser = tab.linkedBrowser;
-  Assert.greater(blinkBackend().hostPid, 0, "dhanya-cef-host runs");
+  Assert.greater(blinkBackend().hostPid, 0, "dhyana-cef-host runs");
   Assert.ok(blinkBackend().hostReady, "The host answered Hello");
   await waitForPage(browser, BLINK_PAGE_1, "Blink one");
   Assert.equal(tab.label, "Blink one", "The tab shows the page title");

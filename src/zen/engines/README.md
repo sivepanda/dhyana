@@ -1,4 +1,4 @@
-# Dhanya engine core
+# Dhyana engine core
 
 XPCOM interfaces that let a tab be backed by a web engine other than Gecko,
 plus the registry service and a scriptable mock backend for tests. This is

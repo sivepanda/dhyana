@@ -15,7 +15,7 @@
 #include "include/cef_task.h"
 #include "include/wrapper/cef_closure_task.h"
 
-namespace dhanya {
+namespace dhyana {
 
 namespace {
 
@@ -77,20 +77,20 @@ void CheckTracker(TrackerRequest aRequest, std::function<void(bool)> aThen) {
   size_t fragment = url.find('#');
   if (fragment != std::string::npos) url.erase(fragment);
 
-  uint32_t value = aRequest.container << DHANYA_TRACKER_CONTAINER_SHIFT;
-  if (aRequest.isImageOrMedia) value |= DHANYA_TRACKER_IMAGE_OR_MEDIA;
-  if (aRequest.isPrivate) value |= DHANYA_TRACKER_PRIVATE;
+  uint32_t value = aRequest.container << DHYANA_TRACKER_CONTAINER_SHIFT;
+  if (aRequest.isImageOrMedia) value |= DHYANA_TRACKER_IMAGE_OR_MEDIA;
+  if (aRequest.isPrivate) value |= DHYANA_TRACKER_PRIVATE;
   if (url.size() > kMaxUrl) {
     url.resize(kMaxUrl);
-    value |= DHANYA_TRACKER_URL_CUT;
+    value |= DHYANA_TRACKER_URL_CUT;
   }
   std::string text = aRequest.topOrigin + "\n" + url;
   uint32_t id =
       gVerdicts.Check(aRequest.isPrivate, std::to_string(value) + " " + text,
                       std::move(aThen));
   if (!id) return;
-  if (!Msg(DHANYA_MSG_CHECK_TRACKER, aRequest.viewId)
-           .Struct(DhanyaPrivacy{id, value})
+  if (!Msg(DHYANA_MSG_CHECK_TRACKER, aRequest.viewId)
+           .Struct(DhyanaPrivacy{id, value})
            .Str(text)
            .Send()) {
     gVerdicts.Fail(id);
@@ -119,4 +119,4 @@ void StopTrackerChecks() {
 
 void ForgetPrivateTrackers() { gVerdicts.ForgetPrivate(); }
 
-}  // namespace dhanya
+}  // namespace dhyana

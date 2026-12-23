@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-#ifndef dhanya_TrackerVerdicts_h
-#define dhanya_TrackerVerdicts_h
+#ifndef dhyana_TrackerVerdicts_h
+#define dhyana_TrackerVerdicts_h
 
 #include <stddef.h>
 #include <stdint.h>
@@ -19,7 +19,7 @@
 // Gecko's answers about trackers, without CEF so that the host test can check
 // it alone. HostTrackers.cpp uses it. One thread only.
 
-namespace dhanya {
+namespace dhyana {
 
 // The host of an absolute URL or origin as Chromium writes them, else "".
 inline std::string HostOfURL(const std::string& aUrl) {
@@ -138,6 +138,6 @@ class TrackerVerdicts {
   uint32_t mLastId;
 };
 
-}  // namespace dhanya
+}  // namespace dhyana
 
 #endif

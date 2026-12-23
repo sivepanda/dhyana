@@ -3,7 +3,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-# Dhanya: `npm run engines:build-patched`. Builds the CEF that engines.json
+# Dhyana: `npm run engines:build-patched`. Builds the CEF that engines.json
 # pins from source, with the patches in src/zen/engines/backends/cef/patches/,
 # (named .diff because surfer applies every src/**/*.patch to Firefox)
 # and packs it like CEF's own minimal distribution. Linux x86_64.
@@ -16,8 +16,8 @@
 #   patch     apply the patches, regenerate CEF's wrappers, configure
 #   configure (release only) fetch PGO profiles, run gn; build does this too
 #   build     compile (hours the first time; incremental after that)
-#   pack      write the archive to $DHANYA_ENGINE_ARCHIVES
-#             (kept if it exists; DHANYA_CEF_REPACK=1 packs it again)
+#   pack      write the archive to $DHYANA_ENGINE_ARCHIVES
+#             (kept if it exists; DHYANA_CEF_REPACK=1 packs it again)
 #   pin       record the archive in engines.json ("patched")
 #
 # Two configurations, each with its own output directory:
@@ -26,21 +26,21 @@
 #   release  the optimisations of CEF's own distributions. This is what ships.
 #
 # Environment:
-#   DHANYA_CEF_CONFIG       dev (default) or release
-#   DHANYA_CEF_SRC          source and build directory (~/dhanya-cef-src)
-#   DHANYA_CEF_JOBS         parallel compile jobs (10)
-#   DHANYA_ENGINE_ARCHIVES  where the archive goes, and where
+#   DHYANA_CEF_CONFIG       dev (default) or release
+#   DHYANA_CEF_SRC          source and build directory (~/dhyana-cef-src)
+#   DHYANA_CEF_JOBS         parallel compile jobs (10)
+#   DHYANA_ENGINE_ARCHIVES  where the archive goes, and where
 #                           `npm run download:engines` looks for it
-#                           (~/.local/share/dhanya/engine-archives)
+#                           (~/.local/share/dhyana/engine-archives)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PATCHES="$ROOT/src/zen/engines/backends/cef/patches"
-SRC="${DHANYA_CEF_SRC:-$HOME/dhanya-cef-src}"
-JOBS="${DHANYA_CEF_JOBS:-10}"
-ARCHIVES="${DHANYA_ENGINE_ARCHIVES:-$HOME/.local/share/dhanya/engine-archives}"
+SRC="${DHYANA_CEF_SRC:-$HOME/dhyana-cef-src}"
+JOBS="${DHYANA_CEF_JOBS:-10}"
+ARCHIVES="${DHYANA_ENGINE_ARCHIVES:-$HOME/.local/share/dhyana/engine-archives}"
 CEF="$SRC/chromium_git/chromium/src/cef"
-CONFIG="${DHANYA_CEF_CONFIG:-dev}"
+CONFIG="${DHYANA_CEF_CONFIG:-dev}"
 # CEF's scripts always configure and pack this one.
 DEV_OUT=Release_GN_x64
 GN_ENV_DEV="$PATCHES/gn-env.sh"
@@ -50,8 +50,8 @@ die() { echo "[engines:build-patched] error: $*" >&2; exit 1; }
 
 case "$CONFIG" in
   dev) OUT="out/$DEV_OUT"; GN_ENV="$GN_ENV_DEV"; SUFFIX="" ;;
-  release) OUT=out/Dhanya_Release_x64; GN_ENV="$PATCHES/gn-env-release.sh"; SUFFIX="-release" ;;
-  *) die "DHANYA_CEF_CONFIG must be dev or release, not $CONFIG" ;;
+  release) OUT=out/Dhyana_Release_x64; GN_ENV="$PATCHES/gn-env-release.sh"; SUFFIX="-release" ;;
+  *) die "DHYANA_CEF_CONFIG must be dev or release, not $CONFIG" ;;
 esac
 
 [[ "$(uname -sm)" == "Linux x86_64" ]] || die "only Linux x86_64 is supported"
@@ -65,7 +65,7 @@ BRANCH="${BASH_REMATCH[2]}"
 # Identifies the patches and build flags an archive was made with.
 patch_hash() { cat "$PATCHES"/*.diff "$GN_ENV" | sha256sum | cut -c1-12; }
 HASH="$(patch_hash)"
-NAME="cef_binary_${VERSION}_linux64_minimal_dhanya-${HASH}${SUFFIX}"
+NAME="cef_binary_${VERSION}_linux64_minimal_dhyana-${HASH}${SUFFIX}"
 
 env_setup() {
   # shellcheck source=/dev/null
@@ -104,7 +104,7 @@ step_patch() {
   cd "$CEF"
   [[ "$(git rev-parse HEAD)" == "$COMMIT"* ]] || die "$CEF is not at $COMMIT; run the download step"
   # Written once the wrappers match the patches, so a failed run is resumed.
-  local p f index stamp="$SRC/.dhanya-patched"
+  local p f index stamp="$SRC/.dhyana-patched"
   # Patches change the same places, so none can be checked or taken out alone:
   # make the patched tree in an index of its own and copy what is different.
   index="$(mktemp -u)"
@@ -137,7 +137,7 @@ step_patch() {
   fi
 }
 
-# Configures out/Dhanya_Release_x64 with what CEF's hook would write for the
+# Configures out/Dhyana_Release_x64 with what CEF's hook would write for the
 # release arguments. Keeps args.gn, and so the build, if nothing changed.
 step_configure() {
   [[ "$CONFIG" == release ]] || return 0  # the patch step did it
@@ -180,8 +180,8 @@ step_build() {
 step_pack() {
   # The name covers the CEF version, patches and flags. A new archive would have
   # another checksum and break every engines.json that pins this one.
-  if [[ -f "$ARCHIVES/$NAME.tar.zst" && -z "${DHANYA_CEF_REPACK:-}" ]]; then
-    log "$NAME.tar.zst exists, not packed again (DHANYA_CEF_REPACK=1 forces it)"
+  if [[ -f "$ARCHIVES/$NAME.tar.zst" && -z "${DHYANA_CEF_REPACK:-}" ]]; then
+    log "$NAME.tar.zst exists, not packed again (DHYANA_CEF_REPACK=1 forces it)"
     return
   fi
   env_setup

@@ -19,7 +19,7 @@ index 83e52b260c380b8a4fdcb9146c36a048adffba68..f55844c294bc0a0e648fd6fc09f63218
  @RESPATH@/distribution/*
  #endif
 +
-+; dhanya: the Blink engine (CEF): dhanya-cef-host, dhanya-cef-helper, libcef
++; dhyana: the Blink engine (CEF): dhyana-cef-host, dhyana-cef-helper, libcef
 +; and its resources (the pattern includes locales/). See
 +; src/zen/engines/backends/cef/PACKAGING.md.
 +#ifdef ZEN_ENGINE_BLINK

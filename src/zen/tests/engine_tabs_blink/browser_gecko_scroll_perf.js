@@ -16,7 +16,7 @@
 const LONG_PAGE = BLINK_BASE + "blink_long.html";
 
 add_task(async function test_gecko_tab_scroll() {
-  let seconds = Number(Services.env.get("DHANYA_BLINK_PERF_SECONDS")) || 4;
+  let seconds = Number(Services.env.get("DHYANA_BLINK_PERF_SECONDS")) || 4;
   let tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, LONG_PAGE);
   let browser = tab.linkedBrowser;
   Assert.equal(browser.localName, "browser", "A Gecko tab");

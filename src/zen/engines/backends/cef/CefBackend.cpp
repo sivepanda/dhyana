@@ -11,7 +11,7 @@
 #include "CefHostMessages.h"
 #include "CefView.h"
 #include "CefVsync.h"
-#include "DhanyaHostProtocol.h"
+#include "DhyanaHostProtocol.h"
 #include "js/PropertyAndElement.h"
 #include "jsapi.h"
 #include "mozilla/Logging.h"
@@ -340,12 +340,12 @@ bool CefBackend::WantsSharedFrames(const char** aWhyNot) const {
   if (mSharedBroken) {
     return no("it failed earlier this session");
   }
-  if (getenv("DHANYA_CEF_DISABLE_SHARED")) {
-    return no("DHANYA_CEF_DISABLE_SHARED");
+  if (getenv("DHYANA_CEF_DISABLE_SHARED")) {
+    return no("DHYANA_CEF_DISABLE_SHARED");
   }
   // zen.engines.blink.gpu-frames: 0 never, 1 always (where it can work),
   // 2 (default) only where it was tested. A bool pref still works.
-  // DHANYA_CEF_DMABUF=1 is the same as 1.
+  // DHYANA_CEF_DMABUF=1 is the same as 1.
   static constexpr const char* kPref = "zen.engines.blink.gpu-frames";
   int32_t mode = 2;
   switch (mozilla::Preferences::GetType(kPref)) {
@@ -358,14 +358,14 @@ bool CefBackend::WantsSharedFrames(const char** aWhyNot) const {
     default:
       break;
   }
-  if (getenv("DHANYA_CEF_DMABUF")) {
+  if (getenv("DHYANA_CEF_DMABUF")) {
     mode = 1;
   }
   if (mode == 0) {
     return no("zen.engines.blink.gpu-frames is 0");
   }
   // Tests: ask even where it can't work (the host then sends shm).
-  if (getenv("DHANYA_CEF_FORCE_SHARED_REQUEST")) {
+  if (getenv("DHYANA_CEF_FORCE_SHARED_REQUEST")) {
     return true;
   }
   if (!mHostShared) {
@@ -416,7 +416,7 @@ void CefBackend::SendCreateView(CefView* aView, const nsACString& aURL,
 bool CefBackend::WantsVsyncFrames() const {
   // Before HELLO_REPLY this is a guess; a host without the capability
   // ignores the view flag and keeps its own timer.
-  return !getenv("DHANYA_CEF_NO_VSYNC") &&
+  return !getenv("DHYANA_CEF_NO_VSYNC") &&
          mozilla::Preferences::GetBool("zen.engines.blink.vsync-frames",
                                        true) &&
          MayHaveCapability(cefhost::kCapExternalBeginFrame);

@@ -14,7 +14,7 @@ index a523f13..726ecfb 100644
          // This is true if called by sanitizeOnShutdown.
          // On shutdown we clear by principal to be able to honor the users exceptions
          if (clearHonoringExceptions) {
-+          // dhanya: the principals are only those with data in Gecko.
++          // dhyana: the principals are only those with data in Gecko.
 +          await lazy.gZenEngineData.clearOnExit();
            progress.step = "getAllPrincipals";
            let principalsForShutdownClearing =

@@ -6,15 +6,15 @@
 // "Browser UI"). Needs our CEF patch (patches/cef-notifications.diff); with a
 // stock CEF Chromium shows them itself. UI thread only.
 
-#ifndef DhanyaHostNotifications_h
-#define DhanyaHostNotifications_h
+#ifndef DhyanaHostNotifications_h
+#define DhyanaHostNotifications_h
 
 #include <string>
 
 #include "HostUI.h"
 #include "include/cef_browser_process_handler.h"
 
-namespace dhanya {
+namespace dhyana {
 
 #ifdef CEF_HAS_NOTIFICATION_HANDLER
 constexpr bool kHasNotifications = true;
@@ -26,6 +26,6 @@ constexpr bool kHasNotifications = false;
 // notificationClick, notificationClosed. False if aType is none of them.
 bool NotificationCommand(const std::string& aType, UIDict aMsg);
 
-}  // namespace dhanya
+}  // namespace dhyana
 
 #endif

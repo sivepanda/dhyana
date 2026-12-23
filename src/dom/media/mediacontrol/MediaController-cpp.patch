@@ -32,7 +32,7 @@ index 6e18076c59d36930e94d1d7a66f4652bcf6e4b69..e9eb0778bc6d15cb90f3867f6cf98d3e
      return;
    }
  
-+  // dhanya: media in another engine's tab.
++  // dhyana: media in another engine's tab.
 +  if (mExternalActionHandler) {
 +    // A copy: the handler may close the tab, which clears the member.
 +    auto handler = mExternalActionHandler;

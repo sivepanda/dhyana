@@ -15,7 +15,7 @@
 
 #include "HostCommon.h"
 
-namespace dhanya {
+namespace dhyana {
 
 namespace {
 
@@ -81,4 +81,4 @@ void InstallDictionary() {
 
 const std::string& SpellingLanguage() { return gLanguage; }
 
-}  // namespace dhanya
+}  // namespace dhyana

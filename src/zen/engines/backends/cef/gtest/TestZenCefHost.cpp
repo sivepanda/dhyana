@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// The Gecko half of the dhanya-cef-host protocol, against a fake host on the
+// The Gecko half of the dhyana-cef-host protocol, against a fake host on the
 // other end of a socketpair: framing, fd passing, backpressure, EOF, and the
 // shm frame path. The real host is covered by the mochitests in
 // src/zen/tests/engine_tabs_blink/.
@@ -20,8 +20,8 @@
 #include "CefHostChannel.h"
 #include "CefHostMessages.h"
 #include "CefMedia.h"
-#include "DhanyaHostIpc.h"
-#include "DhanyaHostProtocol.h"
+#include "DhyanaHostIpc.h"
+#include "DhyanaHostProtocol.h"
 #include "gtest/gtest.h"
 #include "mozilla/Mutex.h"
 #include "mozilla/SpinEventLoopUntil.h"
@@ -77,40 +77,40 @@ struct SocketPair {
 
 /** Builds a host -> Gecko datagram the way the host does. */
 struct HostMessage {
-  uint8_t mBuf[DHANYA_MAX_MESSAGE];
-  DhanyaWriter mW;
+  uint8_t mBuf[DHYANA_MAX_MESSAGE];
+  DhyanaWriter mW;
   uint32_t mLen = 0;
 
   HostMessage(uint32_t aType, uint32_t aViewId) {
-    dhanya_writer_init(&mW, mBuf, sizeof mBuf, aType, aViewId);
+    dhyana_writer_init(&mW, mBuf, sizeof mBuf, aType, aViewId);
   }
   template <typename T>
   HostMessage& Struct(const T& aBody) {
-    dhanya_write_bytes(&mW, &aBody, sizeof aBody);
+    dhyana_write_bytes(&mW, &aBody, sizeof aBody);
     return *this;
   }
   HostMessage& Str(const char* aStr) {
-    dhanya_write_cstr(&mW, aStr);
+    dhyana_write_cstr(&mW, aStr);
     return *this;
   }
   bool Send(int aFd, const int* aFds = nullptr, unsigned aCount = 0) {
-    mLen = dhanya_writer_finish(&mW, 1);
-    return mLen && dhanya_ipc_send(aFd, mBuf, mLen, aFds, aCount, 0) == 0;
+    mLen = dhyana_writer_finish(&mW, 1);
+    return mLen && dhyana_ipc_send(aFd, mBuf, mLen, aFds, aCount, 0) == 0;
   }
 };
 
 /** Reads one Gecko -> host datagram (blocking, 5 s timeout). */
-bool ReadFromGecko(int aFd, DhanyaMsgHeader& aHeader, DhanyaReader& aReader,
+bool ReadFromGecko(int aFd, DhyanaMsgHeader& aHeader, DhyanaReader& aReader,
                    uint8_t* aBuf) {
   struct timeval tv = {5, 0};
   setsockopt(aFd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
-  int fds[DHANYA_MAX_FDS];
+  int fds[DHYANA_MAX_FDS];
   unsigned nfds = 0;
-  ssize_t n = dhanya_ipc_recv(aFd, aBuf, DHANYA_MAX_MESSAGE, fds, &nfds);
+  ssize_t n = dhyana_ipc_recv(aFd, aBuf, DHYANA_MAX_MESSAGE, fds, &nfds);
   for (unsigned i = 0; i < nfds; ++i) {
     close(fds[i]);
   }
-  return n > 0 && dhanya_reader_init(&aReader, aBuf, uint32_t(n), &aHeader);
+  return n > 0 && dhyana_reader_init(&aReader, aBuf, uint32_t(n), &aHeader);
 }
 
 class RecordingListener final : public CefHostChannel::Listener {
@@ -167,25 +167,25 @@ TEST(ZenCefRuntime, Basics)
   EXPECT_NE(version.Find("chromium-"), kNotFound) << version.get();
   nsAutoCString host;
   EXPECT_TRUE(NS_SUCCEEDED(ZenCefRuntime::GetHostPath(host)));
-  EXPECT_NE(host.Find("dhanya-cef-host"), kNotFound) << host.get();
+  EXPECT_NE(host.Find("dhyana-cef-host"), kNotFound) << host.get();
   const char* ozone = ZenCefRuntime::OzonePlatform();
   EXPECT_TRUE(!strcmp(ozone, "x11") || !strcmp(ozone, "headless")) << ozone;
 }
 
 TEST(ZenCefHost, EncodesGeckoMessages)
 {
-  uint8_t buf[DHANYA_MAX_MESSAGE];
-  DhanyaReader r;
-  DhanyaMsgHeader h;
+  uint8_t buf[DHYANA_MAX_MESSAGE];
+  DhyanaReader r;
+  DhyanaMsgHeader h;
 
   auto load = cefhost::LoadURI(7, "https://example.org/a"_ns);
-  ASSERT_TRUE(dhanya_reader_init(&r, load.mData.Elements(),
+  ASSERT_TRUE(dhyana_reader_init(&r, load.mData.Elements(),
                                  load.mData.Length(), &h));
-  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_LOAD_URI));
+  EXPECT_EQ(h.type, uint32_t(DHYANA_MSG_LOAD_URI));
   EXPECT_EQ(h.viewId, 7u);
   const char* s;
   uint32_t n;
-  dhanya_read_str(&r, &s, &n);
+  dhyana_read_str(&r, &s, &n);
   EXPECT_FALSE(r.error);
   EXPECT_EQ(nsDependentCSubstring(s, n), "https://example.org/a"_ns);
 
@@ -195,25 +195,25 @@ TEST(ZenCefHost, EncodesGeckoMessages)
   auto down = cefhost::Mouse(7, "mousedown"_ns, 1.5, 2.5, 0, 0, 1);
   ASSERT_TRUE(down);
   EXPECT_EQ(down->mCoalesceKey, 0u) << "clicks never coalesce";
-  ASSERT_TRUE(dhanya_reader_init(&r, down->mData.Elements(),
+  ASSERT_TRUE(dhyana_reader_init(&r, down->mData.Elements(),
                                  down->mData.Length(), &h));
-  DhanyaMouse mouse;
-  dhanya_read_struct(&r, &mouse, sizeof mouse);
-  EXPECT_EQ(mouse.type, uint32_t(DHANYA_MOUSE_DOWN));
+  DhyanaMouse mouse;
+  dhyana_read_struct(&r, &mouse, sizeof mouse);
+  EXPECT_EQ(mouse.type, uint32_t(DHYANA_MOUSE_DOWN));
   EXPECT_EQ(mouse.x, 1.5);
   EXPECT_EQ(mouse.clickCount, 1);
   EXPECT_FALSE(cefhost::Mouse(7, "dragstart"_ns, 0, 0, 0, 0, 0));
 
   auto key = cefhost::Key(7, "keydown"_ns, u"é"_ns, u"KeyE"_ns, 69, u"é"_ns,
-                          DHANYA_MOD_SHIFT, false);
+                          DHYANA_MOD_SHIFT, false);
   ASSERT_TRUE(key);
   ASSERT_TRUE(
-      dhanya_reader_init(&r, key->mData.Elements(), key->mData.Length(), &h));
-  DhanyaKey k;
-  dhanya_read_struct(&r, &k, sizeof k);
+      dhyana_reader_init(&r, key->mData.Elements(), key->mData.Length(), &h));
+  DhyanaKey k;
+  dhyana_read_struct(&r, &k, sizeof k);
   EXPECT_EQ(k.keyCode, 69u);
-  EXPECT_EQ(k.modifiers, DHANYA_MOD_SHIFT);
-  dhanya_read_str(&r, &s, &n);
+  EXPECT_EQ(k.modifiers, DHYANA_MOD_SHIFT);
+  dhyana_read_str(&r, &s, &n);
   EXPECT_EQ(nsDependentCSubstring(s, n), "\xc3\xa9"_ns) << "UTF-8 key";
   (void)buf;
 }
@@ -230,27 +230,27 @@ TEST(ZenCefHost, UIMessagesInPieces)
   EXPECT_EQ(pieces.Length(), 3u);
   nsCString joined;
   for (size_t i = 0; i < pieces.Length(); ++i) {
-    DhanyaReader r;
-    DhanyaMsgHeader h;
-    ASSERT_TRUE(dhanya_reader_init(&r, pieces[i].mData.Elements(),
+    DhyanaReader r;
+    DhyanaMsgHeader h;
+    ASSERT_TRUE(dhyana_reader_init(&r, pieces[i].mData.Elements(),
                                    pieces[i].mData.Length(), &h));
-    EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_UI_COMMAND));
+    EXPECT_EQ(h.type, uint32_t(DHYANA_MSG_UI_COMMAND));
     EXPECT_EQ(h.viewId, 9u);
-    DhanyaUI ui;
-    dhanya_read_struct(&r, &ui, sizeof ui);
-    EXPECT_EQ(ui.flags, i + 1 < pieces.Length() ? DHANYA_UI_MORE : 0u);
+    DhyanaUI ui;
+    dhyana_read_struct(&r, &ui, sizeof ui);
+    EXPECT_EQ(ui.flags, i + 1 < pieces.Length() ? DHYANA_UI_MORE : 0u);
     const char* s;
     uint32_t n;
-    dhanya_read_str(&r, &s, &n);
+    dhyana_read_str(&r, &s, &n);
     EXPECT_FALSE(r.error);
     EXPECT_NE(uint8_t(s[0]) & 0xC0, 0x80) << "cut inside a character";
     joined.Append(s, n);
   }
   EXPECT_TRUE(joined == json);
 
-  HostMessage ev(DHANYA_MSG_UI_EVENT, 9);
-  ev.Struct(DhanyaUI{DHANYA_UI_MORE}).Str("{\"type\":");
-  ev.mLen = dhanya_writer_finish(&ev.mW, 1);
+  HostMessage ev(DHYANA_MSG_UI_EVENT, 9);
+  ev.Struct(DhyanaUI{DHYANA_UI_MORE}).Str("{\"type\":");
+  ev.mLen = dhyana_writer_finish(&ev.mW, 1);
   cefhost::InMessage in;
   ASSERT_TRUE(cefhost::Decode(ev.mBuf, ev.mLen, {}, in));
   EXPECT_EQ(in.mKind, cefhost::InMessage::Kind::UIEvent);
@@ -260,10 +260,10 @@ TEST(ZenCefHost, UIMessagesInPieces)
 
 TEST(ZenCefHost, DecodesHostMessages)
 {
-  HostMessage hist(DHANYA_MSG_HISTORY, 3);
-  DhanyaHistory hb{1, 2, 0, 2};
+  HostMessage hist(DHYANA_MSG_HISTORY, 3);
+  DhyanaHistory hb{1, 2, 0, 2};
   hist.Struct(hb).Str("https://a/").Str("A").Str("https://b/").Str("B");
-  uint32_t len = dhanya_writer_finish(&hist.mW, 1);
+  uint32_t len = dhyana_writer_finish(&hist.mW, 1);
   cefhost::InMessage msg;
   ASSERT_TRUE(cefhost::Decode(hist.mBuf, len, {}, msg));
   EXPECT_EQ(msg.mKind, cefhost::InMessage::Kind::History);
@@ -275,7 +275,7 @@ TEST(ZenCefHost, DecodesHostMessages)
 
   // A truncated body is a protocol error.
   cefhost::InMessage bad;
-  DhanyaMsgHeader h;
+  DhyanaMsgHeader h;
   memcpy(&h, hist.mBuf, sizeof h);
   h.bodyLen = 8;
   memcpy(hist.mBuf, &h, sizeof h);
@@ -283,7 +283,7 @@ TEST(ZenCefHost, DecodesHostMessages)
 
   // Unknown types from a newer host are ignored, not errors.
   HostMessage future(0x7FFF, 1);
-  len = dhanya_writer_finish(&future.mW, 1);
+  len = dhyana_writer_finish(&future.mW, 1);
   cefhost::InMessage unknown;
   EXPECT_TRUE(cefhost::Decode(future.mBuf, len, {}, unknown));
   EXPECT_EQ(unknown.mKind, cefhost::InMessage::Kind::Unknown);
@@ -293,25 +293,25 @@ TEST(ZenCefHost, FrameFences)
 {
   // HELLO says Gecko takes fences, after its string.
   auto hello = cefhost::Hello(42, "1.0"_ns);
-  DhanyaReader r;
-  DhanyaMsgHeader h;
-  ASSERT_TRUE(dhanya_reader_init(&r, hello.mData.Elements(),
+  DhyanaReader r;
+  DhyanaMsgHeader h;
+  ASSERT_TRUE(dhyana_reader_init(&r, hello.mData.Elements(),
                                  hello.mData.Length(), &h));
-  DhanyaHello hb;
-  dhanya_read_struct(&r, &hb, sizeof hb);
+  DhyanaHello hb;
+  dhyana_read_struct(&r, &hb, sizeof hb);
   const char* s;
   uint32_t n;
-  dhanya_read_str(&r, &s, &n);
+  dhyana_read_str(&r, &s, &n);
   EXPECT_EQ(nsDependentCSubstring(s, n), "1.0"_ns);
-  uint32_t flags = dhanya_read_u32(&r);
+  uint32_t flags = dhyana_read_u32(&r);
   EXPECT_FALSE(r.error);
-  EXPECT_EQ(flags & DHANYA_GECKO_FRAME_FENCES, DHANYA_GECKO_FRAME_FENCES);
+  EXPECT_EQ(flags & DHYANA_GECKO_FRAME_FENCES, DHYANA_GECKO_FRAME_FENCES);
 
   // FRAME_DMABUF carries at most one fd: the fence.
   auto frame = [](unsigned aFds, cefhost::InMessage& aOut) {
-    HostMessage m(DHANYA_MSG_FRAME_DMABUF, 3);
-    m.Struct(DhanyaFrameDmabuf{0, 1, 2, 0});
-    uint32_t len = dhanya_writer_finish(&m.mW, 1);
+    HostMessage m(DHYANA_MSG_FRAME_DMABUF, 3);
+    m.Struct(DhyanaFrameDmabuf{0, 1, 2, 0});
+    uint32_t len = dhyana_writer_finish(&m.mW, 1);
     nsTArray<mozilla::UniqueFileHandle> fds;
     for (unsigned i = 0; i < aFds; ++i) {
       int p[2];
@@ -336,68 +336,68 @@ TEST(ZenCefHost, PrivacyCodec)
   // HELLO announces the policy only when one follows: the host waits for it.
   for (bool sends : {false, true}) {
     auto hello = cefhost::Hello(42, "1.0"_ns, sends);
-    DhanyaReader r;
-    DhanyaMsgHeader h;
-    ASSERT_TRUE(dhanya_reader_init(&r, hello.mData.Elements(),
+    DhyanaReader r;
+    DhyanaMsgHeader h;
+    ASSERT_TRUE(dhyana_reader_init(&r, hello.mData.Elements(),
                                    hello.mData.Length(), &h));
-    DhanyaHello hb;
-    dhanya_read_struct(&r, &hb, sizeof hb);
+    DhyanaHello hb;
+    dhyana_read_struct(&r, &hb, sizeof hb);
     const char* s;
     uint32_t n;
-    dhanya_read_str(&r, &s, &n);
+    dhyana_read_str(&r, &s, &n);
     uint32_t flags = 0;
-    dhanya_read_bytes(&r, &flags, sizeof flags);
+    dhyana_read_bytes(&r, &flags, sizeof flags);
     EXPECT_FALSE(r.error);
-    EXPECT_EQ(!!(flags & DHANYA_GECKO_SENDS_POLICY), sends);
+    EXPECT_EQ(!!(flags & DHYANA_GECKO_SENDS_POLICY), sends);
   }
 
   auto policy = cefhost::Privacy(cefhost::kPrivacyPolicy, 0, 0, "a=1\nb=2"_ns);
-  DhanyaReader r;
-  DhanyaMsgHeader h;
-  ASSERT_TRUE(dhanya_reader_init(&r, policy.mData.Elements(),
+  DhyanaReader r;
+  DhyanaMsgHeader h;
+  ASSERT_TRUE(dhyana_reader_init(&r, policy.mData.Elements(),
                                  policy.mData.Length(), &h));
-  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_PRIVACY_POLICY));
-  DhanyaPrivacy body;
-  dhanya_read_struct(&r, &body, sizeof body);
+  EXPECT_EQ(h.type, uint32_t(DHYANA_MSG_PRIVACY_POLICY));
+  DhyanaPrivacy body;
+  dhyana_read_struct(&r, &body, sizeof body);
   const char* s;
   uint32_t n;
-  dhanya_read_str(&r, &s, &n);
+  dhyana_read_str(&r, &s, &n);
   EXPECT_FALSE(r.error);
   EXPECT_STREQ(nsCString(s, n).get(), "a=1\nb=2");
 
-  HostMessage check(DHANYA_MSG_CHECK_NAVIGATION, 7);
-  check.Struct(DhanyaPrivacy{9, 1}).Str("https://a.test/");
-  uint32_t len = dhanya_writer_finish(&check.mW, 1);
+  HostMessage check(DHYANA_MSG_CHECK_NAVIGATION, 7);
+  check.Struct(DhyanaPrivacy{9, 1}).Str("https://a.test/");
+  uint32_t len = dhyana_writer_finish(&check.mW, 1);
   cefhost::InMessage in;
   ASSERT_TRUE(cefhost::Decode(check.mBuf, len, {}, in));
   EXPECT_EQ(in.mKind, cefhost::InMessage::Kind::Privacy);
-  EXPECT_EQ(in.mPrivacyType, uint32_t(DHANYA_MSG_CHECK_NAVIGATION));
+  EXPECT_EQ(in.mPrivacyType, uint32_t(DHYANA_MSG_CHECK_NAVIGATION));
   EXPECT_EQ(in.mViewId, 7u);
   EXPECT_EQ(in.mRequestId, 9u);
   EXPECT_EQ(in.mPrivacyValue, 1u);
   EXPECT_STREQ(in.mURL.get(), "https://a.test/");
 
   // Trackers: a worker of a page Chromium doesn't know, in container 5.
-  const uint32_t value = DHANYA_TRACKER_IMAGE_OR_MEDIA | DHANYA_TRACKER_PRIVATE |
-                         (5u << DHANYA_TRACKER_CONTAINER_SHIFT);
-  HostMessage tracker(DHANYA_MSG_CHECK_TRACKER, 0);
-  tracker.Struct(DhanyaPrivacy{11, value}).Str("\nhttps://t.test/a?b");
-  len = dhanya_writer_finish(&tracker.mW, 2);
+  const uint32_t value = DHYANA_TRACKER_IMAGE_OR_MEDIA | DHYANA_TRACKER_PRIVATE |
+                         (5u << DHYANA_TRACKER_CONTAINER_SHIFT);
+  HostMessage tracker(DHYANA_MSG_CHECK_TRACKER, 0);
+  tracker.Struct(DhyanaPrivacy{11, value}).Str("\nhttps://t.test/a?b");
+  len = dhyana_writer_finish(&tracker.mW, 2);
   cefhost::InMessage asked;
   ASSERT_TRUE(cefhost::Decode(tracker.mBuf, len, {}, asked));
   EXPECT_EQ(asked.mKind, cefhost::InMessage::Kind::Privacy);
-  EXPECT_EQ(asked.mPrivacyType, uint32_t(DHANYA_MSG_CHECK_TRACKER));
+  EXPECT_EQ(asked.mPrivacyType, uint32_t(DHYANA_MSG_CHECK_TRACKER));
   EXPECT_EQ(asked.mViewId, 0u);
   EXPECT_EQ(asked.mRequestId, 11u);
   EXPECT_EQ(asked.mPrivacyValue, value);
   EXPECT_STREQ(asked.mURL.get(), "\nhttps://t.test/a?b");
 
-  auto verdict = cefhost::Privacy(DHANYA_MSG_TRACKER_VERDICT, 11, 1, ""_ns);
-  ASSERT_TRUE(dhanya_reader_init(&r, verdict.mData.Elements(),
+  auto verdict = cefhost::Privacy(DHYANA_MSG_TRACKER_VERDICT, 11, 1, ""_ns);
+  ASSERT_TRUE(dhyana_reader_init(&r, verdict.mData.Elements(),
                                  verdict.mData.Length(), &h));
-  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_TRACKER_VERDICT));
-  dhanya_read_struct(&r, &body, sizeof body);
-  dhanya_read_str(&r, &s, &n);
+  EXPECT_EQ(h.type, uint32_t(DHYANA_MSG_TRACKER_VERDICT));
+  dhyana_read_struct(&r, &body, sizeof body);
+  dhyana_read_str(&r, &s, &n);
   EXPECT_FALSE(r.error);
   EXPECT_EQ(body.requestId, 11u);
   EXPECT_EQ(body.value, 1u);
@@ -406,20 +406,20 @@ TEST(ZenCefHost, PrivacyCodec)
 
 TEST(ZenCefHost, AutofillCodec)
 {
-  HostMessage ev(DHANYA_MSG_AUTOFILL_EVENT, 4);
-  DhanyaAutofillEvent b{};
+  HostMessage ev(DHYANA_MSG_AUTOFILL_EVENT, 4);
+  DhyanaAutofillEvent b{};
   b.x = 10;
   b.y = 20.5;
   b.width = 200;
   b.height = 24;
-  b.kind = DHANYA_AUTOFILL_FOCUS;
+  b.kind = DHYANA_AUTOFILL_FOCUS;
   ev.Struct(b)
       .Str("frame")
       .Str("doc")
       .Str("https://a.example")
       .Str("https://b.example\nhttps://c.example")
       .Str("{\"field\":1}");
-  uint32_t len = dhanya_writer_finish(&ev.mW, 1);
+  uint32_t len = dhyana_writer_finish(&ev.mW, 1);
   cefhost::InMessage msg;
   ASSERT_TRUE(cefhost::Decode(ev.mBuf, len, {}, msg));
   EXPECT_EQ(msg.mKind, cefhost::InMessage::Kind::AutofillEvent);
@@ -435,36 +435,36 @@ TEST(ZenCefHost, AutofillCodec)
   auto out = cefhost::AutofillCommand(4, "frame"_ns, "doc"_ns,
                                       "https://a.example"_ns, "{}"_ns);
   ASSERT_TRUE(out);
-  DhanyaReader r;
-  DhanyaMsgHeader h;
-  ASSERT_TRUE(dhanya_reader_init(&r, out->mData.Elements(),
+  DhyanaReader r;
+  DhyanaMsgHeader h;
+  ASSERT_TRUE(dhyana_reader_init(&r, out->mData.Elements(),
                                  out->mData.Length(), &h));
-  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_AUTOFILL_COMMAND));
+  EXPECT_EQ(h.type, uint32_t(DHYANA_MSG_AUTOFILL_COMMAND));
   for (const char* want : {"frame", "doc", "https://a.example", "{}"}) {
     const char* s;
     uint32_t n;
-    dhanya_read_str(&r, &s, &n);
+    dhyana_read_str(&r, &s, &n);
     EXPECT_FALSE(r.error);
     EXPECT_EQ(nsDependentCSubstring(s, n), nsDependentCString(want));
   }
 
   nsCString big;
-  big.SetLength(DHANYA_AUTOFILL_MAX_JSON + 1);
+  big.SetLength(DHYANA_AUTOFILL_MAX_JSON + 1);
   EXPECT_FALSE(cefhost::AutofillCommand(4, "f"_ns, "d"_ns, "o"_ns, big));
 }
 
 TEST(ZenCefHost, ContextMenuCodec)
 {
-  HostMessage cm(DHANYA_MSG_CONTEXT_MENU, 4);
-  DhanyaContextMenu b{};
+  HostMessage cm(DHYANA_MSG_CONTEXT_MENU, 4);
+  DhyanaContextMenu b{};
   b.x = 40;
   b.y = 60.5;
   b.requestId = 9;
-  b.typeFlags = DHANYA_CM_TYPE_PAGE | DHANYA_CM_TYPE_LINK |
-                DHANYA_CM_TYPE_EDITABLE;
-  b.mediaType = DHANYA_CM_MEDIA_IMAGE;
-  b.editFlags = DHANYA_CM_EDIT_CAN_PASTE | DHANYA_CM_EDIT_CAN_SELECT_ALL;
-  b.truncated = DHANYA_CM_TRUNCATED_SRC;
+  b.typeFlags = DHYANA_CM_TYPE_PAGE | DHYANA_CM_TYPE_LINK |
+                DHYANA_CM_TYPE_EDITABLE;
+  b.mediaType = DHYANA_CM_MEDIA_IMAGE;
+  b.editFlags = DHYANA_CM_EDIT_CAN_PASTE | DHYANA_CM_EDIT_CAN_SELECT_ALL;
+  b.truncated = DHYANA_CM_TRUNCATED_SRC;
   b.suggestionCount = 2;
   cm.Struct(b)
       .Str("https://l/")
@@ -476,7 +476,7 @@ TEST(ZenCefHost, ContextMenuCodec)
       .Str("helo")
       .Str("hello")
       .Str("help");
-  uint32_t len = dhanya_writer_finish(&cm.mW, 1);
+  uint32_t len = dhyana_writer_finish(&cm.mW, 1);
   cefhost::InMessage msg;
   ASSERT_TRUE(cefhost::Decode(cm.mBuf, len, {}, msg));
   EXPECT_EQ(msg.mKind, cefhost::InMessage::Kind::ContextMenu);
@@ -499,9 +499,9 @@ TEST(ZenCefHost, ContextMenuCodec)
   ASSERT_EQ(msg.mSuggestions.Length(), 2u);
   EXPECT_EQ(msg.mSuggestions[1], u"help"_ns);
 
-  HostMessage closed(DHANYA_MSG_CONTEXT_MENU_CLOSED, 4);
-  closed.Struct(DhanyaContextMenuClosed{9});
-  len = dhanya_writer_finish(&closed.mW, 1);
+  HostMessage closed(DHYANA_MSG_CONTEXT_MENU_CLOSED, 4);
+  closed.Struct(DhyanaContextMenuClosed{9});
+  len = dhyana_writer_finish(&closed.mW, 1);
   cefhost::InMessage cmsg;
   ASSERT_TRUE(cefhost::Decode(closed.mBuf, len, {}, cmsg));
   EXPECT_EQ(cmsg.mKind, cefhost::InMessage::Kind::ContextMenuClosed);
@@ -510,44 +510,44 @@ TEST(ZenCefHost, ContextMenuCodec)
   auto out = cefhost::ContextMenuCommand(4, 9, "replaceMisspelling"_ns,
                                          "hello"_ns);
   ASSERT_TRUE(out);
-  DhanyaReader r;
-  DhanyaMsgHeader h;
-  ASSERT_TRUE(dhanya_reader_init(&r, out->mData.Elements(),
+  DhyanaReader r;
+  DhyanaMsgHeader h;
+  ASSERT_TRUE(dhyana_reader_init(&r, out->mData.Elements(),
                                  out->mData.Length(), &h));
-  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_CONTEXT_MENU_COMMAND));
-  DhanyaContextMenuCommand c;
-  dhanya_read_struct(&r, &c, sizeof c);
+  EXPECT_EQ(h.type, uint32_t(DHYANA_MSG_CONTEXT_MENU_COMMAND));
+  DhyanaContextMenuCommand c;
+  dhyana_read_struct(&r, &c, sizeof c);
   EXPECT_EQ(c.requestId, 9u);
-  EXPECT_EQ(c.command, uint32_t(DHANYA_CM_REPLACE_MISSPELLING));
+  EXPECT_EQ(c.command, uint32_t(DHYANA_CM_REPLACE_MISSPELLING));
   const char* s;
   uint32_t n;
-  dhanya_read_str(&r, &s, &n);
+  dhyana_read_str(&r, &s, &n);
   EXPECT_FALSE(r.error);
   EXPECT_EQ(nsDependentCSubstring(s, n), "hello"_ns);
 
   auto cancel = cefhost::ContextMenuCommand(4, 9, "cancel"_ns, ""_ns);
   ASSERT_TRUE(cancel);
-  ASSERT_TRUE(dhanya_reader_init(&r, cancel->mData.Elements(),
+  ASSERT_TRUE(dhyana_reader_init(&r, cancel->mData.Elements(),
                                  cancel->mData.Length(), &h));
-  dhanya_read_struct(&r, &c, sizeof c);
-  EXPECT_EQ(c.command, uint32_t(DHANYA_CM_CANCEL));
+  dhyana_read_struct(&r, &c, sizeof c);
+  EXPECT_EQ(c.command, uint32_t(DHYANA_CM_CANCEL));
   EXPECT_FALSE(cefhost::ContextMenuCommand(4, 9, "explode"_ns, ""_ns));
 }
 
 TEST(ZenCefHost, DeviceChooserCodec)
 {
-  auto reply = cefhost::DeviceChooserReply(4, 9, DHANYA_DC_REPLY_SELECT, 3);
-  DhanyaMsgHeader h;
-  DhanyaReader r;
-  ASSERT_TRUE(dhanya_reader_init(&r, reply.mData.Elements(),
+  auto reply = cefhost::DeviceChooserReply(4, 9, DHYANA_DC_REPLY_SELECT, 3);
+  DhyanaMsgHeader h;
+  DhyanaReader r;
+  ASSERT_TRUE(dhyana_reader_init(&r, reply.mData.Elements(),
                                  reply.mData.Length(), &h));
   EXPECT_EQ(h.type, 80u);  // the range in HOST_PROTOCOL.md
   EXPECT_EQ(h.viewId, 4u);
-  DhanyaDeviceChooserReply d;
-  dhanya_read_struct(&r, &d, sizeof d);
+  DhyanaDeviceChooserReply d;
+  dhyana_read_struct(&r, &d, sizeof d);
   EXPECT_FALSE(r.error);
   EXPECT_EQ(d.requestId, 9u);
-  EXPECT_EQ(d.action, DHANYA_DC_REPLY_SELECT);
+  EXPECT_EQ(d.action, DHYANA_DC_REPLY_SELECT);
   EXPECT_EQ(d.optionId, 3u);
 }
 
@@ -555,27 +555,27 @@ TEST(ZenCefHost, EmeCodec)
 {
   // HELLO says whether pages may use DRM; off unless asked for.
   auto allowsEme = [](const cefhost::OutMessage& aHello) {
-    DhanyaReader r;
-    DhanyaMsgHeader h;
-    EXPECT_TRUE(dhanya_reader_init(&r, aHello.mData.Elements(),
+    DhyanaReader r;
+    DhyanaMsgHeader h;
+    EXPECT_TRUE(dhyana_reader_init(&r, aHello.mData.Elements(),
                                    aHello.mData.Length(), &h));
-    DhanyaHello hb;
-    dhanya_read_struct(&r, &hb, sizeof hb);
+    DhyanaHello hb;
+    dhyana_read_struct(&r, &hb, sizeof hb);
     const char* s;
     uint32_t n;
-    dhanya_read_str(&r, &s, &n);
-    uint32_t flags = dhanya_read_u32(&r);
+    dhyana_read_str(&r, &s, &n);
+    uint32_t flags = dhyana_read_u32(&r);
     EXPECT_FALSE(r.error);
-    return (flags & DHANYA_GECKO_ALLOW_EME) != 0;
+    return (flags & DHYANA_GECKO_ALLOW_EME) != 0;
   };
   EXPECT_FALSE(allowsEme(cefhost::Hello(42, "1.0"_ns)));
   EXPECT_TRUE(allowsEme(cefhost::Hello(42, "1.0"_ns, false, true)));
 
-  HostMessage blocked(DHANYA_MSG_EME_BLOCKED, 4);
-  blocked.Struct(DhanyaEmeBlocked{1})
+  HostMessage blocked(DHYANA_MSG_EME_BLOCKED, 4);
+  blocked.Struct(DhyanaEmeBlocked{1})
       .Str("com.widevine.alpha")
       .Str("https://example.com/watch");
-  uint32_t len = dhanya_writer_finish(&blocked.mW, 1);
+  uint32_t len = dhyana_writer_finish(&blocked.mW, 1);
   cefhost::InMessage msg;
   ASSERT_TRUE(cefhost::Decode(blocked.mBuf, len, {}, msg));
   EXPECT_EQ(msg.mKind, cefhost::InMessage::Kind::EmeBlocked);
@@ -587,17 +587,17 @@ TEST(ZenCefHost, EmeCodec)
 
 TEST(ZenCefHost, MediaCodec)
 {
-  HostMessage m(DHANYA_MSG_MEDIA_SESSION, 4);
-  DhanyaMediaSession s{};
-  s.flags = DHANYA_MEDIA_CONTROLLABLE | DHANYA_MEDIA_HAS_POSITION;
-  s.actions = 1u << DHANYA_MEDIA_NEXT_TRACK;
+  HostMessage m(DHYANA_MSG_MEDIA_SESSION, 4);
+  DhyanaMediaSession s{};
+  s.flags = DHYANA_MEDIA_CONTROLLABLE | DHYANA_MEDIA_HAS_POSITION;
+  s.actions = 1u << DHYANA_MEDIA_NEXT_TRACK;
   s.duration = -1;
   s.position = 3.5;
   s.rate = 1;
   s.artworkCount = 1;
   m.Struct(s).Str("Song").Str("Band").Str("Album");
   m.Str("https://example.com/a.png").Str("image/png").Str("96x96");
-  uint32_t len = dhanya_writer_finish(&m.mW, 1);
+  uint32_t len = dhyana_writer_finish(&m.mW, 1);
   cefhost::InMessage msg;
   ASSERT_TRUE(cefhost::Decode(m.mBuf, len, {}, msg));
   EXPECT_EQ(msg.mKind, cefhost::InMessage::Kind::MediaSession);
@@ -612,28 +612,28 @@ TEST(ZenCefHost, MediaCodec)
   EXPECT_TRUE(msg.mMedia.mArtwork[0].mSizes.EqualsLiteral("96x96"));
 
   // A count larger than what follows is malformed, not a crash.
-  HostMessage bad(DHANYA_MSG_MEDIA_SESSION, 4);
+  HostMessage bad(DHYANA_MSG_MEDIA_SESSION, 4);
   s.artworkCount = 1000;
   bad.Struct(s).Str("Song").Str("Band").Str("Album");
-  len = dhanya_writer_finish(&bad.mW, 1);
+  len = dhyana_writer_finish(&bad.mW, 1);
   cefhost::InMessage badMsg;
   EXPECT_FALSE(cefhost::Decode(bad.mBuf, len, {}, badMsg));
 
   auto action =
       cefhost::SendMediaAction(4, cefhost::MediaAction::SeekTo, 12.5);
-  DhanyaMsgHeader h;
-  DhanyaReader r;
-  ASSERT_TRUE(dhanya_reader_init(&r, action.mData.Elements(),
+  DhyanaMsgHeader h;
+  DhyanaReader r;
+  ASSERT_TRUE(dhyana_reader_init(&r, action.mData.Elements(),
                                  action.mData.Length(), &h));
-  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_MEDIA_ACTION));
-  DhanyaMediaAction a;
-  dhanya_read_struct(&r, &a, sizeof a);
-  EXPECT_EQ(a.action, uint32_t(DHANYA_MEDIA_SEEK_TO));
+  EXPECT_EQ(h.type, uint32_t(DHYANA_MSG_MEDIA_ACTION));
+  DhyanaMediaAction a;
+  dhyana_read_struct(&r, &a, sizeof a);
+  EXPECT_EQ(a.action, uint32_t(DHYANA_MEDIA_SEEK_TO));
   EXPECT_EQ(a.value, 12.5);
 
-  HostMessage pip(DHANYA_MSG_PIP_STATE, 4);
-  pip.Struct(DhanyaPipState{1, 1, 640, 360});
-  len = dhanya_writer_finish(&pip.mW, 1);
+  HostMessage pip(DHYANA_MSG_PIP_STATE, 4);
+  pip.Struct(DhyanaPipState{1, 1, 640, 360});
+  len = dhyana_writer_finish(&pip.mW, 1);
   cefhost::InMessage pipMsg;
   ASSERT_TRUE(cefhost::Decode(pip.mBuf, len, {}, pipMsg));
   EXPECT_EQ(pipMsg.mKind, cefhost::InMessage::Kind::PipState);
@@ -733,14 +733,14 @@ TEST(ZenCefHost, MediaController)
 TEST(ZenCefHost, DevToolsCodec)
 {
   auto show = cefhost::ShowDevTools(4, 12, 800, 300, 2.0, 40, 60.5);
-  DhanyaMsgHeader h;
-  DhanyaReader r;
-  ASSERT_TRUE(dhanya_reader_init(&r, show.mData.Elements(),
+  DhyanaMsgHeader h;
+  DhyanaReader r;
+  ASSERT_TRUE(dhyana_reader_init(&r, show.mData.Elements(),
                                  show.mData.Length(), &h));
-  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_SHOW_DEVTOOLS));
+  EXPECT_EQ(h.type, uint32_t(DHYANA_MSG_SHOW_DEVTOOLS));
   EXPECT_EQ(h.viewId, 4u);
-  DhanyaShowDevTools d;
-  dhanya_read_struct(&r, &d, sizeof d);
+  DhyanaShowDevTools d;
+  dhyana_read_struct(&r, &d, sizeof d);
   EXPECT_FALSE(r.error);
   EXPECT_EQ(d.devtoolsViewId, 12u);
   EXPECT_EQ(d.cssWidth, 800);
@@ -749,18 +749,18 @@ TEST(ZenCefHost, DevToolsCodec)
   EXPECT_EQ(d.inspectX, 40);
   EXPECT_EQ(d.inspectY, 60.5);
 
-  // No point: both coordinates become DHANYA_DEVTOOLS_NO_POINT.
+  // No point: both coordinates become DHYANA_DEVTOOLS_NO_POINT.
   auto plain = cefhost::ShowDevTools(4, 12, 800, 300, 1.0, -1, 5);
-  ASSERT_TRUE(dhanya_reader_init(&r, plain.mData.Elements(),
+  ASSERT_TRUE(dhyana_reader_init(&r, plain.mData.Elements(),
                                  plain.mData.Length(), &h));
-  dhanya_read_struct(&r, &d, sizeof d);
-  EXPECT_EQ(d.inspectX, DHANYA_DEVTOOLS_NO_POINT);
-  EXPECT_EQ(d.inspectY, DHANYA_DEVTOOLS_NO_POINT);
+  dhyana_read_struct(&r, &d, sizeof d);
+  EXPECT_EQ(d.inspectX, DHYANA_DEVTOOLS_NO_POINT);
+  EXPECT_EQ(d.inspectY, DHYANA_DEVTOOLS_NO_POINT);
 
   auto close = cefhost::CloseDevTools(4);
-  ASSERT_TRUE(dhanya_reader_init(&r, close.mData.Elements(),
+  ASSERT_TRUE(dhyana_reader_init(&r, close.mData.Elements(),
                                  close.mData.Length(), &h));
-  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_CLOSE_DEVTOOLS));
+  EXPECT_EQ(h.type, uint32_t(DHYANA_MSG_CLOSE_DEVTOOLS));
   EXPECT_EQ(h.bodyLen, 0u);
 }
 
@@ -774,8 +774,8 @@ TEST(ZenCefHost, ChannelDeliversFdsAndReportsEOF)
 
   int memfd = MemfdCreate("zen-gtest");
   ASSERT_GE(memfd, 0);
-  ASSERT_TRUE(HostMessage(DHANYA_MSG_VIEW_CREATED, 1).Send(pair.mHost.get()));
-  ASSERT_TRUE(HostMessage(DHANYA_MSG_TITLE_CHANGED, 1)
+  ASSERT_TRUE(HostMessage(DHYANA_MSG_VIEW_CREATED, 1).Send(pair.mHost.get()));
+  ASSERT_TRUE(HostMessage(DHYANA_MSG_TITLE_CHANGED, 1)
                   .Str("hi")
                   .Send(pair.mHost.get(), &memfd, 1));
   close(memfd);
@@ -784,11 +784,11 @@ TEST(ZenCefHost, ChannelDeliversFdsAndReportsEOF)
 
   // Gecko -> host.
   EXPECT_TRUE(channel->Send(std::move(cefhost::Stop(1).mData)));
-  uint8_t buf[DHANYA_MAX_MESSAGE];
-  DhanyaMsgHeader h;
-  DhanyaReader r;
+  uint8_t buf[DHYANA_MAX_MESSAGE];
+  DhyanaMsgHeader h;
+  DhyanaReader r;
   ASSERT_TRUE(ReadFromGecko(pair.mHost.get(), h, r, buf));
-  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_STOP));
+  EXPECT_EQ(h.type, uint32_t(DHYANA_MSG_STOP));
 
   // The host dies: one OnChannelClosed, and sends fail afterwards.
   pair.mHost.reset();
@@ -834,29 +834,29 @@ TEST(ZenCefHost, ChannelNeverBlocksAndCoalesces)
 
   // The host reads everything: the queue drains in order, the last move
   // (x = 49) right before the click.
-  uint8_t buf[DHANYA_MAX_MESSAGE];
-  DhanyaMsgHeader h;
-  DhanyaReader r;
+  uint8_t buf[DHYANA_MAX_MESSAGE];
+  DhyanaMsgHeader h;
+  DhyanaReader r;
   double lastMoveX = -1;
   uint32_t lastType = 0;
   int total = 0;
   while (ReadFromGecko(pair.mHost.get(), h, r, buf)) {
     ++total;
-    if (h.type == DHANYA_MSG_MOUSE) {
-      DhanyaMouse m;
-      dhanya_read_struct(&r, &m, sizeof m);
-      if (m.type == DHANYA_MOUSE_MOVE) {
+    if (h.type == DHYANA_MSG_MOUSE) {
+      DhyanaMouse m;
+      dhyana_read_struct(&r, &m, sizeof m);
+      if (m.type == DHYANA_MOUSE_MOVE) {
         lastMoveX = m.x;
       }
       lastType = m.type;
-      if (m.type == DHANYA_MOUSE_DOWN) {
+      if (m.type == DHYANA_MOUSE_DOWN) {
         break;
       }
     }
   }
   EXPECT_EQ(total, sent + 2);
   EXPECT_EQ(lastMoveX, 49.0);
-  EXPECT_EQ(lastType, uint32_t(DHANYA_MOUSE_DOWN));
+  EXPECT_EQ(lastType, uint32_t(DHYANA_MOUSE_DOWN));
   EXPECT_TRUE(WaitFor([&] { return channel->QueuedForTesting() == 0; }));
   channel->Close();
   EXPECT_EQ(listener.Closed(), 0) << "Close() itself reports nothing";
@@ -875,7 +875,7 @@ TEST(ZenCefHost, FrameSetupChecks)
     m.mWidth = 4;
     m.mHeight = 2;
     m.mStride = 16;
-    m.mFormat = DHANYA_FORMAT_BGRA8;
+    m.mFormat = DHYANA_FORMAT_BGRA8;
     m.mHalfSize = 32;
     return m;
   };
@@ -968,18 +968,18 @@ TEST(ZenCefHost, ShmFramesAreCopiedAndAcked)
   RefPtr<CefHost> host = CefHost::ConnectForTesting(nullptr, std::move(pair.mGecko));
   ASSERT_TRUE(host);
   int fd = pair.mHost.get();
-  uint8_t buf[DHANYA_MAX_MESSAGE];
-  DhanyaMsgHeader h;
-  DhanyaReader r;
+  uint8_t buf[DHYANA_MAX_MESSAGE];
+  DhyanaMsgHeader h;
+  DhyanaReader r;
   ASSERT_TRUE(ReadFromGecko(fd, h, r, buf));
-  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_HELLO));
-  DhanyaHello hello;
-  dhanya_read_struct(&r, &hello, sizeof hello);
-  EXPECT_EQ(hello.protocolVersion, DHANYA_HOST_PROTOCOL_VERSION);
+  EXPECT_EQ(h.type, uint32_t(DHYANA_MSG_HELLO));
+  DhyanaHello hello;
+  dhyana_read_struct(&r, &hello, sizeof hello);
+  EXPECT_EQ(hello.protocolVersion, DHYANA_HOST_PROTOCOL_VERSION);
 
   // A 4x2 frame, stride 20 (padded), two halves.
   const uint32_t w = 4, hgt = 2, stride = 20, half = stride * hgt;
-  int memfd = SealedMemfd("dhanya-frame", half * 2);
+  int memfd = SealedMemfd("dhyana-frame", half * 2);
   ASSERT_GE(memfd, 0);
   auto* map = static_cast<uint8_t*>(
       mmap(nullptr, half * 2, PROT_READ | PROT_WRITE, MAP_SHARED, memfd, 0));
@@ -993,22 +993,22 @@ TEST(ZenCefHost, ShmFramesAreCopiedAndAcked)
       px[3] = 0xFF;             // A
     }
   }
-  DhanyaFrameShmSetup setup{0, 5, w, hgt, stride, DHANYA_FORMAT_BGRA8, half};
-  ASSERT_TRUE(HostMessage(DHANYA_MSG_FRAME_SHM_SETUP, 9)
+  DhyanaFrameShmSetup setup{0, 5, w, hgt, stride, DHYANA_FORMAT_BGRA8, half};
+  ASSERT_TRUE(HostMessage(DHYANA_MSG_FRAME_SHM_SETUP, 9)
                   .Struct(setup)
                   .Send(fd, &memfd, 1));
   close(memfd);
-  DhanyaFrameShm frame{0, 5, 1, 1};
-  DhanyaRect dirty{0, 0, int32_t(w), int32_t(hgt)};
+  DhyanaFrameShm frame{0, 5, 1, 1};
+  DhyanaRect dirty{0, 0, int32_t(w), int32_t(hgt)};
   ASSERT_TRUE(
-      HostMessage(DHANYA_MSG_FRAME_SHM, 9).Struct(frame).Struct(dirty).Send(fd));
+      HostMessage(DHYANA_MSG_FRAME_SHM, 9).Struct(frame).Struct(dirty).Send(fd));
 
   // Acked once copied, before the main thread even looks.
   ASSERT_TRUE(ReadFromGecko(fd, h, r, buf));
-  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_FRAME_ACK));
+  EXPECT_EQ(h.type, uint32_t(DHYANA_MSG_FRAME_ACK));
   EXPECT_EQ(h.viewId, 9u);
-  DhanyaFrameAck ack;
-  dhanya_read_struct(&r, &ack, sizeof ack);
+  DhyanaFrameAck ack;
+  dhyana_read_struct(&r, &ack, sizeof ack);
   EXPECT_EQ(ack.generation, 5u);
   EXPECT_EQ(ack.index, 1u);
 
@@ -1046,12 +1046,12 @@ TEST(ZenCefHost, ShmFramesAreCopiedAndAcked)
       }
     }
   }
-  auto sendFrame = [&](uint32_t aHalf, DhanyaRect aDirty) {
-    DhanyaFrameShm f{0, 5, aHalf, 1};
+  auto sendFrame = [&](uint32_t aHalf, DhyanaRect aDirty) {
+    DhyanaFrameShm f{0, 5, aHalf, 1};
     EXPECT_TRUE(
-        HostMessage(DHANYA_MSG_FRAME_SHM, 9).Struct(f).Struct(aDirty).Send(fd));
+        HostMessage(DHYANA_MSG_FRAME_SHM, 9).Struct(f).Struct(aDirty).Send(fd));
     EXPECT_TRUE(ReadFromGecko(fd, h, r, buf));
-    EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_FRAME_ACK));
+    EXPECT_EQ(h.type, uint32_t(DHYANA_MSG_FRAME_ACK));
     mozilla::Maybe<CefFrame> next;
     mozilla::SpinEventLoopUntil("ZenCefHost frame"_ns, [&] {
       next = host->TakeFrame(9, 0);
@@ -1059,8 +1059,8 @@ TEST(ZenCefHost, ShmFramesAreCopiedAndAcked)
     });
     return next;
   };
-  auto second = sendFrame(0, DhanyaRect{0, 0, 1, 1});
-  auto third = sendFrame(1, DhanyaRect{0, 0, 1, 1});
+  auto second = sendFrame(0, DhyanaRect{0, 0, 1, 1});
+  auto third = sendFrame(1, DhyanaRect{0, 0, 1, 1});
   ASSERT_TRUE(second && third);
   EXPECT_NE(second->mRingIndex, firstIndex);
   EXPECT_NE(third->mRingIndex, firstIndex);
@@ -1068,7 +1068,7 @@ TEST(ZenCefHost, ShmFramesAreCopiedAndAcked)
   // In damage: copied. Outside all damage since the first frame: not.
   map[1 * 4 + 2] = 0x11;                    // (1, 0)
   map[1 * stride + 3 * 4 + 2] = 0x22;       // (3, 1)
-  auto fourth = sendFrame(0, DhanyaRect{1, 0, 1, 1});
+  auto fourth = sendFrame(0, DhyanaRect{1, 0, 1, 1});
   ASSERT_TRUE(fourth);
   EXPECT_EQ(fourth->mRingIndex, firstIndex) << "the oldest surface is reused";
   EXPECT_EQ(fourth->mSurface, got->mSurface);
@@ -1080,18 +1080,18 @@ TEST(ZenCefHost, ShmFramesAreCopiedAndAcked)
   munmap(map, half * 2);
 
   // An old generation's frame is acked but not shown.
-  DhanyaFrameShm stale{0, 4, 0, 0};
-  ASSERT_TRUE(HostMessage(DHANYA_MSG_FRAME_SHM, 9).Struct(stale).Send(fd));
+  DhyanaFrameShm stale{0, 4, 0, 0};
+  ASSERT_TRUE(HostMessage(DHYANA_MSG_FRAME_SHM, 9).Struct(stale).Send(fd));
   ASSERT_TRUE(ReadFromGecko(fd, h, r, buf));
-  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_FRAME_ACK));
+  EXPECT_EQ(h.type, uint32_t(DHYANA_MSG_FRAME_ACK));
   NS_ProcessPendingEvents(nullptr);
   EXPECT_FALSE(host->TakeFrame(9, 0));
 
   host->Shutdown();
   ASSERT_TRUE(ReadFromGecko(fd, h, r, buf));
-  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_SHUTDOWN));
-  int fds[DHANYA_MAX_FDS];
+  EXPECT_EQ(h.type, uint32_t(DHYANA_MSG_SHUTDOWN));
+  int fds[DHYANA_MAX_FDS];
   unsigned nfds = 0;
-  EXPECT_EQ(dhanya_ipc_recv(fd, buf, sizeof buf, fds, &nfds), 0)
+  EXPECT_EQ(dhyana_ipc_recv(fd, buf, sizeof buf, fds, &nfds), 0)
       << "EOF after SHUTDOWN";
 }

@@ -9,7 +9,7 @@
 
 #include "HostCommon.h"
 
-namespace dhanya {
+namespace dhyana {
 
 #if defined(CEF_HAS_DEVICE_CHOOSER)
 
@@ -20,17 +20,17 @@ uint32_t gNextChooserId = 0;
 uint32_t KindOf(cef_device_chooser_type_t aType) {
   switch (aType) {
     case CEF_DEVICE_CHOOSER_TYPE_USB:
-      return DHANYA_DC_KIND_USB;
+      return DHYANA_DC_KIND_USB;
     case CEF_DEVICE_CHOOSER_TYPE_HID:
-      return DHANYA_DC_KIND_HID;
+      return DHYANA_DC_KIND_HID;
     case CEF_DEVICE_CHOOSER_TYPE_SERIAL:
-      return DHANYA_DC_KIND_SERIAL;
+      return DHYANA_DC_KIND_SERIAL;
     case CEF_DEVICE_CHOOSER_TYPE_BLUETOOTH:
-      return DHANYA_DC_KIND_BLUETOOTH;
+      return DHYANA_DC_KIND_BLUETOOTH;
     case CEF_DEVICE_CHOOSER_TYPE_BLUETOOTH_SCANNING:
-      return DHANYA_DC_KIND_BLUETOOTH_SCAN;
+      return DHYANA_DC_KIND_BLUETOOTH_SCAN;
     default:
-      return DHANYA_DC_KIND_OTHER;
+      return DHYANA_DC_KIND_OTHER;
   }
 }
 
@@ -61,13 +61,13 @@ class HostDeviceChooser final : public CefDeviceChooserObserver {
   bool Done() const { return !mChooser; }
 
   bool Start(const std::string& aOrigin) {
-    if (!mChooser->IsAdapterEnabled()) mState |= DHANYA_DC_STATE_ADAPTER_OFF;
+    if (!mChooser->IsAdapterEnabled()) mState |= DHYANA_DC_STATE_ADAPTER_OFF;
     size_t count = mChooser->GetOptionCount();
     for (size_t i = 0; i < count; ++i) mIds.push_back(NextId());
-    size_t initial = count < DHANYA_DC_MAX_INITIAL ? count : DHANYA_DC_MAX_INITIAL;
+    size_t initial = count < DHYANA_DC_MAX_INITIAL ? count : DHYANA_DC_MAX_INITIAL;
 
-    Msg msg(DHANYA_MSG_DEVICE_CHOOSER_SHOW, mViewId);
-    msg.Struct(DhanyaDeviceChooserShow{mRequestId, mKind, mState,
+    Msg msg(DHYANA_MSG_DEVICE_CHOOSER_SHOW, mViewId);
+    msg.Struct(DhyanaDeviceChooserShow{mRequestId, mKind, mState,
                                        uint32_t(initial)})
         .Str(aOrigin);
     for (size_t i = 0; i < initial; ++i) {
@@ -75,7 +75,7 @@ class HostDeviceChooser final : public CefDeviceChooserObserver {
     }
     if (!msg.Send()) return false;
     for (size_t i = initial; i < count; ++i) {
-      SendOption(DHANYA_DC_UPDATE_ADD, i);
+      SendOption(DHYANA_DC_UPDATE_ADD, i);
     }
     Log(1, "view %u: device chooser %u (kind %u, %s), %zu option(s)", mViewId,
         mRequestId, mKind, aOrigin.c_str(), count);
@@ -83,22 +83,22 @@ class HostDeviceChooser final : public CefDeviceChooserObserver {
     return true;
   }
 
-  void Reply(const DhanyaDeviceChooserReply& aReply) {
+  void Reply(const DhyanaDeviceChooserReply& aReply) {
     if (Done()) return;
-    if (aReply.action == DHANYA_DC_REPLY_RESCAN) {
+    if (aReply.action == DHYANA_DC_REPLY_RESCAN) {
       Log(1, "view %u: device chooser %u rescan", mViewId, mRequestId);
       mChooser->Refresh();
       return;
     }
     auto chooser = Finish();
-    if (aReply.action == DHANYA_DC_REPLY_SELECT &&
-        mKind == DHANYA_DC_KIND_BLUETOOTH_SCAN) {
+    if (aReply.action == DHYANA_DC_REPLY_SELECT &&
+        mKind == DHYANA_DC_KIND_BLUETOOTH_SCAN) {
       Log(1, "view %u: device chooser %u -> allow scanning", mViewId,
           mRequestId);
       chooser->Select(0);
       return;
     }
-    if (aReply.action == DHANYA_DC_REPLY_SELECT) {
+    if (aReply.action == DHYANA_DC_REPLY_SELECT) {
       for (size_t i = 0; i < mIds.size(); ++i) {
         if (mIds[i] == aReply.optionId) {
           Log(1, "view %u: device chooser %u -> option %u (index %zu)",
@@ -132,14 +132,14 @@ class HostDeviceChooser final : public CefDeviceChooserObserver {
     size_t count = mChooser->GetOptionCount();
     for (size_t i = 0; i < count; ++i) {
       mIds.push_back(NextId());
-      SendOption(DHANYA_DC_UPDATE_ADD, i);
+      SendOption(DHYANA_DC_UPDATE_ADD, i);
     }
-    SetState(mState | DHANYA_DC_STATE_INITIALIZED);
+    SetState(mState | DHYANA_DC_STATE_INITIALIZED);
   }
   void OnOptionAdded(size_t aIndex) override {
     if (Done() || aIndex > mIds.size()) return;
     mIds.insert(mIds.begin() + aIndex, NextId());
-    SendOption(DHANYA_DC_UPDATE_ADD, aIndex);
+    SendOption(DHYANA_DC_UPDATE_ADD, aIndex);
   }
   void OnOptionRemoved(size_t aIndex) override {
     if (Done() || aIndex >= mIds.size()) return;
@@ -148,15 +148,15 @@ class HostDeviceChooser final : public CefDeviceChooserObserver {
   }
   void OnOptionUpdated(size_t aIndex) override {
     if (Done() || aIndex >= mIds.size()) return;
-    SendOption(DHANYA_DC_UPDATE_CHANGE, aIndex);
+    SendOption(DHYANA_DC_UPDATE_CHANGE, aIndex);
   }
   void OnAdapterEnabledChanged(bool aEnabled) override {
-    SetState(aEnabled ? mState & ~DHANYA_DC_STATE_ADAPTER_OFF
-                      : mState | DHANYA_DC_STATE_ADAPTER_OFF);
+    SetState(aEnabled ? mState & ~DHYANA_DC_STATE_ADAPTER_OFF
+                      : mState | DHYANA_DC_STATE_ADAPTER_OFF);
   }
   void OnRefreshStateChanged(bool aRefreshing) override {
-    SetState(aRefreshing ? mState | DHANYA_DC_STATE_SCANNING
-                         : mState & ~DHANYA_DC_STATE_SCANNING);
+    SetState(aRefreshing ? mState | DHYANA_DC_STATE_SCANNING
+                         : mState & ~DHYANA_DC_STATE_SCANNING);
   }
   void OnClosed() override {
     if (Done()) return;
@@ -179,56 +179,56 @@ class HostDeviceChooser final : public CefDeviceChooserObserver {
     return chooser;
   }
 
-  DhanyaDeviceOption Option(size_t aIndex) {
-    DhanyaDeviceOption o{};
+  DhyanaDeviceOption Option(size_t aIndex) {
+    DhyanaDeviceOption o{};
     o.id = mIds[aIndex];
     o.signal = mChooser->GetOptionSignalStrength(aIndex);
-    if (mChooser->IsOptionPaired(aIndex)) o.flags |= DHANYA_DC_OPTION_PAIRED;
+    if (mChooser->IsOptionPaired(aIndex)) o.flags |= DHYANA_DC_OPTION_PAIRED;
     if (mChooser->IsOptionConnected(aIndex)) {
-      o.flags |= DHANYA_DC_OPTION_CONNECTED;
+      o.flags |= DHYANA_DC_OPTION_CONNECTED;
     }
     return o;
   }
 
   std::string Name(size_t aIndex) {
     return CapUtf8(mChooser->GetOptionName(aIndex).ToString(),
-                   DHANYA_DC_MAX_NAME);
+                   DHYANA_DC_MAX_NAME);
   }
 
   void SendOption(uint32_t aOp, size_t aIndex) {
-    DhanyaDeviceChooserUpdate u{};
+    DhyanaDeviceChooserUpdate u{};
     u.requestId = mRequestId;
     u.op = aOp;
     u.option = Option(aIndex);
-    Msg(DHANYA_MSG_DEVICE_CHOOSER_UPDATE, mViewId)
+    Msg(DHYANA_MSG_DEVICE_CHOOSER_UPDATE, mViewId)
         .Struct(u)
         .Str(Name(aIndex))
         .Send();
   }
 
   void SendRemove(uint32_t aId) {
-    DhanyaDeviceChooserUpdate u{};
+    DhyanaDeviceChooserUpdate u{};
     u.requestId = mRequestId;
-    u.op = DHANYA_DC_UPDATE_REMOVE;
+    u.op = DHYANA_DC_UPDATE_REMOVE;
     u.option.id = aId;
     u.option.signal = -1;
-    Msg(DHANYA_MSG_DEVICE_CHOOSER_UPDATE, mViewId).Struct(u).Send();
+    Msg(DHYANA_MSG_DEVICE_CHOOSER_UPDATE, mViewId).Struct(u).Send();
   }
 
   void SetState(uint32_t aState) {
     if (Done() || aState == mState) return;
     mState = aState;
-    DhanyaDeviceChooserUpdate u{};
+    DhyanaDeviceChooserUpdate u{};
     u.requestId = mRequestId;
-    u.op = DHANYA_DC_UPDATE_STATE;
+    u.op = DHYANA_DC_UPDATE_STATE;
     u.state = mState;
     u.option.signal = -1;
-    Msg(DHANYA_MSG_DEVICE_CHOOSER_UPDATE, mViewId).Struct(u).Send();
+    Msg(DHYANA_MSG_DEVICE_CHOOSER_UPDATE, mViewId).Struct(u).Send();
   }
 
   void SendClose() {
-    Msg(DHANYA_MSG_DEVICE_CHOOSER_CLOSE, mViewId)
-        .Struct(DhanyaDeviceChooserClose{mRequestId})
+    Msg(DHYANA_MSG_DEVICE_CHOOSER_CLOSE, mViewId)
+        .Struct(DhyanaDeviceChooserClose{mRequestId})
         .Send();
   }
 
@@ -258,7 +258,7 @@ bool DeviceChooserSlot::Show(uint32_t aViewId, cef_device_chooser_type_t aType,
   return true;
 }
 
-void DeviceChooserSlot::Reply(const DhanyaDeviceChooserReply& aReply) {
+void DeviceChooserSlot::Reply(const DhyanaDeviceChooserReply& aReply) {
   if (!mCurrent || mCurrent->RequestId() != aReply.requestId) {
     Log(1, "stale device chooser reply for %u", aReply.requestId);
     return;
@@ -278,7 +278,7 @@ class HostDeviceChooser : public CefBaseRefCounted {
   IMPLEMENT_REFCOUNTING(HostDeviceChooser);
 };
 
-void DeviceChooserSlot::Reply(const DhanyaDeviceChooserReply& aReply) {
+void DeviceChooserSlot::Reply(const DhyanaDeviceChooserReply& aReply) {
   Log(1, "device chooser reply %u, but CEF has no device choosers",
       aReply.requestId);
 }
@@ -291,4 +291,4 @@ void DeviceChooserSlot::Drop(bool, const char*) {}
 DeviceChooserSlot::DeviceChooserSlot() = default;
 DeviceChooserSlot::~DeviceChooserSlot() { Drop(false, "view destroyed"); }
 
-}  // namespace dhanya
+}  // namespace dhyana

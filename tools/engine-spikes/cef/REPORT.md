@@ -345,7 +345,7 @@ From `out/input/spike.log` (`pages/input.html`; all events injected with the cla
   - Each character is `RAWKEYDOWN` + `CHAR` + `KEYUP`, with `windows_key_code`
     (VK) and `native_key_code` (the XKB keycode from `gdk_keymap_get_entries_for_keyval`).
   - This gives `keydown key=H code=KeyH keyCode=72 trusted=true`, then
-    `beforeinput`/`input insertText`; the field value is "Hi Dhanya".
+    `beforeinput`/`input insertText`; the field value is "Hi Dhyana".
   - Backspace (`deleteContentBackward`) and ArrowLeft (selection moves) work.
   - **DOM `code` comes from `native_key_code`**; send a correct XKB keycode or `code` is empty.
 - **IME:** `ImeSetComposition("に"→"にほ"→"にほん")` produces `compositionstart`, then
@@ -388,7 +388,7 @@ didn't test them.
   from `main()` after `CefExecuteProcess` then aborts with
   `*** stack smashing detected ***` (two processes per run). The fix is to
   `_exit(code)` when `CefExecuteProcess` returns ≥ 0; `--change-stack-guard-on-fork=disable`
-  also silences it. **`dhanya-cef-helper` must do the same.**
+  also silences it. **`dhyana-cef-helper` must do the same.**
 - **Gecko and Chromium both load GTK:** Chromium logs
   `gtk_disable_setlocale() must be called before gtk_init()` because the host
   already initialized GTK3. It was harmless here.
@@ -423,7 +423,7 @@ didn't test them.
    - up to 30 ms stalls during start-up and loads;
    - about one call per second blocking exactly 10 ms in steady state. Find
      out why (§2).
-6. **`dhanya-cef-helper`:** call `_exit()` after `CefExecuteProcess` (see
+6. **`dhyana-cef-helper`:** call `_exit()` after `CefExecuteProcess` (see
    Sandbox). Keep the namespace sandbox. Document the user-namespace
    requirement.
 7. **Don't set `CefSettings.user_agent`** (§4).

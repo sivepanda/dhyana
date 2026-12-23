@@ -2,12 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Protected media (EME) in dhanya-cef-host: whether pages may use DRM, and
+// Protected media (EME) in dhyana-cef-host: whether pages may use DRM, and
 // telling Gecko when a page asked for a DRM system it didn't get.
 // See HOST_PROTOCOL.md, "Media: protected content".
 
-#ifndef DhanyaHostMedia_h
-#define DhanyaHostMedia_h
+#ifndef DhyanaHostMedia_h
+#define DhyanaHostMedia_h
 
 #include <string>
 
@@ -15,10 +15,10 @@
 #include "include/cef_process_message.h"
 #include "include/cef_request_context.h"
 
-namespace dhanya {
+namespace dhyana {
 
 // Turns Chromium's "protected content" setting on or off for a context, as
-// Gecko asked in HELLO (DHANYA_GECKO_ALLOW_EME). Off: every DRM key system
+// Gecko asked in HELLO (DHYANA_GECKO_ALLOW_EME). Off: every DRM key system
 // is refused and only ClearKey works. Needs an initialized context.
 void ApplyEmePref(CefRefPtr<CefRequestContext> aContext);
 
@@ -33,6 +33,6 @@ void OnGeckoFlagsKnown();
 bool HandleMediaProcessMessage(uint32_t aViewId, CefRefPtr<CefFrame> aFrame,
                                CefRefPtr<CefProcessMessage> aMessage);
 
-}  // namespace dhanya
+}  // namespace dhyana
 
 #endif

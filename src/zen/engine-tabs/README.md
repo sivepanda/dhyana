@@ -1,6 +1,6 @@
 # Engine tabs
 
-The tab side of Dhanya's multi-engine tabs: a tab whose page runs in Blink,
+The tab side of Dhyana's multi-engine tabs: a tab whose page runs in Blink,
 WebKit or the test mock instead of Gecko. The engines themselves are in
 `src/zen/engines/`; this folder is the only code that talks to them.
 

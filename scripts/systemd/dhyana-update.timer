@@ -1,0 +1,12 @@
+# Dhyana: nightly run of dhyana-update.service. Enable it on the build host:
+#   systemctl --user link ~/files/dev/projects/dhyana-update/repo/scripts/systemd/dhyana-update.service && systemctl --user enable --now ~/files/dev/projects/dhyana-update/repo/scripts/systemd/dhyana-update.timer
+[Unit]
+Description=Nightly Dhyana updates from Zen and CEF
+
+[Timer]
+OnCalendar=*-*-* 02:30
+RandomizedDelaySec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

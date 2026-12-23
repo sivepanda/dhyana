@@ -8,14 +8,14 @@
 #include <string>
 #include <vector>
 
-#include "DhanyaHostProtocol.h"
+#include "DhyanaHostProtocol.h"
 #include "HostCommon.h"
 #include "HostView.h"
 #include "MediaMessages.h"
 #include "include/cef_frame.h"
 #include "include/cef_values.h"
 
-namespace dhanya {
+namespace dhyana {
 
 namespace {
 
@@ -37,7 +37,7 @@ void ApplyToGlobal() {
 
 void ApplyEmePref(CefRefPtr<CefRequestContext> aContext) {
   // Written every time: the profile on disk keeps the last value.
-  bool allow = (gConfig.geckoFlags & DHANYA_GECKO_ALLOW_EME) != 0;
+  bool allow = (gConfig.geckoFlags & DHYANA_GECKO_ALLOW_EME) != 0;
   CefRefPtr<CefValue> value = CefValue::Create();
   value->SetBool(allow);
   CefString error;
@@ -66,10 +66,10 @@ bool HandleMediaProcessMessage(uint32_t aViewId, CefRefPtr<CefFrame> aFrame,
   std::string system = aMessage->GetArgumentList()->GetString(0).ToString();
   if (!IsReportedKeySystem(system)) return true;
   std::string url = aFrame ? aFrame->GetURL().ToString() : std::string();
-  if (url.size() > DHANYA_EME_MAX_URL) url.clear();
-  DhanyaEmeBlocked body{aFrame && aFrame->IsMain() ? 1u : 0u};
+  if (url.size() > DHYANA_EME_MAX_URL) url.clear();
+  DhyanaEmeBlocked body{aFrame && aFrame->IsMain() ? 1u : 0u};
   Log(1, "view %u: page can't have %s", aViewId, system.c_str());
-  Msg(DHANYA_MSG_EME_BLOCKED, aViewId).Struct(body).Str(system).Str(url).Send();
+  Msg(DHYANA_MSG_EME_BLOCKED, aViewId).Struct(body).Str(system).Str(url).Send();
   return true;
 }
 
@@ -77,9 +77,9 @@ bool HandleMediaProcessMessage(uint32_t aViewId, CefRefPtr<CefFrame> aFrame,
 
 #ifdef CEF_HAS_MEDIA_SESSION
 
-static_assert(int(CEF_MEDIA_SESSION_ACTION_PLAY) == int(DHANYA_MEDIA_PLAY) &&
-              int(CEF_MEDIA_SESSION_ACTION_SEEK_TO) == int(DHANYA_MEDIA_SEEK_TO) &&
-              int(CEF_MEDIA_SESSION_ACTION_NUM_VALUES) == int(DHANYA_MEDIA_ACTION_COUNT));
+static_assert(int(CEF_MEDIA_SESSION_ACTION_PLAY) == int(DHYANA_MEDIA_PLAY) &&
+              int(CEF_MEDIA_SESSION_ACTION_SEEK_TO) == int(DHYANA_MEDIA_SEEK_TO) &&
+              int(CEF_MEDIA_SESSION_ACTION_NUM_VALUES) == int(DHYANA_MEDIA_ACTION_COUNT));
 
 namespace {
 
@@ -125,20 +125,20 @@ class ArtworkDownload : public CefDownloadImageCallback {
 
 void HostView::OnAudibleStateChange(CefRefPtr<CefBrowser>, bool aAudible) {
   if (!Live()) return;
-  Msg(DHANYA_MSG_AUDIO, mViewId).Struct(DhanyaBool{uint32_t(aAudible)}).Send();
+  Msg(DHYANA_MSG_AUDIO, mViewId).Struct(DhyanaBool{uint32_t(aAudible)}).Send();
 }
 
 void HostView::OnMediaSessionChange(CefRefPtr<CefBrowser>,
                                     CefRefPtr<CefDictionaryValue> aState) {
   if (!Live() || mInspectedId) return;
-  DhanyaMediaSession s{};
-  if (aState->GetBool("controllable")) s.flags |= DHANYA_MEDIA_CONTROLLABLE;
-  if (aState->GetBool("playing")) s.flags |= DHANYA_MEDIA_PLAYING;
+  DhyanaMediaSession s{};
+  if (aState->GetBool("controllable")) s.flags |= DHYANA_MEDIA_CONTROLLABLE;
+  if (aState->GetBool("playing")) s.flags |= DHYANA_MEDIA_PLAYING;
   s.actions = uint32_t(aState->GetInt("actions"));
   if (CefRefPtr<CefDictionaryValue> p = aState->HasKey("position")
                                             ? aState->GetDictionary("position")
                                             : nullptr) {
-    s.flags |= DHANYA_MEDIA_HAS_POSITION;
+    s.flags |= DHYANA_MEDIA_HAS_POSITION;
     s.duration = p->GetDouble("duration");
     s.position = p->GetDouble("position");
     s.rate = p->GetDouble("rate");
@@ -146,12 +146,12 @@ void HostView::OnMediaSessionChange(CefRefPtr<CefBrowser>,
   std::vector<Artwork> images;
   CefRefPtr<CefListValue> list = aState->GetList("artwork");
   for (size_t i = 0; list && i < list->GetSize() &&
-                     images.size() < DHANYA_MEDIA_MAX_ARTWORK;
+                     images.size() < DHYANA_MEDIA_MAX_ARTWORK;
        ++i) {
     CefRefPtr<CefDictionaryValue> d = list->GetDictionary(i);
     if (!d) continue;
     Artwork a{d->GetString("src"), d->GetString("type"), ""};
-    if (a.src.size() > DHANYA_MEDIA_MAX_URL || !IsArtworkScheme(a.src)) {
+    if (a.src.size() > DHYANA_MEDIA_MAX_URL || !IsArtworkScheme(a.src)) {
       continue;
     }
     int w = d->GetInt("width"), h = d->GetInt("height");
@@ -167,10 +167,10 @@ void HostView::OnMediaSessionChange(CefRefPtr<CefBrowser>,
       images.begin(), images.end(),
       [](const Artwork& a, const Artwork& b) { return a.area > b.area; });
   s.artworkCount = uint32_t(images.size());
-  Msg msg(DHANYA_MSG_MEDIA_SESSION, mViewId);
+  Msg msg(DHYANA_MSG_MEDIA_SESSION, mViewId);
   msg.Struct(s);
   for (const char* key : {"title", "artist", "album"}) {
-    msg.Str(Capped(aState->GetString(key), DHANYA_MEDIA_MAX_TEXT));
+    msg.Str(Capped(aState->GetString(key), DHYANA_MEDIA_MAX_TEXT));
   }
   for (const Artwork& a : images) msg.Str(a.src).Str(a.type).Str(a.sizes);
   msg.Send();
@@ -201,14 +201,14 @@ void HostView::OnArtwork(const std::string& aUrl, CefRefPtr<CefImage> aImage) {
   mArtwork.Paint(pixels->GetRawData(), w, h, {IRect{0, 0, w, h}});
 }
 
-void HostView::MediaAction(const DhanyaMediaAction& aMsg) {
-  if (!mBrowser || aMsg.action >= DHANYA_MEDIA_ACTION_COUNT) return;
+void HostView::MediaAction(const DhyanaMediaAction& aMsg) {
+  if (!mBrowser || aMsg.action >= DHYANA_MEDIA_ACTION_COUNT) return;
   mBrowser->GetHost()->SendMediaSessionAction(
       static_cast<cef_media_session_action_t>(aMsg.action), aMsg.value);
 }
 
 #else
-void HostView::MediaAction(const DhanyaMediaAction&) {}
+void HostView::MediaAction(const DhyanaMediaAction&) {}
 void HostView::OnArtwork(const std::string&, CefRefPtr<CefImage>) {}
 #endif  // CEF_HAS_MEDIA_SESSION
 
@@ -217,7 +217,7 @@ void HostView::OnArtwork(const std::string&, CefRefPtr<CefImage>) {}
 #ifdef CEF_HAS_OSR_PICTURE_IN_PICTURE
 
 bool HostView::IsPictureInPictureSupported(CefRefPtr<CefBrowser>) {
-  return !mInspectedId && (gConfig.geckoFlags & DHANYA_GECKO_PIP) != 0;
+  return !mInspectedId && (gConfig.geckoFlags & DHYANA_GECKO_PIP) != 0;
 }
 
 void HostView::OnPictureInPictureChange(CefRefPtr<CefBrowser>, bool aActive,
@@ -226,10 +226,10 @@ void HostView::OnPictureInPictureChange(CefRefPtr<CefBrowser>, bool aActive,
   // Gone from Gecko's point of view, but the memory must go either way.
   if (!aActive) mPip.Release();
   if (!Live()) return;
-  DhanyaPipState s{uint32_t(aActive), uint32_t(aPlaying),
+  DhyanaPipState s{uint32_t(aActive), uint32_t(aPlaying),
                    uint32_t(aVideoSize.width > 0 ? aVideoSize.width : 0),
                    uint32_t(aVideoSize.height > 0 ? aVideoSize.height : 0)};
-  Msg(DHANYA_MSG_PIP_STATE, mViewId).Struct(s).Send();
+  Msg(DHYANA_MSG_PIP_STATE, mViewId).Struct(s).Send();
 }
 
 void HostView::OnPictureInPicturePaint(CefRefPtr<CefBrowser>,
@@ -237,13 +237,13 @@ void HostView::OnPictureInPicturePaint(CefRefPtr<CefBrowser>,
   if (Live()) mPip.Paint(aBuffer, aW, aH, {IRect{0, 0, aW, aH}});
 }
 
-void HostView::PipEnter(const DhanyaPipEnter& aMsg) {
+void HostView::PipEnter(const DhyanaPipEnter& aMsg) {
   if (!mBrowser) return;
   mBrowser->GetHost()->EnterPictureInPictureAt(
       CefPoint(int(aMsg.x), int(aMsg.y)));
 }
 
-void HostView::PipSize(const DhanyaPipSize& aMsg) {
+void HostView::PipSize(const DhyanaPipSize& aMsg) {
   // Larger than any screen: don't let it ask for gigabytes.
   constexpr uint32_t kMax = 8192;
   if (!mBrowser || !aMsg.width || !aMsg.height || aMsg.width > kMax ||
@@ -254,21 +254,21 @@ void HostView::PipSize(const DhanyaPipSize& aMsg) {
       CefSize(int(aMsg.width), int(aMsg.height)));
 }
 
-void HostView::PipCommand(const DhanyaPipCommand& aMsg) {
+void HostView::PipCommand(const DhyanaPipCommand& aMsg) {
   if (!mBrowser) return;
   auto host = mBrowser->GetHost();
-  if (aMsg.command == DHANYA_PIP_TOGGLE_PLAYBACK) {
+  if (aMsg.command == DHYANA_PIP_TOGGLE_PLAYBACK) {
     host->TogglePictureInPicturePlayback();
-  } else if (aMsg.command == DHANYA_PIP_CLOSE ||
-             aMsg.command == DHANYA_PIP_CLOSE_AND_PAUSE) {
-    host->ClosePictureInPicture(aMsg.command == DHANYA_PIP_CLOSE_AND_PAUSE);
+  } else if (aMsg.command == DHYANA_PIP_CLOSE ||
+             aMsg.command == DHYANA_PIP_CLOSE_AND_PAUSE) {
+    host->ClosePictureInPicture(aMsg.command == DHYANA_PIP_CLOSE_AND_PAUSE);
   }
 }
 
 #else
-void HostView::PipEnter(const DhanyaPipEnter&) {}
-void HostView::PipSize(const DhanyaPipSize&) {}
-void HostView::PipCommand(const DhanyaPipCommand&) {}
+void HostView::PipEnter(const DhyanaPipEnter&) {}
+void HostView::PipSize(const DhyanaPipSize&) {}
+void HostView::PipCommand(const DhyanaPipCommand&) {}
 #endif  // CEF_HAS_OSR_PICTURE_IN_PICTURE
 
-}  // namespace dhanya
+}  // namespace dhyana

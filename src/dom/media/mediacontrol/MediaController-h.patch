@@ -6,7 +6,7 @@ index 5286edcd326ef5733f159f5202ea22b43f8f2036..96acf9f0841145cf540fba21ec8af377
  #ifndef DOM_MEDIA_MEDIACONTROL_MEDIACONTROLLER_H_
  #define DOM_MEDIA_MEDIACONTROL_MEDIACONTROLLER_H_
  
-+#include <functional>  // dhanya
++#include <functional>  // dhyana
 +
  #include "AudioSessionManager.h"
  #include "AudioSessionRecord.h"
@@ -23,7 +23,7 @@ index 5286edcd326ef5733f159f5202ea22b43f8f2036..96acf9f0841145cf540fba21ec8af377
    // then calling any its method won't take any effect.
    void Shutdown();
  
-+  // dhanya: for media in another engine's tab, which has no BrowsingContext.
++  // dhyana: for media in another engine's tab, which has no BrowsingContext.
 +  // Gets every action instead of the content process; null to detach.
 +  void SetExternalActionHandler(
 +      std::function<void(const MediaControlAction&)>&& aHandler) {
@@ -38,7 +38,7 @@ index 5286edcd326ef5733f159f5202ea22b43f8f2036..96acf9f0841145cf540fba21ec8af377
        const MediaControlAction& aAction) const;
  
 +  std::function<void(const MediaControlAction&)>
-+      mExternalActionHandler;  // dhanya
++      mExternalActionHandler;  // dhyana
 +
    bool mIsActive = false;
    bool mShutdown = false;

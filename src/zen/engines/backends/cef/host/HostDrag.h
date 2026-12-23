@@ -6,15 +6,15 @@
 // drag (../HOST_PROTOCOL.md, "Browser UI"); this turns its messages into CEF
 // calls and back. UI thread only.
 
-#ifndef DhanyaHostDrag_h
-#define DhanyaHostDrag_h
+#ifndef DhyanaHostDrag_h
+#define DhyanaHostDrag_h
 
 #include <string>
 
 #include "HostUI.h"
 #include "include/cef_render_handler.h"
 
-namespace dhanya {
+namespace dhyana {
 
 class HostView;
 
@@ -25,6 +25,6 @@ bool StartDrag(HostView* aView, CefRefPtr<CefDragData> aData, uint32_t aOps);
 // none of them.
 bool DragCommand(HostView* aView, const std::string& aType, UIDict aMsg);
 
-}  // namespace dhanya
+}  // namespace dhyana
 
 #endif

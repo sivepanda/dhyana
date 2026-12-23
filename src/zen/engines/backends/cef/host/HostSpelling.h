@@ -7,7 +7,7 @@
 
 #include <string>
 
-namespace dhanya {
+namespace dhyana {
 
 // Chromium downloads its spelling dictionary (en-US, whatever the browser's
 // language is) from Google unless <root cache>/Dictionaries has it. This puts
@@ -20,6 +20,6 @@ void InstallDictionary();
 // download one, or mark every word of a page in that language as wrong.
 const std::string& SpellingLanguage();
 
-}  // namespace dhanya
+}  // namespace dhyana
 
 #endif

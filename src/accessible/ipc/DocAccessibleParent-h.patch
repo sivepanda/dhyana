@@ -6,7 +6,7 @@ index 2871340a6bb8a2fc8bd08dc3db6f912f130ea68f..039f05c1c808087bb8002ad31c468077
  #include "nsHashKeys.h"
  #include "nsIMemoryReporter.h"
  #include "nsISupportsImpl.h"
-+#include "mozilla/zen/EngineDocument.h"  // dhanya
++#include "mozilla/zen/EngineDocument.h"  // dhyana
  
  namespace mozilla {
  namespace dom {
@@ -15,13 +15,13 @@ index 2871340a6bb8a2fc8bd08dc3db6f912f130ea68f..039f05c1c808087bb8002ad31c468077
    static already_AddRefed<DocAccessibleParent> New();
  
 +  /**
-+   * dhanya: the engine that fills this document instead of a content process,
++   * dhyana: the engine that fills this document instead of a content process,
 +   * or null. Such a document has no IPC actor; requests to the page go to the
 +   * engine. Set right after New(), cleared after Destroy().
 +   */
 +  void SetEngine(::zen::EngineDocument* aEngine) { mEngine = aEngine; }
 +  ::zen::EngineDocument* Engine() const { return mEngine; }
-+#define DHANYA_SEND(aName, aParams, aArgs, aEngineCall) \
++#define DHYANA_SEND(aName, aParams, aArgs, aEngineCall) \
 +  bool Send##aName aParams {                            \
 +    if (mEngine) {                                      \
 +      mEngine->aEngineCall;                             \
@@ -29,28 +29,28 @@ index 2871340a6bb8a2fc8bd08dc3db6f912f130ea68f..039f05c1c808087bb8002ad31c468077
 +    }                                                   \
 +    return PDocAccessibleParent::Send##aName aArgs;     \
 +  }
-+  DHANYA_SEND(RestoreFocus, (), (), RestoreFocus())
-+  DHANYA_SEND(DoActionAsync, (const uint64_t& aID, const uint8_t& aIndex),
++  DHYANA_SEND(RestoreFocus, (), (), RestoreFocus())
++  DHYANA_SEND(DoActionAsync, (const uint64_t& aID, const uint8_t& aIndex),
 +              (aID, aIndex), DoAction(aID))
-+  DHANYA_SEND(ScrollTo, (const uint64_t& aID, const uint32_t& aType),
++  DHYANA_SEND(ScrollTo, (const uint64_t& aID, const uint32_t& aType),
 +              (aID, aType), ScrollTo(aID, aType))
-+  DHANYA_SEND(SetCurValue, (const uint64_t& aID, const double& aValue),
++  DHYANA_SEND(SetCurValue, (const uint64_t& aID, const double& aValue),
 +              (aID, aValue), SetNumericValue(aID, aValue))
-+  DHANYA_SEND(ReplaceText, (const uint64_t& aID, const nsAString& aText),
++  DHYANA_SEND(ReplaceText, (const uint64_t& aID, const nsAString& aText),
 +              (aID, aText), ReplaceText(aID, aText))
-+  DHANYA_SEND(SetTextSelection,
++  DHYANA_SEND(SetTextSelection,
 +              (const uint64_t& aStartID, const int32_t& aStart,
 +               const uint64_t& aEndID, const int32_t& aEnd,
 +               const int32_t& aNum, const bool& aSetFocus),
 +              (aStartID, aStart, aEndID, aEnd, aNum, aSetFocus),
 +              SetTextSelection(aStartID, aStart, aEndID, aEnd))
-+  DHANYA_SEND(ScrollTextLeafRangeIntoView,
++  DHYANA_SEND(ScrollTextLeafRangeIntoView,
 +              (const uint64_t& aStartID, const int32_t& aStart,
 +               const uint64_t& aEndID, const int32_t& aEnd,
 +               const uint32_t& aType),
 +              (aStartID, aStart, aEndID, aEnd, aType),
 +              ScrollTo(aStartID, aType))
-+#undef DHANYA_SEND
++#undef DHYANA_SEND
 +
    /**
     * Set this as a top level document; i.e. it is not embedded by another remote
@@ -59,7 +59,7 @@ index 2871340a6bb8a2fc8bd08dc3db6f912f130ea68f..039f05c1c808087bb8002ad31c468077
    bool mIsCaretAtEndOfLine;
    LayoutDeviceIntRect mCaretRect;
    nsTArray<TextRangeData> mTextSelections;
-+  ::zen::EngineDocument* mEngine = nullptr;  // dhanya
++  ::zen::EngineDocument* mEngine = nullptr;  // dhyana
  
    static uint64_t sMaxDocID;
    static nsTHashMap<nsUint64HashKey, DocAccessibleParent*>& LiveDocs() {

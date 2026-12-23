@@ -37,7 +37,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sessionstore/TabStateCache.sys.mjs",
   historyFromTabData:
     "resource:///modules/zen/enginetabs/ZenEngineHistory.sys.mjs",
-  gZenEngineDrm: "resource:///modules/zen/enginetabs/ZenEngineDrm.sys.mjs", // dhanya
+  gZenEngineDrm: "resource:///modules/zen/enginetabs/ZenEngineDrm.sys.mjs", // dhyana
   UrlbarProviderOpenTabs:
     "moz-src:///browser/components/urlbar/UrlbarProviderOpenTabs.sys.mjs",
   gZenEnginePrivacy: "resource:///modules/zen/enginetabs/ZenEnginePrivacy.sys.mjs",
@@ -138,7 +138,7 @@ function hostMatches(uri, host, allowSubdomains) {
   return uriHost === host || (allowSubdomains && uriHost.endsWith(`.${host}`));
 }
 
-/** dhanya: true if a rule that matches `uri` would match any other host too. */
+/** dhyana: true if a rule that matches `uri` would match any other host too. */
 function matchesAnyHost(matcher, uri) {
   try {
     return matcher(uri.mutate().setHost("zen-any-host.invalid").finalize());
@@ -298,7 +298,7 @@ class nsZenEngineRouter {
         this.#compiled.set(rule.match, matcher);
       }
       if (matcher?.(uri)) {
-        // dhanya: a site that needs DRM stays in Gecko under a catch-all rule.
+        // dhyana: a site that needs DRM stays in Gecko under a catch-all rule.
         if (
           lazy.gZenEngineDrm.isListed(uri, rule.engine) &&
           matchesAnyHost(matcher, uri)
@@ -311,7 +311,7 @@ class nsZenEngineRouter {
     return null;
   }
 
-  /** dhanya: the engine of the first rule about this site, catch-all rules
+  /** dhyana: the engine of the first rule about this site, catch-all rules
    * left out; null if there is none. */
   siteRuleEngine(uri) {
     for (let rule of this.#rules || []) {
@@ -399,7 +399,7 @@ class nsZenEngineRouter {
    * @param {object} options passed to gBrowser.addTab
    */
   openTab(win, url, engine, options = {}) {
-    // dhanya: DRM sites open in Gecko.
+    // dhyana: DRM sites open in Gecko.
     let uri = toURI(url);
     if (uri && lazy.gZenEngineDrm.needsGecko(uri, engine)) {
       return win.gBrowser.addTab(url, {
@@ -434,7 +434,7 @@ class nsZenEngineRouter {
    *
    * @param {Element} tab
    * @param {string} engine
-   * @param {object} [options] dhanya
+   * @param {object} [options] dhyana
    * @param {string} [options.url] load this instead of the current page
    * @param {boolean} [options.automatic] not the user's doing
    * @returns {Element|null} the tab's new browser, or null if nothing changed
@@ -449,7 +449,7 @@ class nsZenEngineRouter {
     tab.documentGlobal.gBrowser.insertBrowser(tab);
     let url = newURL || tab.linkedBrowser.currentURI?.spec || "about:blank";
     if (!automatic) {
-      lazy.gZenEngineDrm.noteUserChoice(tab, toURI(url), engine); // dhanya
+      lazy.gZenEngineDrm.noteUserChoice(tab, toURI(url), engine); // dhyana
     }
     let history = this.#historyOf(tab.linkedBrowser, url);
     if (newURL && history.entries[history.index]?.url !== newURL) {

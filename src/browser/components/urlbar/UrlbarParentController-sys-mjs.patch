@@ -7,7 +7,7 @@ index 04de145f9bb419558c1f10d100e507390756ae81..4ec156c7ce20e338875d514ebaba4d00
        browserId ? BrowsingContext.getCurrentTopByBrowserId(browserId) : null
      );
 -    return target?.embedderElement ?? null;
-+    // dhanya: an engine tab's id names no browsing context.
++    // dhyana: an engine tab's id names no browsing context.
 +    return (
 +      target?.embedderElement ??
 +      (browserId &&

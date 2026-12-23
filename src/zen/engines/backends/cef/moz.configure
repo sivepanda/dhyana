@@ -2,7 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-# Dhanya: Blink engine tabs through CEF. Included from src/zen/moz.configure.
+# Dhyana: Blink engine tabs through CEF. Included from src/zen/moz.configure.
 #
 # Nothing CEF-version-specific lives here: the CEF version comes from
 # engines.json (repo root), and the libcef_dll_wrapper source list is read
@@ -11,7 +11,7 @@
 option(
     "--enable-zen-engine-blink",
     default=False,
-    help="Build the Blink (CEF) backend for Dhanya engine tabs",
+    help="Build the Blink (CEF) backend for Dhyana engine tabs",
 )
 
 
@@ -61,7 +61,7 @@ def zen_cef(value, target, build_env):
         # The unpacked CEF must be the one engines.json pins.
         with open(os.path.join(repo, "engines.json")) as fh:
             version = json.load(fh)["cef"]["version"]
-        stamp = os.path.join(path, ".dhanya-engine.json")
+        stamp = os.path.join(path, ".dhyana-engine.json")
         have = None
         if os.path.exists(stamp):
             with open(stamp) as fh:

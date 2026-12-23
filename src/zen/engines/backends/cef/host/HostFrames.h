@@ -2,19 +2,19 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Frame transport of dhanya-cef-host: the memfd double buffer (CPU path) and
+// Frame transport of dhyana-cef-host: the memfd double buffer (CPU path) and
 // the dmabuf ring (GPU path). No CEF types here; HostView adapts them.
 // Everything runs on the CEF UI thread.
 
-#ifndef DhanyaHostFrames_h
-#define DhanyaHostFrames_h
+#ifndef DhyanaHostFrames_h
+#define DhyanaHostFrames_h
 
 #include <stddef.h>
 #include <stdint.h>
 
 #include <vector>
 
-namespace dhanya {
+namespace dhyana {
 
 struct IRect {
   int x = 0, y = 0, w = 0, h = 0;
@@ -139,6 +139,6 @@ class DmabufLayer {
   uint64_t mFramesSent = 0, mFramesDropped = 0, mFencesSent = 0;
 };
 
-}  // namespace dhanya
+}  // namespace dhyana
 
 #endif

@@ -8,7 +8,7 @@
 def main(output, path):
     with open(path, encoding="ascii", errors="strict") as fh:
         text = fh.read()
-    delimiter = "DHANYAJS"
+    delimiter = "DHYANAJS"
     if ")" + delimiter + '"' in text:
         raise ValueError(path + " contains the raw string delimiter")
     output.write("// Generated from AutofillContent.js by embed_script.py.\n")

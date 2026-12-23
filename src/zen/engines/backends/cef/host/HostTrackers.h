@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-#ifndef dhanya_HostTrackers_h
-#define dhanya_HostTrackers_h
+#ifndef dhyana_HostTrackers_h
+#define dhyana_HostTrackers_h
 
 #include <stdint.h>
 
@@ -14,7 +14,7 @@
 #include "include/cef_callback.h"
 #include "include/internal/cef_types.h"  // CEF_HAS_REQUEST_CHECKS
 
-namespace dhanya {
+namespace dhyana {
 
 // Asks Gecko about third-party requests (HOST_PROTOCOL.md, Trackers). Whether
 // one is a tracker is always Gecko's decision; no answer blocks it.
@@ -78,6 +78,6 @@ void StopTrackerChecks();
 // The last private view of a container closed. UI thread.
 void ForgetPrivateTrackers();
 
-}  // namespace dhanya
+}  // namespace dhyana
 
 #endif

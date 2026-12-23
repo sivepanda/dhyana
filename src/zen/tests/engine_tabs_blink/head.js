@@ -60,7 +60,7 @@ async function setupBlink() {
     // Stops the host; nothing may outlive the test.
     gZenEngineManager.shutdown("blink");
     if (blinkAvailable()) {
-      Assert.equal(blinkBackend().hostPid, 0, "dhanya-cef-host was stopped");
+      Assert.equal(blinkBackend().hostPid, 0, "dhyana-cef-host was stopped");
     }
   });
 }
@@ -175,9 +175,9 @@ async function waitForPixel(browser, x, y, [r, g, b], what) {
   });
 }
 
-/** With DHANYA_BLINK_FRAME_DIR set, saves the shown frame there as PNG. */
+/** With DHYANA_BLINK_FRAME_DIR set, saves the shown frame there as PNG. */
 async function maybeSaveFrame(browser, name) {
-  let dir = Services.env.get("DHANYA_BLINK_FRAME_DIR");
+  let dir = Services.env.get("DHYANA_BLINK_FRAME_DIR");
   if (!dir) {
     return;
   }

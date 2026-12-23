@@ -30,7 +30,7 @@ const PENDING_FILE = "clear-on-stop.json";
 const COOKIES_EXCEPT = "cookies-except";
 const OTHER_COOKIES = /^(Extension Cookies|Trust Tokens)/;
 
-// DHANYA_CLEAR_*
+// DHYANA_CLEAR_*
 const DONE = 1;
 
 // Files and folders in a Chromium profile, by kind. "history" is everything

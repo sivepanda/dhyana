@@ -6,10 +6,10 @@ index 66a3aec..0943737 100644
        this /* nsIProtocolProxyChannelFilter aFilter */,
        0 /* unsigned long aPosition */
      );
-+    ProxyChannelFilter.zenCountChanged(1); // dhanya
++    ProxyChannelFilter.zenCountChanged(1); // dhyana
 +  }
 +
-+  // dhanya: Blink tabs can't ask extensions for a proxy (ZenEnginePrivacy).
++  // dhyana: Blink tabs can't ask extensions for a proxy (ZenEnginePrivacy).
 +  static zenActiveCount = 0;
 +  static zenCountChanged(delta) {
 +    ProxyChannelFilter.zenActiveCount += delta;
@@ -21,6 +21,6 @@ index 66a3aec..0943737 100644
  
    destroy() {
      lazy.ProxyService.unregisterChannelFilter(this);
-+    ProxyChannelFilter.zenCountChanged(-1); // dhanya
++    ProxyChannelFilter.zenCountChanged(-1); // dhyana
    }
  }

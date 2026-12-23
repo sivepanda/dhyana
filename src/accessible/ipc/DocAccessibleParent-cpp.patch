@@ -6,7 +6,7 @@ index a52b5ac6772020dc546122ca09b7f4989f7a2d80..a9a0508f7ee3eb008739ceeb3d34507b
  }
  
  uint64_t DocAccessibleParent::EffectiveCacheDomains() const {
-+  if (mEngine) {  // dhanya: engines always fill in everything they know
++  if (mEngine) {  // dhyana: engines always fill in everything they know
 +    return CacheDomain::All;
 +  }
    if (dom::CanonicalBrowsingContext* bc = GetBrowsingContext()) {
@@ -17,7 +17,7 @@ index a52b5ac6772020dc546122ca09b7f4989f7a2d80..a9a0508f7ee3eb008739ceeb3d34507b
  
  dom::CanonicalBrowsingContext* DocAccessibleParent::GetBrowsingContext() const {
 -  if (mShutdown) {
-+  if (mShutdown || !Manager()) {  // dhanya: an engine's document has none
++  if (mShutdown || !Manager()) {  // dhyana: an engine's document has none
      return nullptr;
    }
    return Manager()->GetBrowsingContext();
@@ -26,7 +26,7 @@ index a52b5ac6772020dc546122ca09b7f4989f7a2d80..a9a0508f7ee3eb008739ceeb3d34507b
  
  dom::BrowserParent* DocAccessibleParent::GetBrowserParent() const {
 -  return Manager()->GetBrowserParent();
-+  return Manager() ? Manager()->GetBrowserParent() : nullptr;  // dhanya
++  return Manager() ? Manager()->GetBrowserParent() : nullptr;  // dhyana
  }
  
  mozilla::ipc::IPCResult DocAccessibleParent::ProcessShowEvent(
@@ -34,7 +34,7 @@ index a52b5ac6772020dc546122ca09b7f4989f7a2d80..a9a0508f7ee3eb008739ceeb3d34507b
  }
  
  void DocAccessibleParent::URL(nsACString& aURL) const {
-+  if (mEngine) {  // dhanya
++  if (mEngine) {  // dhyana
 +    mEngine->GetDocumentURL(aURL);
 +    return;
 +  }

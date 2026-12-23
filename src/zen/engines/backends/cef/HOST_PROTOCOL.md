@@ -1,9 +1,9 @@
-# dhanya-cef-host ↔ Gecko protocol (v1)
+# dhyana-cef-host ↔ Gecko protocol (v1)
 
 CEF can't run in the Gecko parent process: libcef's allocator shim clashes with
 mozjemalloc (see `cef-build` notes). The spec also requires that a CEF
 browser-process crash never takes down Gecko. So CEF's browser process runs in
-its own executable, `dhanya-cef-host`, and Gecko talks to it over one socket.
+its own executable, `dhyana-cef-host`, and Gecko talks to it over one socket.
 
 This file is the contract between the two halves. Change it only by editing
 this file in the same commit as both sides.
@@ -11,16 +11,16 @@ this file in the same commit as both sides.
 ## Processes
 
 - **Gecko parent** (`CefBackend` / `CefView` in libxul, `backends/cef/`) spawns
-  the host lazily on the first Blink tab: `engines/blink/dhanya-cef-host`, with
+  the host lazily on the first Blink tab: `engines/blink/dhyana-cef-host`, with
   `--ipc-fd=<n>` (one end of a `socketpair(AF_UNIX, SOCK_SEQPACKET)`),
   `--root-cache=<profile>/engines/blink`, `--ozone=x11|headless`, and
   `--locale=<app locale>`.
-- **dhanya-cef-host** owns `CefInitialize`, the `CefApp` and `CefClient`, every
+- **dhyana-cef-host** owns `CefInitialize`, the `CefApp` and `CefClient`, every
   OSR browser, and CEF's own message loop (`CefRunMessageLoop`, or
   `multi_threaded_message_loop` if that works better). It reads the socket on its
   own thread and posts work to the CEF UI thread.
   - The host must not link libxul, mozglue or mozjemalloc. Check with `ldd`.
-  - It uses glibc malloc. `dhanya-cef-helper` stays its `browser_subprocess_path`.
+  - It uses glibc malloc. `dhyana-cef-helper` stays its `browser_subprocess_path`.
 - Gecko never blocks on the host. Every request is fire-and-forget, or answered
   by a later message.
 
@@ -29,20 +29,20 @@ this file in the same commit as both sides.
 - `SOCK_SEQPACKET`: one datagram is one message, up to 64 KiB.
 - Each message is a fixed header followed by a body:
   ```c
-  struct DhanyaMsgHeader { uint32_t type; uint32_t viewId; uint32_t bodyLen; uint32_t seq; };
+  struct DhyanaMsgHeader { uint32_t type; uint32_t viewId; uint32_t bodyLen; uint32_t seq; };
   ```
   Then come `bodyLen` bytes, a little-endian packed struct per type.
 - Strings are `uint32_t len` + UTF-8 bytes, with no NUL terminator.
 - File descriptors ride along with `SCM_RIGHTS`, up to 4 per message.
 - `viewId` 0 means the process itself, not a view.
-- Define the structs once, in `backends/cef/host/DhanyaHostProtocol.h`, which both
+- Define the structs once, in `backends/cef/host/DhyanaHostProtocol.h`, which both
   sides include. That file has plain C types and nothing from Mozilla or CEF.
   It is the authoritative layout of every body below; this file only names the
-  fields. `host/DhanyaHostIpc.h` (header-only, no allocation) writes and reads
+  fields. `host/DhyanaHostIpc.h` (header-only, no allocation) writes and reads
   messages and does `sendmsg`/`recvmsg` with fds, for both sides.
 - Readers ignore trailing bytes they don't know, so a later version can append
   fields to a body.
-- `DHANYA_HOST_PROTOCOL_VERSION = 1`. Features added since announce
+- `DHYANA_HOST_PROTOCOL_VERSION = 1`. Features added since announce
   themselves with `HELLO_REPLY` capability bits instead (see Extending the
   protocol).
 
@@ -78,7 +78,7 @@ constants, exactly as the IDL has them.
 
 | type | body |
 |---|---|
-| `HelloReply` | protocol version, CEF version, Chromium version, `sharedTextureSupported`, host pid, then (after the strings) `capabilities` (`DHANYA_CAP_*`) |
+| `HelloReply` | protocol version, CEF version, Chromium version, `sharedTextureSupported`, host pid, then (after the strings) `capabilities` (`DHYANA_CAP_*`) |
 | `ViewCreated` | viewId |
 | `ViewClosed` | viewId: the page closed itself (`window.close()`); Gecko closes the tab |
 | `URLChanged` | url, isSameDocument |
@@ -112,7 +112,7 @@ There are two layers per view: `main` (layer 0) and `popup` (layer 1), the
 **CPU path (M1; always available and the fallback):**
 
 1. **Setup.** For each view and layer the host creates a
-   `memfd_create("dhanya-frame")` sized to `stride * h * 2` (double-buffered).
+   `memfd_create("dhyana-frame")` sized to `stride * h * 2` (double-buffered).
    It sends that fd once in `FrameShmSetup{layer, generation, w, h, stride, format=BGRA8, halfSize}`.
    The memfd is sealed against shrinking, so Gecko can map it read-only safely.
    On a resize, it creates a new memfd and bumps `generation`.
@@ -190,7 +190,7 @@ requestId, with the chosen command or `cancel`.
 - **linkText isn't available.** CEF doesn't expose the link's text, only an
   image's `title`/`alt` (`titleText`, usually empty). The `frame` type bit
   means frameUrl is set; it is set in the main frame too.
-- **Cut strings:** strings are cut to the `DHANYA_CM_MAX_*` sizes, for
+- **Cut strings:** strings are cut to the `DHYANA_CM_MAX_*` sizes, for
   example a long selection or a `data:` image URL. The `truncated` bits say
   which ones were cut.
 - **When the host drops a menu:** a pending menu is cancelled if the view
@@ -206,7 +206,7 @@ requestId, with the chosen command or `cancel`.
 Chrome DevTools for a view is one more windowless view. Gecko picks its id,
 as for `CreateView`, and asks with `ShowDevTools` on the inspected view.
 Ids: Gecko → host 64 `ShowDevTools`, 65 `CloseDevTools`; no host → Gecko
-messages. The host advertises it with `DHANYA_CAP_DEVTOOLS` (bit 4) in
+messages. The host advertises it with `DHYANA_CAP_DEVTOOLS` (bit 4) in
 `HelloReply`, and Gecko sends neither message without it. The bit needs a
 CEF built with the off-screen DevTools patch (`CEF_HAS_OSR_DEVTOOLS`): stock
 CEF ignores windowless info for DevTools and opens a window. A host without
@@ -241,13 +241,13 @@ answers. Ids: Gecko → host 80 `DeviceChooserReply`; host → Gecko 0x150
 `DeviceChooserShow`, 0x151 `DeviceChooserUpdate`, 0x152 `DeviceChooserClose`.
 
 It needs a CEF built with `patches/cef-device-chooser.diff`. The host then
-sets `DHANYA_CAP_DEVICE_CHOOSER` (bit 5) in `HelloReply`. With a stock CEF
+sets `DHYANA_CAP_DEVICE_CHOOSER` (bit 5) in `HelloReply`. With a stock CEF
 the bit is off, none of these messages are sent, and `requestDevice()` rejects
 as if the user had cancelled.
 
 | type | body |
 |---|---|
-| `DeviceChooserShow` | requestId, kind (`DHANYA_DC_KIND_*`), state bits, optionCount, the requesting frame's origin, then per option: id, signal (0–4, -1 none), flags (paired, connected), name |
+| `DeviceChooserShow` | requestId, kind (`DHYANA_DC_KIND_*`), state bits, optionCount, the requesting frame's origin, then per option: id, signal (0–4, -1 none), flags (paired, connected), name |
 | `DeviceChooserUpdate` | requestId, op (add, remove, change, state), state bits, option; the name follows for add and change |
 | `DeviceChooserClose` | requestId: Chromium dropped the chooser (navigation, frame gone, view closed, or a newer chooser) |
 | `DeviceChooserReply` | requestId, action (select, cancel, rescan), optionId |
@@ -263,8 +263,8 @@ as if the user had cancelled.
   first enumeration finished; an empty list before that means "looking").
 - **`BLUETOOTH_SCAN`** (`requestLEScan()`) is an allow/block prompt. Its options
   only inform; select allows and cancel blocks.
-- **Limits:** at most `DHANYA_DC_MAX_INITIAL` options in Show, the rest follow
-  as add updates. Names are cut to `DHANYA_DC_MAX_NAME` bytes.
+- **Limits:** at most `DHYANA_DC_MAX_INITIAL` options in Show, the rest follow
+  as add updates. Names are cut to `DHYANA_DC_MAX_NAME` bytes.
 - **Untrusted text.** Device names come from the devices: show them as plain
   text only.
 
@@ -273,7 +273,7 @@ as if the user had cancelled.
 Blink tabs may not be less private than Zen's own. Gecko decides
 (`ZenEnginePrivacy.sys.mjs`, `ZenEngineData.sys.mjs`); the host applies it
 (`HostPolicy.cpp`, `HostPrivacy.cpp`). Every body here is
-`DhanyaPrivacy { uint32 requestId; uint32 value; }` and one string.
+`DhyanaPrivacy { uint32 requestId; uint32 value; }` and one string.
 
 | id | message | direction | value | string |
 |---|---|---|---|---|
@@ -286,7 +286,7 @@ Blink tabs may not be less private than Zen's own. Gecko decides
 | 0x212 | `SECURITY_STATE` | → Gecko | 1 https, 2 certificate error, 4 mixed content (bits) | – |
 | 0x213 | `CHECK_TRACKER` | → Gecko | 1 image or media, 2 private, 4 URL was cut (bits); container id in bits 8–31 | top-level origin, newline, URL |
 
-- **Policy.** With `DHANYA_GECKO_SENDS_POLICY` in `HELLO`, the host waits for
+- **Policy.** With `DHYANA_GECKO_SENDS_POLICY` in `HELLO`, the host waits for
   the first `PRIVACY_POLICY` before `CefInitialize`, so Chromium never runs with
   its own defaults. It exits (code 5) if the policy doesn't come or Chromium
   refuses a required setting. A later policy applies to all contexts at once.
@@ -336,8 +336,8 @@ of a UTF-8 JSON object with a `"type"`. Flag `MORE` (1) says that the text
 goes on in the next message of the same type and view. The whole object is at
 most 16 MiB. viewId 0 is the process itself (downloads outlive their view).
 
-- **Capabilities.** The host sets `DHANYA_CAP_UI` (bit 6) in `HelloReply`.
-  Gecko sets `DHANYA_GECKO_UI` in `Hello`'s flags; without it the host sends
+- **Capabilities.** The host sets `DHYANA_CAP_UI` (bit 6) in `HelloReply`.
+  Gecko sets `DHYANA_GECKO_UI` in `Hello`'s flags; without it the host sends
   no events and refuses the page's requests itself.
 - **Requests.** An event with an `id` is a request, and the page waits for it.
   Gecko answers once with `reply {id, ok, …}`; later answers are ignored.
@@ -415,7 +415,7 @@ Ids: host → Gecko 0x1A0 `EmeBlocked`. No capability bit: an older host just
 never sends it.
 
 - **DRM is off unless Gecko allows it.** `Hello`'s Gecko flags carry
-  `DHANYA_GECKO_ALLOW_EME` (bit 11), from the pref
+  `DHYANA_GECKO_ALLOW_EME` (bit 11), from the pref
   `zen.engines.blink.widevine.enabled` (default false: using Widevine in
   Blink needs a licence agreement with Google). Without the flag the host
   sets Chromium's `webkit.webprefs.encrypted_media_enabled` to false on every
@@ -425,7 +425,7 @@ never sends it.
 - **`EmeBlocked`** (viewId; `isMainFrame`, then key system and frame URL):
   a page asked for `com.widevine.alpha` or `com.microsoft.playready` through
   `navigator.requestMediaKeySystemAccess` and got `NotSupportedError`. Sent
-  once per document and system. `dhanya-cef-helper` wraps that function in
+  once per document and system. `dhyana-cef-helper` wraps that function in
   each renderer script context (`helper/HelperMedia.cpp`) and tells the host
   with a CEF process message. The host accepts only those two system names,
   and Gecko decides by the tab's own URL, so a compromised renderer can at
@@ -437,7 +437,7 @@ never sends it.
 ## Media: controls and media keys
 
 Ids: Gecko → host 160 `MediaAction`; host → Gecko 0x1A1 `MediaSession`, and
-0x10B `Audio`. Capability `DHANYA_CAP_MEDIA_SESSION` (bit 11). It needs our
+0x10B `Audio`. Capability `DHYANA_CAP_MEDIA_SESSION` (bit 11). It needs our
 `cef-media-session.diff` (`CEF_HAS_MEDIA_SESSION`): stock CEF tells its client
 nothing about media, and its `CefAudioHandler` takes the sound away from the
 speakers. A host without it sends neither message, and its tabs have no sound
@@ -450,7 +450,7 @@ icon and no media controls.
   after each change, metadata included.
 - **Artwork**: the host lets the page's renderer download and decode the
   largest image (at most 512 px) and sends the pixels as the one frame of
-  `DHANYA_LAYER_ARTWORK`. Gecko never fetches a URL or decodes an image that a
+  `DHYANA_LAYER_ARTWORK`. Gecko never fetches a URL or decodes an image that a
   Blink page names.
 - **`MediaAction`**: a button or media key, for the page's media session.
 - **What Gecko does** (`CefMedia.cpp`): each view with media gets a Gecko
@@ -468,16 +468,16 @@ icon and no media controls.
 ## Media: picture-in-picture
 
 Ids: Gecko → host 161 `PipEnter`, 162 `PipSize`, 163 `PipCommand`; host →
-Gecko 0x1A2 `PipState`. Capability `DHANYA_CAP_PIP` (bit 12), from our
+Gecko 0x1A2 `PipState`. Capability `DHYANA_CAP_PIP` (bit 12), from our
 `cef-osr-picture-in-picture.diff` (`CEF_HAS_OSR_PICTURE_IN_PICTURE`). Gecko
-says it can show the window with `DHANYA_GECKO_PIP` in `Hello`; otherwise
+says it can show the window with `DHYANA_GECKO_PIP` in `Hello`; otherwise
 `document.pictureInPictureEnabled` stays false.
 
 - A video enters by the page's or Chromium's own button, by Gecko's context
   menu (`PipEnter`: the video at that point) or from Zen's media card
   (`MediaAction` 9). `PipState` then opens Gecko's window
   (`ZenEnginePip.sys.mjs`).
-- Its frames are `FrameShm` messages of `DHANYA_LAYER_PIP`, also while the page
+- Its frames are `FrameShm` messages of `DHYANA_LAYER_PIP`, also while the page
   itself uses dmabufs, and also while the tab is hidden. They fit into the
   last `PipSize`.
 - Trade-offs: frames are copied through the CPU, so a large window costs more
@@ -487,7 +487,7 @@ says it can show the window with `DHANYA_GECKO_PIP` in `Hello`; otherwise
 
 ## Passwords and autofill
 
-Capability bit 10, `DHANYA_CAP_AUTOFILL`. The host sets it only when built
+Capability bit 10, `DHYANA_CAP_AUTOFILL`. The host sets it only when built
 against a CEF with `patches/cef-frame-isolated-world.diff`; without it there is
 no autofill in Blink tabs, and nothing else changes.
 
@@ -528,7 +528,7 @@ involved, so only empty, untouched, masked fields).
 The page's accessibility tree goes to Gecko, which shows it to screen readers
 under the tab's `<zen-engine-browser>`. Ids: Gecko → host 192 `A11yEnable`,
 193 `A11yAction`, 194 `CaretBrowsing`; host → Gecko 0x1C0 `A11yUpdate`.
-Capability: `DHANYA_CAP_ACCESSIBILITY` (bit 13).
+Capability: `DHYANA_CAP_ACCESSIBILITY` (bit 13).
 - **Off by default.** A view collects and sends nothing until `A11yEnable(1)`,
   which Gecko sends only while its own accessibility service runs, and again
   for every new view and restarted host. `A11yEnable(0)` turns Chromium's
@@ -536,7 +536,7 @@ Capability: `DHANYA_CAP_ACCESSIBILITY` (bit 13).
   `A11yEnable(1)` starts over with the whole tree.
 - **Updates.** `A11yUpdate` carries a piece of a byte stream: `FIRST` starts a
   stream, `LAST` ends it, and Gecko applies it whole or not at all.
-  `DhanyaHostAccessibility.h` defines the records and the limits. A stream
+  `DhyanaHostAccessibility.h` defines the records and the limits. A stream
   above the limit is dropped by the host; a malformed one makes Gecko turn
   accessibility off for the view.
 - **Units.** Bounds and scroll offsets are device pixels, relative to their
@@ -559,23 +559,23 @@ Capability: `DHANYA_CAP_ACCESSIBILITY` (bit 13).
 
 By default CEF paints windowless views on its own timer, which drifts against
 the display: a frame can land just after a vsync and wait almost a whole
-frame. With `DHANYA_CAP_EXTERNAL_BEGIN_FRAME` in `HelloReply`, Gecko creates
-views with `DHANYA_VIEW_EXTERNAL_BEGIN_FRAME` (a `uint32_t viewFlags` after
+frame. With `DHYANA_CAP_EXTERNAL_BEGIN_FRAME` in `HelloReply`, Gecko creates
+views with `DHYANA_VIEW_EXTERNAL_BEGIN_FRAME` (a `uint32_t viewFlags` after
 `CreateView`'s url string) and sends `BeginFrame` to each shown view on every
 vsync of Gecko's display. The host then calls `SendExternalBeginFrame()`.
 Gecko sends them from its vsync thread, coalesced per view, so a busy Gecko
 main thread doesn't delay them and they can't pile up. Hidden views get none.
 
-With `DHANYA_CAP_SET_FRAME_RATE`, Gecko sends `SetFrameRate{Hz}` when a view's
+With `DHYANA_CAP_SET_FRAME_RATE`, Gecko sends `SetFrameRate{Hz}` when a view's
 window moves to a display with another refresh rate (`SetWindowlessFrameRate`).
 
 ## Extending the protocol (several sessions at once)
 
 Several features are being added in parallel. To keep merges trivial, each one
 takes message ids only from its own range and doesn't bump
-`DHANYA_HOST_PROTOCOL_VERSION`. Instead, it advertises support with one bit in
+`DHYANA_HOST_PROTOCOL_VERSION`. Instead, it advertises support with one bit in
 `HELLO_REPLY` (add a `uint32_t capabilities` field there if it doesn't exist
-yet; the first session to need it adds it as `DHANYA_CAP_*`). Each feature gets
+yet; the first session to need it adds it as `DHYANA_CAP_*`). Each feature gets
 the capability bit listed in the table. Gecko checks the bit before it sends
 anything in that range.
 
@@ -604,7 +604,7 @@ The rules:
 - If the host exits or the socket hits EOF, Gecko marks every Blink view dead and
   shows the tab-crashed page on each Blink tab. Gecko itself keeps running. The
   next Blink tab respawns the host.
-- The host exits on EOF from Gecko, so it never outlives Dhanya.
+- The host exits on EOF from Gecko, so it never outlives Dhyana.
 - `Shutdown` → the host closes its browsers, calls `CefShutdown`, then `_exit(0)`.
   Gecko waits 2 s, then `SIGKILL`s it.
 - When the last Blink view closes, Gecko sends `Shutdown` after the
@@ -614,11 +614,11 @@ The rules:
 ## Ownership
 
 - **Host session:** `backends/cef/host/` (the executable,
-  `DhanyaHostProtocol.h`), its moz.build and staging into `dist/bin/engines/blink/`,
+  `DhyanaHostProtocol.h`), its moz.build and staging into `dist/bin/engines/blink/`,
   plus the `package-manifest.in` lines.
 - **Gecko session:** `backends/cef/` C++ in libxul: `CefBackend`, `CefView` as a
   proxy implementing `nsIZenEngineView`, spawn and death handling, frame receipt
   and display in `<zen-engine-browser>`, and the `"blink"` backend registration.
-- `ZenCefRuntime` / `libdhanyacef.so` in-process loading becomes unused. The
+- `ZenCefRuntime` / `libdhyanacef.so` in-process loading becomes unused. The
   Gecko session removes it, or keeps only `IsAvailable()`, `GetVersion()` and
   `GetEngineDir()`.

@@ -22,7 +22,7 @@
       "patches": "d85e73c80960",
       "platforms": {
         "linux64": {
-          "file": "cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_linux64_minimal_dhanya-d85e73c80960-release.tar.zst",
+          "file": "cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_linux64_minimal_dhyana-d85e73c80960-release.tar.zst",
           "size": 164746025,
           "sha256": "785ae6e895ef27117bd77582c31d80b03f0088418a44506723f1c41e22a83825"
         }

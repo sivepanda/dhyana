@@ -2,17 +2,17 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-# dhanya-cef-host-test: drives dhanya-cef-host without Gecko (see the file
+# dhyana-cef-host-test: drives dhyana-cef-host without Gecko (see the file
 # comment). Kept out of dist/bin, so packaging never picks it up:
-#   dist/dhanya-tests/dhanya-cef-host-test \
-#       --host=dist/bin/engines/blink/dhanya-cef-host --out=<dir>
+#   dist/dhyana-tests/dhyana-cef-host-test \
+#       --host=dist/bin/engines/blink/dhyana-cef-host --out=<dir>
 
-Program("dhanya-cef-host-test")
+Program("dhyana-cef-host-test")
 
 SOURCES += [
-    "DhanyaCefHostTest.cpp",
+    "DhyanaCefHostTest.cpp",
 ]
 
-FINAL_TARGET = "dist/dhanya-tests"
+FINAL_TARGET = "dist/dhyana-tests"
 
 DisableStlWrapping()

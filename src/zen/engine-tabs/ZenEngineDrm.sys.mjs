@@ -43,7 +43,7 @@ XPCOMUtils.defineLazyPreferenceGetter(
   "zen.engines.drm.auto-reopen",
   true
 );
-// Read by dhanya-cef-host's launcher too: on, Blink offers what CDM it has,
+// Read by dhyana-cef-host's launcher too: on, Blink offers what CDM it has,
 // and only the runtime check below is left.
 XPCOMUtils.defineLazyPreferenceGetter(
   lazy,

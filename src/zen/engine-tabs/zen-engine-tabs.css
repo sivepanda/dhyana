@@ -76,7 +76,7 @@ zen-engine-browser {
   --zen-engine-badge-color: #9e9e9e;
 }
 
-/* dhanya: GPU (dmabuf) frames show in the video, which the compositor can
+/* dhyana: GPU (dmabuf) frames show in the video, which the compositor can
  * put on its own native layer; CPU frames show in the canvas. Keep the video
  * a plain rect (no transform, opacity or filter) so it stays promotable. */
 .zen-engine-placeholder[gpu-frames] > .zen-engine-surface,
@@ -120,7 +120,7 @@ zen-engine-browser[zen-devtools-dock="right"] > .zen-engine-devtools-splitter {
   background: color-mix(in srgb, CanvasText 12%, transparent);
 }
 
-/* dhanya: options Chromium's find doesn't have (ZenEngineFinder). */
+/* dhyana: options Chromium's find doesn't have (ZenEngineFinder). */
 findbar[zen-engine-find] {
   & .findbar-highlight,
   & .findbar-match-diacritics,

@@ -191,7 +191,7 @@ void BuildPump() {
 void BuildInput() {
   // See pages/input.html for element positions.
   Add(800, [] { Click(150, 60); });                 // focus #text
-  Add(300, [] { for (char16_t c : std::u16string(u"Hi Dhanya")) TypeChar(c); });
+  Add(300, [] { for (char16_t c : std::u16string(u"Hi Dhyana")) TypeChar(c); });
   Add(300, [] { SpecialKey(0x08, GDK_KEY_BackSpace); });
   Add(300, [] { SpecialKey(0x25, GDK_KEY_Left); });
   Add(300, [] { Eval("report('after-keys')"); });

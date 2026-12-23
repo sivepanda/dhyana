@@ -80,7 +80,7 @@
 [   1538.6] [console] EV keydown text key=a code=KeyA keyCode=65 isComposing=false trusted=true
 [   1538.6] [console] EV beforeinput text insertText "a"
 [   1538.9] OnTextSelectionChanged '' 9-9
-[   1538.9] [console] EV input text insertText "a" value="Hi Dhanya"
+[   1538.9] [console] EV input text insertText "a" value="Hi Dhyana"
 [   1538.9] [console] EV keyup text key=a code=KeyA
 [   1836.0] [console] EV keydown text key=Backspace code=Backspace keyCode=8 isComposing=false trusted=true
 [   1836.0] [console] EV beforeinput text deleteContentBackward null

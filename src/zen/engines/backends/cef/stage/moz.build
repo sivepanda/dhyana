@@ -2,8 +2,8 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-# Stage the CEF runtime in dist/bin/engines/blink/, next to dhanya-cef-host
-# and dhanya-cef-helper. libcef finds its resources in its own directory.
+# Stage the CEF runtime in dist/bin/engines/blink/, next to dhyana-cef-host
+# and dhyana-cef-helper. libcef finds its resources in its own directory.
 #
 # FINAL_TARGET is explicit because the default under zen/ is dist/bin/browser/
 # (DIST_SUBDIR), while ZenCefRuntime looks in the GRE dir (dist/bin/).

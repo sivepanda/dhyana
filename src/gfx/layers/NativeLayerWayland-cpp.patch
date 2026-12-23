@@ -6,7 +6,7 @@ index 8ee97d1..092ceaa 100644
      }
    }
  
-+  // dhanya: let go of buffers whose wl_buffer the compositor has released.
++  // dhyana: let go of buffers whose wl_buffer the compositor has released.
 +  // Otherwise each holder keeps its surface alive until the same surface is
 +  // attached again, and a producer that recycles surfaces only once nothing
 +  // references them (Blink tabs' dmabuf ring) never gets any back. The

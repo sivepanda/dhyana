@@ -5,8 +5,8 @@
 #ifndef mozilla_zen_CefHostMessages_h
 #define mozilla_zen_CefHostMessages_h
 
-// Encoding and decoding of the dhanya-cef-host protocol for libxul. This is
-// the only Gecko file that knows the wire structs of host/DhanyaHostProtocol.h;
+// Encoding and decoding of the dhyana-cef-host protocol for libxul. This is
+// the only Gecko file that knows the wire structs of host/DhyanaHostProtocol.h;
 // everything else uses the types below.
 
 #include "mozilla/Maybe.h"
@@ -23,9 +23,9 @@ struct OutMessage {
   uint64_t mCoalesceKey = 0;
 };
 
-/** Says Gecko takes frame fences (DHANYA_GECKO_FRAME_FENCES).
+/** Says Gecko takes frame fences (DHYANA_GECKO_FRAME_FENCES).
  * aSendsPolicy: a PRIVACY_POLICY follows, and the host waits for it.
- * aAllowEme: pages may use DRM (DHANYA_GECKO_ALLOW_EME). */
+ * aAllowEme: pages may use DRM (DHYANA_GECKO_ALLOW_EME). */
 OutMessage Hello(uint32_t aGeckoPid, const nsACString& aAppVersion,
                  bool aSendsPolicy = false, bool aAllowEme = false);
 /** Any Gecko -> host message of the privacy range. */
@@ -76,7 +76,7 @@ OutMessage ShowDevTools(uint32_t aViewId, uint32_t aDevToolsViewId,
                         double aInspectX, double aInspectY);
 OutMessage CloseDevTools(uint32_t aViewId);
 
-/** Same values as DHANYA_MEDIA_*; also the bits of MediaState::mActions. */
+/** Same values as DHYANA_MEDIA_*; also the bits of MediaState::mActions. */
 enum class MediaAction : uint32_t {
   Play,
   Pause,
@@ -100,7 +100,7 @@ OutMessage PipClose(uint32_t aViewId, bool aPause);
 // Accessibility (CefAccessibility.h)
 OutMessage A11yEnable(uint32_t aViewId, bool aEnable);
 OutMessage CaretBrowsing(uint32_t aViewId, bool aEnable);
-/** aAction: DHANYA_A11Y_*. */
+/** aAction: DHYANA_A11Y_*. */
 OutMessage A11yAction(uint32_t aViewId, uint32_t aAction, uint32_t aTree,
                       int32_t aNode, int32_t aStart = 0, int32_t aEndNode = 0,
                       int32_t aEnd = 0, const nsAString& aText = u""_ns,
@@ -115,7 +115,7 @@ mozilla::Maybe<OutMessage> ContextMenuCommand(uint32_t aViewId,
                                               const nsACString& aCommand,
                                               const nsACString& aArg);
 
-/** An answer to a device chooser: aAction is DHANYA_DC_REPLY_*. */
+/** An answer to a device chooser: aAction is DHYANA_DC_REPLY_*. */
 OutMessage DeviceChooserReply(uint32_t aViewId, uint32_t aRequestId,
                               uint32_t aAction, uint32_t aOptionId);
 
@@ -213,7 +213,7 @@ struct InMessage {
   int32_t mHostPid = 0;
   nsCString mCefVersion;
   nsCString mChromiumVersion;
-  uint32_t mCapabilities = 0;  // DHANYA_CAP_* (see HasCapability)
+  uint32_t mCapabilities = 0;  // DHYANA_CAP_* (see HasCapability)
 
   // URLChanged, LoadError (url), NewWindowRequest (url), Cursor (keyword)
   nsCString mURL;
@@ -293,13 +293,13 @@ struct InMessage {
   nsTArray<uint8_t> mRaw;
 
   // Privacy (mRequestId, mURL: its string)
-  uint32_t mPrivacyType = 0;  // DHANYA_MSG_*
+  uint32_t mPrivacyType = 0;  // DHYANA_MSG_*
   uint32_t mPrivacyValue = 0;
 
   // UIEvent: a piece of a JSON object; mFlag: more follows.
   nsCString mUIText;
 
-  // A11yUpdate: the next piece of a stream (DhanyaHostAccessibility.h)
+  // A11yUpdate: the next piece of a stream (DhyanaHostAccessibility.h)
   bool mIsFirst = false, mIsLast = false;
   nsTArray<uint8_t> mBytes;
 
@@ -329,21 +329,21 @@ bool IsSupportedShmFormat(uint32_t aFormat);
 
 uint32_t ProtocolVersion();
 
-constexpr uint32_t kPrivacyPolicy = 0x200;  // DHANYA_MSG_PRIVACY_POLICY
+constexpr uint32_t kPrivacyPolicy = 0x200;  // DHYANA_MSG_PRIVACY_POLICY
 
 /** HELLO_REPLY capability bits Gecko checks. */
 constexpr uint32_t kCapExternalBeginFrame = 1u << 0;  // BEGIN_FRAME
 constexpr uint32_t kCapSetFrameRate = 1u << 1;        // SET_FRAME_RATE
-constexpr uint32_t kCapDevTools = 1u << 4;  // DHANYA_CAP_DEVTOOLS
-constexpr uint32_t kCapDeviceChooser = 1u << 5;  // DHANYA_CAP_DEVICE_CHOOSER
-constexpr uint32_t kCapUI = 1u << 6;        // DHANYA_CAP_UI
+constexpr uint32_t kCapDevTools = 1u << 4;  // DHYANA_CAP_DEVTOOLS
+constexpr uint32_t kCapDeviceChooser = 1u << 5;  // DHYANA_CAP_DEVICE_CHOOSER
+constexpr uint32_t kCapUI = 1u << 6;        // DHYANA_CAP_UI
 
 /** Longest browser UI object either side takes, in bytes. */
 constexpr size_t kMaxUIText = 16 * 1024 * 1024;
-constexpr uint32_t kCapMediaSession = 1u << 11;  // DHANYA_CAP_MEDIA_SESSION
-constexpr uint32_t kCapPip = 1u << 12;           // DHANYA_CAP_PIP
-constexpr uint32_t kCapAutofill = 1u << 10;  // DHANYA_CAP_AUTOFILL
-constexpr uint32_t kCapAccessibility = 1u << 13;  // DHANYA_CAP_ACCESSIBILITY
+constexpr uint32_t kCapMediaSession = 1u << 11;  // DHYANA_CAP_MEDIA_SESSION
+constexpr uint32_t kCapPip = 1u << 12;           // DHYANA_CAP_PIP
+constexpr uint32_t kCapAutofill = 1u << 10;  // DHYANA_CAP_AUTOFILL
+constexpr uint32_t kCapAccessibility = 1u << 13;  // DHYANA_CAP_ACCESSIBILITY
 
 }  // namespace zen::cefhost
 

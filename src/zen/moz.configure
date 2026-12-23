@@ -7,6 +7,6 @@ set_config("ZEN_FIREFOX_VERSION", depends_if("ZEN_FIREFOX_VERSION")(lambda v: v[
 
 simple_keyfile("Google Calendar API")
 
-# dhanya: engine tabs (Blink through CEF), see src/zen/engines/backends/cef/
+# dhyana: engine tabs (Blink through CEF), see src/zen/engines/backends/cef/
 include("engines/backends/cef/moz.configure")
-# dhanya end
+# dhyana end

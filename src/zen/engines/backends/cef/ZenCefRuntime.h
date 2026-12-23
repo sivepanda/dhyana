@@ -12,12 +12,12 @@
 namespace mozilla::zen {
 
 // Facts about the installed CEF runtime. Nothing here loads CEF: CEF's
-// browser process runs in dhanya-cef-host (see HOST_PROTOCOL.md), which
+// browser process runs in dhyana-cef-host (see HOST_PROTOCOL.md), which
 // CefBackend starts on the first Blink tab. libxul never maps libcef.so.
 class ZenCefRuntime final {
  public:
-  // True if dist/bin/engines/blink/ holds dhanya-cef-host, libcef.so and
-  // dhanya-cef-helper. Cheap: a few stat() calls.
+  // True if dist/bin/engines/blink/ holds dhyana-cef-host, libcef.so and
+  // dhyana-cef-helper. Cheap: a few stat() calls.
   static bool IsAvailable();
 
   // The CEF version this build pins (engines.json), e.g.
@@ -27,7 +27,7 @@ class ZenCefRuntime final {
   // Directory holding the host, libcef, the helper and CEF's resources.
   static nsresult GetEngineDir(nsIFile** aDir);
 
-  // Path of dhanya-cef-host. DHANYA_CEF_HOST in the environment overrides
+  // Path of dhyana-cef-host. DHYANA_CEF_HOST in the environment overrides
   // it (for running a host from another build).
   static nsresult GetHostPath(nsACString& aPath);
 
@@ -41,7 +41,7 @@ class ZenCefRuntime final {
 
   // The frame rate CEF renders a view at: aDisplayHz (the refresh rate of
   // the view's screen) if known, else the primary screen's, else 60.
-  // DHANYA_CEF_FRAME_RATE overrides it. Clamped to 30..240.
+  // DHYANA_CEF_FRAME_RATE overrides it. Clamped to 30..240.
   static uint32_t FrameRate(double aDisplayHz);
 
   // Where GPU (dmabuf) frames are known to work, for their default: Gecko on

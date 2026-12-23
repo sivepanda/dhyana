@@ -14,7 +14,7 @@ XPCOMUtils.defineLazyPreferenceGetter(
   true
 );
 
-// dhanya: tabs of other engines have no browsing context, so no browserId
+// dhyana: tabs of other engines have no browsing context, so no browserId
 // (0) and no browsingContext.mediaController.
 function isSameBrowser(a, b) {
   return a.browserId ? a.browserId === b.browserId : a === b;
@@ -313,7 +313,7 @@ class ZenMediaCard {
   }
 
   updatePipButton() {
-    // dhanya: the engine says whether its video can pop out.
+    // dhyana: the engine says whether its video can pop out.
     if (!this.isSharing && !this.browser.browsingContext) {
       this.element.toggleAttribute("can-pip", !!this.browser.zenMediaCanPip);
       return;
@@ -387,7 +387,7 @@ class ZenMediaCard {
   }
 
   onPip() {
-    // dhanya
+    // dhyana
     if (!this.browser.browsingContext) {
       this.browser.zenMediaEnterPip();
       return;

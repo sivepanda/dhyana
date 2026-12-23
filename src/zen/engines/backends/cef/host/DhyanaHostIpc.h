@@ -3,31 +3,31 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /*
- * Message framing for DhanyaHostProtocol.h: a writer and a reader over
+ * Message framing for DhyanaHostProtocol.h: a writer and a reader over
  * caller-owned buffers, and sendmsg/recvmsg with SCM_RIGHTS fds.
  *
  * Header-only, C and C++, no allocation, no Mozilla or CEF types, so
- * libxul, dhanya-cef-host and the test client all include it as is.
+ * libxul, dhyana-cef-host and the test client all include it as is.
  *
- *   uint8_t buf[DHANYA_MAX_MESSAGE];
- *   DhanyaWriter w;
- *   dhanya_writer_init(&w, buf, sizeof buf, DHANYA_MSG_LOAD_URI, viewId);
- *   dhanya_write_str(&w, url, urlLen);
- *   uint32_t len = dhanya_writer_finish(&w, seq);   // 0: did not fit
- *   dhanya_ipc_send(fd, buf, len, NULL, 0, MSG_DONTWAIT);
+ *   uint8_t buf[DHYANA_MAX_MESSAGE];
+ *   DhyanaWriter w;
+ *   dhyana_writer_init(&w, buf, sizeof buf, DHYANA_MSG_LOAD_URI, viewId);
+ *   dhyana_write_str(&w, url, urlLen);
+ *   uint32_t len = dhyana_writer_finish(&w, seq);   // 0: did not fit
+ *   dhyana_ipc_send(fd, buf, len, NULL, 0, MSG_DONTWAIT);
  *
- *   int fds[DHANYA_MAX_FDS]; unsigned nfds;
- *   ssize_t n = dhanya_ipc_recv(fd, buf, sizeof buf, fds, &nfds);
- *   DhanyaReader r; DhanyaMsgHeader h;
- *   if (n > 0 && dhanya_reader_init(&r, buf, (uint32_t)n, &h)) {
- *     DhanyaReload body;
- *     dhanya_read_struct(&r, &body, sizeof body);
+ *   int fds[DHYANA_MAX_FDS]; unsigned nfds;
+ *   ssize_t n = dhyana_ipc_recv(fd, buf, sizeof buf, fds, &nfds);
+ *   DhyanaReader r; DhyanaMsgHeader h;
+ *   if (n > 0 && dhyana_reader_init(&r, buf, (uint32_t)n, &h)) {
+ *     DhyanaReload body;
+ *     dhyana_read_struct(&r, &body, sizeof body);
  *     if (!r.error) { ... }
  *   }
  */
 
-#ifndef DhanyaHostIpc_h
-#define DhanyaHostIpc_h
+#ifndef DhyanaHostIpc_h
+#define DhyanaHostIpc_h
 
 #include <errno.h>
 #include <stddef.h>
@@ -38,27 +38,27 @@
 #include <sys/uio.h>
 #include <unistd.h>
 
-#include "DhanyaHostProtocol.h"
+#include "DhyanaHostProtocol.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-typedef struct DhanyaWriter {
+typedef struct DhyanaWriter {
   uint8_t* buf;
   uint32_t cap;
   uint32_t len;
   int overflow;
-} DhanyaWriter;
+} DhyanaWriter;
 
-static inline void dhanya_writer_init(DhanyaWriter* w, uint8_t* buf,
+static inline void dhyana_writer_init(DhyanaWriter* w, uint8_t* buf,
                                       uint32_t cap, uint32_t type,
                                       uint32_t viewId) {
-  DhanyaMsgHeader h;
+  DhyanaMsgHeader h;
   w->buf = buf;
-  w->cap = cap < DHANYA_MAX_MESSAGE ? cap : DHANYA_MAX_MESSAGE;
+  w->cap = cap < DHYANA_MAX_MESSAGE ? cap : DHYANA_MAX_MESSAGE;
   w->len = 0;
-  w->overflow = w->cap < sizeof(DhanyaMsgHeader);
+  w->overflow = w->cap < sizeof(DhyanaMsgHeader);
   if (w->overflow) return;
   h.type = type;
   h.viewId = viewId;
@@ -69,11 +69,11 @@ static inline void dhanya_writer_init(DhanyaWriter* w, uint8_t* buf,
 }
 
 /* Bytes still free in the message. */
-static inline uint32_t dhanya_writer_room(const DhanyaWriter* w) {
+static inline uint32_t dhyana_writer_room(const DhyanaWriter* w) {
   return w->overflow ? 0 : w->cap - w->len;
 }
 
-static inline void dhanya_write_bytes(DhanyaWriter* w, const void* p,
+static inline void dhyana_write_bytes(DhyanaWriter* w, const void* p,
                                       uint32_t n) {
   if (w->overflow) return;
   if (n > w->cap - w->len) {
@@ -84,31 +84,31 @@ static inline void dhanya_write_bytes(DhanyaWriter* w, const void* p,
   w->len += n;
 }
 
-#define dhanya_write_struct(w, s) dhanya_write_bytes((w), (s), sizeof(*(s)))
+#define dhyana_write_struct(w, s) dhyana_write_bytes((w), (s), sizeof(*(s)))
 
-static inline void dhanya_write_u32(DhanyaWriter* w, uint32_t v) {
-  dhanya_write_bytes(w, &v, sizeof v);
+static inline void dhyana_write_u32(DhyanaWriter* w, uint32_t v) {
+  dhyana_write_bytes(w, &v, sizeof v);
 }
 
 /* uint32 length + UTF-8 bytes. */
-static inline void dhanya_write_str(DhanyaWriter* w, const char* s,
+static inline void dhyana_write_str(DhyanaWriter* w, const char* s,
                                     uint32_t n) {
   if (w->overflow) return;
   if ((uint64_t)n + 4 > (uint64_t)(w->cap - w->len)) {
     w->overflow = 1;
     return;
   }
-  dhanya_write_u32(w, n);
-  dhanya_write_bytes(w, s, n);
+  dhyana_write_u32(w, n);
+  dhyana_write_bytes(w, s, n);
 }
 
-static inline void dhanya_write_cstr(DhanyaWriter* w, const char* s) {
-  dhanya_write_str(w, s ? s : "", s ? (uint32_t)strlen(s) : 0);
+static inline void dhyana_write_cstr(DhyanaWriter* w, const char* s) {
+  dhyana_write_str(w, s ? s : "", s ? (uint32_t)strlen(s) : 0);
 }
 
 /* Fills in bodyLen and seq. Returns the datagram length, 0 on overflow. */
-static inline uint32_t dhanya_writer_finish(DhanyaWriter* w, uint32_t seq) {
-  DhanyaMsgHeader h;
+static inline uint32_t dhyana_writer_finish(DhyanaWriter* w, uint32_t seq) {
+  DhyanaMsgHeader h;
   if (w->overflow) return 0;
   memcpy(&h, w->buf, sizeof h);
   h.bodyLen = w->len - (uint32_t)sizeof h;
@@ -117,30 +117,30 @@ static inline uint32_t dhanya_writer_finish(DhanyaWriter* w, uint32_t seq) {
   return w->len;
 }
 
-typedef struct DhanyaReader {
+typedef struct DhyanaReader {
   const uint8_t* p;
   uint32_t len;
   uint32_t pos;
   int error;
-} DhanyaReader;
+} DhyanaReader;
 
 /* Checks the header and points the reader at the body. */
-static inline int dhanya_reader_init(DhanyaReader* r, const uint8_t* buf,
-                                     uint32_t len, DhanyaMsgHeader* h) {
+static inline int dhyana_reader_init(DhyanaReader* r, const uint8_t* buf,
+                                     uint32_t len, DhyanaMsgHeader* h) {
   r->p = buf;
   r->len = 0;
   r->pos = 0;
   r->error = 1;
-  if (len < sizeof(DhanyaMsgHeader)) return 0;
+  if (len < sizeof(DhyanaMsgHeader)) return 0;
   memcpy(h, buf, sizeof *h);
-  if (h->bodyLen != len - sizeof(DhanyaMsgHeader)) return 0;
-  r->p = buf + sizeof(DhanyaMsgHeader);
+  if (h->bodyLen != len - sizeof(DhyanaMsgHeader)) return 0;
+  r->p = buf + sizeof(DhyanaMsgHeader);
   r->len = h->bodyLen;
   r->error = 0;
   return 1;
 }
 
-static inline void dhanya_read_bytes(DhanyaReader* r, void* out, uint32_t n) {
+static inline void dhyana_read_bytes(DhyanaReader* r, void* out, uint32_t n) {
   if (r->error || n > r->len - r->pos) {
     r->error = 1;
     memset(out, 0, n);
@@ -150,18 +150,18 @@ static inline void dhanya_read_bytes(DhanyaReader* r, void* out, uint32_t n) {
   r->pos += n;
 }
 
-#define dhanya_read_struct(r, s, n) dhanya_read_bytes((r), (s), (n))
+#define dhyana_read_struct(r, s, n) dhyana_read_bytes((r), (s), (n))
 
-static inline uint32_t dhanya_read_u32(DhanyaReader* r) {
+static inline uint32_t dhyana_read_u32(DhyanaReader* r) {
   uint32_t v;
-  dhanya_read_bytes(r, &v, sizeof v);
+  dhyana_read_bytes(r, &v, sizeof v);
   return v;
 }
 
 /* Points *s into the message (not NUL-terminated). Empty on error. */
-static inline void dhanya_read_str(DhanyaReader* r, const char** s,
+static inline void dhyana_read_str(DhyanaReader* r, const char** s,
                                    uint32_t* n) {
-  uint32_t len = dhanya_read_u32(r);
+  uint32_t len = dhyana_read_u32(r);
   if (r->error || len > r->len - r->pos) {
     r->error = 1;
     *s = "";
@@ -174,20 +174,20 @@ static inline void dhanya_read_str(DhanyaReader* r, const char** s,
 }
 
 /*
- * One datagram, with up to DHANYA_MAX_FDS fds. flags: MSG_DONTWAIT for a
+ * One datagram, with up to DHYANA_MAX_FDS fds. flags: MSG_DONTWAIT for a
  * non-blocking send; MSG_NOSIGNAL is always added. Returns 0 on success,
  * else -1 with errno (EAGAIN when the socket is full).
  */
-static inline int dhanya_ipc_send(int sock, const void* buf, uint32_t len,
+static inline int dhyana_ipc_send(int sock, const void* buf, uint32_t len,
                                   const int* fds, unsigned nfds, int flags) {
   struct msghdr msg;
   struct iovec iov;
   union {
-    char buf[CMSG_SPACE(sizeof(int) * DHANYA_MAX_FDS)];
+    char buf[CMSG_SPACE(sizeof(int) * DHYANA_MAX_FDS)];
     struct cmsghdr align;
   } ctl;
   ssize_t n;
-  if (nfds > DHANYA_MAX_FDS || len > DHANYA_MAX_MESSAGE) {
+  if (nfds > DHYANA_MAX_FDS || len > DHYANA_MAX_MESSAGE) {
     errno = EINVAL;
     return -1;
   }
@@ -219,17 +219,17 @@ static inline int dhanya_ipc_send(int sock, const void* buf, uint32_t len,
 }
 
 /*
- * Receives one datagram into buf (cap >= DHANYA_MAX_MESSAGE) and its fds
- * (close-on-exec) into fds[DHANYA_MAX_FDS]. Returns its length, 0 on EOF,
+ * Receives one datagram into buf (cap >= DHYANA_MAX_MESSAGE) and its fds
+ * (close-on-exec) into fds[DHYANA_MAX_FDS]. Returns its length, 0 on EOF,
  * or -1 with errno; a truncated message is an error (EMSGSIZE) and any fds
  * that came with it are closed.
  */
-static inline ssize_t dhanya_ipc_recv(int sock, void* buf, uint32_t cap,
+static inline ssize_t dhyana_ipc_recv(int sock, void* buf, uint32_t cap,
                                       int* fds, unsigned* nfds) {
   struct msghdr msg;
   struct iovec iov;
   union {
-    char buf[CMSG_SPACE(sizeof(int) * DHANYA_MAX_FDS)];
+    char buf[CMSG_SPACE(sizeof(int) * DHYANA_MAX_FDS)];
     struct cmsghdr align;
   } ctl;
   struct cmsghdr* c;
@@ -253,7 +253,7 @@ static inline ssize_t dhanya_ipc_recv(int sock, void* buf, uint32_t cap,
       for (i = 0; i < k; ++i) {
         int fd;
         memcpy(&fd, CMSG_DATA(c) + i * sizeof(int), sizeof fd);
-        if (*nfds < DHANYA_MAX_FDS) {
+        if (*nfds < DHYANA_MAX_FDS) {
           fds[(*nfds)++] = fd;
         } else {
           close(fd);
@@ -275,4 +275,4 @@ static inline ssize_t dhanya_ipc_recv(int sock, void* buf, uint32_t cap,
 }
 #endif
 
-#endif /* DhanyaHostIpc_h */
+#endif /* DhyanaHostIpc_h */

@@ -2,10 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Shared bits of dhanya-cef-host: logging and the outgoing message queue.
+// Shared bits of dhyana-cef-host: logging and the outgoing message queue.
 
-#ifndef DhanyaHostCommon_h
-#define DhanyaHostCommon_h
+#ifndef DhyanaHostCommon_h
+#define DhyanaHostCommon_h
 
 #include <stdint.h>
 
@@ -13,11 +13,11 @@
 #include <string>
 #include <vector>
 
-#include "DhanyaHostIpc.h"
+#include "DhyanaHostIpc.h"
 
-namespace dhanya {
+namespace dhyana {
 
-// stderr, prefixed. Level 0 always, 1 with DHANYA_CEF_HOST_LOG=1.
+// stderr, prefixed. Level 0 always, 1 with DHYANA_CEF_HOST_LOG=1.
 void Log(int aLevel, const char* aFmt, ...) __attribute__((format(printf, 2, 3)));
 
 // Builds one message. Strings are UTF-8.
@@ -26,18 +26,18 @@ class Msg {
   Msg(uint32_t aType, uint32_t aViewId);
   template <typename T>
   Msg& Struct(const T& aValue) {
-    dhanya_write_bytes(&mW, &aValue, sizeof aValue);
+    dhyana_write_bytes(&mW, &aValue, sizeof aValue);
     return *this;
   }
   Msg& Str(const std::string& aStr) {
-    dhanya_write_str(&mW, aStr.data(), uint32_t(aStr.size()));
+    dhyana_write_str(&mW, aStr.data(), uint32_t(aStr.size()));
     return *this;
   }
   Msg& Bytes(const void* aData, uint32_t aLen) {
-    dhanya_write_bytes(&mW, aData, aLen);
+    dhyana_write_bytes(&mW, aData, aLen);
     return *this;
   }
-  uint32_t Room() const { return dhanya_writer_room(&mW); }
+  uint32_t Room() const { return dhyana_writer_room(&mW); }
   bool Overflowed() const { return mW.overflow != 0; }
 
   // Queues the message for the writer thread. Takes ownership of aFds
@@ -46,7 +46,7 @@ class Msg {
 
  private:
   std::unique_ptr<uint8_t[]> mBuf;  // not zero-filled: Send copies mW.len
-  DhanyaWriter mW;
+  DhyanaWriter mW;
 };
 
 // Set by main(). Only meaningful after the HELLO from Gecko.
@@ -56,13 +56,13 @@ struct HostConfig {
   std::string locale;
   std::string exeDir;
   bool sharedTextureSupported = false;
-  uint32_t geckoFlags = 0;  // DHANYA_GECKO_*, from HELLO
+  uint32_t geckoFlags = 0;  // DHYANA_GECKO_*, from HELLO
 };
 extern HostConfig gConfig;
 
 // Starts an orderly shutdown (Shutdown message or EOF). UI thread.
 void BeginShutdown(const char* aWhy);
 
-}  // namespace dhanya
+}  // namespace dhyana
 
 #endif

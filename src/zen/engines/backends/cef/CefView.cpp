@@ -1024,8 +1024,8 @@ void CefView::PresentFrame(uint32_t aLayer, CefFrame&& aFrame) {
     // CPU frames of the page go through the video's async ImageContainer
     // too: a canvas update repaints the whole browser window on the main
     // thread each frame (about 2x the main-thread CPU on a laptop, and fewer
-    // frames at 144 Hz). DHANYA_CEF_SHM_IN_CANVAS=1 goes back to the canvas.
-    static const bool sShmInCanvas = !!getenv("DHANYA_CEF_SHM_IN_CANVAS");
+    // frames at 144 Hz). DHYANA_CEF_SHM_IN_CANVAS=1 goes back to the canvas.
+    static const bool sShmInCanvas = !!getenv("DHYANA_CEF_SHM_IN_CANVAS");
     if (!sShmInCanvas && aLayer == cefhost::kLayerMain && mVideo) {
       RefPtr<mozilla::gfx::SourceSurface> surface = aFrame.mSurface;
       mLastImage[aLayer] =

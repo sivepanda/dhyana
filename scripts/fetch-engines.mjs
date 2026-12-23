@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-// Dhanya: fetches the prebuilt engine distributions pinned in engines.json
+// Dhyana: fetches the prebuilt engine distributions pinned in engines.json
 // into engine-deps/ (gitignored). Runs after `npm run download` (postdownload
 // script). Safe to rerun: a platform whose stamp matches the pin is skipped,
 // and an archive is only unpacked after its size and SHA-256 match.
@@ -12,11 +12,11 @@
 //   node scripts/fetch-engines.mjs --check      # fail unless the pinned CEF is unpacked
 //
 // Environment:
-//   DHANYA_SKIP_ENGINES=1   do nothing (for builds without --enable-zen-engine-blink)
-//   DHANYA_ENGINE_ARCHIVES  directory with Dhanya's own CEF builds (engines.json
+//   DHYANA_SKIP_ENGINES=1   do nothing (for builds without --enable-zen-engine-blink)
+//   DHYANA_ENGINE_ARCHIVES  directory with Dhyana's own CEF builds (engines.json
 //                           "patched", from `npm run engines:build-patched`);
-//                           default ~/.local/share/dhanya/engine-archives
-//   DHANYA_STOCK_CEF=1      use CEF's own build even if a patched one is pinned
+//                           default ~/.local/share/dhyana/engine-archives
+//   DHYANA_STOCK_CEF=1      use CEF's own build even if a patched one is pinned
 //   SURFER_COMPAT           x86_64 / aarch64, picks the target platform like surfer does
 
 import { existsSync } from 'node:fs';
@@ -49,7 +49,7 @@ function parseArgs(argv) {
   return args;
 }
 
-// CEF platform names. Returns null where Dhanya ships no Blink engine, so
+// CEF platform names. Returns null where Dhyana ships no Blink engine, so
 // `npm run download` keeps working on macOS and Windows.
 function hostCefPlatform() {
   if (process.platform !== 'linux') return null;
@@ -102,7 +102,7 @@ async function invalidateConfigure() {
 async function findPatched(pins, platform) {
   const patched = pins.cef.patched;
   const pin = patched?.platforms[platform];
-  if (!pin || process.env.DHANYA_STOCK_CEF) return null;
+  if (!pin || process.env.DHYANA_STOCK_CEF) return null;
   if (patched.version !== pins.cef.version) {
     log(`warning: the patched CEF is for ${patched.version}; using stock CEF (see UPDATING.md)`);
     return null;
@@ -149,8 +149,8 @@ async function fetchCef(pins, platform, checkOnly) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  if (process.env.DHANYA_SKIP_ENGINES) {
-    log('DHANYA_SKIP_ENGINES is set, skipping');
+  if (process.env.DHYANA_SKIP_ENGINES) {
+    log('DHYANA_SKIP_ENGINES is set, skipping');
     return;
   }
   const pins = await readPins();

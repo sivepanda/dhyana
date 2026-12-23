@@ -10,11 +10,11 @@
 #include <algorithm>
 #include <unordered_map>
 
-#include "DhanyaHostAccessibility.h"
+#include "DhyanaHostAccessibility.h"
 #include "HostCommon.h"
 #include "include/cef_parser.h"
 
-namespace dhanya {
+namespace dhyana {
 
 namespace {
 
@@ -23,32 +23,32 @@ constexpr int kFirstMessage = 0x41000000;
 
 using NameMap = std::unordered_map<std::string, int>;
 
-#define DHANYA_AX_PAIR(name, str) {str, DHANYA_AX_ROLE_##name},
+#define DHYANA_AX_PAIR(name, str) {str, DHYANA_AX_ROLE_##name},
 const NameMap& Roles() {
-  static const NameMap* map = new NameMap{DHANYA_AX_ROLES(DHANYA_AX_PAIR)};
+  static const NameMap* map = new NameMap{DHYANA_AX_ROLES(DHYANA_AX_PAIR)};
   return *map;
 }
-#undef DHANYA_AX_PAIR
-#define DHANYA_AX_PAIR(name, str) {str, DHANYA_AX_STATE_##name},
+#undef DHYANA_AX_PAIR
+#define DHYANA_AX_PAIR(name, str) {str, DHYANA_AX_STATE_##name},
 const NameMap& States() {
-  static const NameMap* map = new NameMap{DHANYA_AX_STATES(DHANYA_AX_PAIR)};
+  static const NameMap* map = new NameMap{DHYANA_AX_STATES(DHYANA_AX_PAIR)};
   return *map;
 }
-#undef DHANYA_AX_PAIR
-#define DHANYA_AX_PAIR(name, str) {str, DHANYA_AX_EVENT_##name},
+#undef DHYANA_AX_PAIR
+#define DHYANA_AX_PAIR(name, str) {str, DHYANA_AX_EVENT_##name},
 const NameMap& Events() {
-  static const NameMap* map = new NameMap{DHANYA_AX_EVENTS(DHANYA_AX_PAIR)};
+  static const NameMap* map = new NameMap{DHYANA_AX_EVENTS(DHYANA_AX_PAIR)};
   return *map;
 }
-#undef DHANYA_AX_PAIR
-#define DHANYA_AX_PAIR(name, str) {str, DHANYA_AX_##name},
+#undef DHYANA_AX_PAIR
+#define DHYANA_AX_PAIR(name, str) {str, DHYANA_AX_##name},
 const NameMap& Attributes() {
   static const NameMap* map = new NameMap{
-      DHANYA_AX_INTS(DHANYA_AX_PAIR) DHANYA_AX_STRINGS(DHANYA_AX_PAIR)
-          DHANYA_AX_FLOATS(DHANYA_AX_PAIR) DHANYA_AX_LISTS(DHANYA_AX_PAIR)};
+      DHYANA_AX_INTS(DHYANA_AX_PAIR) DHYANA_AX_STRINGS(DHYANA_AX_PAIR)
+          DHYANA_AX_FLOATS(DHYANA_AX_PAIR) DHYANA_AX_LISTS(DHYANA_AX_PAIR)};
   return *map;
 }
-#undef DHANYA_AX_PAIR
+#undef DHYANA_AX_PAIR
 
 int Find(const NameMap& aMap, const std::string& aName) {
   auto it = aMap.find(aName);
@@ -70,13 +70,13 @@ int PlaceIn(const char* aList, const std::string& aWord) {
 
 const char* ValuesOf(int aKey) {
   switch (aKey) {
-    case DHANYA_AX_CHECKED_STATE: return DHANYA_AX_VALUES_CHECKED;
-    case DHANYA_AX_RESTRICTION: return DHANYA_AX_VALUES_RESTRICTION;
-    case DHANYA_AX_INVALID_STATE: return DHANYA_AX_VALUES_INVALID;
-    case DHANYA_AX_ARIA_CURRENT_STATE: return DHANYA_AX_VALUES_CURRENT;
-    case DHANYA_AX_DEFAULT_ACTION_VERB: return DHANYA_AX_VALUES_ACTION;
-    case DHANYA_AX_TEXT_DIRECTION: return DHANYA_AX_VALUES_DIRECTION;
-    case DHANYA_AX_NAME_FROM: return DHANYA_AX_VALUES_NAME_FROM;
+    case DHYANA_AX_CHECKED_STATE: return DHYANA_AX_VALUES_CHECKED;
+    case DHYANA_AX_RESTRICTION: return DHYANA_AX_VALUES_RESTRICTION;
+    case DHYANA_AX_INVALID_STATE: return DHYANA_AX_VALUES_INVALID;
+    case DHYANA_AX_ARIA_CURRENT_STATE: return DHYANA_AX_VALUES_CURRENT;
+    case DHYANA_AX_DEFAULT_ACTION_VERB: return DHYANA_AX_VALUES_ACTION;
+    case DHYANA_AX_TEXT_DIRECTION: return DHYANA_AX_VALUES_DIRECTION;
+    case DHYANA_AX_NAME_FROM: return DHYANA_AX_VALUES_NAME_FROM;
     default: return nullptr;
   }
 }
@@ -87,7 +87,7 @@ void Put(std::string& aOut, T aValue) {
 }
 
 void PutStr(std::string& aOut, const std::string& aStr) {
-  size_t n = std::min<size_t>(aStr.size(), DHANYA_AX_MAX_STRING);
+  size_t n = std::min<size_t>(aStr.size(), DHYANA_AX_MAX_STRING);
   // Don't cut a character in half.
   while (n < aStr.size() && n > 0 && (uint8_t(aStr[n]) & 0xC0) == 0x80) --n;
   Put(aOut, uint32_t(n));
@@ -236,13 +236,13 @@ uint32_t HostAccessibility::TreeNumber(const std::string& aId) {
   if (it != mTrees.end()) return it->second.number;
   // Frames come and go; a tree dropped here that is still alive gets a new
   // number and is missing from Gecko's copy until the page changes it.
-  if (mTrees.size() >= 4 * DHANYA_AX_MAX_TREES) mTrees.clear();
+  if (mTrees.size() >= 4 * DHYANA_AX_MAX_TREES) mTrees.clear();
   mTrees[aId] = Tree{mNextTree, {}};
   return mNextTree++;
 }
 
 void HostAccessibility::WriteTreeData(uint32_t aTree, Dict aData) {
-  mOut.push_back(char(DHANYA_AX_TREE));
+  mOut.push_back(char(DHYANA_AX_TREE));
   Put(mOut, aTree);
   Put(mOut, TreeNumber(StrOf(aData, "parent_tree_id")));
   Put(mOut, TreeNumber(StrOf(aData, "focused_tree_id")));
@@ -289,10 +289,10 @@ void HostAccessibility::WriteAttributes(Dict aAttributes) {
     int childTree = 0;
     if (!id && name == "childTreeId") {
       childTree = int(TreeNumber(aAttributes->GetString(key).ToString()));
-      id = DHANYA_AX_CHILD_TREE;
+      id = DHYANA_AX_CHILD_TREE;
     }
     if (!id || count == 255) continue;
-    if (id < DHANYA_AX_FIRST_STRING) {
+    if (id < DHYANA_AX_FIRST_STRING) {
       int32_t value = childTree;
       if (!childTree) {
         switch (aAttributes->GetType(key)) {
@@ -309,10 +309,10 @@ void HostAccessibility::WriteAttributes(Dict aAttributes) {
       if (!value) continue;  // absent reads as 0
       mOut.push_back(char(id));
       Put(mOut, value);
-    } else if (id < DHANYA_AX_FIRST_FLOAT) {
+    } else if (id < DHYANA_AX_FIRST_FLOAT) {
       mOut.push_back(char(id));
       PutStr(mOut, aAttributes->GetString(key).ToString());
-    } else if (id < DHANYA_AX_FIRST_LIST) {
+    } else if (id < DHYANA_AX_FIRST_LIST) {
       mOut.push_back(char(id));
       Put(mOut, float(aAttributes->GetDouble(key)));
     } else {
@@ -357,7 +357,7 @@ void HostAccessibility::OnAccessibilityTreeChange(CefRefPtr<CefValue> aValue) {
         mTrees[treeId] = Tree{tree, StrOf(data, "url")};
       }
       CefRefPtr<CefListValue> nodes = update->GetList("nodes");
-      mOut.push_back(char(DHANYA_AX_NODES));
+      mOut.push_back(char(DHYANA_AX_NODES));
       Put(mOut, tree);
       Put(mOut, IntOr(update, "node_id_to_clear", 0));
       Put(mOut, IntOr(update, "root_id", 0));
@@ -378,7 +378,7 @@ void HostAccessibility::OnAccessibilityTreeChange(CefRefPtr<CefValue> aValue) {
       Dict event = events->GetDictionary(i);
       int type = event ? Find(Events(), StrOf(event, "event_type")) : 0;
       if (!type) continue;
-      mOut.push_back(char(DHANYA_AX_EVENT));
+      mOut.push_back(char(DHYANA_AX_EVENT));
       Put(mOut, tree);
       mOut.push_back(char(type));
       Put(mOut, IntOr(event, "id", 0));
@@ -397,7 +397,7 @@ void HostAccessibility::OnAccessibilityLocationChange(
     uint32_t tree = TreeNumber(StrOf(change, "ax_tree_id"));
     if (!tree) continue;
     if (change->HasKey("scroll_x")) {  // patches/cef-accessibility.diff
-      mOut.push_back(char(DHANYA_AX_SCROLL_OFFSET));
+      mOut.push_back(char(DHYANA_AX_SCROLL_OFFSET));
       Put(mOut, tree);
       Put(mOut, int32_t(change->GetInt("id")));
       Put(mOut, int32_t(change->GetInt("scroll_x")));
@@ -406,7 +406,7 @@ void HostAccessibility::OnAccessibilityLocationChange(
     }
     Dict location = change->GetDictionary("new_location");
     if (!location) continue;
-    mOut.push_back(char(DHANYA_AX_LOCATION));
+    mOut.push_back(char(DHYANA_AX_LOCATION));
     Put(mOut, tree);
     Put(mOut, int32_t(change->GetInt("id")));
     WriteBounds(IntOr(location, "offset_container_id", 0),
@@ -417,7 +417,7 @@ void HostAccessibility::OnAccessibilityLocationChange(
 
 void HostAccessibility::OnScroll(double aX, double aY) {
   if (!mBrowser) return;
-  mOut.push_back(char(DHANYA_AX_SCROLL));
+  mOut.push_back(char(DHYANA_AX_SCROLL));
   Put(mOut, float(aX));
   Put(mOut, float(aY));
   Flush();
@@ -425,7 +425,7 @@ void HostAccessibility::OnScroll(double aX, double aY) {
 
 void HostAccessibility::Flush() {
   if (mOut.empty()) return;
-  if (mOut.size() > DHANYA_AX_MAX_STREAM) {
+  if (mOut.size() > DHYANA_AX_MAX_STREAM) {
     // Better no accessibility on this page than a wrong or endless one.
     Log(0, "view %u: accessibility update of %zu bytes dropped", mViewId,
         mOut.size());
@@ -434,12 +434,12 @@ void HostAccessibility::Flush() {
   }
   Log(1, "view %u: accessibility update, %zu bytes", mViewId, mOut.size());
   for (size_t at = 0; at < mOut.size();) {
-    Msg msg(DHANYA_MSG_A11Y_UPDATE, mViewId);
+    Msg msg(DHYANA_MSG_A11Y_UPDATE, mViewId);
     size_t n = std::min<size_t>(
-        mOut.size() - at, msg.Room() - uint32_t(sizeof(DhanyaA11yUpdate)));
-    msg.Struct(DhanyaA11yUpdate{
-        (at ? 0 : DHANYA_A11Y_FIRST) |
-        (at + n == mOut.size() ? DHANYA_A11Y_LAST : 0)});
+        mOut.size() - at, msg.Room() - uint32_t(sizeof(DhyanaA11yUpdate)));
+    msg.Struct(DhyanaA11yUpdate{
+        (at ? 0 : DHYANA_A11Y_FIRST) |
+        (at + n == mOut.size() ? DHYANA_A11Y_LAST : 0)});
     msg.Bytes(mOut.data() + at, uint32_t(n));
     msg.Send();
     at += n;
@@ -480,11 +480,11 @@ int HostAccessibility::Call(const char* aMethod, const std::string& aSession,
   return id;
 }
 
-void HostAccessibility::Action(const DhanyaA11yAction& aAction,
+void HostAccessibility::Action(const DhyanaA11yAction& aAction,
                                const std::string& aText,
                                const std::string& aEndText) {
   if (!mBrowser || aAction.node <= 0 || mJobs.size() > 64) return;
-  if (aAction.action == DHANYA_A11Y_SET_SELECTION && aAction.endNode <= 0) return;
+  if (aAction.action == DHYANA_A11Y_SET_SELECTION && aAction.endNode <= 0) return;
   auto tree = std::find_if(mTrees.begin(), mTrees.end(), [&](const auto& t) {
     return t.second.number == aAction.tree;
   });
@@ -515,17 +515,17 @@ void HostAccessibility::StartJob(Job& aJob) {
   params->SetInt("backendNodeId", aJob.action.node);
   const std::string& session = aJob.sessions[aJob.session];
   switch (aJob.action.action) {
-    case DHANYA_A11Y_FOCUS:
+    case DHYANA_A11Y_FOCUS:
       aJob.messageId = Call("DOM.focus", session, params);
       break;
-    case DHANYA_A11Y_SCROLL_INTO_VIEW:
+    case DHYANA_A11Y_SCROLL_INTO_VIEW:
       if (aJob.action.start == 0) {
         aJob.messageId = Call("DOM.scrollIntoViewIfNeeded", session, params);
         break;
       }
       [[fallthrough]];
     default:
-      params->SetString("objectGroup", "dhanya-a11y");
+      params->SetString("objectGroup", "dhyana-a11y");
       aJob.messageId = Call("DOM.resolveNode", session, params);
       break;
   }
@@ -543,18 +543,18 @@ void HostAccessibility::JobAnswer(Job& aJob, bool aOk, Dict aResult) {
     NextJob();
     return;
   }
-  bool resolves = aJob.action.action == DHANYA_A11Y_DEFAULT_ACTION ||
-                  aJob.action.action == DHANYA_A11Y_SET_VALUE ||
-                  aJob.action.action == DHANYA_A11Y_SET_SELECTION ||
-                  (aJob.action.action == DHANYA_A11Y_SCROLL_INTO_VIEW &&
+  bool resolves = aJob.action.action == DHYANA_A11Y_DEFAULT_ACTION ||
+                  aJob.action.action == DHYANA_A11Y_SET_VALUE ||
+                  aJob.action.action == DHYANA_A11Y_SET_SELECTION ||
+                  (aJob.action.action == DHYANA_A11Y_SCROLL_INTO_VIEW &&
                    aJob.action.start != 0);
   int lastStep = !resolves ? 0
-                 : aJob.action.action == DHANYA_A11Y_SET_SELECTION ? 2
+                 : aJob.action.action == DHYANA_A11Y_SET_SELECTION ? 2
                                                                    : 1;
   if (aJob.step >= lastStep) {
     if (resolves) {
       Dict params = NewDict();
-      params->SetString("objectGroup", "dhanya-a11y");
+      params->SetString("objectGroup", "dhyana-a11y");
       Call("Runtime.releaseObjectGroup", session, params);
     }
     NextJob();
@@ -572,7 +572,7 @@ void HostAccessibility::JobAnswer(Job& aJob, bool aOk, Dict aResult) {
   Dict params = NewDict();
   if (aJob.step < lastStep) {  // the selection's other end
     params->SetInt("backendNodeId", aJob.action.endNode);
-    params->SetString("objectGroup", "dhanya-a11y");
+    params->SetString("objectGroup", "dhyana-a11y");
     aJob.messageId = Call("DOM.resolveNode", session, params);
     return;
   }
@@ -587,15 +587,15 @@ void HostAccessibility::JobAnswer(Job& aJob, bool aOk, Dict aResult) {
   };
   const char* script = kClickScript;
   switch (aJob.action.action) {
-    case DHANYA_A11Y_SCROLL_INTO_VIEW:
+    case DHYANA_A11Y_SCROLL_INTO_VIEW:
       script = kScrollScript;
       addStr(aJob.action.start == 1 ? "start" : "end");
       break;
-    case DHANYA_A11Y_SET_VALUE:
+    case DHYANA_A11Y_SET_VALUE:
       script = kValueScript;
       addStr(aJob.text);
       break;
-    case DHANYA_A11Y_SET_SELECTION:
+    case DHYANA_A11Y_SET_SELECTION:
       script = kSelectionScript;
       add([&](Dict d) { d->SetString("objectId", objectId); });
       add([&](Dict d) { d->SetInt("value", aJob.action.start); });
@@ -658,4 +658,4 @@ void HostAccessibility::OnDevToolsAgentDetached(CefRefPtr<CefBrowser>) {
   mDevTools = nullptr;
 }
 
-}  // namespace dhanya
+}  // namespace dhyana

@@ -39,7 +39,7 @@
 #  endif
 #endif
 
-namespace dhanya {
+namespace dhyana {
 
 namespace {
 int MemfdCreate(const char* aName, unsigned aFlags) {
@@ -80,14 +80,14 @@ IRect ClippedBounds(const std::vector<IRect>& aRects, int w, int h) {
 template <typename F>
 void AppendDamage(Msg& aMsg, F& aFrame, const Damage& aDamage) {
   const auto& list = aDamage.Rects();
-  bool bounds = list.size() > DHANYA_MAX_DIRTY_RECTS;
+  bool bounds = list.size() > DHYANA_MAX_DIRTY_RECTS;
   aFrame.rectCount = bounds ? 1 : uint32_t(list.size());
   aMsg.Struct(aFrame);
   if (bounds) {
     IRect b = aDamage.Bounds();
-    aMsg.Struct(DhanyaRect{b.x, b.y, b.w, b.h});
+    aMsg.Struct(DhyanaRect{b.x, b.y, b.w, b.h});
   } else {
-    for (const IRect& r : list) aMsg.Struct(DhanyaRect{r.x, r.y, r.w, r.h});
+    for (const IRect& r : list) aMsg.Struct(DhyanaRect{r.x, r.y, r.w, r.h});
   }
 }
 
@@ -102,7 +102,7 @@ void Damage::Add(const IRect& aRect) {
                               [&](const IRect& r) { return Contains(aRect, r); }),
                mRects.end());
   mRects.push_back(aRect);
-  if (mRects.size() > DHANYA_MAX_DIRTY_RECTS) {
+  if (mRects.size() > DHYANA_MAX_DIRTY_RECTS) {
     IRect b = Bounds();
     mRects.clear();
     mRects.push_back(b);
@@ -123,7 +123,7 @@ bool ShmLayer::Setup(int aW, int aH) {
   uint32_t stride = uint32_t(aW) * 4;
   size_t frame = size_t(stride) * size_t(aH);
   size_t half = (frame + 4095) & ~size_t(4095);
-  int fd = MemfdCreate("dhanya-frame", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+  int fd = MemfdCreate("dhyana-frame", MFD_CLOEXEC | MFD_ALLOW_SEALING);
   if (fd < 0) {
     Log(0, "memfd_create failed: %s", strerror(errno));
     return false;
@@ -154,15 +154,15 @@ bool ShmLayer::Setup(int aW, int aH) {
   mPending.AddAll(aW, aH);
   mShadowValid = false;
 
-  DhanyaFrameShmSetup s{};
+  DhyanaFrameShmSetup s{};
   s.layer = mLayer;
   s.generation = mGeneration;
   s.width = uint32_t(aW);
   s.height = uint32_t(aH);
   s.stride = stride;
-  s.format = DHANYA_FORMAT_BGRA8;
+  s.format = DHYANA_FORMAT_BGRA8;
   s.halfSize = half;
-  Msg(DHANYA_MSG_FRAME_SHM_SETUP, mViewId).Struct(s).Send({fd});
+  Msg(DHYANA_MSG_FRAME_SHM_SETUP, mViewId).Struct(s).Send({fd});
   Log(1, "view %u layer %u: shm generation %u, %dx%d", mViewId, mLayer,
       mGeneration, aW, aH);
   return true;
@@ -241,8 +241,8 @@ void ShmLayer::Send(int aHalf) {
   mBusy[aHalf] = true;
   mLastSent = aHalf;
   mShadowValid = false;
-  Msg msg(DHANYA_MSG_FRAME_SHM, mViewId);
-  DhanyaFrameShm f{};
+  Msg msg(DHYANA_MSG_FRAME_SHM, mViewId);
+  DhyanaFrameShm f{};
   f.layer = mLayer;
   f.generation = mGeneration;
   f.half = uint32_t(aHalf);
@@ -502,8 +502,8 @@ GLuint SourceTexture(const DmabufSource& aSrc) {
 }
 
 bool GpuInitImpl() {
-  if (getenv("DHANYA_CEF_DISABLE_SHARED")) {
-    Log(0, "shared textures disabled by DHANYA_CEF_DISABLE_SHARED");
+  if (getenv("DHYANA_CEF_DISABLE_SHARED")) {
+    Log(0, "shared textures disabled by DHYANA_CEF_DISABLE_SHARED");
     return false;
   }
   Gpu& g = gGpu;
@@ -551,7 +551,7 @@ bool GpuInitImpl() {
     return false;
   }
 
-  const char* node = getenv("DHANYA_CEF_RENDER_NODE");
+  const char* node = getenv("DHYANA_CEF_RENDER_NODE");
   char path[64];
   for (int i = 128; i < 136 && !g.gbm; ++i) {
     if (node) {
@@ -628,7 +628,7 @@ bool GpuInitImpl() {
   if (HasExt(exts, "EGL_KHR_fence_sync") &&
       HasExt(exts, "EGL_ANDROID_native_fence_sync") &&
       GlSym(g.glFlush, "glFlush") &&
-      !getenv("DHANYA_CEF_NO_FENCES")) {
+      !getenv("DHYANA_CEF_NO_FENCES")) {
     g.eglCreateSyncKHR = reinterpret_cast<decltype(g.eglCreateSyncKHR)>(
         g.eglGetProcAddress("eglCreateSyncKHR"));
     g.eglDestroySyncKHR = reinterpret_cast<decltype(g.eglDestroySyncKHR)>(
@@ -652,7 +652,7 @@ bool GpuInitImpl() {
 // write after our read.
 int BlitFence() {
   Gpu& g = gGpu;
-  if (!g.fences || !(gConfig.geckoFlags & DHANYA_GECKO_FRAME_FENCES)) return -1;
+  if (!g.fences || !(gConfig.geckoFlags & DHYANA_GECKO_FRAME_FENCES)) return -1;
   EGLint attrs[] = {kEglSyncNativeFenceFd, kEglNoNativeFenceFd, kEglNone};
   EGLSync sync = g.eglCreateSyncKHR(g.dpy, kEglSyncNativeFence, attrs);
   if (!sync) return -1;
@@ -703,12 +703,12 @@ void DmabufLayer::Release() {
 bool DmabufLayer::Setup(const DmabufSource& aSrc) {
   Release();
   ++mGeneration;
-  for (uint32_t i = 0; i < DHANYA_DMABUF_RING; ++i) {
+  for (uint32_t i = 0; i < DHYANA_DMABUF_RING; ++i) {
     Slot* s = new Slot();
     mSlots.push_back(s);
-    // DHANYA_CEF_DMABUF_LINEAR=1: a linear ring (CPU-readable, for tests and
+    // DHYANA_CEF_DMABUF_LINEAR=1: a linear ring (CPU-readable, for tests and
     // for consumers that can't import CEF's tiling).
-    static const bool sLinear = getenv("DHANYA_CEF_DMABUF_LINEAR") != nullptr;
+    static const bool sLinear = getenv("DHYANA_CEF_DMABUF_LINEAR") != nullptr;
     if (!sLinear && gGpu.gbm_bo_create_with_modifiers &&
         aSrc.modifier != kModInvalid) {
       s->bo = gGpu.gbm_bo_create_with_modifiers(gGpu.gbm, aSrc.width,
@@ -749,7 +749,7 @@ bool DmabufLayer::Setup(const DmabufSource& aSrc) {
   mPending.AddAll(mW, mH);
   for (uint32_t i = 0; i < mSlots.size(); ++i) {
     Slot* s = mSlots[i];
-    DhanyaFrameDmabufSetup d{};
+    DhyanaFrameDmabufSetup d{};
     d.layer = mLayer;
     d.generation = mGeneration;
     d.slot = i;
@@ -765,7 +765,7 @@ bool DmabufLayer::Setup(const DmabufSource& aSrc) {
       d.planes[p].offset = uint32_t(s->offsets[p]);
       fds.push_back(fcntl(s->fds[p], F_DUPFD_CLOEXEC, 0));
     }
-    Msg(DHANYA_MSG_FRAME_DMABUF_SETUP, mViewId).Struct(d).Send(std::move(fds));
+    Msg(DHYANA_MSG_FRAME_DMABUF_SETUP, mViewId).Struct(d).Send(std::move(fds));
   }
   Log(1, "view %u layer %u: dmabuf generation %u, %dx%d mod %016llx", mViewId,
       mLayer, mGeneration, mW, mH, (unsigned long long)mSlots[0]->modifier);
@@ -820,8 +820,8 @@ void DmabufLayer::Paint(const DmabufSource& aSrc,
 
   slot->busy = true;
   mNextSlot = (index + 1) % mSlots.size();
-  Msg msg(DHANYA_MSG_FRAME_DMABUF, mViewId);
-  DhanyaFrameDmabuf f{};
+  Msg msg(DHYANA_MSG_FRAME_DMABUF, mViewId);
+  DhyanaFrameDmabuf f{};
   f.layer = mLayer;
   f.generation = mGeneration;
   f.slot = index;
@@ -846,4 +846,4 @@ bool DmabufLayer::Ack(uint32_t aGeneration, uint32_t aSlot) {
   return false;
 }
 
-}  // namespace dhanya
+}  // namespace dhyana

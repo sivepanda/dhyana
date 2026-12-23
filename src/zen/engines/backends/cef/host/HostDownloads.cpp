@@ -10,7 +10,7 @@
 #include "HostCommon.h"
 #include "HostView.h"
 
-namespace dhanya {
+namespace dhyana {
 
 namespace {
 
@@ -183,4 +183,4 @@ void StartDownload(CefRefPtr<CefBrowser> aBrowser, const std::string& aUrl,
   aBrowser->GetHost()->StartDownload(aUrl);
 }
 
-}  // namespace dhanya
+}  // namespace dhyana

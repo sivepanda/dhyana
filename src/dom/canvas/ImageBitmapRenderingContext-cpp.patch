@@ -6,7 +6,7 @@ index ad8b181..724be09 100644
      return nullptr;
    }
  
-+  // dhanya: a DMABUF image that fits goes to the compositor as it is.
++  // dhyana: a DMABUF image that fits goes to the compositor as it is.
 +  if (mImage->GetFormat() == ImageFormat::DMABUF &&
 +      mImage->GetSize() == gfx::IntSize(mWidth, mHeight)) {
 +    return do_AddRef(mImage);
@@ -19,7 +19,7 @@ index ad8b181..724be09 100644
    Redraw(gfxRect(0, 0, mWidth, mHeight));
  }
  
-+// dhanya
++// dhyana
 +void ImageBitmapRenderingContext::SetImageForZen(layers::Image* aImage,
 +                                                 ErrorResult& aRv) {
 +  ResetBitmap();

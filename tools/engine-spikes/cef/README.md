@@ -1,6 +1,6 @@
 # CEF off-screen rendering spike (M0)
 
-A small standalone C++ app, outside the Dhanya (Firefox-based) build, that answers the
+A small standalone C++ app, outside the Dhyana (Firefox-based) build, that answers the
 M0 go/no-go questions for CEF windowless rendering on Linux. Results are in
 [REPORT.md](REPORT.md).
 

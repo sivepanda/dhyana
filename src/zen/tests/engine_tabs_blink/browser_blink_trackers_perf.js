@@ -5,19 +5,19 @@
 
 // What checking for trackers costs: a page with 100 third-party scripts from 30
 // hosts, none on a list, so everything is asked and nothing is saved. Prints
-// "PERF" lines. Does nothing unless DHANYA_TRACKERS_PERF=1, or if the CEF
+// "PERF" lines. Does nothing unless DHYANA_TRACKERS_PERF=1, or if the CEF
 // can't check.
 //
-//   DHANYA_TRACKERS_PERF=1 DHANYA_TRACKER_LISTS=<profile cache>/safebrowsing \
-//     dhanya-build test <tree> engine_tabs_blink/browser_blink_trackers_perf.js
+//   DHYANA_TRACKERS_PERF=1 DHYANA_TRACKER_LISTS=<profile cache>/safebrowsing \
+//     dhyana-build test <tree> engine_tabs_blink/browser_blink_trackers_perf.js
 //
-// DHANYA_TRACKER_LISTS: the folder of a Zen or Firefox that has downloaded
+// DHYANA_TRACKER_LISTS: the folder of a Zen or Firefox that has downloaded
 // Mozilla's tracker lists. Only those lists are copied from it. Without it the
 // numbers are for empty lists, which are too good.
-// DHANYA_TRACKERS_PERF_LOADS: loads of each kind (default 30).
+// DHYANA_TRACKERS_PERF_LOADS: loads of each kind (default 30).
 //
 // How long each check took, as the host sees it, is in the host's log. Logging
-// costs time too, so take that from a second run with DHANYA_CEF_HOST_LOG=1:
+// costs time too, so take that from a second run with DHYANA_CEF_HOST_LOG=1:
 //
 //   grep -oP 'tracker check \d+: allowed after \K[\d.]+' <log> | sort -n |
 //     awk '{a[NR]=$1} END {print a[int(NR/2)+1], a[int(NR*.95)+1]}'
@@ -32,7 +32,7 @@ ChromeUtils.defineESModuleGetters(this, {
 });
 
 const BLOCK_TRACKERS_PREF = "zen.engines.blink.block-trackers";
-const LOADS = Number(Services.env.get("DHANYA_TRACKERS_PERF_LOADS")) || 30;
+const LOADS = Number(Services.env.get("DHYANA_TRACKERS_PERF_LOADS")) || 30;
 
 /** The lists the default settings of normal windows need. */
 const LIST_NAMES = [
@@ -43,9 +43,9 @@ const LIST_NAMES = [
 ];
 
 async function useLists() {
-  let from = Services.env.get("DHANYA_TRACKER_LISTS");
+  let from = Services.env.get("DHYANA_TRACKER_LISTS");
   if (!from) {
-    info("PERF without DHANYA_TRACKER_LISTS: the lists are empty");
+    info("PERF without DHYANA_TRACKER_LISTS: the lists are empty");
     for (let name of LIST_NAMES.map(n => n.replace("digest256", "simple"))) {
       await UrlClassifierTestUtils.useTestDatabase({
         pref: `test.zen.${name}`,
@@ -114,8 +114,8 @@ function keepBusy() {
 }
 
 add_task(async function test_page_load() {
-  if (Services.env.get("DHANYA_TRACKERS_PERF") !== "1") {
-    ok(true, "Set DHANYA_TRACKERS_PERF=1 to measure");
+  if (Services.env.get("DHYANA_TRACKERS_PERF") !== "1") {
+    ok(true, "Set DHYANA_TRACKERS_PERF=1 to measure");
     return;
   }
   await setupBlink();

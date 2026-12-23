@@ -14,7 +14,7 @@ index 4bd1456..703815d 100644
  };
  
  // Here the map of Flags-Cleaners.
-+// dhanya: Blink tabs' data, if there ever was any. The module finds out what a
++// dhyana: Blink tabs' data, if there ever was any. The module finds out what a
 +// method's arguments mean for it.
 +const zenBlinkCleaner = kind =>
 +  Object.fromEntries(

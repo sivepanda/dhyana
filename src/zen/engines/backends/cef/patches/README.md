@@ -1,4 +1,4 @@
-# Dhanya's CEF patches
+# Dhyana's CEF patches
 
 Applied to the CEF repository (not to Chromium) by
 `npm run engines:build-patched`. Each file applies to a clean checkout of the

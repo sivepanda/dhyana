@@ -1,5 +1,5 @@
-# CEF off-screen rendering spike (Dhanya multi-engine M0).
-# Standalone: not part of the Dhanya/Firefox build. See README.md.
+# CEF off-screen rendering spike (Dhyana multi-engine M0).
+# Standalone: not part of the Dhyana/Firefox build. See README.md.
 cmake_minimum_required(VERSION 3.21)
 project(cef_osr_spike C CXX)
 

@@ -11,7 +11,7 @@
 #include "HostView.h"
 #include "include/cef_parser.h"
 
-namespace dhanya {
+namespace dhyana {
 
 #ifdef CEF_HAS_NOTIFICATION_HANDLER
 
@@ -122,4 +122,4 @@ bool NotificationCommand(const std::string&, UIDict) { return false; }
 
 #endif
 
-}  // namespace dhanya
+}  // namespace dhyana

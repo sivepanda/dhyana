@@ -5,7 +5,7 @@
 #ifndef mozilla_zen_CefAccessibilityTree_h
 #define mozilla_zen_CefAccessibilityTree_h
 
-#include "DhanyaHostAccessibility.h"
+#include "DhyanaHostAccessibility.h"
 #include "mozilla/a11y/AccTypes.h"
 #include "mozilla/a11y/Role.h"
 #include "mozilla/RefPtr.h"
@@ -33,8 +33,8 @@ struct AxSource {
   NS_INLINE_DECL_REFCOUNTING(AxSource)
 
   int32_t mId = 0;
-  uint8_t mRole = 0;     // DHANYA_AX_ROLE_*
-  uint32_t mStates = 0;  // 1 << DHANYA_AX_STATE_*
+  uint8_t mRole = 0;     // DHYANA_AX_ROLE_*
+  uint32_t mStates = 0;  // 1 << DHYANA_AX_STATE_*
   nsTArray<int32_t> mChildren;
 
   template <typename T>
@@ -159,14 +159,14 @@ struct AxDocument {
 };
 
 struct AxEvent {
-  uint8_t mType;  // DHANYA_AX_EVENT_*
+  uint8_t mType;  // DHYANA_AX_EVENT_*
   uint64_t mId;   // may be of a node that has no accessible
 };
 
 class AxModel {
  public:
   /**
-   * Applies a complete stream (DhanyaHostAccessibility.h). False if it is
+   * Applies a complete stream (DhyanaHostAccessibility.h). False if it is
    * malformed or over a limit; the model must then be thrown away.
    */
   bool Apply(mozilla::Span<const uint8_t> aStream);

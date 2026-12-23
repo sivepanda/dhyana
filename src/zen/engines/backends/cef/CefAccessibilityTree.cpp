@@ -9,7 +9,7 @@
 #include <memory>
 
 #include "ARIAMap.h"
-#include "DhanyaHostIpc.h"
+#include "DhyanaHostIpc.h"
 #include "mozilla/a11y/States.h"
 #include "nsTHashSet.h"
 
@@ -60,7 +60,7 @@ const nsTArray<int32_t>* AxSource::List(uint8_t aKey) const {
 
 const nsString& AxSource::Name() const {
   if (!mHasName16) {
-    CopyUTF8toUTF16(Str(DHANYA_AX_NAME), mName16);
+    CopyUTF8toUTF16(Str(DHYANA_AX_NAME), mName16);
     mHasName16 = true;
   }
   return mName16;
@@ -113,7 +113,7 @@ AxRect AxDocument::CaretRect() const {
       rect.mY = leaf.mAbsolute.mY + box.mY;
       rect.mHeight = box.mHeight;
       if (left <= chars) {
-        const auto* ends = box.mSource->List(DHANYA_AX_CHARACTER_OFFSETS);
+        const auto* ends = box.mSource->List(DHYANA_AX_CHARACTER_OFFSETS);
         if (left > 0 && ends && size_t(left) <= ends->Length()) {
           rect.mX += (*ends)[left - 1];
         }
@@ -142,14 +142,14 @@ class Stream {
   template <typename T>
   T Get() {
     T value;
-    dhanya_read_bytes(&mR, &value, sizeof value);
+    dhyana_read_bytes(&mR, &value, sizeof value);
     return value;
   }
   void Str(nsCString& aOut) {
     const char* s;
     uint32_t n;
-    dhanya_read_str(&mR, &s, &n);
-    if (n > DHANYA_AX_MAX_STRING) {
+    dhyana_read_str(&mR, &s, &n);
+    if (n > DHYANA_AX_MAX_STRING) {
       mR.error = 1;
       return;
     }
@@ -162,7 +162,7 @@ class Stream {
       return;
     }
     aOut.SetLength(count);
-    dhanya_read_bytes(&mR, aOut.Elements(), count * sizeof(int32_t));
+    dhyana_read_bytes(&mR, aOut.Elements(), count * sizeof(int32_t));
   }
   float Float() {
     const float value = Get<float>();
@@ -185,15 +185,15 @@ class Stream {
   bool Failed() const { return mR.error; }
 
  private:
-  DhanyaReader mR{};
+  DhyanaReader mR{};
 };
 
 already_AddRefed<AxSource> ReadNode(Stream& aStream, AxBounds& aBounds) {
   auto node = mozilla::MakeRefPtr<AxSource>();
   node->mId = aStream.Get<int32_t>();
   node->mRole = aStream.Get<uint8_t>();
-  if (node->mRole >= DHANYA_AX_ROLE_COUNT) {
-    node->mRole = DHANYA_AX_ROLE_NONE;
+  if (node->mRole >= DHYANA_AX_ROLE_COUNT) {
+    node->mRole = DHYANA_AX_ROLE_NONE;
   }
   node->mStates = aStream.Get<uint32_t>();
   aStream.Bounds(aBounds);
@@ -201,14 +201,14 @@ already_AddRefed<AxSource> ReadNode(Stream& aStream, AxBounds& aBounds) {
   const uint8_t attrs = aStream.Get<uint8_t>();
   for (uint8_t i = 0; i < attrs && !aStream.Failed(); ++i) {
     const uint8_t key = aStream.Get<uint8_t>();
-    if (key < DHANYA_AX_FIRST_STRING) {
+    if (key < DHYANA_AX_FIRST_STRING) {
       node->mInts.AppendElement(
           AxSource::Attr<int32_t>{key, aStream.Get<int32_t>()});
-    } else if (key < DHANYA_AX_FIRST_FLOAT) {
+    } else if (key < DHYANA_AX_FIRST_FLOAT) {
       auto attr = node->mStrings.AppendElement(
           AxSource::Attr<nsCString>{key, nsCString()});
       aStream.Str(attr->mValue);
-    } else if (key < DHANYA_AX_FIRST_LIST) {
+    } else if (key < DHYANA_AX_FIRST_LIST) {
       node->mFloats.AppendElement(
           AxSource::Attr<float>{key, aStream.Float()});
     } else {
@@ -229,7 +229,7 @@ AxModel::Tree* AxModel::GetTree(uint32_t aNumber) {
   if (auto entry = mTrees.Lookup(aNumber)) {
     return entry->get();
   }
-  if (mTrees.Count() >= DHANYA_AX_MAX_TREES) {
+  if (mTrees.Count() >= DHYANA_AX_MAX_TREES) {
     return nullptr;  // that frame stays empty
   }
   return mTrees.InsertOrUpdate(aNumber, std::make_unique<Tree>()).get();
@@ -240,7 +240,7 @@ void AxModel::DropOtherPages() {
   mTrees.RemoveIf([&](auto& aEntry) {
     uint32_t number = aEntry.Key();
     // Up the parents; the count ends cycles.
-    for (uint32_t i = 0; i < DHANYA_AX_MAX_TREES && number; ++i) {
+    for (uint32_t i = 0; i < DHYANA_AX_MAX_TREES && number; ++i) {
       if (number == mTop) {
         return false;
       }
@@ -252,14 +252,14 @@ void AxModel::DropOtherPages() {
 }
 
 bool AxModel::Apply(Span<const uint8_t> aStream) {
-  if (aStream.Length() > DHANYA_AX_MAX_STREAM) {
+  if (aStream.Length() > DHYANA_AX_MAX_STREAM) {
     return false;
   }
   Stream s(aStream);
   bool newPage = false;
   while (s.Left() && !s.Failed()) {
     switch (s.Get<uint8_t>()) {
-      case DHANYA_AX_TREE: {
+      case DHYANA_AX_TREE: {
         const uint32_t number = s.Get<uint32_t>();
         Tree scratch;
         Tree* tree = GetTree(number);
@@ -289,7 +289,7 @@ bool AxModel::Apply(Span<const uint8_t> aStream) {
         }
         break;
       }
-      case DHANYA_AX_NODES: {
+      case DHYANA_AX_NODES: {
         const uint32_t number = s.Get<uint32_t>();
         Tree* tree = GetTree(number);
         s.Get<int32_t>();  // the cleared node's children come again if alive
@@ -304,13 +304,13 @@ bool AxModel::Apply(Span<const uint8_t> aStream) {
           if (s.Failed() || !tree || !entry.mSource->mId) {
             continue;
           }
-          entry.mScrollX = entry.mSource->Int(DHANYA_AX_SCROLL_X);
-          entry.mScrollY = entry.mSource->Int(DHANYA_AX_SCROLL_Y);
+          entry.mScrollX = entry.mSource->Int(DHYANA_AX_SCROLL_X);
+          entry.mScrollY = entry.mSource->Int(DHYANA_AX_SCROLL_Y);
           const uint32_t id = uint32_t(entry.mSource->mId);
           if (number == mTop && int32_t(id) == tree->mRoot) {
             mHasScroll = false;
           }
-          if (tree->mNodes.Count() >= DHANYA_AX_MAX_NODES &&
+          if (tree->mNodes.Count() >= DHYANA_AX_MAX_NODES &&
               !tree->mNodes.Contains(id)) {
             continue;
           }
@@ -318,7 +318,7 @@ bool AxModel::Apply(Span<const uint8_t> aStream) {
         }
         break;
       }
-      case DHANYA_AX_LOCATION: {
+      case DHYANA_AX_LOCATION: {
         Tree* tree = GetTree(s.Get<uint32_t>());
         const uint32_t id = uint32_t(s.Get<int32_t>());
         AxBounds bounds;
@@ -330,21 +330,21 @@ bool AxModel::Apply(Span<const uint8_t> aStream) {
         }
         break;
       }
-      case DHANYA_AX_EVENT: {
+      case DHYANA_AX_EVENT: {
         const uint32_t tree = s.Get<uint32_t>();
         const uint8_t type = s.Get<uint8_t>();
         const int32_t id = s.Get<int32_t>();
-        if (type && type < DHANYA_AX_EVENT_COUNT && mEvents.Length() < 1000) {
+        if (type && type < DHYANA_AX_EVENT_COUNT && mEvents.Length() < 1000) {
           mEvents.AppendElement(AxEvent{type, MakeId(tree, id)});
         }
         break;
       }
-      case DHANYA_AX_SCROLL:
+      case DHYANA_AX_SCROLL:
         mScrollX = s.Float();
         mScrollY = s.Float();
         mHasScroll = true;
         break;
-      case DHANYA_AX_SCROLL_OFFSET: {
+      case DHYANA_AX_SCROLL_OFFSET: {
         const uint32_t number = s.Get<uint32_t>();
         const uint32_t id = uint32_t(s.Get<int32_t>());
         const int32_t x = s.Get<int32_t>();
@@ -386,293 +386,293 @@ struct RoleInfo {
 
 RoleInfo InfoFor(const AxSource& aNode) {
   switch (aNode.mRole) {
-    case DHANYA_AX_ROLE_ALERT:
+    case DHYANA_AX_ROLE_ALERT:
       return {roles::ALERT, eHyperText | eAlert};
-    case DHANYA_AX_ROLE_ALERT_DIALOG:
-    case DHANYA_AX_ROLE_DIALOG:
+    case DHYANA_AX_ROLE_ALERT_DIALOG:
+    case DHYANA_AX_ROLE_DIALOG:
       return {roles::DIALOG};
-    case DHANYA_AX_ROLE_APPLICATION:
+    case DHYANA_AX_ROLE_APPLICATION:
       return {roles::APPLICATION};
-    case DHANYA_AX_ROLE_ARTICLE:
-    case DHANYA_AX_ROLE_COMMENT:
-      return {aNode.mRole == DHANYA_AX_ROLE_COMMENT ? roles::COMMENT
+    case DHYANA_AX_ROLE_ARTICLE:
+    case DHYANA_AX_ROLE_COMMENT:
+      return {aNode.mRole == DHYANA_AX_ROLE_COMMENT ? roles::COMMENT
                                                     : roles::ARTICLE};
-    case DHANYA_AX_ROLE_AUDIO:
-    case DHANYA_AX_ROLE_VIDEO:
+    case DHYANA_AX_ROLE_AUDIO:
+    case DHYANA_AX_ROLE_VIDEO:
       return {roles::GROUPING};
-    case DHANYA_AX_ROLE_BANNER:
-    case DHANYA_AX_ROLE_COMPLEMENTARY:
-    case DHANYA_AX_ROLE_CONTENT_INFO:
-    case DHANYA_AX_ROLE_MAIN:
-    case DHANYA_AX_ROLE_SEARCH:
+    case DHYANA_AX_ROLE_BANNER:
+    case DHYANA_AX_ROLE_COMPLEMENTARY:
+    case DHYANA_AX_ROLE_CONTENT_INFO:
+    case DHYANA_AX_ROLE_MAIN:
+    case DHYANA_AX_ROLE_SEARCH:
       return {roles::LANDMARK, eHyperText | eLandmark};
-    case DHANYA_AX_ROLE_NAVIGATION:
+    case DHYANA_AX_ROLE_NAVIGATION:
       return {roles::NAVIGATION, eHyperText | eLandmark};
-    case DHANYA_AX_ROLE_REGION:
+    case DHYANA_AX_ROLE_REGION:
       return {roles::REGION, eHyperText | eLandmark};
-    case DHANYA_AX_ROLE_FORM:
-      return {aNode.Str(DHANYA_AX_NAME).IsEmpty() ? roles::FORM
+    case DHYANA_AX_ROLE_FORM:
+      return {aNode.Str(DHYANA_AX_NAME).IsEmpty() ? roles::FORM
                                                   : roles::FORM_LANDMARK};
-    case DHANYA_AX_ROLE_BLOCKQUOTE:
+    case DHYANA_AX_ROLE_BLOCKQUOTE:
       return {roles::BLOCKQUOTE};
-    case DHANYA_AX_ROLE_BUTTON:
+    case DHYANA_AX_ROLE_BUTTON:
       return {roles::PUSHBUTTON, eHyperText | eButton, eHTMLButtonType};
-    case DHANYA_AX_ROLE_POP_UP_BUTTON:
+    case DHYANA_AX_ROLE_POP_UP_BUTTON:
       return {roles::BUTTONMENU, eHyperText | eButton | eMenuButton,
               eHTMLButtonType};
-    case DHANYA_AX_ROLE_TOGGLE_BUTTON:
+    case DHYANA_AX_ROLE_TOGGLE_BUTTON:
       return {roles::TOGGLE_BUTTON, eHyperText | eButton, eHTMLButtonType};
-    case DHANYA_AX_ROLE_COLOR_WELL:
+    case DHYANA_AX_ROLE_COLOR_WELL:
       return {roles::PUSHBUTTON, eHyperText | eButton};
-    case DHANYA_AX_ROLE_DISCLOSURE_TRIANGLE:
-    case DHANYA_AX_ROLE_DISCLOSURE_TRIANGLE_GROUPED:
+    case DHYANA_AX_ROLE_DISCLOSURE_TRIANGLE:
+    case DHYANA_AX_ROLE_DISCLOSURE_TRIANGLE_GROUPED:
       return {roles::SUMMARY, eHyperText | eButton};
-    case DHANYA_AX_ROLE_DETAILS:
+    case DHYANA_AX_ROLE_DETAILS:
       return {roles::DETAILS};
-    case DHANYA_AX_ROLE_CANVAS:
+    case DHYANA_AX_ROLE_CANVAS:
       return {roles::CANVAS};
-    case DHANYA_AX_ROLE_CAPTION:
+    case DHYANA_AX_ROLE_CAPTION:
       return {roles::CAPTION, eHyperText, eHTMLCaptionType};
-    case DHANYA_AX_ROLE_FIGCAPTION:
+    case DHYANA_AX_ROLE_FIGCAPTION:
       return {roles::CAPTION};
-    case DHANYA_AX_ROLE_FIGURE:
+    case DHYANA_AX_ROLE_FIGURE:
       return {roles::FIGURE};
-    case DHANYA_AX_ROLE_CELL:
-    case DHANYA_AX_ROLE_LAYOUT_TABLE_CELL:
+    case DHYANA_AX_ROLE_CELL:
+    case DHYANA_AX_ROLE_LAYOUT_TABLE_CELL:
       return {roles::CELL, eHyperText | eTableCell, eHTMLTableCellType};
-    case DHANYA_AX_ROLE_GRID_CELL:
+    case DHYANA_AX_ROLE_GRID_CELL:
       return {roles::GRID_CELL, eHyperText | eTableCell, eHTMLTableCellType};
-    case DHANYA_AX_ROLE_COLUMN_HEADER:
+    case DHYANA_AX_ROLE_COLUMN_HEADER:
       return {roles::COLUMNHEADER, eHyperText | eTableCell, eHTMLTableCellType};
-    case DHANYA_AX_ROLE_ROW_HEADER:
+    case DHYANA_AX_ROLE_ROW_HEADER:
       return {roles::ROWHEADER, eHyperText | eTableCell, eHTMLTableCellType};
-    case DHANYA_AX_ROLE_ROW:
-    case DHANYA_AX_ROLE_LAYOUT_TABLE_ROW:
+    case DHYANA_AX_ROLE_ROW:
+    case DHYANA_AX_ROLE_LAYOUT_TABLE_ROW:
       return {roles::ROW, eHyperText | eTableRow, eHTMLTableRowType};
-    case DHANYA_AX_ROLE_ROW_GROUP:
+    case DHYANA_AX_ROLE_ROW_GROUP:
       return {roles::ROWGROUP};
-    case DHANYA_AX_ROLE_TABLE:
-    case DHANYA_AX_ROLE_LAYOUT_TABLE:
+    case DHYANA_AX_ROLE_TABLE:
+    case DHYANA_AX_ROLE_LAYOUT_TABLE:
       return {roles::TABLE, eHyperText | eTable, eHTMLTableType};
-    case DHANYA_AX_ROLE_GRID:
+    case DHYANA_AX_ROLE_GRID:
       return {roles::GRID, eHyperText | eTable | eSelect, eHTMLTableType};
-    case DHANYA_AX_ROLE_TREE_GRID:
+    case DHYANA_AX_ROLE_TREE_GRID:
       return {roles::TREE_TABLE, eHyperText | eTable | eSelect, eHTMLTableType};
-    case DHANYA_AX_ROLE_CHECK_BOX:
+    case DHYANA_AX_ROLE_CHECK_BOX:
       return {roles::CHECKBUTTON, 0, eHTMLCheckboxType};
-    case DHANYA_AX_ROLE_SWITCH:
+    case DHYANA_AX_ROLE_SWITCH:
       return {roles::SWITCH, 0};
-    case DHANYA_AX_ROLE_RADIO_BUTTON:
+    case DHYANA_AX_ROLE_RADIO_BUTTON:
       return {roles::RADIOBUTTON, 0};
-    case DHANYA_AX_ROLE_RADIO_GROUP:
+    case DHYANA_AX_ROLE_RADIO_GROUP:
       return {roles::RADIO_GROUP};
-    case DHANYA_AX_ROLE_CODE:
+    case DHYANA_AX_ROLE_CODE:
       return {roles::CODE};
-    case DHANYA_AX_ROLE_COMBO_BOX_GROUPING:
-    case DHANYA_AX_ROLE_TEXT_FIELD_WITH_COMBO_BOX:
+    case DHYANA_AX_ROLE_COMBO_BOX_GROUPING:
+    case DHYANA_AX_ROLE_TEXT_FIELD_WITH_COMBO_BOX:
       return {roles::EDITCOMBOBOX, eHyperText | eCombobox};
-    case DHANYA_AX_ROLE_COMBO_BOX_MENU_BUTTON:
+    case DHYANA_AX_ROLE_COMBO_BOX_MENU_BUTTON:
       return {roles::COMBOBOX, eHyperText | eCombobox};
-    case DHANYA_AX_ROLE_COMBO_BOX_SELECT:
+    case DHYANA_AX_ROLE_COMBO_BOX_SELECT:
       return {roles::COMBOBOX, eCombobox, eHTMLComboboxType};
-    case DHANYA_AX_ROLE_MENU_LIST_POPUP:
+    case DHYANA_AX_ROLE_MENU_LIST_POPUP:
       return {roles::COMBOBOX_LIST, eSelect | eListControl};
-    case DHANYA_AX_ROLE_MENU_LIST_OPTION:
+    case DHYANA_AX_ROLE_MENU_LIST_OPTION:
       return {roles::COMBOBOX_OPTION};
-    case DHANYA_AX_ROLE_LIST_BOX:
+    case DHYANA_AX_ROLE_LIST_BOX:
       return {roles::LISTBOX, eSelect | eListControl};
-    case DHANYA_AX_ROLE_LIST_BOX_OPTION:
+    case DHYANA_AX_ROLE_LIST_BOX_OPTION:
       return {roles::OPTION};
-    case DHANYA_AX_ROLE_CONTENT_DELETION:
+    case DHYANA_AX_ROLE_CONTENT_DELETION:
       return {roles::CONTENT_DELETION};
-    case DHANYA_AX_ROLE_CONTENT_INSERTION:
+    case DHYANA_AX_ROLE_CONTENT_INSERTION:
       return {roles::CONTENT_INSERTION};
-    case DHANYA_AX_ROLE_SUGGESTION:
+    case DHYANA_AX_ROLE_SUGGESTION:
       return {roles::SUGGESTION};
-    case DHANYA_AX_ROLE_DATE:
-    case DHANYA_AX_ROLE_DATE_TIME:
+    case DHYANA_AX_ROLE_DATE:
+    case DHYANA_AX_ROLE_DATE_TIME:
       return {roles::DATE_EDITOR, eHyperText, eHTMLDateTimeFieldType};
-    case DHANYA_AX_ROLE_INPUT_TIME:
+    case DHYANA_AX_ROLE_INPUT_TIME:
       return {roles::TIME_EDITOR, eHyperText, eHTMLDateTimeFieldType};
-    case DHANYA_AX_ROLE_TIME:
+    case DHYANA_AX_ROLE_TIME:
       return {roles::TIME};
-    case DHANYA_AX_ROLE_DEFINITION:
-    case DHANYA_AX_ROLE_DESCRIPTION_LIST_DETAILS_DEPRECATED:
+    case DHYANA_AX_ROLE_DEFINITION:
+    case DHYANA_AX_ROLE_DESCRIPTION_LIST_DETAILS_DEPRECATED:
       return {roles::DEFINITION};
-    case DHANYA_AX_ROLE_TERM:
-    case DHANYA_AX_ROLE_DESCRIPTION_LIST_TERM_DEPRECATED:
+    case DHYANA_AX_ROLE_TERM:
+    case DHYANA_AX_ROLE_DESCRIPTION_LIST_TERM_DEPRECATED:
       return {roles::TERM};
-    case DHANYA_AX_ROLE_DESCRIPTION_LIST:
+    case DHYANA_AX_ROLE_DESCRIPTION_LIST:
       return {roles::DEFINITION_LIST, eHyperText | eList};
-    case DHANYA_AX_ROLE_DOCUMENT:
-    case DHANYA_AX_ROLE_ROOT_WEB_AREA:  // of a frame
-    case DHANYA_AX_ROLE_PDF_ROOT:
+    case DHYANA_AX_ROLE_DOCUMENT:
+    case DHYANA_AX_ROLE_ROOT_WEB_AREA:  // of a frame
+    case DHYANA_AX_ROLE_PDF_ROOT:
       return {roles::NON_NATIVE_DOCUMENT};
-    case DHANYA_AX_ROLE_EMBEDDED_OBJECT:
-    case DHANYA_AX_ROLE_PLUGIN_OBJECT:
+    case DHYANA_AX_ROLE_EMBEDDED_OBJECT:
+    case DHYANA_AX_ROLE_PLUGIN_OBJECT:
       return {roles::GROUPING};
-    case DHANYA_AX_ROLE_EMPHASIS:
+    case DHYANA_AX_ROLE_EMPHASIS:
       return {roles::EMPHASIS};
-    case DHANYA_AX_ROLE_STRONG:
+    case DHYANA_AX_ROLE_STRONG:
       return {roles::STRONG};
-    case DHANYA_AX_ROLE_FOOTER:
-    case DHANYA_AX_ROLE_SECTION_FOOTER:
+    case DHYANA_AX_ROLE_FOOTER:
+    case DHYANA_AX_ROLE_SECTION_FOOTER:
       return {roles::SECTION_FOOTER};
-    case DHANYA_AX_ROLE_HEADER:
-    case DHANYA_AX_ROLE_SECTION_HEADER:
+    case DHYANA_AX_ROLE_HEADER:
+    case DHYANA_AX_ROLE_SECTION_HEADER:
       return {roles::SECTION_HEADER};
-    case DHANYA_AX_ROLE_GROUP:
-    case DHANYA_AX_ROLE_FEED:
+    case DHYANA_AX_ROLE_GROUP:
+    case DHYANA_AX_ROLE_FEED:
       return {roles::GROUPING};
-    case DHANYA_AX_ROLE_HEADING:
+    case DHYANA_AX_ROLE_HEADING:
       return {roles::HEADING};
-    case DHANYA_AX_ROLE_IFRAME:
-    case DHANYA_AX_ROLE_IFRAME_PRESENTATIONAL:
-    case DHANYA_AX_ROLE_WEB_VIEW:
+    case DHYANA_AX_ROLE_IFRAME:
+    case DHYANA_AX_ROLE_IFRAME_PRESENTATIONAL:
+    case DHYANA_AX_ROLE_WEB_VIEW:
       return {roles::INTERNAL_FRAME};
-    case DHANYA_AX_ROLE_IMAGE:
-    case DHANYA_AX_ROLE_GRAPHICS_SYMBOL:
+    case DHYANA_AX_ROLE_IMAGE:
+    case DHYANA_AX_ROLE_GRAPHICS_SYMBOL:
       return {roles::GRAPHIC, 0, eImageType};
-    case DHANYA_AX_ROLE_SVG_ROOT:
-    case DHANYA_AX_ROLE_GRAPHICS_DOCUMENT:
-    case DHANYA_AX_ROLE_GRAPHICS_OBJECT:
+    case DHYANA_AX_ROLE_SVG_ROOT:
+    case DHYANA_AX_ROLE_GRAPHICS_DOCUMENT:
+    case DHYANA_AX_ROLE_GRAPHICS_OBJECT:
       return {roles::DIAGRAM};
-    case DHANYA_AX_ROLE_KEYBOARD:
-    case DHANYA_AX_ROLE_PARAGRAPH:
+    case DHYANA_AX_ROLE_KEYBOARD:
+    case DHYANA_AX_ROLE_PARAGRAPH:
       return {roles::PARAGRAPH};
-    case DHANYA_AX_ROLE_LABEL_TEXT:
-    case DHANYA_AX_ROLE_LEGEND:
+    case DHYANA_AX_ROLE_LABEL_TEXT:
+    case DHYANA_AX_ROLE_LEGEND:
       return {roles::LABEL};
-    case DHANYA_AX_ROLE_LINK:
-    case DHANYA_AX_ROLE_DOC_BACK_LINK:
-    case DHANYA_AX_ROLE_DOC_BIBLIO_REF:
-    case DHANYA_AX_ROLE_DOC_GLOSSREF:
-    case DHANYA_AX_ROLE_DOC_NOTE_REF:
+    case DHYANA_AX_ROLE_LINK:
+    case DHYANA_AX_ROLE_DOC_BACK_LINK:
+    case DHYANA_AX_ROLE_DOC_BIBLIO_REF:
+    case DHYANA_AX_ROLE_DOC_GLOSSREF:
+    case DHYANA_AX_ROLE_DOC_NOTE_REF:
       return {roles::LINK, eHyperText, eHTMLLinkType};
-    case DHANYA_AX_ROLE_LIST:
-    case DHANYA_AX_ROLE_LIST_GRID:
-    case DHANYA_AX_ROLE_DIRECTORY_DEPRECATED:
+    case DHYANA_AX_ROLE_LIST:
+    case DHYANA_AX_ROLE_LIST_GRID:
+    case DHYANA_AX_ROLE_DIRECTORY_DEPRECATED:
       return {roles::LIST, eHyperText | eList};
-    case DHANYA_AX_ROLE_LIST_ITEM:
+    case DHYANA_AX_ROLE_LIST_ITEM:
       return {roles::LISTITEM, eHyperText, eHTMLLiType};
-    case DHANYA_AX_ROLE_MARK:
+    case DHYANA_AX_ROLE_MARK:
       return {roles::MARK};
-    case DHANYA_AX_ROLE_MATH:
-    case DHANYA_AX_ROLE_MATHML_MATH:
+    case DHYANA_AX_ROLE_MATH:
+    case DHYANA_AX_ROLE_MATHML_MATH:
       return {roles::MATHML_MATH};
-    case DHANYA_AX_ROLE_MATHML_FRACTION:
+    case DHYANA_AX_ROLE_MATHML_FRACTION:
       return {roles::MATHML_FRACTION};
-    case DHANYA_AX_ROLE_MATHML_IDENTIFIER:
+    case DHYANA_AX_ROLE_MATHML_IDENTIFIER:
       return {roles::MATHML_IDENTIFIER};
-    case DHANYA_AX_ROLE_MATHML_MULTISCRIPTS:
+    case DHYANA_AX_ROLE_MATHML_MULTISCRIPTS:
       return {roles::MATHML_MULTISCRIPTS};
-    case DHANYA_AX_ROLE_MATHML_NUMBER:
+    case DHYANA_AX_ROLE_MATHML_NUMBER:
       return {roles::MATHML_NUMBER};
-    case DHANYA_AX_ROLE_MATHML_OPERATOR:
+    case DHYANA_AX_ROLE_MATHML_OPERATOR:
       return {roles::MATHML_OPERATOR};
-    case DHANYA_AX_ROLE_MATHML_OVER:
+    case DHYANA_AX_ROLE_MATHML_OVER:
       return {roles::MATHML_OVER};
-    case DHANYA_AX_ROLE_MATHML_ROOT:
+    case DHYANA_AX_ROLE_MATHML_ROOT:
       return {roles::MATHML_ROOT};
-    case DHANYA_AX_ROLE_MATHML_ROW:
+    case DHYANA_AX_ROLE_MATHML_ROW:
       return {roles::MATHML_ROW};
-    case DHANYA_AX_ROLE_MATHML_SQUARE_ROOT:
+    case DHYANA_AX_ROLE_MATHML_SQUARE_ROOT:
       return {roles::MATHML_SQUARE_ROOT};
-    case DHANYA_AX_ROLE_MATHML_SUB:
+    case DHYANA_AX_ROLE_MATHML_SUB:
       return {roles::MATHML_SUB};
-    case DHANYA_AX_ROLE_MATHML_SUB_SUP:
+    case DHYANA_AX_ROLE_MATHML_SUB_SUP:
       return {roles::MATHML_SUB_SUP};
-    case DHANYA_AX_ROLE_MATHML_SUP:
+    case DHYANA_AX_ROLE_MATHML_SUP:
       return {roles::MATHML_SUP};
-    case DHANYA_AX_ROLE_MATHML_TABLE:
+    case DHYANA_AX_ROLE_MATHML_TABLE:
       return {roles::MATHML_TABLE, eHyperText | eTable};
-    case DHANYA_AX_ROLE_MATHML_TABLE_ROW:
+    case DHYANA_AX_ROLE_MATHML_TABLE_ROW:
       return {roles::MATHML_TABLE_ROW, eHyperText | eTableRow};
-    case DHANYA_AX_ROLE_MATHML_TABLE_CELL:
+    case DHYANA_AX_ROLE_MATHML_TABLE_CELL:
       return {roles::MATHML_CELL, eHyperText | eTableCell};
-    case DHANYA_AX_ROLE_MATHML_STRING_LITERAL:
-    case DHANYA_AX_ROLE_MATHML_TEXT:
+    case DHYANA_AX_ROLE_MATHML_STRING_LITERAL:
+    case DHYANA_AX_ROLE_MATHML_TEXT:
       return {roles::MATHML_TEXT};
-    case DHANYA_AX_ROLE_MATHML_UNDER:
+    case DHYANA_AX_ROLE_MATHML_UNDER:
       return {roles::MATHML_UNDER};
-    case DHANYA_AX_ROLE_MATHML_UNDER_OVER:
+    case DHYANA_AX_ROLE_MATHML_UNDER_OVER:
       return {roles::MATHML_UNDER_OVER};
-    case DHANYA_AX_ROLE_MENU:
+    case DHYANA_AX_ROLE_MENU:
       return {roles::MENUPOPUP, eHyperText | eSelect};
-    case DHANYA_AX_ROLE_MENU_BAR:
+    case DHYANA_AX_ROLE_MENU_BAR:
       return {roles::MENUBAR, eHyperText | eSelect};
-    case DHANYA_AX_ROLE_MENU_ITEM:
-      return {aNode.Int(DHANYA_AX_HAS_POPUP) ? roles::PARENT_MENUITEM
+    case DHYANA_AX_ROLE_MENU_ITEM:
+      return {aNode.Int(DHYANA_AX_HAS_POPUP) ? roles::PARENT_MENUITEM
                                              : roles::MENUITEM};
-    case DHANYA_AX_ROLE_MENU_ITEM_CHECK_BOX:
+    case DHYANA_AX_ROLE_MENU_ITEM_CHECK_BOX:
       return {roles::CHECK_MENU_ITEM};
-    case DHANYA_AX_ROLE_MENU_ITEM_RADIO:
+    case DHYANA_AX_ROLE_MENU_ITEM_RADIO:
       return {roles::RADIO_MENU_ITEM};
-    case DHANYA_AX_ROLE_MENU_ITEM_SEPARATOR:
-    case DHANYA_AX_ROLE_SPLITTER:
+    case DHYANA_AX_ROLE_MENU_ITEM_SEPARATOR:
+    case DHYANA_AX_ROLE_SPLITTER:
       return {roles::SEPARATOR, 0, eHTMLHRType};
-    case DHANYA_AX_ROLE_METER:
+    case DHYANA_AX_ROLE_METER:
       return {roles::METER, eNumericValue};
-    case DHANYA_AX_ROLE_NOTE:
+    case DHYANA_AX_ROLE_NOTE:
       return {roles::NOTE};
-    case DHANYA_AX_ROLE_DOC_FOOTNOTE:
+    case DHYANA_AX_ROLE_DOC_FOOTNOTE:
       return {roles::FOOTNOTE};
-    case DHANYA_AX_ROLE_PROGRESS_INDICATOR:
+    case DHYANA_AX_ROLE_PROGRESS_INDICATOR:
       return {roles::PROGRESSBAR, eNumericValue, eProgressType};
-    case DHANYA_AX_ROLE_SCROLL_BAR:
+    case DHYANA_AX_ROLE_SCROLL_BAR:
       return {roles::SCROLLBAR, eNumericValue};
-    case DHANYA_AX_ROLE_SLIDER:
+    case DHYANA_AX_ROLE_SLIDER:
       return {roles::SLIDER, eNumericValue, eHTMLRangeType};
-    case DHANYA_AX_ROLE_SPIN_BUTTON:
+    case DHYANA_AX_ROLE_SPIN_BUTTON:
       return {roles::SPINBUTTON, eHyperText | eNumericValue, eHTMLSpinnerType};
-    case DHANYA_AX_ROLE_LOG:
-    case DHANYA_AX_ROLE_MARQUEE:
-      return {aNode.mRole == DHANYA_AX_ROLE_LOG ? roles::SECTION
+    case DHYANA_AX_ROLE_LOG:
+    case DHYANA_AX_ROLE_MARQUEE:
+      return {aNode.mRole == DHYANA_AX_ROLE_LOG ? roles::SECTION
                                                 : roles::ANIMATION};
-    case DHANYA_AX_ROLE_STATUS:
-    case DHANYA_AX_ROLE_TIMER:
+    case DHYANA_AX_ROLE_STATUS:
+    case DHYANA_AX_ROLE_TIMER:
       return {roles::STATUSBAR};
-    case DHANYA_AX_ROLE_SUBSCRIPT:
+    case DHYANA_AX_ROLE_SUBSCRIPT:
       return {roles::SUBSCRIPT};
-    case DHANYA_AX_ROLE_SUPERSCRIPT:
+    case DHYANA_AX_ROLE_SUPERSCRIPT:
       return {roles::SUPERSCRIPT};
-    case DHANYA_AX_ROLE_TAB:
+    case DHYANA_AX_ROLE_TAB:
       return {roles::PAGETAB};
-    case DHANYA_AX_ROLE_TAB_LIST:
+    case DHYANA_AX_ROLE_TAB_LIST:
       return {roles::PAGETABLIST, eHyperText | eSelect};
-    case DHANYA_AX_ROLE_TAB_PANEL:
+    case DHYANA_AX_ROLE_TAB_PANEL:
       return {roles::PROPERTYPAGE};
-    case DHANYA_AX_ROLE_SEARCH_BOX:
-    case DHANYA_AX_ROLE_TEXT_FIELD: {
-      const nsCString& tag = aNode.Str(DHANYA_AX_HTML_TAG);
+    case DHYANA_AX_ROLE_SEARCH_BOX:
+    case DHYANA_AX_ROLE_TEXT_FIELD: {
+      const nsCString& tag = aNode.Str(DHYANA_AX_HTML_TAG);
       const bool native = tag.EqualsLiteral("input") ||
                           tag.EqualsLiteral("textarea");
-      if (aNode.Is(DHANYA_AX_STATE_PROTECTED)) {
+      if (aNode.Is(DHYANA_AX_STATE_PROTECTED)) {
         return {roles::PASSWORD_TEXT, eHyperText,
                 native ? eHTMLTextPasswordFieldType : eNoType};
       }
-      return {aNode.mRole == DHANYA_AX_ROLE_SEARCH_BOX ? roles::SEARCHBOX
+      return {aNode.mRole == DHYANA_AX_ROLE_SEARCH_BOX ? roles::SEARCHBOX
                                                        : roles::ENTRY,
               eHyperText, native ? eHTMLTextFieldType : eNoType};
     }
-    case DHANYA_AX_ROLE_TOOLBAR:
+    case DHYANA_AX_ROLE_TOOLBAR:
       return {roles::TOOLBAR};
-    case DHANYA_AX_ROLE_TOOLTIP:
+    case DHYANA_AX_ROLE_TOOLTIP:
       return {roles::TOOLTIP};
-    case DHANYA_AX_ROLE_TREE:
+    case DHYANA_AX_ROLE_TREE:
       return {roles::OUTLINE, eHyperText | eSelect};
-    case DHANYA_AX_ROLE_TREE_ITEM:
+    case DHYANA_AX_ROLE_TREE_ITEM:
       return {roles::OUTLINEITEM};
-    case DHANYA_AX_ROLE_STATIC_TEXT:
+    case DHYANA_AX_ROLE_STATIC_TEXT:
       return {roles::TEXT_LEAF, eText, eTextLeafType};
-    case DHANYA_AX_ROLE_LINE_BREAK:
+    case DHYANA_AX_ROLE_LINE_BREAK:
       return {roles::WHITESPACE, eText, eHTMLBRType};
-    case DHANYA_AX_ROLE_LIST_MARKER:
+    case DHYANA_AX_ROLE_LIST_MARKER:
       return {roles::LISTITEM_MARKER, eText, eHTMLListBulletType};
-    case DHANYA_AX_ROLE_GENERIC_CONTAINER:
-    case DHANYA_AX_ROLE_NONE:
-    case DHANYA_AX_ROLE_UNKNOWN: {
-      const nsCString& display = aNode.Str(DHANYA_AX_DISPLAY);
+    case DHYANA_AX_ROLE_GENERIC_CONTAINER:
+    case DHYANA_AX_ROLE_NONE:
+    case DHYANA_AX_ROLE_UNKNOWN: {
+      const nsCString& display = aNode.Str(DHYANA_AX_DISPLAY);
       return {StringBeginsWith(display, "inline"_ns) ? roles::TEXT
                                                      : roles::SECTION};
     }
@@ -684,14 +684,14 @@ RoleInfo InfoFor(const AxSource& aNode) {
 /** Nodes with no counterpart in Gecko's tree, with all below them. */
 bool IsDropped(const AxSource& aNode) {
   switch (aNode.mRole) {
-    case DHANYA_AX_ROLE_INLINE_TEXT_BOX:
-    case DHANYA_AX_ROLE_COLUMN:
-    case DHANYA_AX_ROLE_TABLE_HEADER_CONTAINER:
-    case DHANYA_AX_ROLE_CARET:
+    case DHYANA_AX_ROLE_INLINE_TEXT_BOX:
+    case DHYANA_AX_ROLE_COLUMN:
+    case DHYANA_AX_ROLE_TABLE_HEADER_CONTAINER:
+    case DHYANA_AX_ROLE_CARET:
       return true;
-    case DHANYA_AX_ROLE_STATIC_TEXT:
-    case DHANYA_AX_ROLE_LIST_MARKER:
-      return aNode.Str(DHANYA_AX_NAME).IsEmpty();
+    case DHYANA_AX_ROLE_STATIC_TEXT:
+    case DHYANA_AX_ROLE_LIST_MARKER:
+      return aNode.Str(DHYANA_AX_NAME).IsEmpty();
     default:
       return false;
   }
@@ -716,20 +716,20 @@ uint64_t StatesFor(const AxNode& aNode) {
     int mFrom;
     uint64_t mTo;
   } kStates[] = {
-      {DHANYA_AX_STATE_COLLAPSED, states::EXPANDABLE},
-      {DHANYA_AX_STATE_DEFAULT, states::DEFAULT},
-      {DHANYA_AX_STATE_EDITABLE, states::EDITABLE},
-      {DHANYA_AX_STATE_EXPANDED, states::EXPANDABLE | states::EXPANDED},
-      {DHANYA_AX_STATE_FOCUSABLE, states::FOCUSABLE},
-      {DHANYA_AX_STATE_HORIZONTAL, states::HORIZONTAL},
-      {DHANYA_AX_STATE_LINKED, states::LINKED},
-      {DHANYA_AX_STATE_MULTILINE, states::MULTI_LINE},
-      {DHANYA_AX_STATE_MULTISELECTABLE,
+      {DHYANA_AX_STATE_COLLAPSED, states::EXPANDABLE},
+      {DHYANA_AX_STATE_DEFAULT, states::DEFAULT},
+      {DHYANA_AX_STATE_EDITABLE, states::EDITABLE},
+      {DHYANA_AX_STATE_EXPANDED, states::EXPANDABLE | states::EXPANDED},
+      {DHYANA_AX_STATE_FOCUSABLE, states::FOCUSABLE},
+      {DHYANA_AX_STATE_HORIZONTAL, states::HORIZONTAL},
+      {DHYANA_AX_STATE_LINKED, states::LINKED},
+      {DHYANA_AX_STATE_MULTILINE, states::MULTI_LINE},
+      {DHYANA_AX_STATE_MULTISELECTABLE,
        states::MULTISELECTABLE | states::EXTSELECTABLE},
-      {DHANYA_AX_STATE_PROTECTED, states::PROTECTED},
-      {DHANYA_AX_STATE_REQUIRED, states::REQUIRED},
-      {DHANYA_AX_STATE_VERTICAL, states::VERTICAL},
-      {DHANYA_AX_STATE_VISITED, states::TRAVERSED},
+      {DHYANA_AX_STATE_PROTECTED, states::PROTECTED},
+      {DHYANA_AX_STATE_REQUIRED, states::REQUIRED},
+      {DHYANA_AX_STATE_VERTICAL, states::VERTICAL},
+      {DHYANA_AX_STATE_VISITED, states::TRAVERSED},
   };
   uint64_t state = 0;
   for (const auto& entry : kStates) {
@@ -737,7 +737,7 @@ uint64_t StatesFor(const AxNode& aNode) {
       state |= entry.mTo;
     }
   }
-  switch (src.Int(DHANYA_AX_RESTRICTION)) {
+  switch (src.Int(DHYANA_AX_RESTRICTION)) {
     case 1:
       state |= states::READONLY;
       break;
@@ -769,7 +769,7 @@ uint64_t StatesFor(const AxNode& aNode) {
   const uint64_t on = aNode.mRole == roles::TOGGLE_BUTTON
                           ? states::PRESSED
                           : states::CHECKABLE | states::CHECKED;
-  switch (src.Int(DHANYA_AX_CHECKED_STATE)) {
+  switch (src.Int(DHYANA_AX_CHECKED_STATE)) {
     case 2:
       state |= on;
       break;
@@ -777,28 +777,28 @@ uint64_t StatesFor(const AxNode& aNode) {
       state |= states::MIXED | (on & states::CHECKABLE);
       break;
   }
-  if (src.Int(DHANYA_AX_HAS_POPUP)) {
+  if (src.Int(DHYANA_AX_HAS_POPUP)) {
     state |= states::HASPOPUP;
   }
-  if (src.Int(DHANYA_AX_INVALID_STATE) == 2) {
+  if (src.Int(DHYANA_AX_INVALID_STATE) == 2) {
     state |= states::INVALID;
   }
-  if (src.Int(DHANYA_AX_ARIA_CURRENT_STATE) > 1) {
+  if (src.Int(DHYANA_AX_ARIA_CURRENT_STATE) > 1) {
     state |= states::CURRENT;
   }
   if (IsSelectable(aNode)) {
     state |= states::SELECTABLE;
   }
-  if (src.Int(DHANYA_AX_SELECTED)) {
+  if (src.Int(DHYANA_AX_SELECTED)) {
     state |= states::SELECTABLE | states::SELECTED;
   }
-  if (src.Int(DHANYA_AX_BUSY)) {
+  if (src.Int(DHYANA_AX_BUSY)) {
     state |= states::BUSY;
   }
-  if (src.Int(DHANYA_AX_MODAL)) {
+  if (src.Int(DHYANA_AX_MODAL)) {
     state |= states::MODAL;
   }
-  if (!src.Str(DHANYA_AX_AUTO_COMPLETE).IsEmpty() &&
+  if (!src.Str(DHYANA_AX_AUTO_COMPLETE).IsEmpty() &&
       (state & states::EDITABLE)) {
     state |= states::SUPPORTS_AUTOCOMPLETION;
   }
@@ -930,7 +930,7 @@ AxRect AxModel::Builder::Absolute(TreeState& aTree, const Entry& aEntry) {
 void AxModel::Builder::AddBoxes(TreeState& aTree, AxNode& aNode) {
   for (int32_t id : aNode.mSource->mChildren) {
     auto entry = aTree.mTree->mNodes.Lookup(uint32_t(id));
-    if (!entry || entry->mSource->mRole != DHANYA_AX_ROLE_INLINE_TEXT_BOX) {
+    if (!entry || entry->mSource->mRole != DHYANA_AX_ROLE_INLINE_TEXT_BOX) {
       continue;
     }
     const AxRect rect = Absolute(aTree, *entry);
@@ -938,7 +938,7 @@ void AxModel::Builder::AddBoxes(TreeState& aTree, AxNode& aNode) {
         entry->mSource, float(rect.mX - aNode.mAbsolute.mX),
         float(rect.mY - aNode.mAbsolute.mY), float(rect.mWidth),
         float(rect.mHeight),
-        !entry->mSource->Int(DHANYA_AX_PREVIOUS_ON_LINE_ID)});
+        !entry->mSource->Int(DHYANA_AX_PREVIOUS_ON_LINE_ID)});
   }
 }
 
@@ -968,7 +968,7 @@ void AxModel::Builder::AddNode(uint32_t aNumber, TreeState& aTree, int32_t aId,
   auto found = aTree.mTree->mNodes.Lookup(uint32_t(aId));
   if (!found || aTree.mPlaces.Contains(uint32_t(aId)) ||
       aContext.mDepth > kMaxDepth ||
-      mDoc.mNodes.Length() >= DHANYA_AX_MAX_NODES) {
+      mDoc.mNodes.Length() >= DHYANA_AX_MAX_NODES) {
     return;
   }
   RefPtr<AxSource> src = found->mSource;
@@ -983,7 +983,7 @@ void AxModel::Builder::AddNode(uint32_t aNumber, TreeState& aTree, int32_t aId,
   RoleInfo info = isTop ? RoleInfo{roles::DOCUMENT} : InfoFor(*src);
   const bool spliced =
       !isTop &&
-      (src->Is(DHANYA_AX_STATE_IGNORED) ||
+      (src->Is(DHYANA_AX_STATE_IGNORED) ||
        (aContext.mTextOnly && !(info.mGenericTypes & eText)));
   ++aContext.mDepth;
   if (spliced) {
@@ -1018,7 +1018,7 @@ void AxModel::Builder::AddNode(uint32_t aNumber, TreeState& aTree, int32_t aId,
     node.mType = info.mType;
     node.mGenericTypes = info.mGenericTypes;
     node.mRoleMap = aria::NO_ROLE_MAP_ENTRY_INDEX;
-    const nsCString& ariaRole = src->Str(DHANYA_AX_ROLE);
+    const nsCString& ariaRole = src->Str(DHYANA_AX_ROLE);
     if (!isTop && !ariaRole.IsEmpty() && ariaRole.Length() < 200) {
       node.mRoleMap = aria::GetFirstValidRoleMapIndexExcluding(
           NS_ConvertUTF8toUTF16(ariaRole), {});
@@ -1066,9 +1066,9 @@ void AxModel::Builder::AddNode(uint32_t aNumber, TreeState& aTree, int32_t aId,
                                      (eHyperText | eCombobox | eSelect));
     // The placeholder is not the field's text.
     const bool emptyField =
-        inner.mTextOnly && !src->Str(DHANYA_AX_PLACEHOLDER).IsEmpty() &&
-        src->Str(DHANYA_AX_VALUE).IsEmpty();
-    if (const int32_t child = src->Int(DHANYA_AX_CHILD_TREE)) {
+        inner.mTextOnly && !src->Str(DHYANA_AX_PLACEHOLDER).IsEmpty() &&
+        src->Str(DHYANA_AX_VALUE).IsEmpty();
+    if (const int32_t child = src->Int(DHYANA_AX_CHILD_TREE)) {
       AddTree(uint32_t(child), inner, mDoc.mNodes[index].mAbsolute);
     } else if (!leaf && !emptyField) {
       AddChildren(aNumber, aTree, *src, inner);
@@ -1076,9 +1076,9 @@ void AxModel::Builder::AddNode(uint32_t aNumber, TreeState& aTree, int32_t aId,
   }
 
   AxNode& node = mDoc.mNodes[index];
-  constexpr int32_t kFromContents = 4;  // DHANYA_AX_VALUES_NAME_FROM
-  node.mUseName = !node.IsText() && !src->Str(DHANYA_AX_NAME).IsEmpty() &&
-                  (src->Int(DHANYA_AX_NAME_FROM) != kFromContents ||
+  constexpr int32_t kFromContents = 4;  // DHYANA_AX_VALUES_NAME_FROM
+  node.mUseName = !node.IsText() && !src->Str(DHYANA_AX_NAME).IsEmpty() &&
+                  (src->Int(DHYANA_AX_NAME_FROM) != kFromContents ||
                    node.mChildren.IsEmpty());
 }
 
@@ -1138,7 +1138,7 @@ void AxModel::Builder::Build(double aWidth, double aHeight) {
     mDoc.mFocus = mDoc.mNodes[place->mNode].mId;
     // A list or menu whose focus is kept with aria-activedescendant.
     const AxSource& src = *mDoc.mNodes[place->mNode].mSource;
-    if (const int32_t active = src.Int(DHANYA_AX_ACTIVEDESCENDANT_ID)) {
+    if (const int32_t active = src.Int(DHYANA_AX_ACTIVEDESCENDANT_ID)) {
       auto item = (*state)->mPlaces.Lookup(uint32_t(active));
       if (item && !item->mSpliced) {
         mDoc.mFocus = mDoc.mNodes[item->mNode].mId;
@@ -1152,10 +1152,10 @@ void AxModel::Builder::Build(double aWidth, double aHeight) {
     // Its own selection, as offsets in its value.
     const int32_t length = mDoc.TextOffset(*field, UINT32_MAX);
     mDoc.mAnchor = {field->mId,
-                    std::clamp(field->mSource->Int(DHANYA_AX_TEXT_SEL_START),
+                    std::clamp(field->mSource->Int(DHYANA_AX_TEXT_SEL_START),
                                0, length)};
     mDoc.mCaret = {field->mId,
-                   std::clamp(field->mSource->Int(DHANYA_AX_TEXT_SEL_END), 0,
+                   std::clamp(field->mSource->Int(DHYANA_AX_TEXT_SEL_END), 0,
                               length)};
   }
 
@@ -1176,7 +1176,7 @@ void AxModel::Builder::Build(double aWidth, double aHeight) {
     if (s.mTree->mNodes.Count() > 2 * s.mPlaces.Count() + 100) {
       s.mTree->mNodes.RemoveIf([&](auto& aNode) {
         return !s.mPlaces.Contains(aNode.Key()) &&
-               aNode.Data().mSource->mRole != DHANYA_AX_ROLE_INLINE_TEXT_BOX;
+               aNode.Data().mSource->mRole != DHYANA_AX_ROLE_INLINE_TEXT_BOX;
       });
     }
   }

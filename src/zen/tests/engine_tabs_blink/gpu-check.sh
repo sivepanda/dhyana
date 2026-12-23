@@ -10,7 +10,7 @@
 #   sh src/zen/tests/engine_tabs_blink/gpu-check.sh
 #
 # A browser window opens for each run (about a minute in all); leave it
-# alone. Full logs go to $OUT (default /tmp/dhanya-gpu-check).
+# alone. Full logs go to $OUT (default /tmp/dhyana-gpu-check).
 #
 # Runs:
 #   gecko             a Gecko tab, default compositor
@@ -23,7 +23,7 @@
 #                     supported way to get the native compositor on Wayland)
 # and, only if GPU frames failed, blink-linear (LINEAR dmabufs).
 
-OUT=${OUT:-/tmp/dhanya-gpu-check}
+OUT=${OUT:-/tmp/dhyana-gpu-check}
 mkdir -p "$OUT"
 BLINK=engine_tabs_blink/browser_blink_perf.js
 GECKO=engine_tabs_blink/browser_gecko_scroll_perf.js
@@ -66,12 +66,12 @@ run() {
 
 run gecko "$GECKO"
 run blink-shm "$BLINK"
-run blink-dmabuf "$BLINK" DHANYA_BLINK_DMABUF=1
+run blink-dmabuf "$BLINK" DHYANA_BLINK_DMABUF=1
 if grep -qE "^\s+Failed: [1-9]" "$OUT/blink-dmabuf.log"; then
-  run blink-linear "$BLINK" DHANYA_BLINK_DMABUF=1 DHANYA_CEF_DMABUF_LINEAR=1
+  run blink-linear "$BLINK" DHYANA_BLINK_DMABUF=1 DHYANA_CEF_DMABUF_LINEAR=1
 fi
-run blink-native "$BLINK" DHANYA_BLINK_DMABUF=1 -- "$NATIVE" "$PROMOTION"
+run blink-native "$BLINK" DHYANA_BLINK_DMABUF=1 -- "$NATIVE" "$PROMOTION"
 run gecko-native "$GECKO" -- "$NATIVE"
-run blink-native-gpu "$BLINK" DHANYA_BLINK_DMABUF=1 -- \
+run blink-native-gpu "$BLINK" DHYANA_BLINK_DMABUF=1 -- \
   "--setpref=layers.gpu-process.enabled=true" "$PROMOTION"
 echo "Logs: $OUT"

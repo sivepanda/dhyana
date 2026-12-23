@@ -55,7 +55,7 @@ async function stopBlink() {
   gZenEngineManager.shutdown("blink");
   await TestUtils.waitForCondition(
     () => blinkBackend().hostPid === 0,
-    "dhanya-cef-host stopped"
+    "dhyana-cef-host stopped"
   );
 }
 

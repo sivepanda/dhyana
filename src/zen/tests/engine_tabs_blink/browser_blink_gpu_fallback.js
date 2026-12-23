@@ -19,9 +19,9 @@ add_task(async function test_gpu_frames_fall_back_to_shm() {
   await SpecialPowers.pushPrefEnv({
     set: [["zen.engines.blink.gpu-frames", true]],
   });
-  Services.env.set("DHANYA_CEF_FORCE_SHARED_REQUEST", "1");
+  Services.env.set("DHYANA_CEF_FORCE_SHARED_REQUEST", "1");
   registerCleanupFunction(() =>
-    Services.env.set("DHANYA_CEF_FORCE_SHARED_REQUEST", "")
+    Services.env.set("DHYANA_CEF_FORCE_SHARED_REQUEST", "")
   );
 
   let tab = await openBlinkTab(BLINK_PAGE_1);

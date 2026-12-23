@@ -6,15 +6,15 @@
 // navigator.requestMediaKeySystemAccess, so Gecko hears when a page can't
 // have the DRM it asked for and can open the page in a Gecko tab.
 
-#ifndef DhanyaHelperMedia_h
-#define DhanyaHelperMedia_h
+#ifndef DhyanaHelperMedia_h
+#define DhyanaHelperMedia_h
 
 #include "include/cef_app.h"
 
-namespace dhanya {
+namespace dhyana {
 
 CefRefPtr<CefApp> CreateMediaApp();
 
-}  // namespace dhanya
+}  // namespace dhyana
 
 #endif

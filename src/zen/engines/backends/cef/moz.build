@@ -7,8 +7,8 @@
 #
 # Layout (see PACKAGING.md):
 #   wrapper/  libcef_dll_wrapper, a static library compiled from the CEF dist
-#   helper/   dhanya-cef-helper: CEF subprocess executable
-#   host/     dhanya-cef-host: CEF's browser process, which Gecko talks to
+#   helper/   dhyana-cef-helper: CEF subprocess executable
+#   host/     dhyana-cef-host: CEF's browser process, which Gecko talks to
 #             over a socket (HOST_PROTOCOL.md)
 #   stage/    copies libcef and its resources next to them
 #   .         libxul: CefBackend/CefView, which drive the host over a socket
@@ -65,7 +65,7 @@ XPCOM_MANIFESTS += [
     "components.conf",
 ]
 
-# DhanyaHostProtocol.h / DhanyaHostIpc.h, shared with dhanya-cef-host.
+# DhyanaHostProtocol.h / DhyanaHostIpc.h, shared with dhyana-cef-host.
 LOCAL_INCLUDES += [
     "/accessible/base",
     "/accessible/generic",

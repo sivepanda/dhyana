@@ -4,14 +4,14 @@
 
 // One Blink view: a windowless CefBrowser and its CefClient. UI thread only.
 
-#ifndef DhanyaHostView_h
-#define DhanyaHostView_h
+#ifndef DhyanaHostView_h
+#define DhyanaHostView_h
 
 #include <memory>
 #include <functional>
 #include <string>
 
-#include "DhanyaHostProtocol.h"
+#include "DhyanaHostProtocol.h"
 #include "HostDevices.h"
 #include "HostAccessibility.h"
 #include "HostFrames.h"
@@ -21,7 +21,7 @@
 #include "include/cef_client.h"
 #include "include/cef_request_context.h"
 
-namespace dhanya {
+namespace dhyana {
 
 struct ViewParams {
   double cssWidth = 800, cssHeight = 600, dpr = 1.0;
@@ -30,7 +30,7 @@ struct ViewParams {
   bool wantsShared = false;
   uint32_t backgroundRGBA = 0xFFFFFFFF;
   uint32_t frameRate = 0;
-  // DHANYA_VIEW_EXTERNAL_BEGIN_FRAME: frames only on Gecko's BEGIN_FRAME.
+  // DHYANA_VIEW_EXTERNAL_BEGIN_FRAME: frames only on Gecko's BEGIN_FRAME.
   bool externalBeginFrame = false;
 };
 
@@ -62,26 +62,26 @@ class HostView final : public CefClient,
   void BeginFrame();
   void SetFrameRate(uint32_t aRate);
   void SetMuted(bool aMuted);
-  void Mouse(const DhanyaMouse& aMouse);
-  void Wheel(const DhanyaWheel& aWheel);
-  void Key(const DhanyaKey& aKey, const std::string& aKeyName,
+  void Mouse(const DhyanaMouse& aMouse);
+  void Wheel(const DhyanaWheel& aWheel);
+  void Key(const DhyanaKey& aKey, const std::string& aKeyName,
            const std::string& aCode, const std::string& aText);
   void ImeSetComposition(const std::string& aText, int aCursor);
   void ImeCommit(const std::string& aText);
   void ImeCancel();
-  void FrameAck(const DhanyaFrameAck& aAck);
-  void ContextMenuCommand(const DhanyaContextMenuCommand& aCmd,
+  void FrameAck(const DhyanaFrameAck& aAck);
+  void ContextMenuCommand(const DhyanaContextMenuCommand& aCmd,
                           const std::string& aArg);
-  void DeviceChooserReply(const DhanyaDeviceChooserReply& aReply) {
+  void DeviceChooserReply(const DhyanaDeviceChooserReply& aReply) {
     mChooser.Reply(aReply);
   }
-  void ShowDevTools(const DhanyaShowDevTools& aMsg);
+  void ShowDevTools(const DhyanaShowDevTools& aMsg);
   void CloseDevTools();
   // Media keys and picture-in-picture (HostMedia.cpp).
-  void MediaAction(const DhanyaMediaAction& aMsg);
-  void PipEnter(const DhanyaPipEnter& aMsg);
-  void PipSize(const DhanyaPipSize& aMsg);
-  void PipCommand(const DhanyaPipCommand& aMsg);
+  void MediaAction(const DhyanaMediaAction& aMsg);
+  void PipEnter(const DhyanaPipEnter& aMsg);
+  void PipSize(const DhyanaPipSize& aMsg);
+  void PipCommand(const DhyanaPipCommand& aMsg);
   void OnArtwork(const std::string& aUrl, CefRefPtr<CefImage> aImage);
   void SetAccessibility(bool aOn);
   void SetCaretBrowsing(bool aOn);
@@ -374,8 +374,8 @@ void SetSiteSetting(bool aPrivate, const std::string& aUrl, int aType,
                     int aValue);
 // Closes a browser whose view is gone and which only finished downloads.
 void CloseIfLingering(int aBrowserId);
-void HandleNewWindowReply(uint32_t aOpenerId, const DhanyaNewWindowReply& aReply);
+void HandleNewWindowReply(uint32_t aOpenerId, const DhyanaNewWindowReply& aReply);
 
-}  // namespace dhanya
+}  // namespace dhyana
 
 #endif

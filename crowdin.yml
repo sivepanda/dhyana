@@ -8,7 +8,7 @@ files:
     translation: browser/browser/zen-general.ftl
   - source: en-US/browser/browser/zen-split-view.ftl
     translation: browser/browser/zen-split-view.ftl
-  - source: en-US/browser/browser/zen-engine-tabs.ftl # dhanya
+  - source: en-US/browser/browser/zen-engine-tabs.ftl # dhyana
     translation: browser/browser/zen-engine-tabs.ftl
   - source: en-US/browser/browser/zen-menubar.ftl
     translation: browser/browser/zen-menubar.ftl

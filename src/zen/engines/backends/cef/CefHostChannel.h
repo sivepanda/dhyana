@@ -14,7 +14,7 @@
 namespace zen {
 
 /**
- * @brief One SOCK_SEQPACKET connection to dhanya-cef-host (see
+ * @brief One SOCK_SEQPACKET connection to dhyana-cef-host (see
  * HOST_PROTOCOL.md). It knows datagrams and SCM_RIGHTS fds, not message
  * types.
  *

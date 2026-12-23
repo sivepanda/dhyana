@@ -9,19 +9,19 @@
  * ui/accessibility/ax_enum_util.cc); only their numbers go over the socket.
  * Append to the lists, never reorder them.
  *
- * A stream is a sequence of records, each a DhanyaAxRecord byte and then
+ * A stream is a sequence of records, each a DhyanaAxRecord byte and then
  * (little-endian, packed; str = u32 length + UTF-8):
  *
  *   TREE     u32 tree, u32 parentTree, u32 focusedTree, u8 loaded, i32 focusId,
  *            i32 anchorId, i32 anchorOffset, i32 focusNodeId, i32 focusOffset,
  *            str url, str title, str mimeType
  *   NODES    u32 tree, i32 clearId, i32 rootId, u32 count, then the nodes:
- *              i32 id, u8 role, u32 states (1 << DHANYA_AX_STATE_*),
+ *              i32 id, u8 role, u32 states (1 << DHYANA_AX_STATE_*),
  *              bounds, u32 childCount, i32 children[],
  *              u8 attrCount, attributes: u8 key, then by key range
  *                < 0x60 i32, < 0xB0 str, < 0xD0 f32, else u32 count + i32[]
  *   LOCATION u32 tree, i32 id, bounds
- *   EVENT    u32 tree, u8 DHANYA_AX_EVENT_*, i32 id
+ *   EVENT    u32 tree, u8 DHYANA_AX_EVENT_*, i32 id
  *   SCROLL   f32 x, f32 y: the top document's scroll offset, device px
  *   SCROLL_OFFSET u32 tree, i32 id, i32 x, i32 y: a scroller's new offset
  *
@@ -32,31 +32,31 @@
  * ids are Blink's: positive ones are DOM node ids. 0 means "no node".
  */
 
-#ifndef DhanyaHostAccessibility_h
-#define DhanyaHostAccessibility_h
+#ifndef DhyanaHostAccessibility_h
+#define DhyanaHostAccessibility_h
 
 #include <stdint.h>
 
 /* Limits. The host cuts to them; Gecko refuses streams that break them. */
-#define DHANYA_AX_MAX_STREAM (48u * 1024 * 1024)
-#define DHANYA_AX_MAX_STRING (1u * 1024 * 1024)
-#define DHANYA_AX_MAX_NODES 200000u /* per tree */
-#define DHANYA_AX_MAX_TREES 256u
+#define DHYANA_AX_MAX_STREAM (48u * 1024 * 1024)
+#define DHYANA_AX_MAX_STRING (1u * 1024 * 1024)
+#define DHYANA_AX_MAX_NODES 200000u /* per tree */
+#define DHYANA_AX_MAX_TREES 256u
 
-enum DhanyaAxRecord {
-  DHANYA_AX_TREE = 1,
-  DHANYA_AX_NODES = 2,
-  DHANYA_AX_LOCATION = 3,
-  DHANYA_AX_EVENT = 4,
-  DHANYA_AX_SCROLL = 5,
-  DHANYA_AX_SCROLL_OFFSET = 6,
+enum DhyanaAxRecord {
+  DHYANA_AX_TREE = 1,
+  DHYANA_AX_NODES = 2,
+  DHYANA_AX_LOCATION = 3,
+  DHYANA_AX_EVENT = 4,
+  DHYANA_AX_SCROLL = 5,
+  DHYANA_AX_SCROLL_OFFSET = 6,
 };
 
-#define DHANYA_AX_FIRST_STRING 0x60
-#define DHANYA_AX_FIRST_FLOAT 0xB0
-#define DHANYA_AX_FIRST_LIST 0xD0
+#define DHYANA_AX_FIRST_STRING 0x60
+#define DHYANA_AX_FIRST_FLOAT 0xB0
+#define DHYANA_AX_FIRST_LIST 0xD0
 
-#define DHANYA_AX_ROLES(X) \
+#define DHYANA_AX_ROLES(X) \
   X(NONE, "none") \
   X(ABBR, "abbr") \
   X(ALERT_DIALOG, "alertDialog") \
@@ -272,7 +272,7 @@ enum DhanyaAxRecord {
   X(WEB_VIEW, "webView") \
   X(WINDOW, "window")
 
-#define DHANYA_AX_STATES(X) \
+#define DHYANA_AX_STATES(X) \
   X(COLLAPSED, "collapsed") \
   X(DEFAULT, "default") \
   X(EDITABLE, "editable") \
@@ -290,7 +290,7 @@ enum DhanyaAxRecord {
   X(VERTICAL, "vertical") \
   X(VISITED, "visited")
 
-#define DHANYA_AX_EVENTS(X) \
+#define DHYANA_AX_EVENTS(X) \
   X(FOCUS, "focus") \
   X(ALERT, "alert") \
   X(LIVE_REGION_CHANGED, "liveRegionChanged") \
@@ -299,8 +299,8 @@ enum DhanyaAxRecord {
   X(SCROLLED_TO_ANCHOR, "scrolledToAnchor")
 
 /* Integers and booleans. Enumerated ones are the 1-based place of the
- * value in DHANYA_AX_VALUES_* below. childTree is a tree number. */
-#define DHANYA_AX_INTS(X) \
+ * value in DHYANA_AX_VALUES_* below. childTree is a tree number. */
+#define DHYANA_AX_INTS(X) \
   X(SCROLL_X, "scrollX") \
   X(SCROLL_Y, "scrollY") \
   X(HAS_POPUP, "haspopup") \
@@ -337,7 +337,7 @@ enum DhanyaAxRecord {
   X(SCROLLABLE, "scrollable") \
   X(CHILD_TREE, "childTree")
 
-#define DHANYA_AX_STRINGS(X) \
+#define DHYANA_AX_STRINGS(X) \
   X(NAME, "name") \
   X(DESCRIPTION, "description") \
   X(VALUE, "value") \
@@ -359,13 +359,13 @@ enum DhanyaAxRecord {
   X(TOOLTIP, "tooltip") \
   X(AUTO_COMPLETE, "autoComplete")
 
-#define DHANYA_AX_FLOATS(X) \
+#define DHYANA_AX_FLOATS(X) \
   X(VALUE_FOR_RANGE, "valueForRange") \
   X(MIN_VALUE_FOR_RANGE, "minValueForRange") \
   X(MAX_VALUE_FOR_RANGE, "maxValueForRange") \
   X(STEP_VALUE_FOR_RANGE, "stepValueForRange")
 
-#define DHANYA_AX_LISTS(X) \
+#define DHYANA_AX_LISTS(X) \
   X(CHARACTER_OFFSETS, "characterOffsets") \
   X(LABELLEDBY_IDS, "labelledbyIds") \
   X(DESCRIBEDBY_IDS, "describedbyIds") \
@@ -375,49 +375,49 @@ enum DhanyaAxRecord {
   X(ERROR_MESSAGE_IDS, "errorMessageIds")
 
 /* CEF gives these as words. */
-#define DHANYA_AX_VALUES_CHECKED "false,true,mixed"
-#define DHANYA_AX_VALUES_RESTRICTION "readOnly,disabled"
-#define DHANYA_AX_VALUES_INVALID "false,true"
-#define DHANYA_AX_VALUES_CURRENT "false,true,page,step,location,date,time"
-#define DHANYA_AX_VALUES_ACTION \
+#define DHYANA_AX_VALUES_CHECKED "false,true,mixed"
+#define DHYANA_AX_VALUES_RESTRICTION "readOnly,disabled"
+#define DHYANA_AX_VALUES_INVALID "false,true"
+#define DHYANA_AX_VALUES_CURRENT "false,true,page,step,location,date,time"
+#define DHYANA_AX_VALUES_ACTION \
   "activate,check,click,clickAncestor,jump,open,press,select,uncheck"
-#define DHANYA_AX_VALUES_DIRECTION "ltr,rtl,ttb,btt"
-#define DHANYA_AX_VALUES_NAME_FROM \
+#define DHYANA_AX_VALUES_DIRECTION "ltr,rtl,ttb,btt"
+#define DHYANA_AX_VALUES_NAME_FROM \
   "attribute,attributeExplicitlyEmpty,caption,contents,cssAltText," \
   "interestFor,placeholder,prohibited,prohibitedAndRedundant,relatedElement," \
   "title,popoverTarget,value"
 
-#define DHANYA_AX_ENUM(name, str) DHANYA_AX_ROLE_##name,
-enum DhanyaAxRole { DHANYA_AX_ROLES(DHANYA_AX_ENUM) DHANYA_AX_ROLE_COUNT };
-#undef DHANYA_AX_ENUM
-#define DHANYA_AX_ENUM(name, str) DHANYA_AX_STATE_##name,
-enum DhanyaAxState { DHANYA_AX_STATES(DHANYA_AX_ENUM) DHANYA_AX_STATE_COUNT };
-#undef DHANYA_AX_ENUM
-#define DHANYA_AX_ENUM(name, str) DHANYA_AX_EVENT_##name,
-enum DhanyaAxEvent {
-  DHANYA_AX_EVENT_NONE,
-  DHANYA_AX_EVENTS(DHANYA_AX_ENUM) DHANYA_AX_EVENT_COUNT
+#define DHYANA_AX_ENUM(name, str) DHYANA_AX_ROLE_##name,
+enum DhyanaAxRole { DHYANA_AX_ROLES(DHYANA_AX_ENUM) DHYANA_AX_ROLE_COUNT };
+#undef DHYANA_AX_ENUM
+#define DHYANA_AX_ENUM(name, str) DHYANA_AX_STATE_##name,
+enum DhyanaAxState { DHYANA_AX_STATES(DHYANA_AX_ENUM) DHYANA_AX_STATE_COUNT };
+#undef DHYANA_AX_ENUM
+#define DHYANA_AX_ENUM(name, str) DHYANA_AX_EVENT_##name,
+enum DhyanaAxEvent {
+  DHYANA_AX_EVENT_NONE,
+  DHYANA_AX_EVENTS(DHYANA_AX_ENUM) DHYANA_AX_EVENT_COUNT
 };
-#undef DHANYA_AX_ENUM
-#define DHANYA_AX_ENUM(name, str) DHANYA_AX_##name,
-enum DhanyaAxAttribute {
-  DHANYA_AX_ATTR_NONE,
-  DHANYA_AX_INTS(DHANYA_AX_ENUM) DHANYA_AX_INT_END,
-  DHANYA_AX_STRING_BEFORE_FIRST = DHANYA_AX_FIRST_STRING - 1,
-  DHANYA_AX_STRINGS(DHANYA_AX_ENUM) DHANYA_AX_STRING_END,
-  DHANYA_AX_FLOAT_BEFORE_FIRST = DHANYA_AX_FIRST_FLOAT - 1,
-  DHANYA_AX_FLOATS(DHANYA_AX_ENUM) DHANYA_AX_FLOAT_END,
-  DHANYA_AX_LIST_BEFORE_FIRST = DHANYA_AX_FIRST_LIST - 1,
-  DHANYA_AX_LISTS(DHANYA_AX_ENUM) DHANYA_AX_LIST_END
+#undef DHYANA_AX_ENUM
+#define DHYANA_AX_ENUM(name, str) DHYANA_AX_##name,
+enum DhyanaAxAttribute {
+  DHYANA_AX_ATTR_NONE,
+  DHYANA_AX_INTS(DHYANA_AX_ENUM) DHYANA_AX_INT_END,
+  DHYANA_AX_STRING_BEFORE_FIRST = DHYANA_AX_FIRST_STRING - 1,
+  DHYANA_AX_STRINGS(DHYANA_AX_ENUM) DHYANA_AX_STRING_END,
+  DHYANA_AX_FLOAT_BEFORE_FIRST = DHYANA_AX_FIRST_FLOAT - 1,
+  DHYANA_AX_FLOATS(DHYANA_AX_ENUM) DHYANA_AX_FLOAT_END,
+  DHYANA_AX_LIST_BEFORE_FIRST = DHYANA_AX_FIRST_LIST - 1,
+  DHYANA_AX_LISTS(DHYANA_AX_ENUM) DHYANA_AX_LIST_END
 };
-#undef DHANYA_AX_ENUM
+#undef DHYANA_AX_ENUM
 
 #ifdef __cplusplus
-static_assert(DHANYA_AX_ROLE_COUNT <= 256 && DHANYA_AX_STATE_COUNT <= 32 &&
-                  DHANYA_AX_INT_END <= DHANYA_AX_FIRST_STRING &&
-                  DHANYA_AX_STRING_END <= DHANYA_AX_FIRST_FLOAT &&
-                  DHANYA_AX_FLOAT_END <= DHANYA_AX_FIRST_LIST &&
-                  DHANYA_AX_LIST_END <= 256,
+static_assert(DHYANA_AX_ROLE_COUNT <= 256 && DHYANA_AX_STATE_COUNT <= 32 &&
+                  DHYANA_AX_INT_END <= DHYANA_AX_FIRST_STRING &&
+                  DHYANA_AX_STRING_END <= DHYANA_AX_FIRST_FLOAT &&
+                  DHYANA_AX_FLOAT_END <= DHYANA_AX_FIRST_LIST &&
+                  DHYANA_AX_LIST_END <= 256,
               "accessibility numbers fit their fields");
 #endif
 

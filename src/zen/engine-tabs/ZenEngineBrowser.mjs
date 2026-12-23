@@ -26,19 +26,19 @@ const { gZenEngineManager, newBrowserId } = ChromeUtils.importESModule(
   "resource:///modules/zen/enginetabs/ZenEngineManager.sys.mjs"
 );
 
-// dhanya: loaded on the first context menu.
+// dhyana: loaded on the first context menu.
 const CONTEXT_MENU_MODULE =
   "resource:///modules/zen/enginetabs/ZenEngineContextMenu.sys.mjs";
-// dhanya: loaded on the first device chooser (WebUSB/HID/Serial/Bluetooth).
+// dhyana: loaded on the first device chooser (WebUSB/HID/Serial/Bluetooth).
 const DEVICE_CHOOSER_MODULE =
   "resource:///modules/zen/enginetabs/ZenEngineDeviceChooser.sys.mjs";
-// dhanya: Chrome DevTools dock, loaded on first use.
+// dhyana: Chrome DevTools dock, loaded on first use.
 const DEVTOOLS_MODULE =
   "resource:///modules/zen/enginetabs/ZenEngineDevTools.sys.mjs";
-// dhanya: dialogs, downloads, permissions, find, … loaded on first use.
+// dhyana: dialogs, downloads, permissions, find, … loaded on first use.
 const UI_MODULE = "resource:///modules/zen/enginetabs/ZenEngineUI.sys.mjs";
 
-// dhanya: passwords and autofill, loaded with the first form.
+// dhyana: passwords and autofill, loaded with the first form.
 const AUTOFILL_MODULE =
   "resource:///modules/zen/enginetabs/ZenEngineAutofill.sys.mjs";
 
@@ -47,12 +47,12 @@ ChromeUtils.defineESModuleGetters(lazy, {
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   gZenEnginePrivacy: "resource:///modules/zen/enginetabs/ZenEnginePrivacy.sys.mjs",
-  gZenEngineDrag: "resource:///modules/zen/enginetabs/ZenEngineDrag.sys.mjs", // dhanya
-  gZenEngineKeys: "resource:///modules/zen/enginetabs/ZenEngineKeys.sys.mjs", // dhanya
-  gZenEngineDrm: "resource:///modules/zen/enginetabs/ZenEngineDrm.sys.mjs", // dhanya
-  gZenEnginePip: "resource:///modules/zen/enginetabs/ZenEnginePip.sys.mjs", // dhanya
+  gZenEngineDrag: "resource:///modules/zen/enginetabs/ZenEngineDrag.sys.mjs", // dhyana
+  gZenEngineKeys: "resource:///modules/zen/enginetabs/ZenEngineKeys.sys.mjs", // dhyana
+  gZenEngineDrm: "resource:///modules/zen/enginetabs/ZenEngineDrm.sys.mjs", // dhyana
+  gZenEnginePip: "resource:///modules/zen/enginetabs/ZenEnginePip.sys.mjs", // dhyana
   gZenEngineRouter: "resource:///modules/zen/enginetabs/ZenEngineRouter.sys.mjs",
-  ZenEngineHistory: "resource:///modules/zen/enginetabs/ZenEngineHistory.sys.mjs", // dhanya
+  ZenEngineHistory: "resource:///modules/zen/enginetabs/ZenEngineHistory.sys.mjs", // dhyana
 });
 
 const {
@@ -180,7 +180,7 @@ class ZenEngineViewDelegate {
   #browser;
 
   QueryInterface = ChromeUtils.generateQI(
-    // dhanya: lifecycle, context menu, device chooser and browser UI delegates
+    // dhyana: lifecycle, context menu, device chooser and browser UI delegates
     interfaceList(
       "nsIZenEngineViewDelegate",
       "nsIZenEngineLifecycleDelegate",
@@ -213,19 +213,19 @@ class ZenEngineViewDelegate {
       "onStatusMessage",
       "onAudioStateChanged",
       "onNewWindowRequest",
-      "onCrashed", // dhanya
-      "onCloseRequested", // dhanya
-      "onContextMenu", // dhanya
-      "onContextMenuClosed", // dhanya
-      "onDeviceChooser", // dhanya
-      "onDeviceChooserUpdate", // dhanya
-      "onDeviceChooserClosed", // dhanya
-      "onUIMessage", // dhanya
-      "onEmeBlocked", // dhanya
-      "onMediaControllerActivated", // dhanya
-      "onMediaFocusRequested", // dhanya
-      "onPictureInPictureChange", // dhanya
-      "onAutofillEvent", // dhanya
+      "onCrashed", // dhyana
+      "onCloseRequested", // dhyana
+      "onContextMenu", // dhyana
+      "onContextMenuClosed", // dhyana
+      "onDeviceChooser", // dhyana
+      "onDeviceChooserUpdate", // dhyana
+      "onDeviceChooserClosed", // dhyana
+      "onUIMessage", // dhyana
+      "onEmeBlocked", // dhyana
+      "onMediaControllerActivated", // dhyana
+      "onMediaFocusRequested", // dhyana
+      "onPictureInPictureChange", // dhyana
+      "onAutofillEvent", // dhyana
     ]) {
       this.prototype[name] = function (...args) {
         let browser = this.#browser;
@@ -294,17 +294,17 @@ class nsZenEngineBrowser extends MozXULElement {
   #observedTab = null;
   #lastSize = null;
   #inputHandler = null;
-  #crashed = false; // dhanya
-  // dhanya: back/forward and session store data (ZenEngineHistory.sys.mjs).
+  #crashed = false; // dhyana
+  // dhyana: back/forward and session store data (ZenEngineHistory.sys.mjs).
   #historyState = null;
-  // dhanya: restored or unloaded: no view until the tab is shown.
+  // dhyana: restored or unloaded: no view until the tab is shown.
   #deferred = false;
-  #devToolsUsed = false; // dhanya
-  #uiUsed = false; // dhanya
-  #userInteracted = false; // dhanya: since the page loaded
-  #autofill = null; // dhanya
-  #lastUserInput = -Infinity; // dhanya
-  static #devToolsKeyWindows = new WeakSet(); // dhanya
+  #devToolsUsed = false; // dhyana
+  #uiUsed = false; // dhyana
+  #userInteracted = false; // dhyana: since the page loaded
+  #autofill = null; // dhyana
+  #lastUserInput = -Infinity; // dhyana
+  static #devToolsKeyWindows = new WeakSet(); // dhyana
 
   // Remote-browser code checks frameLoader.remoteTab; null reads as "no
   // content process". Session store asks it to flush tab state: engine tabs
@@ -363,7 +363,7 @@ class nsZenEngineBrowser extends MozXULElement {
       this.#updateSize()
     );
     this.#resizeObserver.observe(this);
-    // dhanya: the page is the placeholder; DevTools may share the element.
+    // dhyana: the page is the placeholder; DevTools may share the element.
     this.#resizeObserver.observe(this.#content);
     nsZenEngineBrowser.#installDevToolsKeys(this.documentGlobal);
     nsZenEngineBrowser.#closeViewsWith(this.documentGlobal);
@@ -411,10 +411,10 @@ class nsZenEngineBrowser extends MozXULElement {
     if (this.#view || this.mDestroyed || !this.isConnected) {
       return this.#view;
     }
-    this.#deferred = false; // dhanya
+    this.#deferred = false; // dhyana
     let engine = this.zenEngine;
     let dpr = this.documentGlobal.devicePixelRatio || 1;
-    let rect = this.#content.getBoundingClientRect(); // dhanya
+    let rect = this.#content.getBoundingClientRect(); // dhyana
     try {
       this.#view = gZenEngineManager.createView(engine, {
         userContextId: this.userContextId,
@@ -425,11 +425,11 @@ class nsZenEngineBrowser extends MozXULElement {
           height: rect.height,
           devicePixelRatio: dpr,
           active: this.#active,
-          frameRate: this.#screenRefreshRate(), // dhanya
+          frameRate: this.#screenRefreshRate(), // dhyana
         },
       });
       this.#viewEngine = engine;
-      // dhanya: downloads can come without a view.
+      // dhyana: downloads can come without a view.
       ChromeUtils.importESModule(UI_MODULE).gZenEngineUI.start(
         this.documentGlobal
       );
@@ -441,7 +441,7 @@ class nsZenEngineBrowser extends MozXULElement {
     }
     this.#delegate = new ZenEngineViewDelegate(this);
     this.#call("setDelegate", this.#delegate);
-    this.#attachSurface(); // dhanya
+    this.#attachSurface(); // dhyana
     this.#call("setActive", this.#active);
     if (this.#zoom !== 1) {
       this.#call("setZoom", this.#zoom);
@@ -453,7 +453,7 @@ class nsZenEngineBrowser extends MozXULElement {
     if (this.#pendingURL) {
       this.#call("loadURI", this.#pendingURL);
     }
-    // dhanya: a restored or unloaded tab is loaded now.
+    // dhyana: a restored or unloaded tab is loaded now.
     let tab = this.#tab;
     if (tab?.hasAttribute("pending") || tab?.hasAttribute("discarded")) {
       tab.removeAttribute("pending");
@@ -490,7 +490,7 @@ class nsZenEngineBrowser extends MozXULElement {
     }
   }
 
-  // dhanya: engines composited by Gecko (nsIZenEngineSurface) push their
+  // dhyana: engines composited by Gecko (nsIZenEngineSurface) push their
   // frames from C++ straight into these canvases.
   #attachSurface() {
     let view = this.#view;
@@ -505,7 +505,7 @@ class nsZenEngineBrowser extends MozXULElement {
     view.attachSurface(...canvases, this.querySelector(".zen-engine-video"));
   }
 
-  /** dhanya: shows the frames instead of the placeholder text, or back. */
+  /** dhyana: shows the frames instead of the placeholder text, or back. */
   #showSurface(painted) {
     for (let child of this.querySelector(".zen-engine-placeholder")?.children || []) {
       child.hidden = ["canvas", "video"].includes(child.localName)
@@ -514,15 +514,15 @@ class nsZenEngineBrowser extends MozXULElement {
     }
   }
 
-  // dhanya: nsIZenEngineLifecycleDelegate. The engine process behind the tab is
+  // dhyana: nsIZenEngineLifecycleDelegate. The engine process behind the tab is
   // gone; the view is dead, and reload() starts a new one.
   onCrashed(reason) {
     let view = this.#view;
     if (!view) {
       return;
     }
-    this.#history.freeze(); // dhanya: keep the history for the reload
-    this.#closeUI("crashed"); // dhanya
+    this.#history.freeze(); // dhyana: keep the history for the reload
+    this.#closeUI("crashed"); // dhyana
     this.#view = null;
     this.#delegate?.detach();
     this.#delegate = null;
@@ -531,7 +531,7 @@ class nsZenEngineBrowser extends MozXULElement {
     } catch (e) {}
     gZenEngineManager.releaseView(this.#viewEngine);
     this.#crashed = true;
-    this.#dropAutofill(); // dhanya
+    this.#dropAutofill(); // dhyana
     this.#firstPaint = false;
     this.#lastSize = null;
     if (this.#loading) {
@@ -552,7 +552,7 @@ class nsZenEngineBrowser extends MozXULElement {
     );
   }
 
-  // dhanya: nsIZenEngineLifecycleDelegate. The page called window.close().
+  // dhyana: nsIZenEngineLifecycleDelegate. The page called window.close().
   onCloseRequested() {
     let tab = this.#tab;
     if (tab) {
@@ -560,7 +560,7 @@ class nsZenEngineBrowser extends MozXULElement {
     }
   }
 
-  // dhanya: nsIZenEngineContextMenuDelegate. The page asked for its context
+  // dhyana: nsIZenEngineContextMenuDelegate. The page asked for its context
   // menu; ZenEngineContextMenu shows it and answers through
   // contextMenuCommand().
   onContextMenu(menu) {
@@ -577,7 +577,7 @@ class nsZenEngineBrowser extends MozXULElement {
     );
   }
 
-  // dhanya: nsIZenEngineDeviceChooserDelegate. The page asked for a device
+  // dhyana: nsIZenEngineDeviceChooserDelegate. The page asked for a device
   // (WebUSB, WebHID, Web Serial, Web Bluetooth); ZenEngineDeviceChooser shows
   // the picker and answers through deviceChooserReply().
   onDeviceChooser(chooser) {
@@ -601,7 +601,7 @@ class nsZenEngineBrowser extends MozXULElement {
     );
   }
 
-  // dhanya: answers a device chooser (nsIZenEngineSurface).
+  // dhyana: answers a device chooser (nsIZenEngineSurface).
   deviceChooserReply(requestId, action, optionId = 0) {
     try {
       this.#view
@@ -612,13 +612,13 @@ class nsZenEngineBrowser extends MozXULElement {
     }
   }
 
-  // dhanya: nsIZenEngineUIDelegate. ZenEngineUI handles the message.
+  // dhyana: nsIZenEngineUIDelegate. ZenEngineUI handles the message.
   onUIMessage(json) {
     this.#uiUsed = true;
     ChromeUtils.importESModule(UI_MODULE).gZenEngineUI.receive(this, json);
   }
 
-  /** dhanya: what the find bar talks to (see findbar-js.patch). */
+  /** dhyana: what the find bar talks to (see findbar-js.patch). */
   #finder = null;
   get finder() {
     return (this.#finder ??= new (ChromeUtils.importESModule(
@@ -626,7 +626,7 @@ class nsZenEngineBrowser extends MozXULElement {
     ).ZenEngineFinder)(this));
   }
 
-  /** dhanya: whether the engine has the browser UI channel. */
+  /** dhyana: whether the engine has the browser UI channel. */
   get uiSupported() {
     return (
       !!Ci.nsIZenEngineUIChannel &&
@@ -635,7 +635,7 @@ class nsZenEngineBrowser extends MozXULElement {
     );
   }
 
-  /** dhanya: sends {type, ...body} to the engine; false if it can't. */
+  /** dhyana: sends {type, ...body} to the engine; false if it can't. */
   sendUIMessage(type, body = {}) {
     if (!this.uiSupported) {
       return false;
@@ -649,7 +649,7 @@ class nsZenEngineBrowser extends MozXULElement {
     }
   }
 
-  // dhanya: takes down the UI that belongs to the page or the view.
+  // dhyana: takes down the UI that belongs to the page or the view.
   #closeUI(reason) {
     if (reason === "closed" && this.#browserId) {
       // Gecko does this when a tab's browsing context goes away.
@@ -660,13 +660,13 @@ class nsZenEngineBrowser extends MozXULElement {
     }
   }
 
-  // dhanya: nsIZenEngineMediaDelegate. The page asked for DRM this engine
+  // dhyana: nsIZenEngineMediaDelegate. The page asked for DRM this engine
   // doesn't have; ZenEngineDrm opens it in Gecko or offers to.
   onEmeBlocked(keySystem, isMainFrame, frameURL) {
     lazy.gZenEngineDrm.onEmeBlocked(this, keySystem, isMainFrame, frameURL);
   }
 
-  // dhanya: nsIZenEngineMedia of the view, or null.
+  // dhyana: nsIZenEngineMedia of the view, or null.
   get #media() {
     let view = this.#view;
     return Ci.nsIZenEngineMedia && view instanceof Ci.nsIZenEngineMedia
@@ -675,7 +675,7 @@ class nsZenEngineBrowser extends MozXULElement {
   }
 
   /**
-   * dhanya: the MediaController of the tab's media, where <browser> has
+   * dhyana: the MediaController of the tab's media, where <browser> has
    * browsingContext.mediaController. Null until the page plays something.
    */
   get zenMediaController() {
@@ -696,7 +696,7 @@ class nsZenEngineBrowser extends MozXULElement {
     win.gZenWorkspaces.switchTabIfNeeded(this.#tab);
   }
 
-  #inPip = false; // dhanya
+  #inPip = false; // dhyana
 
   get canUsePictureInPicture() {
     return !!this.#media?.pictureInPictureSupported;
@@ -730,10 +730,10 @@ class nsZenEngineBrowser extends MozXULElement {
     }
   }
 
-  /** dhanya: text was typed into the current page (it would be lost). */
+  /** dhyana: text was typed into the current page (it would be lost). */
   userTypedInPage = false;
 
-  // dhanya: nsIZenEngineAutofillDelegate, passwords and autofill.
+  // dhyana: nsIZenEngineAutofillDelegate, passwords and autofill.
   onAutofillEvent(...args) {
     if (!this.mDestroyed) {
       this.#autofill ??= new (ChromeUtils.importESModule(
@@ -780,7 +780,7 @@ class nsZenEngineBrowser extends MozXULElement {
     );
   }
 
-  // dhanya: the refresh rate of the screen the window is on (Hz; 0 unknown).
+  // dhyana: the refresh rate of the screen the window is on (Hz; 0 unknown).
   #screenRefreshRate() {
     try {
       let win = this.documentGlobal;
@@ -793,7 +793,7 @@ class nsZenEngineBrowser extends MozXULElement {
     }
   }
 
-  // dhanya: Chrome DevTools, docked in this element (ZenEngineDevTools).
+  // dhyana: Chrome DevTools, docked in this element (ZenEngineDevTools).
   get canShowDevTools() {
     return (
       !!Ci.nsIZenEngineSurface &&
@@ -831,7 +831,7 @@ class nsZenEngineBrowser extends MozXULElement {
   static #closingWindows = new WeakSet();
 
   /**
-   * dhanya: closes the pages with their window. Tabbrowser only destroys the
+   * dhyana: closes the pages with their window. Tabbrowser only destroys the
    * browsers of tabs that close, and a view outlives its element: the page
    * would run on, and the engine with it.
    */
@@ -904,7 +904,7 @@ class nsZenEngineBrowser extends MozXULElement {
     return this.querySelector(":scope > .zen-engine-placeholder") || this;
   }
 
-  // dhanya: buttons the engine saw go down and not up yet, and where.
+  // dhyana: buttons the engine saw go down and not up yet, and where.
   #buttonsDown = new Set();
   #lastPoint = [0, 0];
 
@@ -924,7 +924,7 @@ class nsZenEngineBrowser extends MozXULElement {
     this.#buttonsDown.clear();
   }
 
-  // dhanya: answers a context menu request (nsIZenEngineSurface).
+  // dhyana: answers a context menu request (nsIZenEngineSurface).
   contextMenuCommand(requestId, command, arg = "") {
     try {
       this.#view
@@ -942,7 +942,7 @@ class nsZenEngineBrowser extends MozXULElement {
     if (!this.#view || !this.isConnected) {
       return;
     }
-    let rect = this.#content.getBoundingClientRect(); // dhanya
+    let rect = this.#content.getBoundingClientRect(); // dhyana
     let dpr = this.documentGlobal.devicePixelRatio || 1;
     let size = `${rect.width}x${rect.height}@${dpr}`;
     if (size === this.#lastSize || !rect.width || !rect.height) {
@@ -1010,7 +1010,7 @@ class nsZenEngineBrowser extends MozXULElement {
       "wheel",
       "keydown",
       "keyup",
-      // dhanya
+      // dhyana
       "mouseleave",
       "dragenter",
       "dragover",
@@ -1020,7 +1020,7 @@ class nsZenEngineBrowser extends MozXULElement {
     ]) {
       target.addEventListener(type, this.#inputHandler);
     }
-    // dhanya: capturing, for the IME field inside.
+    // dhyana: capturing, for the IME field inside.
     target.addEventListener("focus", this.#inputHandler, true);
     target.addEventListener("blur", this.#inputHandler, true);
   }
@@ -1049,13 +1049,13 @@ class nsZenEngineBrowser extends MozXULElement {
 
   /** CSS pixels relative to the element, as nsIZenEngineView expects. */
   #point(event) {
-    let rect = this.#content.getBoundingClientRect(); // dhanya
+    let rect = this.#content.getBoundingClientRect(); // dhyana
     return [event.clientX - rect.left, event.clientY - rect.top];
   }
 
   // Keys the browser keeps for itself, even while an engine tab is focused.
   #isBrowserShortcut(event) {
-    // dhanya: the page goes first when the engine returns what it didn't use.
+    // dhyana: the page goes first when the engine returns what it didn't use.
     if (this.uiSupported) {
       return lazy.gZenEngineKeys.isReserved(event);
     }
@@ -1082,17 +1082,17 @@ class nsZenEngineBrowser extends MozXULElement {
       case "mouseup":
       case "mousemove": {
         if (event.type === "mousedown") {
-          this.#userInteracted = true; // dhanya
-          this.lastInteraction = ChromeUtils.now(); // dhanya
-          this.noteUserInput(); // dhanya
+          this.#userInteracted = true; // dhyana
+          this.lastInteraction = ChromeUtils.now(); // dhyana
+          this.noteUserInput(); // dhyana
           this.focus();
           if (event.button === 0) {
-            // dhanya: selecting text goes on past the edge of the page.
+            // dhyana: selecting text goes on past the edge of the page.
             this.#content.setCaptureAlways(true);
           }
         }
-        this.#trackButtons(event); // dhanya
-        this.lastMouseScreenPoint = [event.screenX, event.screenY]; // dhanya
+        this.#trackButtons(event); // dhyana
+        this.lastMouseScreenPoint = [event.screenX, event.screenY]; // dhyana
         let button =
           event.type === "mousemove" && !event.buttons
             ? Ci.nsIZenEngineView.BUTTON_NONE
@@ -1122,7 +1122,7 @@ class nsZenEngineBrowser extends MozXULElement {
         );
         event.preventDefault();
         break;
-      case "mouseleave": // dhanya
+      case "mouseleave": // dhyana
         this.#call(
           "sendMouse",
           "mouseleave",
@@ -1132,7 +1132,7 @@ class nsZenEngineBrowser extends MozXULElement {
           0
         );
         break;
-      case "dragenter": // dhanya
+      case "dragenter": // dhyana
       case "dragover":
       case "dragleave":
       case "drop":
@@ -1143,7 +1143,7 @@ class nsZenEngineBrowser extends MozXULElement {
         break;
       case "keydown":
       case "keyup": {
-        // dhanya: the IME has it, or the page has seen it (keyUnhandled).
+        // dhyana: the IME has it, or the page has seen it (keyUnhandled).
         if (
           this.replayingKey ||
           (this.imeTarget &&
@@ -1153,9 +1153,9 @@ class nsZenEngineBrowser extends MozXULElement {
         ) {
           return;
         }
-        let modifierKey = ["Control", "Shift", "Alt", "Meta", "AltGraph"] // dhanya
+        let modifierKey = ["Control", "Shift", "Alt", "Meta", "AltGraph"] // dhyana
           .includes(event.key);
-        let shortcut = // dhanya
+        let shortcut = // dhyana
           !modifierKey &&
           (event.ctrlKey ||
             event.altKey ||
@@ -1168,7 +1168,7 @@ class nsZenEngineBrowser extends MozXULElement {
         ) {
           return;
         }
-        // dhanya: the autofill popup takes arrows, Enter, Escape.
+        // dhyana: the autofill popup takes arrows, Enter, Escape.
         this.noteUserInput();
         if (this.#autofill?.handleKey(event)) {
           event.preventDefault();
@@ -1180,10 +1180,10 @@ class nsZenEngineBrowser extends MozXULElement {
           this.uiSupported &&
           !this.#isEditingKey(event)
         ) {
-          lazy.gZenEngineKeys.sent(this, event); // dhanya
+          lazy.gZenEngineKeys.sent(this, event); // dhyana
         }
-        this.#userInteracted = true; // dhanya
-        this.lastInteraction = ChromeUtils.now(); // dhanya
+        this.#userInteracted = true; // dhyana
+        this.lastInteraction = ChromeUtils.now(); // dhyana
         // Printable keys carry their text on keydown; there is no separate
         // keypress.
         let text =
@@ -1193,7 +1193,7 @@ class nsZenEngineBrowser extends MozXULElement {
           !event.metaKey
             ? event.key
             : "";
-        this.userTypedInPage ||= !!text; // dhanya
+        this.userTypedInPage ||= !!text; // dhyana
         this.#call(
           "sendKey",
           event.type,
@@ -1214,7 +1214,7 @@ class nsZenEngineBrowser extends MozXULElement {
       }
       case "focus":
       case "blur":
-        // dhanya: not when it moves between the page and its IME field.
+        // dhyana: not when it moves between the page and its IME field.
         if (!this.#content.contains(event.relatedTarget)) {
           this.#call("setFocus", event.type === "focus");
         }
@@ -1222,7 +1222,7 @@ class nsZenEngineBrowser extends MozXULElement {
     }
   }
 
-  // dhanya: editing the page; Gecko's own command would act on its UI.
+  // dhyana: editing the page; Gecko's own command would act on its UI.
   #isEditingKey(event) {
     return (
       !event.altKey &&
@@ -1231,7 +1231,7 @@ class nsZenEngineBrowser extends MozXULElement {
     );
   }
 
-  /** dhanya: the page drags something. Returns where the button went down, in
+  /** dhyana: the page drags something. Returns where the button went down, in
    * the window's CSS pixels, or null if it is up again. The engine has ended
    * its own press. */
   startEngineDrag() {
@@ -1242,9 +1242,9 @@ class nsZenEngineBrowser extends MozXULElement {
     return [this.#lastPoint[0] + rect.left, this.#lastPoint[1] + rect.top];
   }
 
-  /** dhanya: ZenEngineIME's field, while the page has a text field focused. */
+  /** dhyana: ZenEngineIME's field, while the page has a text field focused. */
   imeTarget = null;
-  /** dhanya: ZenEngineKeys is giving a key back to Gecko. */
+  /** dhyana: ZenEngineKeys is giving a key back to Gecko. */
   replayingKey = false;
 
   focus() {
@@ -1314,7 +1314,7 @@ class nsZenEngineBrowser extends MozXULElement {
 
   onFirstPaint() {
     this.#firstPaint = true;
-    this.#showSurface(true); // dhanya
+    this.#showSurface(true); // dhyana
     this.dispatchEvent(
       new this.documentGlobal.CustomEvent("ZenEngineFirstPaint", { bubbles: true })
     );
@@ -1334,7 +1334,7 @@ class nsZenEngineBrowser extends MozXULElement {
       this.#notifyState(STATE_STOP | TOP_LEVEL_LOAD);
       this.#pendingURL = null;
       this.#notifySecurity();
-      this.#history.persist(); // dhanya
+      this.#history.persist(); // dhyana
     }
     this.#updatePlaceholder();
     this.#updateBackForwardCommands();
@@ -1351,24 +1351,24 @@ class nsZenEngineBrowser extends MozXULElement {
     this.#currentURI = uri;
     this.#principalCache = null;
     if (!isSameDocument) {
-      this.#userInteracted = false; // dhanya
-      this.lastInteraction = -Infinity; // dhanya
+      this.#userInteracted = false; // dhyana
+      this.lastInteraction = -Infinity; // dhyana
       if (this.#uiUsed) {
         ChromeUtils.importESModule(UI_MODULE).gZenEngineUI.navigated(this);
       }
-      this.#autofill?.closePopup(); // dhanya
+      this.#autofill?.closePopup(); // dhyana
       this.#documentURI = uri;
       this.#title = "";
-      this.userTypedInPage = false; // dhanya
+      this.userTypedInPage = false; // dhyana
     }
-    this.#history.onURLChanged(isSameDocument); // dhanya
+    this.#history.onURLChanged(isSameDocument); // dhyana
     let flags = isSameDocument ? LOCATION_CHANGE_SAME_DOCUMENT : 0;
     let request = isSameDocument ? null : this.#makeRequest(uri.spec);
     this.#webProgress.notify("onLocationChange", request, uri, flags);
     this.#updatePlaceholder();
     this.#updateBackForwardCommands();
-    this.#history.persist(); // dhanya
-    // dhanya: a link led to a site that needs DRM.
+    this.#history.persist(); // dhyana
+    // dhyana: a link led to a site that needs DRM.
     if (!isSameDocument && lazy.gZenEngineDrm.redirect(this, uri)) {
       this.stop();
     }
@@ -1376,7 +1376,7 @@ class nsZenEngineBrowser extends MozXULElement {
 
   onTitleChanged(title) {
     this.#title = title || "";
-    this.#history.persist(); // dhanya
+    this.#history.persist(); // dhyana
     this.dispatchEvent(
       new this.documentGlobal.Event("pagetitlechanged", { bubbles: true })
     );
@@ -1409,7 +1409,7 @@ class nsZenEngineBrowser extends MozXULElement {
   }
 
   async #fetchIcon(url) {
-    // dhanya: in the tab's container, and in memory for private windows.
+    // dhyana: in the tab's container, and in memory for private windows.
     return /^https?:/.test(url)
       ? lazy.gZenEnginePrivacy.fetchIcon(this, url)
       : null;
@@ -1519,7 +1519,7 @@ class nsZenEngineBrowser extends MozXULElement {
       return;
     }
     if (lazy.gZenEngineDrm.redirect(this, target)) {
-      return; // dhanya: the tab reopens in Gecko.
+      return; // dhyana: the tab reopens in Gecko.
     }
     this.#pendingURL = target.spec;
     this.#errorText = null;
@@ -1556,19 +1556,19 @@ class nsZenEngineBrowser extends MozXULElement {
 
   goBack() {
     this.#startedLoadSinceTyping = true;
-    this.#history.goBack(); // dhanya
+    this.#history.goBack(); // dhyana
   }
 
   goForward() {
     this.#startedLoadSinceTyping = true;
-    this.#history.goForward(); // dhanya
+    this.#history.goForward(); // dhyana
   }
 
   reload() {
     if (this.#crashed) {
-      return this.#reloadCrashed(); // dhanya
+      return this.#reloadCrashed(); // dhyana
     }
-    this.#history.expectReload(); // dhanya
+    this.#history.expectReload(); // dhyana
     this.#call("reload", false);
   }
 
@@ -1579,13 +1579,13 @@ class nsZenEngineBrowser extends MozXULElement {
         Ci.nsIWebNavigation.LOAD_FLAGS_BYPASS_PROXY)
     );
     if (this.#crashed) {
-      return this.#reloadCrashed(); // dhanya
+      return this.#reloadCrashed(); // dhyana
     }
-    this.#history.expectReload(); // dhanya
+    this.#history.expectReload(); // dhyana
     this.#call("reload", bypass);
   }
 
-  // dhanya: a crashed tab reloads in a new view (and engine process).
+  // dhyana: a crashed tab reloads in a new view (and engine process).
   #reloadCrashed() {
     this.#crashed = false;
     this.#errorText = null;
@@ -1599,7 +1599,7 @@ class nsZenEngineBrowser extends MozXULElement {
     this.#call("stop");
   }
 
-  // dhanya: the logical history (ZenEngineHistory), which also covers
+  // dhyana: the logical history (ZenEngineHistory), which also covers
   // entries kept from before the view was created.
   get canGoBack() {
     return this.#history.canGoBack;
@@ -1631,16 +1631,16 @@ class nsZenEngineBrowser extends MozXULElement {
    * history when switching engines and by session restore.
    */
   get engineHistory() {
-    return this.#history.state; // dhanya
+    return this.#history.state; // dhyana
   }
 
-  /** dhanya: ZenEngineHistory's internal state, for tests. */
+  /** dhyana: ZenEngineHistory's internal state, for tests. */
   get zenHistoryDebug() {
     return this.#history.debugState;
   }
 
   /**
-   * dhanya: gives a view-less browser its history. It loads entries[index] and
+   * dhyana: gives a view-less browser its history. It loads entries[index] and
    * keeps the rest. With whenShown, no view is created until the tab is shown.
    */
   zenRestoreHistory(entries, index, { whenShown = false } = {}) {
@@ -1660,7 +1660,7 @@ class nsZenEngineBrowser extends MozXULElement {
   }
 
   /**
-   * dhanya: unloads the tab: closes the view and keeps the history, title and
+   * dhyana: unloads the tab: closes the view and keeps the history, title and
    * favicon. The view comes back when the tab is shown. Returns false if
    * there was no view.
    */
@@ -1692,7 +1692,7 @@ class nsZenEngineBrowser extends MozXULElement {
     return true;
   }
 
-  /** dhanya: ZenEngineHistory loads a kept entry. */
+  /** dhyana: ZenEngineHistory loads a kept entry. */
   zenLoadHistoryEntry(url) {
     this.#startedLoadSinceTyping = true;
     this.#pendingURL = url;
@@ -1780,7 +1780,7 @@ class nsZenEngineBrowser extends MozXULElement {
     return this.contentPrincipal;
   }
 
-  // dhanya: how the page was really loaded. Until Blink says so, not secure.
+  // dhyana: how the page was really loaded. Until Blink says so, not secure.
   #securityState = null;
   zenSetSecurityState(state) {
     this.#securityState = state;
@@ -1827,7 +1827,7 @@ class nsZenEngineBrowser extends MozXULElement {
   }
 
   // Browser ids name a top-level browsing context, and engine tabs have
-  // none. dhanya: a tab's temporary permissions are stored under this id
+  // none. dhyana: a tab's temporary permissions are stored under this id
   // (SitePermissions). It names no context, so code that looks one up by id
   // must also look for an engine tab (UrlbarParentController).
   #browserId = 0;
@@ -1835,10 +1835,10 @@ class nsZenEngineBrowser extends MozXULElement {
     return (this.#browserId ||= newBrowserId());
   }
 
-  /** dhanya: for tooltips; CSS px. */
+  /** dhyana: for tooltips; CSS px. */
   lastMouseScreenPoint = [0, 0];
 
-  /** dhanya: when the user last clicked or typed in the page. */
+  /** dhyana: when the user last clicked or typed in the page. */
   lastInteraction = -Infinity;
 
   get isRemoteBrowser() {
@@ -1877,7 +1877,7 @@ class nsZenEngineBrowser extends MozXULElement {
     return 0;
   }
 
-  // dhanya: the engine doesn't say whether the page listens to beforeunload.
+  // dhyana: the engine doesn't say whether the page listens to beforeunload.
   // It can only stop a close after the user has interacted with it, so ask
   // the page then, and close other tabs at once.
   get hasBeforeUnload() {
@@ -1899,13 +1899,13 @@ class nsZenEngineBrowser extends MozXULElement {
     }
     this.#active = active;
     if (!active) {
-      this.#autofill?.closePopup(); // dhanya
+      this.#autofill?.closePopup(); // dhyana
     }
     this.#call("setActive", active);
     if (active) {
       this.#observeTab();
       if (this.#deferred) {
-        this.#ensureView(); // dhanya: a restored or unloaded tab is shown
+        this.#ensureView(); // dhyana: a restored or unloaded tab is shown
       }
     }
   }
@@ -1934,7 +1934,7 @@ class nsZenEngineBrowser extends MozXULElement {
     return this.#zoom;
   }
 
-  // dhanya: FullZoom keeps the level per site and calls this for each
+  // dhyana: FullZoom keeps the level per site and calls this for each
   // document; ZoomUI listens to the event.
   set fullZoom(level) {
     // ZoomManager resets the one of the two it doesn't use to 1.
@@ -1954,12 +1954,12 @@ class nsZenEngineBrowser extends MozXULElement {
     }
   }
 
-  /** dhanya: FullZoom reads the site's level once this is set. */
+  /** dhyana: FullZoom reads the site's level once this is set. */
   get mInitialized() {
     return !this.mDestroyed;
   }
 
-  /** dhanya: an nsILoadContext, for content preferences (zoom). */
+  /** dhyana: an nsILoadContext, for content preferences (zoom). */
   get loadContext() {
     return this.isPrivate
       ? Cu.createPrivateLoadContext()
@@ -1971,7 +1971,7 @@ class nsZenEngineBrowser extends MozXULElement {
   }
 
   set textZoom(level) {
-    // dhanya: engines have no text-only zoom; this zooms the page.
+    // dhyana: engines have no text-only zoom; this zooms the page.
     if (!this.documentGlobal.ZoomManager.useFullZoom) {
       this.#setZoom(level);
     }
@@ -2018,7 +2018,7 @@ class nsZenEngineBrowser extends MozXULElement {
     return this.documentGlobal.gBrowser;
   }
 
-  // dhanya: runs the page's beforeunload. Like <browser>, permitUnload()
+  // dhyana: runs the page's beforeunload. Like <browser>, permitUnload()
   // may show "Leave page?" and spins the event loop until it is answered;
   // asyncPermitUnload("dontUnload") only finds out whether it would.
   permitUnload(action = "prompt") {
@@ -2062,13 +2062,13 @@ class nsZenEngineBrowser extends MozXULElement {
       return;
     }
     this.mDestroyed = true;
-    this.closeDevTools(); // dhanya
-    this.#closeUI("closed"); // dhanya
-    // dhanya
+    this.closeDevTools(); // dhyana
+    this.#closeUI("closed"); // dhyana
+    // dhyana
     if (this.#inPip) {
       lazy.gZenEnginePip.close(this);
     }
-    this.#dropAutofill(); // dhanya
+    this.#dropAutofill(); // dhyana
     this.#webProgress.removeAllProgressListeners();
     this.#resizeObserver?.disconnect();
     this.#tabObserver?.disconnect();

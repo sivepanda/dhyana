@@ -51,26 +51,26 @@ static bool HasFile(nsIFile* aDir, const nsACString& aName) {
 }
 
 bool ZenCefRuntime::IsAvailable() {
-  if (getenv("DHANYA_CEF_HOST")) {
+  if (getenv("DHYANA_CEF_HOST")) {
     return true;
   }
   nsCOMPtr<nsIFile> dir;
   if (NS_FAILED(GetEngineDir(getter_AddRefs(dir)))) {
     return false;
   }
-  return HasFile(dir, "dhanya-cef-host"_ns) && HasFile(dir, "libcef.so"_ns) &&
-         HasFile(dir, "dhanya-cef-helper"_ns);
+  return HasFile(dir, "dhyana-cef-host"_ns) && HasFile(dir, "libcef.so"_ns) &&
+         HasFile(dir, "dhyana-cef-helper"_ns);
 }
 
 nsresult ZenCefRuntime::GetHostPath(nsACString& aPath) {
-  if (const char* env = getenv("DHANYA_CEF_HOST"); env && *env) {
+  if (const char* env = getenv("DHYANA_CEF_HOST"); env && *env) {
     aPath.Assign(env);
     return NS_OK;
   }
   nsCOMPtr<nsIFile> dir;
   nsresult rv = GetEngineDir(getter_AddRefs(dir));
   NS_ENSURE_SUCCESS(rv, rv);
-  NS_ENSURE_SUCCESS(rv = dir->AppendNative("dhanya-cef-host"_ns), rv);
+  NS_ENSURE_SUCCESS(rv = dir->AppendNative("dhyana-cef-host"_ns), rv);
   return dir->GetNativePath(aPath);
 }
 
@@ -124,7 +124,7 @@ bool ZenCefRuntime::IsTestedForSharedTextures(const char** aWhyNot) {
 
 uint32_t ZenCefRuntime::FrameRate(double aDisplayHz) {
   double hz = aDisplayHz;
-  if (const char* env = getenv("DHANYA_CEF_FRAME_RATE"); env && *env) {
+  if (const char* env = getenv("DHYANA_CEF_FRAME_RATE"); env && *env) {
     hz = atof(env);
   }
   if (!(hz > 0)) {

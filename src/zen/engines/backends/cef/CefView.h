@@ -36,7 +36,7 @@ class CefMedia;
 class CefAccessibility;
 
 /**
- * @brief A Blink page in dhanya-cef-host, seen from Gecko.
+ * @brief A Blink page in dhyana-cef-host, seen from Gecko.
  *
  * Every nsIZenEngineView call becomes a protocol message; nothing waits for
  * an answer. The state getters (history, URL, title, canGoBack) return what

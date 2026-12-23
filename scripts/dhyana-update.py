@@ -4,12 +4,12 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 """Dhyana: pull in Zen and CEF releases, unattended, on the build host.
 
-  dhanya-update.py                check both sides, update what has something new
-  dhanya-update.py zen|cef        only one side
-  dhanya-update.py --dry-run      trial merge / patch check; no build, no branch
-  dhanya-update.py --status       print the last report
+  dhyana-update.py                check both sides, update what has something new
+  dhyana-update.py zen|cef        only one side
+  dhyana-update.py --dry-run      trial merge / patch check; no build, no branch
+  dhyana-update.py --status       print the last report
 
-Each side works in its own git worktree, branch and dhanya-build tree, so one
+Each side works in its own git worktree, branch and dhyana-build tree, so one
 failing doesn't hold back the other. Nothing is pushed unless --push or --pr
 is given. An outcome that needs a person (a conflict, a patch that no longer
 applies, a failed build or test) is reported once and not retried until the
@@ -38,16 +38,16 @@ import urllib.request
 from pathlib import Path
 
 HOME = Path.home()
-STATE = Path(os.environ.get("DHANYA_UPDATE_DIR", HOME / "files/dev/projects/dhanya-update"))
+STATE = Path(os.environ.get("DHYANA_UPDATE_DIR", HOME / "files/dev/projects/dhyana-update"))
 REPO = STATE / "repo"  # the updater's own clone; also where the timer runs it from
 WORK = STATE / "work"  # one worktree per update
 REPORTS = STATE / "reports"
 CEF_ARCHIVES = STATE / "engine-archives"
 CEF_SRC = STATE / "cef-src"
 
-DHANYA_BUILD = HOME / ".local/bin/dhanya-build"
-TREES = HOME / "files/dev/projects/dhanya-trees"  # dhanya-build's; we only enter our own
-BASE_TREE = HOME / "files/dev/projects/dhanya-base"  # read only
+DHYANA_BUILD = HOME / ".local/bin/dhyana-build"
+TREES = HOME / "files/dev/projects/dhyana-trees"  # dhyana-build's; we only enter our own
+BASE_TREE = HOME / "files/dev/projects/dhyana-base"  # read only
 
 DEFAULTS = {
     # Branch updates start from: origin/<base> if it exists, else the clone's
@@ -216,11 +216,11 @@ def capped(items, limit=40):
   return items if len(items) <= limit else items[:limit] + [f"… and {len(items) - limit} more"]
 
 
-# ------------------------------- dhanya-build --------------------------------
+# ------------------------------- dhyana-build --------------------------------
 
 
 class Builder:
-  """dhanya-build, used so that other sessions' jobs go first."""
+  """dhyana-build, used so that other sessions' jobs go first."""
 
   def __init__(self, options, logs):
     self.options = options
@@ -228,8 +228,8 @@ class Builder:
     self.count = 0
 
   def busy(self):
-    """Who is using or waiting for the host, as dhanya-build sees it."""
-    listing = run([DHANYA_BUILD, "list"]).stdout
+    """Who is using or waiting for the host, as dhyana-build sees it."""
+    listing = run([DHYANA_BUILD, "list"]).stdout
     return [l for l in listing.splitlines() if re.match(r"(slot \d+:|queued |exclusive:)", l)]
 
   def wait(self, what, busy=None):
@@ -263,31 +263,31 @@ class Builder:
     return status, path
 
   def call(self, *args):
-    """One dhanya-build job. Returns (status, its full log)."""
-    self.wait(f"dhanya-build {' '.join(args)}")
-    status, path = self.logged("-".join(args), [DHANYA_BUILD, *args])
-    match = re.search(r"^dhanya-build: log: (.+)$", path.read_text(errors="replace"), re.M)
+    """One dhyana-build job. Returns (status, its full log)."""
+    self.wait(f"dhyana-build {' '.join(args)}")
+    status, path = self.logged("-".join(args), [DHYANA_BUILD, *args])
+    match = re.search(r"^dhyana-build: log: (.+)$", path.read_text(errors="replace"), re.M)
     return status, Path(match[1]) if match else path
 
 
 class Tree:
-  """One of the updater's own dhanya-build trees (upd-zen, upd-cef, upd-base)."""
+  """One of the updater's own dhyana-build trees (upd-zen, upd-cef, upd-base)."""
 
   def __init__(self, name, builder):
     self.name = name
     self.builder = builder
     self.path = TREES / name / "tree"
     self.engine = self.path / "engine"
-    self.stamp = self.path / ".surfer/dhanya-engine-version"
+    self.stamp = self.path / ".surfer/dhyana-engine-version"
 
   def engine_version(self):
-    # dhanya-build falls back to the base's version in the same way.
-    stamp = self.stamp if self.stamp.exists() else BASE_TREE / ".surfer/dhanya-engine-version"
+    # dhyana-build falls back to the base's version in the same way.
+    stamp = self.stamp if self.stamp.exists() else BASE_TREE / ".surfer/dhyana-engine-version"
     return stamp.read_text().strip()
 
   def sync(self, worktree):
-    """Hands the worktree's files to dhanya-build, which applies them when building."""
-    sync = Path(run([DHANYA_BUILD, "path", self.name]).stdout.strip())
+    """Hands the worktree's files to dhyana-build, which applies them when building."""
+    sync = Path(run([DHYANA_BUILD, "path", self.name]).stdout.strip())
     if sync != TREES / self.name / "sync":
       raise RuntimeError(f"unexpected sync directory {sync}")
     run(["rsync", "-a", "--delete", "--exclude=/.git", "--exclude=/engine", "--exclude=/engine-deps",
@@ -297,7 +297,7 @@ class Tree:
   def create(self, worktree):
     """Makes the tree if needed, without building it.
 
-    dhanya-build has no command for that, but it makes the tree and then stops
+    dhyana-build has no command for that, but it makes the tree and then stops
     when the source wants another Firefox than the tree has.
     """
     sync = self.sync(worktree)
@@ -309,13 +309,13 @@ class Tree:
     _, path = self.builder.call("build", self.name)
     self.sync(worktree)
     if not self.path.is_dir():
-      raise RuntimeError(f"dhanya-build did not create the tree {self.name}; see {path}")
+      raise RuntimeError(f"dhyana-build did not create the tree {self.name}; see {path}")
 
   def set_firefox(self, version):
     """Moves the tree's Firefox source to `version` in place.
 
     Only files that differ between the two releases are touched, so the object
-    directory stays valid. The same preparation in dhanya-build (refresh-base)
+    directory stays valid. The same preparation in dhyana-build (refresh-base)
     is for the shared base tree, which the updater never changes.
     """
     want = version["version"]
@@ -360,8 +360,8 @@ class Tree:
     shutil.copytree(worktree / "scripts", self.path / "scripts", dirs_exist_ok=True)
     result = run(["node", "scripts/fetch-engines.mjs"], cwd=self.path, env=env)
     warnings = [l.split("warning: ", 1)[1] for l in result.stdout.splitlines() if "warning: " in l]
-    stamp = json.loads((self.path / "engine-deps/cef/linux64/.dhanya-engine.json").read_text())
-    kind = "patched" if "_dhanya-" in stamp["file"] else "stock"
+    stamp = json.loads((self.path / "engine-deps/cef/linux64/.dhyana-engine.json").read_text())
+    kind = "patched" if "_dhyana-" in stamp["file"] else "stock"
     return f"CEF {stamp['version'].split('+')[0]}, {kind}", warnings
 
   def toolchain_env(self):
@@ -491,7 +491,7 @@ class FirefoxFiles:
   def read(self, version, path):
     want = version["version"]
     for tree in (BASE_TREE, TREES / "upd-zen/tree"):
-      stamp = tree / ".surfer/dhanya-engine-version"
+      stamp = tree / ".surfer/dhyana-engine-version"
       if stamp.exists() and stamp.read_text().strip() == want:
         result = git("show", f"HEAD:{path}", cwd=tree / "engine", check=False)
         if result.returncode == 0:
@@ -529,7 +529,7 @@ def merge_patch(path, revisions, firefox):
   with tempfile.TemporaryDirectory(dir=STATE) as tmp:
     tmp = Path(tmp)
     rendered = []
-    for name, patch, version in zip(("base", "dhanya", "zen"), patches, versions):
+    for name, patch, version in zip(("base", "dhyana", "zen"), patches, versions):
       side = tmp / name
       (side / target).parent.mkdir(parents=True)
       (side / target).write_text(firefox.get(version, target), errors="surrogateescape")
@@ -537,10 +537,10 @@ def merge_patch(path, revisions, firefox):
       git("apply", *PATCH_ARGS, "-", cwd=side, stdin=patch)
       rendered.append(side / target)
     base, ours, theirs = rendered
-    merged = git("merge-file", "-p", "--diff3", "-L", "dhanya", "-L", "merge base", "-L", "zen", ours, base,
+    merged = git("merge-file", "-p", "--diff3", "-L", "dhyana", "-L", "merge base", "-L", "zen", ours, base,
                  theirs, cwd=tmp, check=False)
     if merged.returncode != 0:
-      blocks = re.findall(r"^<<<<<<< dhanya\n.*?^>>>>>>> zen$", merged.stdout, re.M | re.S)
+      blocks = re.findall(r"^<<<<<<< dhyana\n.*?^>>>>>>> zen$", merged.stdout, re.M | re.S)
       return None, blocks
     # Firefox's own changes came in with Zen's side, so diff against that one.
     final = tmp / "final"
@@ -643,7 +643,7 @@ class Side:
       return
     text = path.read_text(errors="replace")
     errors = [l.strip()[:300] for l in text.splitlines()
-              if re.search(r"(^|[\s:])(fatal )?error(\[E\d+\])?:|^ERROR|\[FAIL\]|dhanya-build: .*failed", l)]
+              if re.search(r"(^|[\s:])(fatal )?error(\[E\d+\])?:|^ERROR|\[FAIL\]|dhyana-build: .*failed", l)]
     details = [code(e) for e in dict.fromkeys(errors)] or [code(l[:300]) for l in text.splitlines()[-10:]]
     self.section.add(f"Build failed ({code(str(path))})", capped(details, 15))
     raise Attention("build", "the build fails")
@@ -967,7 +967,7 @@ class Zen(Side):
         want = firefox_version((worktree / "surfer.json").read_text())["version"]
         tree = self.tree()
         engine = tree.engine if tree.path.exists() and tree.engine_version() == want else BASE_TREE / "engine"
-        have = (engine.parent / ".surfer/dhanya-engine-version").read_text().strip()
+        have = (engine.parent / ".surfer/dhyana-engine-version").read_text().strip()
         if have != want:
           self.section.add(f"Firefox patches not checked: no Firefox {want} source here yet (a real run gets it)")
         else:
@@ -998,7 +998,7 @@ class Zen(Side):
         self.state["conflict_fingerprint"] = {self.worktree.name: self.fingerprint(self.worktree)}
         self.section.add(f"The update is open in {code(str(self.worktree))} on {self.config['ssh_host']}. Resolve and "
                          f"{code('git add')} the files, run {code('git cherry-pick --continue')}, then "
-                         f"{code('dhanya-update.py zen --force')} to build and test it")
+                         f"{code('dhyana-update.py zen --force')} to build and test it")
         raise
     self.branch_line()
     if self.options.no_build:
@@ -1107,7 +1107,7 @@ class Cef(Side):
     # while the rebuild runs or a patch is being fixed.
     tree = self.tree()
     self.reuse_download(tree)
-    self.prepare(tree, self.worktree, {"DHANYA_STOCK_CEF": "1"})
+    self.prepare(tree, self.worktree, {"DHYANA_STOCK_CEF": "1"})
     self.check_patches(tree, self.worktree)
     self.build(tree, self.worktree)
     self.test(tree, self.worktree)
@@ -1119,11 +1119,11 @@ class Cef(Side):
     if self.options.no_cef_build:
       raise Deferred("stock CEF is ready; the patched CEF was not rebuilt (--no-cef-build)")
     archive = self.rebuild_cef()
-    self.prepare(tree, self.worktree, {"DHANYA_ENGINE_ARCHIVES": str(CEF_ARCHIVES)})
+    self.prepare(tree, self.worktree, {"DHYANA_ENGINE_ARCHIVES": str(CEF_ARCHIVES)})
     self.build(tree, self.worktree)
     self.test(tree, self.worktree)
     self.section.add(f"The patched CEF is {code(str(archive))}. Builds look for it in "
-                     f"{code('~/.local/share/dhanya/engine-archives')}, so copy it there on each machine that builds")
+                     f"{code('~/.local/share/dhyana/engine-archives')}, so copy it there on each machine that builds")
 
   def reuse_download(self, tree):
     """engines:bump has just downloaded the archive; don't fetch it again."""
@@ -1139,10 +1139,10 @@ class Cef(Side):
     """Builds the patched CEF with scripts/build-patched-cef.sh. Returns the archive."""
     self.prepare_cef_source()
     env = {
-        "DHANYA_CEF_SRC": str(CEF_SRC),
-        "DHANYA_CEF_CONFIG": self.config["cef_config"],
-        "DHANYA_CEF_JOBS": str(self.config["cef_jobs"]),
-        "DHANYA_ENGINE_ARCHIVES": str(CEF_ARCHIVES),
+        "DHYANA_CEF_SRC": str(CEF_SRC),
+        "DHYANA_CEF_CONFIG": self.config["cef_config"],
+        "DHYANA_CEF_JOBS": str(self.config["cef_jobs"]),
+        "DHYANA_ENGINE_ARCHIVES": str(CEF_ARCHIVES),
     }
     for step in ("download", "patch", "build", "pack", "pin"):
       if step == "build":
@@ -1179,7 +1179,7 @@ class Cef(Side):
     # The script can't move a checkout to another version or other patches, and
     # automate-git would download Chromium again anyway. Start over then.
     chromium = CEF_SRC / "chromium_git/chromium"
-    stamp = CEF_SRC / ".dhanya-update-source"
+    stamp = CEF_SRC / ".dhyana-update-source"
     want = self.version + " " + patches_hash(self.worktree)
     have = stamp.read_text() if stamp.exists() else self.source_state(chromium / "src")
     if (chromium / "src").exists() and have != want:
@@ -1244,7 +1244,7 @@ def parse_args():
                            "contains, also what was never pushed before")
   parser.add_argument("--pr", action="store_true", help="--push, and open a pull request")
   parser.add_argument("--queue", action="store_true",
-                      help="join dhanya-build's queue at once instead of waiting until the host is idle")
+                      help="join dhyana-build's queue at once instead of waiting until the host is idle")
   parser.add_argument("--max-wait", type=float, default=6, metavar="HOURS",
                       help="how long to wait for an idle host before giving up until next time (6)")
   parser.add_argument("--tests", action="append", metavar="GROUP",
@@ -1271,7 +1271,7 @@ def open_repo(config):
   """Fetches the base branch into the updater's clone and checks it out there."""
   if not REPO.exists():
     log(f"cloning {config['origin']}")
-    # The history is large, and dhanya-base next door has nearly all of it.
+    # The history is large, and dhyana-base next door has nearly all of it.
     run(["git", "clone", "-q", "--single-branch", "--no-tags", "--reference-if-able", BASE_TREE, "--dissociate",
          config["origin"], REPO])
   on_origin = f"refs/heads/{config['base']}"
@@ -1285,7 +1285,7 @@ def open_repo(config):
   else:
     raise RuntimeError(f"no branch {config['base']} on origin or in {REPO}")
   # The timer runs the updater from here, so don't check out a base without it.
-  if show(base, "scripts/dhanya-update.py") is not None and out("rev-parse", "HEAD") != base:
+  if show(base, "scripts/dhyana-update.py") is not None and out("rev-parse", "HEAD") != base:
     git("checkout", "-q", "--detach", base)
   return base
 
@@ -1301,9 +1301,9 @@ def main():
   try:
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
   except BlockingIOError:
-    log("another dhanya-update is running")
+    log("another dhyana-update is running")
     return 0
-  # Low priority for everything started from here, dhanya-build included.
+  # Low priority for everything started from here, dhyana-build included.
   os.nice(19 - os.nice(0))
   subprocess.run(["ionice", "-c3", "-p", str(os.getpid())], check=False)
 

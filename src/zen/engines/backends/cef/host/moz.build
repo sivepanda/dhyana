@@ -2,15 +2,15 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-# dhanya-cef-host: CEF's browser process, outside Gecko (../HOST_PROTOCOL.md).
+# dhyana-cef-host: CEF's browser process, outside Gecko (../HOST_PROTOCOL.md).
 # A plain Program like ../helper: it links libcef and glibc, never libxul,
 # mozglue or mozjemalloc (libcef's allocator shim needs glibc malloc).
 # EGL and GBM for the dmabuf path are dlopened at run time.
 
-Program("dhanya-cef-host")
+Program("dhyana-cef-host")
 
 SOURCES += [
-    "DhanyaCefHost.cpp",
+    "DhyanaCefHost.cpp",
     "HostAccessibility.cpp",
     "HostAutofill.cpp",
     "HostDevices.cpp",
@@ -28,11 +28,11 @@ SOURCES += [
     "HostView.cpp",
 ]
 
-# The wire format, for libxul's CefBackend: mozilla/zen/DhanyaHostProtocol.h.
+# The wire format, for libxul's CefBackend: mozilla/zen/DhyanaHostProtocol.h.
 EXPORTS.mozilla.zen += [
-    "DhanyaHostAccessibility.h",
-    "DhanyaHostIpc.h",
-    "DhanyaHostProtocol.h",
+    "DhyanaHostAccessibility.h",
+    "DhyanaHostIpc.h",
+    "DhyanaHostProtocol.h",
 ]
 
 cef_dir = CONFIG["ZEN_CEF_DIR"]
