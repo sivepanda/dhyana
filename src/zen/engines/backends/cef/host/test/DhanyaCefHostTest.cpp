@@ -301,7 +301,8 @@ class Client {
   }
 
   void CreateView(uint32_t aId, const std::string& aUrl, double aW, double aH,
-                  double aDpr, uint32_t aCtx, uint32_t aFlags, bool aShared) {
+                  double aDpr, uint32_t aCtx, uint32_t aFlags, bool aShared,
+                  int64_t aViewFlags = -1) {
     DhanyaCreateView cv{};
     cv.cssWidth = aW;
     cv.cssHeight = aH;
@@ -314,6 +315,10 @@ class Client {
     Send(DHANYA_MSG_CREATE_VIEW, aId, [&](DhanyaWriter& w) {
       dhanya_write_struct(&w, &cv);
       dhanya_write_str(&w, aUrl.data(), uint32_t(aUrl.size()));
+      if (aViewFlags >= 0) {
+        uint32_t f = uint32_t(aViewFlags);
+        dhanya_write_struct(&w, &f);
+      }
     });
   }
 
@@ -1538,6 +1543,44 @@ int main(int argc, char* argv[]) {
     CHECK_AFTER(c.WaitFor([&] { return c.View(I + 1).closed; }, 10, "DevTools follows"),
                 "closing the inspected view closes its DevTools (ViewClosed)");
     // DevTools of view V (D+3) is still open; it goes at Shutdown.
+  }
+
+  // 7d. Vsync-driven frames: a view created with
+  // DHANYA_VIEW_EXTERNAL_BEGIN_FRAME paints only on BEGIN_FRAME.
+  {
+    Check((c.mCaps & DHANYA_CAP_EXTERNAL_BEGIN_FRAME) && (c.mCaps & DHANYA_CAP_SET_FRAME_RATE),
+          "HelloReply advertises BEGIN_FRAME and SET_FRAME_RATE (capabilities %#x)", c.mCaps);
+    const uint32_t E = 60;
+    c.CreateView(E, pages.Url("/menu.html"), 400, 300, 1.0, 0, 0, useShared,
+                 DHANYA_VIEW_EXTERNAL_BEGIN_FRAME);
+    CHECK_AFTER(c.WaitFor([&] { return c.View(E).created; }, 20, "vsync view"),
+                "ViewCreated with viewFlags after the url");
+    c.Drain(2.0);
+    Check(c.View(E).frames[0] == 0, "no frames without BEGIN_FRAME (%d)", c.View(E).frames[0]);
+    auto beginFrames = [&](uint32_t aView, double aSeconds, int aHz) {
+      double end = Now() + aSeconds;
+      while (Now() < end) {
+        c.Send(DHANYA_MSG_BEGIN_FRAME, aView);
+        c.Drain(1.0 / aHz);  // Pump is private
+      }
+    };
+    beginFrames(E, 2.0, 60);
+    Check(c.View(E).frames[0] > 0, "BEGIN_FRAME produces frames (%d)", c.View(E).frames[0]);
+    c.SendStruct(DHANYA_MSG_SET_FRAME_RATE, E, DhanyaSetFrameRate{144});
+    c.SendStruct(DHANYA_MSG_SET_FRAME_RATE, E, DhanyaSetFrameRate{0});  // clamped to 1
+    c.SendStruct(DHANYA_MSG_SET_FRAME_RATE, E, DhanyaSetFrameRate{60});
+    c.SendStruct(DHANYA_MSG_SET_SIZE, E, DhanyaSetSize{500, 350, 1.0});
+    int before = c.View(E).frames[0];
+    beginFrames(E, 2.0, 60);
+    Check(c.View(E).frames[0] > before, "SET_FRAME_RATE, then a resize repaints on BEGIN_FRAME (%d)",
+          c.View(E).frames[0] - before);
+    // Harmless: BEGIN_FRAME to a view CEF drives itself, an unknown type.
+    c.Send(DHANYA_MSG_BEGIN_FRAME, V);
+    c.SendStruct(DHANYA_MSG_SET_FRAME_RATE, V, DhanyaSetFrameRate{60});
+    c.Send(63, V);
+    c.Send(DHANYA_MSG_CLOSE_VIEW, E);
+    c.Drain(0.5);
+    Check(!c.mEof, "host ignores BEGIN_FRAME without the flag and unknown types");
   }
 
   // 8. New windows: window.open keeps its opener.

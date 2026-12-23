@@ -280,6 +280,7 @@ bool HostView::Create(const std::string& aUrl,
   CefWindowInfo info;
   info.SetAsWindowless(kNullWindowHandle);
   info.shared_texture_enabled = mShared;
+  info.external_begin_frame_enabled = mParams.externalBeginFrame;
   CefBrowserSettings settings;
   FillSettings(settings, mParams);
   ++gLiveBrowsers;
@@ -327,6 +328,9 @@ void HostView::ShowDevTools(const DhanyaShowDevTools& aMsg) {
   p.wantsShared = aMsg.wantsShared != 0;
   p.frameRate = aMsg.frameRate;
   p.backgroundRGBA = 0xFFFFFFFF;
+  // Gecko drives only the views it created with the flag; DevTools keeps
+  // CEF's own timer.
+  p.externalBeginFrame = false;
   CefRefPtr<HostView> dev = new HostView(id, p);
   dev->mContext = mContext;  // same (possibly in-memory) request context
   dev->mInspectedId = mViewId;
@@ -475,6 +479,19 @@ void HostView::SetActive(bool aActive) {
     for (auto& layer : mShm) layer.Release();
   }
   if (mBrowser && !mPendingRequestId) mBrowser->GetHost()->WasHidden(!aActive);
+}
+
+void HostView::BeginFrame() {
+  // Ignored for views CEF drives itself, and before the browser exists.
+  if (mBrowser && mParams.externalBeginFrame) {
+    mBrowser->GetHost()->SendExternalBeginFrame();
+  }
+}
+
+void HostView::SetFrameRate(uint32_t aRate) {
+  mParams.frameRate = aRate < 1 ? 1 : aRate > 240 ? 240 : aRate;
+  // Still CEF's rate cap and BeginFrame interval with external begin frames.
+  if (mBrowser) mBrowser->GetHost()->SetWindowlessFrameRate(int(mParams.frameRate));
 }
 
 void HostView::SetFocus(bool aFocused) {
@@ -826,6 +843,8 @@ bool HostView::OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
   popup->SetPendingWindow(requestId, mContext);
   aWindowInfo.SetAsWindowless(kNullWindowHandle);
   aWindowInfo.shared_texture_enabled = mShared;
+  // Inherits the opener's flags, external begin frames included.
+  aWindowInfo.external_begin_frame_enabled = mParams.externalBeginFrame;
   FillSettings(aSettings, mParams);
   aClient = popup;
   ++gLiveBrowsers;
@@ -889,6 +908,8 @@ void HostView::OnAfterCreated(CefRefPtr<CefBrowser> aBrowser) {
     host->Invalidate(PET_VIEW);
   }
   if (mHasPendingZoom) host->SetZoomLevel(mPendingZoom);
+  // A SET_FRAME_RATE that came while the browser was being created.
+  if (mParams.frameRate) host->SetWindowlessFrameRate(int(mParams.frameRate));
   if (mPendingMuted >= 0) host->SetAudioMuted(mPendingMuted != 0);
   if (!mActive) host->WasHidden(true);
   if (mFocused) host->SetFocus(true);

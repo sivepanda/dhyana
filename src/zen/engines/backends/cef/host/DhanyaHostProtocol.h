@@ -90,6 +90,8 @@ typedef enum DhanyaMsgType {
   DHANYA_MSG_NEW_WINDOW_REPLY = 21,
   DHANYA_MSG_SHUTDOWN = 22,
   DHANYA_MSG_CONTEXT_MENU_COMMAND = 23,
+  DHANYA_MSG_BEGIN_FRAME = 24,    /* if DHANYA_CAP_EXTERNAL_BEGIN_FRAME */
+  DHANYA_MSG_SET_FRAME_RATE = 25, /* if DHANYA_CAP_SET_FRAME_RATE */
 
   /* Gecko -> host, DevTools (64-79) */
   DHANYA_MSG_SHOW_DEVTOOLS = 64,
@@ -186,6 +188,23 @@ typedef struct DhanyaCreateView {
 } DhanyaCreateView;
 
 /* CLOSE_VIEW, GO_BACK, GO_FORWARD, STOP, IME_CANCEL, SHUTDOWN: no body. */
+
+/*
+ * CREATE_VIEW, after its url string: an optional uint32_t viewFlags
+ * (DHANYA_VIEW_*; absent from older Geckos: read as 0). After the string,
+ * not in DhanyaCreateView, so older hosts still read the string right.
+ */
+#define DHANYA_VIEW_EXTERNAL_BEGIN_FRAME 1u /* frames on BEGIN_FRAME only */
+
+/* BEGIN_FRAME: no body. Gecko sends one per display vsync to a shown view
+ * created with DHANYA_VIEW_EXTERNAL_BEGIN_FRAME; the host then calls
+ * SendExternalBeginFrame(), so the page renders in step with the display. */
+
+/* SET_FRAME_RATE: the view's window moved to a display of another refresh
+ * rate. Body DhanyaSetFrameRate; the host calls SetWindowlessFrameRate. */
+typedef struct DhanyaSetFrameRate {
+  uint32_t frameRate; /* Hz, 1..240 */
+} DhanyaSetFrameRate;
 
 /* LOAD_URI: Strings: url. */
 
@@ -370,6 +389,8 @@ typedef struct DhanyaHelloReply {
 } DhanyaHelloReply;
 
 /* HELLO_REPLY capabilities, one bit per feature. */
+#define DHANYA_CAP_EXTERNAL_BEGIN_FRAME (1u << 0) /* BEGIN_FRAME, viewFlags */
+#define DHANYA_CAP_SET_FRAME_RATE (1u << 1)       /* SET_FRAME_RATE */
 #define DHANYA_CAP_DEVTOOLS (1u << 4) /* SHOW_DEVTOOLS, CLOSE_DEVTOOLS */
 
 /* VIEW_CREATED: no body. */
@@ -635,6 +656,7 @@ typedef struct DhanyaContextMenuClosed {
 #endif
 DHANYA_STATIC_ASSERT(sizeof(DhanyaMsgHeader) == 16, "header");
 DHANYA_STATIC_ASSERT(sizeof(DhanyaCreateView) == 44, "CreateView");
+DHANYA_STATIC_ASSERT(sizeof(DhanyaSetFrameRate) == 4, "SetFrameRate");
 DHANYA_STATIC_ASSERT(sizeof(DhanyaMouse) == 32, "Mouse");
 DHANYA_STATIC_ASSERT(sizeof(DhanyaWheel) == 40, "Wheel");
 DHANYA_STATIC_ASSERT(sizeof(DhanyaFrameShmSetup) == 32, "FrameShmSetup");

@@ -28,7 +28,11 @@ OutMessage Hello(uint32_t aGeckoPid, const nsACString& aAppVersion);
 OutMessage CreateView(uint32_t aViewId, uint32_t aContextId, bool aPrivate,
                       const nsACString& aURL, double aWidth, double aHeight,
                       double aDpr, bool aWantsShared, uint32_t aBackgroundRGBA,
-                      uint32_t aFrameRate);
+                      uint32_t aFrameRate, bool aExternalBeginFrame = false);
+/** One display vsync for a view made with aExternalBeginFrame. Coalesced
+ * per view: an unsent one is replaced, never queued twice. */
+OutMessage BeginFrame(uint32_t aViewId);
+OutMessage SetFrameRate(uint32_t aViewId, uint32_t aFrameRate);
 OutMessage CloseView(uint32_t aViewId);
 OutMessage LoadURI(uint32_t aViewId, const nsACString& aURL);
 OutMessage GoBack(uint32_t aViewId);
@@ -220,6 +224,8 @@ bool IsSupportedShmFormat(uint32_t aFormat);
 uint32_t ProtocolVersion();
 
 /** HELLO_REPLY capability bits Gecko checks. */
+constexpr uint32_t kCapExternalBeginFrame = 1u << 0;  // BEGIN_FRAME
+constexpr uint32_t kCapSetFrameRate = 1u << 1;        // SET_FRAME_RATE
 constexpr uint32_t kCapDevTools = 1u << 4;  // DHANYA_CAP_DEVTOOLS
 
 }  // namespace zen::cefhost

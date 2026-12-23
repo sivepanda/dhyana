@@ -142,6 +142,8 @@ const char* RendererGoneReason(uint32_t aStatus) {
 uint32_t ProtocolVersion() { return DHANYA_HOST_PROTOCOL_VERSION; }
 
 static_assert(kCapDevTools == DHANYA_CAP_DEVTOOLS);
+static_assert(kCapExternalBeginFrame == DHANYA_CAP_EXTERNAL_BEGIN_FRAME);
+static_assert(kCapSetFrameRate == DHANYA_CAP_SET_FRAME_RATE);
 
 bool IsSupportedShmFormat(uint32_t aFormat) {
   return aFormat == DHANYA_FORMAT_BGRA8;
@@ -161,7 +163,7 @@ OutMessage Hello(uint32_t aGeckoPid, const nsACString& aAppVersion) {
 OutMessage CreateView(uint32_t aViewId, uint32_t aContextId, bool aPrivate,
                       const nsACString& aURL, double aWidth, double aHeight,
                       double aDpr, bool aWantsShared, uint32_t aBackgroundRGBA,
-                      uint32_t aFrameRate) {
+                      uint32_t aFrameRate, bool aExternalBeginFrame) {
   DhanyaCreateView body{};
   body.cssWidth = aWidth;
   body.cssHeight = aHeight;
@@ -171,7 +173,26 @@ OutMessage CreateView(uint32_t aViewId, uint32_t aContextId, bool aPrivate,
   body.wantsShared = aWantsShared ? 1 : 0;
   body.backgroundRGBA = aBackgroundRGBA;
   body.frameRate = aFrameRate;
-  return Writer(DHANYA_MSG_CREATE_VIEW, aViewId).Struct(body).Str(aURL).Finish();
+  // After the string: older hosts ignore it.
+  const uint32_t viewFlags =
+      aExternalBeginFrame ? DHANYA_VIEW_EXTERNAL_BEGIN_FRAME : 0;
+  return Writer(DHANYA_MSG_CREATE_VIEW, aViewId)
+      .Struct(body)
+      .Str(aURL)
+      .Struct(viewFlags)
+      .Finish();
+}
+
+OutMessage BeginFrame(uint32_t aViewId) {
+  return Writer(DHANYA_MSG_BEGIN_FRAME, aViewId)
+      .Finish(CoalesceKey(DHANYA_MSG_BEGIN_FRAME, aViewId));
+}
+
+OutMessage SetFrameRate(uint32_t aViewId, uint32_t aFrameRate) {
+  DhanyaSetFrameRate body{aFrameRate};
+  return Writer(DHANYA_MSG_SET_FRAME_RATE, aViewId)
+      .Struct(body)
+      .Finish(CoalesceKey(DHANYA_MSG_SET_FRAME_RATE, aViewId));
 }
 
 OutMessage CloseView(uint32_t aViewId) {

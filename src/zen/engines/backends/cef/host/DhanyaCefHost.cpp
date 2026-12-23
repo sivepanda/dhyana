@@ -185,7 +185,7 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
     DhanyaHelloReply reply{DHANYA_HOST_PROTOCOL_VERSION,
                            uint32_t(gConfig.sharedTextureSupported),
                            uint32_t(getpid())};
-    uint32_t capabilities = 0;
+    uint32_t capabilities = DHANYA_CAP_EXTERNAL_BEGIN_FRAME | DHANYA_CAP_SET_FRAME_RATE;
 #ifdef CEF_HAS_OSR_DEVTOOLS
     // Stock CEF ignores windowless info for DevTools and opens a window.
     capabilities |= DHANYA_CAP_DEVTOOLS;
@@ -206,6 +206,11 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
     auto cv = ReadStruct<DhanyaCreateView>(r);
     std::string url = ReadStr(r);
     if (r.error) return;
+    // Optional, after the string (older Geckos don't send it).
+    uint32_t viewFlags = 0;
+    if (r.len - r.pos >= sizeof viewFlags) {
+      dhanya_read_bytes(&r, &viewFlags, sizeof viewFlags);
+    }
     ViewParams p;
     p.cssWidth = cv.cssWidth;
     p.cssHeight = cv.cssHeight;
@@ -215,6 +220,7 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
     p.wantsShared = cv.wantsShared != 0;
     p.backgroundRGBA = cv.backgroundRGBA;
     p.frameRate = cv.frameRate;
+    p.externalBeginFrame = (viewFlags & DHANYA_VIEW_EXTERNAL_BEGIN_FRAME) != 0;
     CreateView(id, p, url);
     return;
   }
@@ -262,6 +268,14 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
     case DHANYA_MSG_SET_FOCUS:
       view->SetFocus(ReadStruct<DhanyaBool>(r).value != 0);
       break;
+    case DHANYA_MSG_BEGIN_FRAME:
+      view->BeginFrame();
+      break;
+    case DHANYA_MSG_SET_FRAME_RATE: {
+      auto f = ReadStruct<DhanyaSetFrameRate>(r);
+      if (!r.error) view->SetFrameRate(f.frameRate);
+      break;
+    }
     case DHANYA_MSG_SET_ZOOM: {
       auto z = ReadStruct<DhanyaSetZoom>(r);
       if (!r.error) view->SetZoom(z.factor);

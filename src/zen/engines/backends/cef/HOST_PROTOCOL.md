@@ -238,6 +238,20 @@ it answers any `ShowDevTools` with `ViewClosed(devtoolsViewId)`.
   that leaves playback alone (`CefAudioHandler` diverts the audio stream to
   the embedder), so the host doesn't send it yet.
 
+## Vsync-driven frames (core, `cef-gecko`)
+
+By default CEF paints windowless views on its own timer, which drifts against
+the display: a frame can land just after a vsync and wait almost a whole
+frame. With `DHANYA_CAP_EXTERNAL_BEGIN_FRAME` in `HelloReply`, Gecko creates
+views with `DHANYA_VIEW_EXTERNAL_BEGIN_FRAME` (a `uint32_t viewFlags` after
+`CreateView`'s url string) and sends `BeginFrame` to each shown view on every
+vsync of Gecko's display. The host then calls `SendExternalBeginFrame()`.
+Gecko sends them from its vsync thread, coalesced per view, so a busy Gecko
+main thread doesn't delay them and they can't pile up. Hidden views get none.
+
+With `DHANYA_CAP_SET_FRAME_RATE`, Gecko sends `SetFrameRate{Hz}` when a view's
+window moves to a display with another refresh rate (`SetWindowlessFrameRate`).
+
 ## Extending the protocol (several sessions at once)
 
 Several features are being added in parallel. To keep merges trivial, each one

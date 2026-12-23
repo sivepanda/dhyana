@@ -106,7 +106,9 @@ CefView::~CefView() {
 }
 
 void CefView::InitState(double aWidth, double aHeight, double aDpr,
-                        bool aActive, bool aWantsShared, uint32_t aFrameRate) {
+                        bool aActive, bool aWantsShared, uint32_t aFrameRate,
+                        bool aExternalBeginFrame) {
+  mExternalBeginFrame = aExternalBeginFrame;
   mWidth = aWidth;
   mHeight = aHeight;
   mDpr = aDpr;
@@ -120,6 +122,11 @@ void CefView::SendActive() {
   // and waits for SET_ACTIVE.
   Send(cefhost::SetActive(mId, mActive));
   ArmFirstFrameTimer();
+  UpdateVsync();
+}
+
+void CefView::UpdateVsync() {
+  mBackend->UpdateVsync(mId, mExternalBeginFrame && mActive && Alive());
 }
 
 // The dmabuf path
@@ -402,6 +409,7 @@ CefView::SetActive(bool aActive) {
     mActive = aActive;
     Send(cefhost::SetActive(mId, aActive));
     ArmFirstFrameTimer();
+    UpdateVsync();
   }
   return NS_OK;
 }
@@ -610,6 +618,8 @@ CefView::GetFrameStats(JSContext* aCx, JS::MutableHandle<JS::Value> aOut) {
            DefineValue(aCx, obj, aName, JS::ObjectValue(*s));
   };
   bool ok = DefineValue(aCx, obj, "frames", JS::NumberValue(mStats.mFrames)) &&
+            DefineValue(aCx, obj, "vsyncFrames",
+                        JS::BooleanValue(mExternalBeginFrame)) &&
             DefineValue(aCx, obj, "dmabufFrames",
                         JS::NumberValue(mStats.mDmabufFrames)) &&
             DefineValue(aCx, obj, "forcedAcks",
@@ -1032,6 +1042,7 @@ void CefView::HandleMessage(cefhost::InMessage& aMsg) {
       mMenuRequest.reset();
       CancelTimers();
       mDead = true;
+      UpdateVsync();
       if (nsCOMPtr<nsIZenEngineLifecycleDelegate> life = do_QueryInterface(d)) {
         life->OnCloseRequested();
       }
@@ -1169,6 +1180,7 @@ void CefView::OnCrashed(const nsACString& aReason) {
   CancelTimers();
   Send(cefhost::CloseView(mId));
   mDead = true;
+  UpdateVsync();
   nsCOMPtr<nsIZenEngineViewDelegate> d = mDelegate;
   if (!d) {
     return;

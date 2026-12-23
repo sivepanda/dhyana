@@ -24,6 +24,8 @@ struct ViewParams {
   bool wantsShared = false;
   uint32_t backgroundRGBA = 0xFFFFFFFF;
   uint32_t frameRate = 0;
+  // DHANYA_VIEW_EXTERNAL_BEGIN_FRAME: frames only on Gecko's BEGIN_FRAME.
+  bool externalBeginFrame = false;
 };
 
 class HostView final : public CefClient,
@@ -51,6 +53,8 @@ class HostView final : public CefClient,
   void SetActive(bool aActive);
   void SetFocus(bool aFocused);
   void SetZoom(double aFactor);
+  void BeginFrame();
+  void SetFrameRate(uint32_t aRate);
   void SetMuted(bool aMuted);
   void Mouse(const DhanyaMouse& aMouse);
   void Wheel(const DhanyaWheel& aWheel);

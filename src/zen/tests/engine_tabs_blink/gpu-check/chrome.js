@@ -8,12 +8,16 @@
 // browser_gecko_scroll_perf.js, without mochitest.
 
 (() => {
-  const { gZenEngineRouter } = ChromeUtils.importESModule(
-    "resource:///modules/zen/enginetabs/ZenEngineRouter.sys.mjs"
-  );
-  const { gZenEngineManager } = ChromeUtils.importESModule(
-    "resource:///modules/zen/enginetabs/ZenEngineManager.sys.mjs"
-  );
+  // Absent from a stock Zen, which the Gecko-tab runs also compare against.
+  let gZenEngineRouter, gZenEngineManager;
+  try {
+    ({ gZenEngineRouter } = ChromeUtils.importESModule(
+      "resource:///modules/zen/enginetabs/ZenEngineRouter.sys.mjs"
+    ));
+    ({ gZenEngineManager } = ChromeUtils.importESModule(
+      "resource:///modules/zen/enginetabs/ZenEngineManager.sys.mjs"
+    ));
+  } catch {}
   const { Subprocess } = ChromeUtils.importESModule(
     "resource://gre/modules/Subprocess.sys.mjs"
   );
@@ -255,6 +259,29 @@
   globalThis.__dhanyaCheck = {
     info: () => gfxInfo(),
 
+    /** The test window as Hyprland sees it (is it on screen, focused?). */
+    async windowState() {
+      try {
+        let pid = Services.appinfo.processID;
+        let me = JSON.parse((await sh("hyprctl -j clients")) || "[]").find(c => c.pid === pid);
+        let active = JSON.parse((await sh("hyprctl -j activeworkspace")) || "{}");
+        let focused = JSON.parse((await sh("hyprctl -j activewindow")) || "{}");
+        if (!me) {
+          return { hyprland: false };
+        }
+        return {
+          workspace: me.workspace?.name,
+          activeWorkspace: active.name,
+          onActiveWorkspace: me.workspace?.id === active.id,
+          focused: focused.address === me.address,
+          floating: me.floating,
+          size: me.size,
+        };
+      } catch (e) {
+        return { error: String(e) };
+      }
+    },
+
     async blink(url, seconds, profilePath, { title = "Blink long", input = true, hide = 0 } = {}) {
       await gZenEngineRouter.ready;
       let tab = gZenEngineRouter.openTab(window, url, "blink", {});
@@ -308,6 +335,7 @@
         frames: stats.frames,
         fps: Math.round((stats.frames / seconds) * 10) / 10,
         dmabufFrames: stats.dmabufFrames,
+        vsyncFrames: stats.vsyncFrames,
         forcedAcks: stats.forcedAcks,
         maxSlotsHeld: stats.maxSlotsHeld,
         releaseMs: stats.releaseMs,

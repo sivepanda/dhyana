@@ -17,6 +17,7 @@
 namespace zen {
 
 class CefHost;
+class CefVsync;
 class CefView;
 namespace cefhost {
 struct InMessage;
@@ -85,6 +86,11 @@ class CefBackend final : public nsIZenEngineBackend,
    * starts over on the shm path.
    */
   void SharedFramesFailed(CefView* aView, const char* aWhy);
+  /** A view's frames follow Gecko's vsync while shown (CefVsync). */
+  void UpdateVsync(uint32_t aViewId, bool aWants);
+  /** Whether new views ask for vsync-driven frames. */
+  bool WantsVsyncFrames() const;
+
   /** Whether new views ask the host for dmabuf frames; if not, why. */
   bool WantsSharedFrames(const char** aWhyNot = nullptr) const;
   /** A view for the DevTools of another view (SHOW_DEVTOOLS); the caller
@@ -110,6 +116,7 @@ class CefBackend final : public nsIZenEngineBackend,
   nsString mProfileDir;
   RefPtr<CefHost> mHost;
   bool mHostReady = false;
+  RefPtr<CefVsync> mVsync;
   /** From HELLO_REPLY; true until a host says otherwise. */
   bool mHostShared = true;
   /** The dmabuf path failed once this session. */

@@ -61,6 +61,7 @@ const GPU_PROCESS = { "layers.gpu-process.enabled": true };
 
 const RUNS = [
   { name: "gecko", kind: "gecko", prefs: {} },
+  { name: "gecko-cpu-frames", kind: "gecko", prefs: CPU_FRAMES },
   { name: "blink-shm", kind: "blink", prefs: CPU_FRAMES },
   // The default: must pick dmabuf frames on a tested setup.
   { name: "blink-dmabuf", kind: "blink", prefs: AUTO },
@@ -292,6 +293,7 @@ async function doRun(run, base) {
     let chrome = await chromeContext(bidi);
     await bidi.evaluate(chrome, fs.readFileSync(path.join(HERE, "chrome.js"), "utf8"));
     result.gfx = JSON.parse(await bidi.evaluate(chrome, "JSON.stringify(__dhanyaCheck.info())"));
+    result.window = JSON.parse(await bidi.evaluate(chrome, "__dhanyaCheck.windowState().then(JSON.stringify)"));
     let page = `${base}/${run.page || "blink_long.html"}`;
     if (run.kind === "blink") {
       result.blink = JSON.parse(
@@ -347,9 +349,12 @@ function print(r) {
     console.log(`  compositor ${g.compositor}, wayland ${g.wayland}, gpu process ${g.gpuProcess}, ` +
       `WEBRENDER_COMPOSITOR ${g.features?.WEBRENDER_COMPOSITOR ?? JSON.stringify(g.features).slice(0, 200)}`);
   }
+  if (r.window) {
+    console.log(`  window: ${JSON.stringify(r.window)}`);
+  }
   if (r.blink) {
     let s = r.blink;
-    console.log(`  blink: ${s.fps} fps, ${s.dmabufFrames}/${s.frames} dmabuf frames (${s.forcedAcks} forced acks), video shown ${s.gpuFramesShown}, ` +
+    console.log(`  blink: ${s.fps} fps, ${s.dmabufFrames}/${s.frames} dmabuf frames, vsync-driven ${s.vsyncFrames}, video shown ${s.gpuFramesShown}, ` +
       `copy ${s.copyMs?.avg?.toFixed?.(2)} ms, present ${s.presentMs?.avg?.toFixed?.(2)} ms`);
     console.log(`  input->frame p50 ${s.inputToFrameMs.p50} p90 ${s.inputToFrameMs.p90} p99 ${s.inputToFrameMs.p99} ms`);
     let ff = s.firstFramePixel;

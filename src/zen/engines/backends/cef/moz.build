@@ -46,6 +46,7 @@ SOURCES += [
     "CefHostChannel.cpp",
     "CefHostMessages.cpp",
     "CefView.cpp",
+    "CefVsync.cpp",
     "ZenCefRuntime.cpp",
 ]
 

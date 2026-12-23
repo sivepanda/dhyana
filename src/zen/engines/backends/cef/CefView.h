@@ -58,7 +58,9 @@ class CefView final : public nsIZenEngineView,
 
   /** Records what CreateView will tell the host. */
   void InitState(double aWidth, double aHeight, double aDpr, bool aActive,
-                 bool aWantsShared, uint32_t aFrameRate);
+                 bool aWantsShared, uint32_t aFrameRate,
+                 bool aExternalBeginFrame = false);
+  bool ExternalBeginFrame() const { return mExternalBeginFrame; }
   /** SET_ACTIVE for the current state (CreateView has no such field). */
   void SendActive();
   /** Recreates the host browser on the shm frame path, at the current URL
@@ -128,6 +130,8 @@ class CefView final : public nsIZenEngineView,
     mozilla::TimeStamp mRetired;  // when a newer frame replaced it
   };
   bool mWantsShared = false;
+  bool mExternalBeginFrame = false;  // frames on Gecko's vsync (CefVsync)
+  void UpdateVsync();
   bool mCreated = false;  // VIEW_CREATED came: the host browser exists
   uint32_t mFrameRate = 60;
   mozilla::Maybe<DmabufSlot> mShownDmabuf[cefhost::kLayerCount];

@@ -9,6 +9,7 @@
 #include "CefHost.h"
 #include "CefHostMessages.h"
 #include "CefView.h"
+#include "CefVsync.h"
 #include "js/PropertyAndElement.h"
 #include "jsapi.h"
 #include "mozilla/Logging.h"
@@ -233,7 +234,7 @@ CefBackend::CreateView(nsIZenEngineContext* aContext,
               id, opts.mFrameRate, frameRate, shared ? "dmabuf" : "shm",
               *whyNot ? ": " : "", whyNot);
   view->InitState(opts.mWidth, opts.mHeight, opts.mDpr, opts.mActive, shared,
-                  frameRate);
+                  frameRate, WantsVsyncFrames());
   SendCreateView(view, opts.mURL, shared, frameRate);
   view->SendActive();
   view.forget(aView);
@@ -288,6 +289,9 @@ void CefBackend::AddShutdownObserver() {
 }
 
 void CefBackend::StopHost() {
+  if (mVsync) {
+    mVsync->Shutdown();
+  }
   if (RefPtr<CefHost> host = std::move(mHost)) {
     host->Shutdown();
   }
@@ -392,11 +396,35 @@ void CefBackend::SendCreateView(CefView* aView, const nsACString& aURL,
   // 0xFFFFFFFF: white until the page paints, as in Chromium.
   Send(cefhost::CreateView(aView->Id(), userContextId, isPrivate, aURL,
                            aView->Width(), aView->Height(), aView->Dpr(),
-                           aWantsShared, 0xFFFFFFFFu, aFrameRate));
+                           aWantsShared, 0xFFFFFFFFu, aFrameRate,
+                           aView->ExternalBeginFrame()));
+}
+
+bool CefBackend::WantsVsyncFrames() const {
+  // Before HELLO_REPLY this is a guess; a host without the capability
+  // ignores the view flag and keeps its own timer.
+  return !getenv("DHANYA_CEF_NO_VSYNC") &&
+         mozilla::Preferences::GetBool("zen.engines.blink.vsync-frames",
+                                       true) &&
+         MayHaveCapability(cefhost::kCapExternalBeginFrame);
+}
+
+void CefBackend::UpdateVsync(uint32_t aViewId, bool aWants) {
+  if (!mVsync) {
+    if (!aWants) {
+      return;
+    }
+    mVsync = new CefVsync();
+    if (mHostReady && (mCapabilities & cefhost::kCapExternalBeginFrame)) {
+      mVsync->SetHost(mHost);
+    }
+  }
+  mVsync->SetView(aViewId, aWants);
 }
 
 uint32_t CefBackend::RekeyView(CefView* aView) {
   const uint32_t old = aView->Id();
+  UpdateVsync(old, false);
   if (mViews.Get(old) == aView) {
     mViews.Remove(old);
   }
@@ -417,6 +445,7 @@ void CefBackend::SharedFramesFailed(CefView* aView, const char* aWhy) {
 }
 
 void CefBackend::ViewClosed(CefView* aView) {
+  UpdateVsync(aView->Id(), false);
   if (mViews.Get(aView->Id()) == aView) {
     mViews.Remove(aView->Id());
   }
@@ -441,6 +470,12 @@ void CefBackend::OnHostMessage(CefHost* aHost, cefhost::InMessage& aMsg) {
       mHostReady = true;
       mHostShared = aMsg.mSharedTextureSupported;
       mCapabilities = aMsg.mCapabilities;
+      if (mVsync) {
+        // BEGIN_FRAMEs only to a host that said it takes them.
+        mVsync->SetHost((mCapabilities & cefhost::kCapExternalBeginFrame)
+                            ? mHost.get()
+                            : nullptr);
+      }
       if (!aMsg.mCefVersion.IsEmpty()) {
         mCefVersion = aMsg.mCefVersion;
       }
@@ -476,6 +511,9 @@ void CefBackend::OnHostGone(CefHost* aHost) {
   }
   BACKEND_LOG("host %d is gone; %u Blink views crashed", int(aHost->Pid()),
               mViews.Count());
+  if (mVsync) {
+    mVsync->Shutdown();
+  }
   mHost = nullptr;
   mHostReady = false;
   nsTArray<RefPtr<CefView>> views;
