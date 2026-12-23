@@ -48,6 +48,18 @@ const ENGINE_PREFS = Object.freeze({
 
 const IDLE_SHUTDOWN_PREF = "zen.engines.idle-shutdown-seconds";
 
+let lastBrowserId = 0;
+
+/**
+ * A browserId for an engine tab. Real ids name a top-level browsing context
+ * and count up from process ids; these name none and count down from the top.
+ * Counted here because ZenEngineBrowser.mjs is loaded once per window, and a
+ * tab's temporary permissions are stored under its id for all windows.
+ */
+export function newBrowserId() {
+  return Number.MAX_SAFE_INTEGER - lastBrowserId++;
+}
+
 class nsZenEngineManager {
   #service = undefined;
   /** @type {Map<string, nsIZenEngineBackend|null>} */

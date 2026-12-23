@@ -22,7 +22,7 @@
 const { AppConstants } = ChromeUtils.importESModule(
   "resource://gre/modules/AppConstants.sys.mjs"
 );
-const { gZenEngineManager } = ChromeUtils.importESModule(
+const { gZenEngineManager, newBrowserId } = ChromeUtils.importESModule(
   "resource:///modules/zen/enginetabs/ZenEngineManager.sys.mjs"
 );
 
@@ -83,8 +83,6 @@ const TOP_LEVEL_LOAD =
 // Schemes an engine may load. Everything else (file:, chrome:, about: pages
 // other than about:blank, …) stays out of engine tabs.
 const ENGINE_SCHEMES = new Set(["http", "https", "data", "blob"]);
-
-let lastBrowserId = 0; // dhanya: see browserId
 
 const BLANK_URI = Services.io.newURI("about:blank");
 
@@ -1801,13 +1799,12 @@ class nsZenEngineBrowser extends MozXULElement {
   }
 
   // Browser ids name a top-level browsing context, and engine tabs have
-  // none. dhanya: this id names no context, so callers that look one up (the
-  // URL bar's parent controller) fall back to the selected browser. It is
-  // what a tab's temporary permissions are stored under (SitePermissions).
-  // Real ids count up from process ids; these count down from the top.
+  // none. dhanya: a tab's temporary permissions are stored under this id
+  // (SitePermissions). It names no context, so code that looks one up by id
+  // must also look for an engine tab (UrlbarParentController).
   #browserId = 0;
   get browserId() {
-    return (this.#browserId ||= Number.MAX_SAFE_INTEGER - lastBrowserId++);
+    return (this.#browserId ||= newBrowserId());
   }
 
   /** dhanya: for tooltips; CSS px. */
