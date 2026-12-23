@@ -97,6 +97,15 @@ OutMessage PipSize(uint32_t aViewId, uint32_t aWidth, uint32_t aHeight);
 OutMessage PipTogglePlayback(uint32_t aViewId);
 OutMessage PipClose(uint32_t aViewId, bool aPause);
 
+// Accessibility (CefAccessibility.h)
+OutMessage A11yEnable(uint32_t aViewId, bool aEnable);
+OutMessage CaretBrowsing(uint32_t aViewId, bool aEnable);
+/** aAction: DHANYA_A11Y_*. */
+OutMessage A11yAction(uint32_t aViewId, uint32_t aAction, uint32_t aTree,
+                      int32_t aNode, int32_t aStart = 0, int32_t aEndNode = 0,
+                      int32_t aEnd = 0, const nsAString& aText = u""_ns,
+                      const nsAString& aEndText = u""_ns);
+
 /** An answer to a context menu, by its nsIZenEngineSurface name ("cancel",
  * "copy", "replaceMisspelling", …). aArg: the replacement word, or the word
  * to add to the dictionary.
@@ -192,6 +201,7 @@ struct InMessage {
     MediaSession,
     PipState,
     AutofillEvent,
+    A11yUpdate,
   };
 
   Kind mKind = Kind::Unknown;
@@ -289,6 +299,10 @@ struct InMessage {
   // UIEvent: a piece of a JSON object; mFlag: more follows.
   nsCString mUIText;
 
+  // A11yUpdate: the next piece of a stream (DhanyaHostAccessibility.h)
+  bool mIsFirst = false, mIsLast = false;
+  nsTArray<uint8_t> mBytes;
+
   // PopupRect, ImeRange (caret), ContextMenu (point)
   // AutofillEvent. mJson may hold what the user typed: never log it.
   uint32_t mAutofillKind = 0;  // nsIZenEngineAutofillDelegate's constants
@@ -329,6 +343,7 @@ constexpr size_t kMaxUIText = 16 * 1024 * 1024;
 constexpr uint32_t kCapMediaSession = 1u << 11;  // DHANYA_CAP_MEDIA_SESSION
 constexpr uint32_t kCapPip = 1u << 12;           // DHANYA_CAP_PIP
 constexpr uint32_t kCapAutofill = 1u << 10;  // DHANYA_CAP_AUTOFILL
+constexpr uint32_t kCapAccessibility = 1u << 13;  // DHANYA_CAP_ACCESSIBILITY
 
 }  // namespace zen::cefhost
 

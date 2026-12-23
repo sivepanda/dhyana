@@ -13,6 +13,7 @@
 
 #include "DhanyaHostProtocol.h"
 #include "HostDevices.h"
+#include "HostAccessibility.h"
 #include "HostFrames.h"
 #include "HostDownloads.h"
 #include "HostDrag.h"
@@ -82,6 +83,9 @@ class HostView final : public CefClient,
   void PipSize(const DhanyaPipSize& aMsg);
   void PipCommand(const DhanyaPipCommand& aMsg);
   void OnArtwork(const std::string& aUrl, CefRefPtr<CefImage> aImage);
+  void SetAccessibility(bool aOn);
+  void SetCaretBrowsing(bool aOn);
+  HostAccessibility* Accessibility() { return mAccessibility.get(); }
 
   uint32_t Id() const { return mViewId; }
   bool IsPrivate() const { return mParams.isPrivate; }
@@ -118,6 +122,13 @@ class HostView final : public CefClient,
                                 CefRefPtr<CefProcessMessage> aMessage) override;
 
   // CefRenderHandler
+  CefRefPtr<CefAccessibilityHandler> GetAccessibilityHandler() override {
+    return mAccessibility;
+  }
+  void OnScrollOffsetChanged(CefRefPtr<CefBrowser>, double aX,
+                             double aY) override {
+    mAccessibility->OnScroll(aX, aY);
+  }
   void GetViewRect(CefRefPtr<CefBrowser>, CefRect& aRect) override;
   bool GetScreenInfo(CefRefPtr<CefBrowser>, CefScreenInfo& aInfo) override;
   bool GetScreenPoint(CefRefPtr<CefBrowser>, int aX, int aY, int& aSX,
@@ -325,6 +336,9 @@ class HostView final : public CefClient,
   uint32_t mDevToolsId = 0;
   // Set on a DevTools view: the view it inspects.
   uint32_t mInspectedId = 0;
+
+  // Off until A11Y_ENABLE.
+  CefRefPtr<HostAccessibility> mAccessibility = new HostAccessibility();
 
   // The context menu Gecko hasn't answered yet (mMenuRequestId 0: none).
   uint32_t mMenuRequestId = 0;

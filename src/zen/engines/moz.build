@@ -17,7 +17,12 @@ EXPORTS.mozilla += [
     "nsZenEngineService.h",
 ]
 
+EXPORTS.mozilla.zen += [
+    "EngineDocument.h",
+]
+
 SOURCES += [
+    "EngineDocument.cpp",
     "nsZenEngineHistoryEntry.cpp",
     "nsZenEngineService.cpp",
 ]

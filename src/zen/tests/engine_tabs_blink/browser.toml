@@ -20,6 +20,7 @@ support-files = [
   "blink_privacy.sjs",
   "blink_download.sjs",
   "blink_ui.html",
+  "blink_a11y.html",
 ]
 prefs = [
   "zen.engines.mock.enabled=true",
@@ -81,6 +82,11 @@ prefs = [
 ["browser_blink_tooltip.js"]
 
 ["browser_blink_zoom.js"]
+
+["browser_blink_a11y.js"]
+run-if = [
+  "!a11y_checks", # starts and stops the accessibility service itself
+]
 
 # Last: it turns the dmabuf path off for the rest of the session.
 ["browser_blink_gpu_fallback.js"]

@@ -504,6 +504,34 @@ involved, so only empty, untouched, masked fields).
   there. Gecko never takes an origin from it.
 - **Never log** the JSON, on either side.
 
+## Accessibility
+
+The page's accessibility tree goes to Gecko, which shows it to screen readers
+under the tab's `<zen-engine-browser>`. Ids: Gecko → host 192 `A11yEnable`,
+193 `A11yAction`, 194 `CaretBrowsing`; host → Gecko 0x1C0 `A11yUpdate`.
+Capability: `DHANYA_CAP_ACCESSIBILITY` (bit 13).
+- **Off by default.** A view collects and sends nothing until `A11yEnable(1)`,
+  which Gecko sends only while its own accessibility service runs, and again
+  for every new view and restarted host. `A11yEnable(0)` turns Chromium's
+  accessibility off in the renderer and drops all state; a later
+  `A11yEnable(1)` starts over with the whole tree.
+- **Updates.** `A11yUpdate` carries a piece of a byte stream: `FIRST` starts a
+  stream, `LAST` ends it, and Gecko applies it whole or not at all.
+  `DhanyaHostAccessibility.h` defines the records and the limits. A stream
+  above the limit is dropped by the host; a malformed one makes Gecko turn
+  accessibility off for the view.
+- **Units.** Bounds and scroll offsets are device pixels, relative to their
+  container node.
+- **Actions.** `A11yAction` names a node by the stream's tree number and DOM
+  node id. Actions run in order; one whose node is gone is skipped. There is no
+  reply: what it changed comes as an ordinary update. The host carries them out
+  over CEF's in-process DevTools channel, attached with the first action.
+- **Caret browsing** follows Gecko's `accessibility.browsewithcaret`.
+- **CEF patch.** `patches/cef-accessibility.diff` changes no API. On a CEF
+  without it, caret browsing has no effect, a selection outside text fields
+  arrives without its end, and positions inside a scrolled container are only
+  right after the container's next update.
+
 ## Other host policy
 
 - `file://` navigations are refused (spec, Security).

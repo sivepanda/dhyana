@@ -33,6 +33,7 @@ namespace zen {
 
 class CefBackend;
 class CefMedia;
+class CefAccessibility;
 
 /**
  * @brief A Blink page in dhanya-cef-host, seen from Gecko.
@@ -81,6 +82,18 @@ class CefView final : public nsIZenEngineView,
   double Height() const { return mHeight; }
   double Dpr() const { return mDpr; }
 
+  // For CefAccessibility.
+  void Send(cefhost::OutMessage&& aMsg);
+  bool IsActive() const { return mActive; }
+  const nsCString& URL() const { return mURL; }
+  /** The element the page shows in, which has the focus for it. */
+  mozilla::dom::Element* Placeholder() const;
+  /** Starts or stops the host's accessibility tree, as the state asks. */
+  void UpdateAccessibility();
+  void SendCaretBrowsing(bool aEnabled);
+  /** The host sent nonsense: no accessibility until the next browser. */
+  void AccessibilityFailed();
+
   // From CefBackend, main thread.
   void HandleMessage(cefhost::InMessage& aMsg);
   void PresentFrame(uint32_t aLayer, CefFrame&& aFrame);
@@ -90,7 +103,6 @@ class CefView final : public nsIZenEngineView,
   ~CefView();
 
   bool Alive() const { return !mClosed && !mDead; }
-  void Send(cefhost::OutMessage&& aMsg);
   /** Draws the layer's last frame into its canvas, if both exist. */
   bool Draw(uint32_t aLayer);
   void UpdatePopupCanvas();
@@ -213,6 +225,11 @@ class CefView final : public nsIZenEngineView,
       mInputSent = mozilla::TimeStamp::Now();
     }
   }
+  /** Only while assistive technology runs. Only this may hold it for long. */
+  RefPtr<CefAccessibility> mAccessibility;
+  bool mAccessibilityFailed = false;
+  uint32_t mAccessibilityUpdates = 0;  // messages received, for tests
+
   /** This view's DevTools (showDevTools), a view of its own. */
   RefPtr<CefView> mDevTools;
 

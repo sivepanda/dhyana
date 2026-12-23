@@ -4,6 +4,7 @@
 
 #include "CefView.h"
 
+#include "CefAccessibility.h"
 #include "CefBackend.h"
 #include "CefHostMessages.h"
 #include "CefMedia.h"
@@ -78,6 +79,10 @@ NS_IMPL_CYCLE_COLLECTION_TRAVERSE_BEGIN(CefView)
   if (tmp->mMedia) {
     ImplCycleCollectionTraverse(cb, tmp->mMedia->Controller(), "mMedia", 0);
   }
+  if (tmp->mAccessibility) {
+    NS_CYCLE_COLLECTION_NOTE_EDGE_NAME(cb, "mAccessibility owner");
+    cb.NoteXPCOMChild(tmp->mAccessibility->OwnerElement());
+  }
 NS_IMPL_CYCLE_COLLECTION_TRAVERSE_END
 
 NS_IMPL_CYCLE_COLLECTION_UNLINK_BEGIN(CefView)
@@ -87,6 +92,9 @@ NS_IMPL_CYCLE_COLLECTION_UNLINK_BEGIN(CefView)
   }
   NS_IMPL_CYCLE_COLLECTION_UNLINK(mVideo)
   tmp->mMedia = nullptr;
+  if (RefPtr<CefAccessibility> accessibility = tmp->mAccessibility.forget()) {
+    accessibility->Shutdown();
+  }
 NS_IMPL_CYCLE_COLLECTION_UNLINK_END
 
 NS_IMPL_CYCLE_COLLECTING_ADDREF(CefView)
@@ -106,9 +114,12 @@ CefView::CefView(CefBackend* aBackend, uint32_t aId,
     : mBackend(aBackend),
       mId(aId),
       mContext(aContext),
-      mInitialURL(aInitialURL) {}
+      mInitialURL(aInitialURL) {
+  CefAccessibility::Watch(this);
+}
 
 CefView::~CefView() {
+  CefAccessibility::Unwatch(this);
   if (!mClosed) {
     Close();
   }
@@ -289,6 +300,8 @@ void CefView::RestartWithoutSharedFrames() {
   }
   mWantsShared = false;
   mCreated = false;
+  mAccessibilityFailed = false;
+  UpdateAccessibility();
   mId = mBackend->RekeyView(this);
   nsCString url = mURL.IsEmpty() ? mInitialURL : mURL;
   mBackend->SendCreateView(this, url, false, mFrameRate);
@@ -409,6 +422,9 @@ CefView::SetSize(double aWidth, double aHeight, double aDpr) {
   mHeight = aHeight;
   mDpr = aDpr;
   Send(cefhost::SetSize(mId, aWidth, aHeight, aDpr));
+  if (mAccessibility) {
+    mAccessibility->ScheduleUpdate();
+  }
   return NS_OK;
 }
 
@@ -420,6 +436,9 @@ CefView::SetActive(bool aActive) {
     Send(cefhost::SetActive(mId, aActive));
     ArmFirstFrameTimer();
     UpdateVsync();
+    if (mAccessibility) {
+      mAccessibility->ScheduleUpdate();
+    }
   }
   return NS_OK;
 }
@@ -443,6 +462,10 @@ NS_IMETHODIMP
 CefView::SetFocus(bool aFocused) {
   ENSURE_ALIVE();
   Send(cefhost::SetFocus(mId, aFocused));
+  if (aFocused && mAccessibility) {
+    RefPtr<CefAccessibility> accessibility = mAccessibility;
+    accessibility->RestoreFocus();
+  }
   return NS_OK;
 }
 
@@ -521,6 +544,46 @@ CefView::Cancel() {
   return NS_OK;
 }
 
+// Accessibility
+// -------------
+
+Element* CefView::Placeholder() const {
+  Element* canvas = mCanvas[cefhost::kLayerMain];
+  return canvas ? canvas->GetParentElement() : nullptr;
+}
+
+void CefView::UpdateAccessibility() {
+  const bool want = Alive() && mCreated && !mAccessibilityFailed &&
+                    CefAccessibility::IsWanted() &&
+                    mBackend->MayHaveCapability(cefhost::kCapAccessibility);
+  if (want == !!mAccessibility) {
+    return;
+  }
+  VIEW_LOG("view %u: accessibility %s", mId, want ? "on" : "off");
+  if (want) {
+    mAccessibility = new CefAccessibility(this);
+    Send(cefhost::A11yEnable(mId, true));
+    return;
+  }
+  if (mCreated) {
+    Send(cefhost::A11yEnable(mId, false));
+  }
+  RefPtr<CefAccessibility> accessibility = mAccessibility.forget();
+  accessibility->Shutdown();
+}
+
+void CefView::AccessibilityFailed() {
+  VIEW_LOG("view %u: bad accessibility data", mId);
+  mAccessibilityFailed = true;
+  UpdateAccessibility();
+}
+
+void CefView::SendCaretBrowsing(bool aEnabled) {
+  if (mCreated && mBackend->MayHaveCapability(cefhost::kCapAccessibility)) {
+    Send(cefhost::CaretBrowsing(mId, aEnabled));
+  }
+}
+
 // Lifetime
 // --------
 
@@ -534,6 +597,8 @@ CefView::Close() {
   EndMedia();
   Send(cefhost::CloseView(mId));
   mClosed = true;
+  CefAccessibility::Unwatch(this);
+  UpdateAccessibility();
   mRetiredDmabufs.Clear();
   mWithheldForTesting.Clear();
   for (auto& shown : mShownDmabuf) {
@@ -587,6 +652,9 @@ CefView::AttachSurface(Element* aMain, Element* aPopup, Element* aVideo) {
   for (uint32_t layer = 0; layer < cefhost::kLayerCount; ++layer) {
     Draw(layer);
   }
+  if (mAccessibility) {
+    mAccessibility->PlaceholderChanged();
+  }
   return NS_OK;
 }
 
@@ -596,6 +664,9 @@ CefView::DetachSurface() {
   mCanvas[cefhost::kLayerMain] = nullptr;
   mCanvas[cefhost::kLayerPopup] = nullptr;
   mVideo = nullptr;
+  if (mAccessibility) {
+    mAccessibility->PlaceholderChanged();
+  }
   return NS_OK;
 }
 
@@ -640,6 +711,8 @@ CefView::GetFrameStats(JSContext* aCx, JS::MutableHandle<JS::Value> aOut) {
                         JS::NumberValue(mStats.mStallRecoveries)) &&
             stat("releaseMs", mStats.mRelease) &&
             DefineValue(aCx, obj, "sharedFrames", JS::BooleanValue(mWantsShared)) &&
+            DefineValue(aCx, obj, "accessibilityUpdates",
+                        JS::NumberValue(mAccessibilityUpdates)) &&
             DefineValue(aCx, obj, "superseded",
                         JS::NumberValue(mStats.mSuperseded)) &&
             stat("copyMs", mStats.mCopy) && stat("deliverMs", mStats.mDeliver) &&
@@ -1091,6 +1164,16 @@ void CefView::HandleMessage(cefhost::InMessage& aMsg) {
     case Kind::ViewCreated:
       mCreated = true;
       ArmFirstFrameTimer();
+      UpdateAccessibility();
+      if (CefAccessibility::CaretBrowsing()) {
+        SendCaretBrowsing(true);
+      }
+      break;
+    case Kind::A11yUpdate:
+      ++mAccessibilityUpdates;
+      if (RefPtr<CefAccessibility> accessibility = mAccessibility) {
+        accessibility->HandleUpdate(aMsg);
+      }
       break;
     case Kind::ContextMenu:
       HandleContextMenu(aMsg);
@@ -1152,6 +1235,7 @@ void CefView::HandleMessage(cefhost::InMessage& aMsg) {
       EndMedia();
       mDead = true;
       UpdateVsync();
+      UpdateAccessibility();
       if (nsCOMPtr<nsIZenEngineLifecycleDelegate> life = do_QueryInterface(d)) {
         life->OnCloseRequested();
       }
@@ -1441,6 +1525,7 @@ void CefView::OnCrashed(const nsACString& aReason) {
   Send(cefhost::CloseView(mId));
   mDead = true;
   UpdateVsync();
+  UpdateAccessibility();
   nsCOMPtr<nsIZenEngineViewDelegate> d = mDelegate;
   if (!d) {
     return;

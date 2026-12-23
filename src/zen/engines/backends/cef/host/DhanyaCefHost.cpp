@@ -196,7 +196,7 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
                            uint32_t(getpid())};
     uint32_t capabilities =
         DHANYA_CAP_EXTERNAL_BEGIN_FRAME | DHANYA_CAP_SET_FRAME_RATE | DHANYA_CAP_PRIVACY |
-        DHANYA_CAP_UI;
+        DHANYA_CAP_UI | DHANYA_CAP_ACCESSIBILITY;
 #if defined(CEF_HAS_OSR_DEVTOOLS)
     // Stock CEF opens DevTools in a window of its own (cef-osr-devtools.diff).
     capabilities |= DHANYA_CAP_DEVTOOLS;
@@ -382,6 +382,23 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
       std::string frame = ReadStr(r), document = ReadStr(r),
                   origin = ReadStr(r), json = ReadStr(r);
       if (!r.error) SendAutofillCommand(*view, frame, document, origin, json);
+      break;
+    }
+    case DHANYA_MSG_A11Y_ENABLE: {
+      auto b = ReadStruct<DhanyaBool>(r);
+      if (!r.error) view->SetAccessibility(b.value != 0);
+      break;
+    }
+    case DHANYA_MSG_A11Y_ACTION: {
+      auto a = ReadStruct<DhanyaA11yAction>(r);
+      std::string text = ReadStr(r);
+      std::string endText = ReadStr(r);
+      if (!r.error) view->Accessibility()->Action(a, text, endText);
+      break;
+    }
+    case DHANYA_MSG_CARET_BROWSING: {
+      auto b = ReadStruct<DhanyaBool>(r);
+      if (!r.error) view->SetCaretBrowsing(b.value != 0);
       break;
     }
     case DHANYA_MSG_CONTEXT_MENU_COMMAND: {

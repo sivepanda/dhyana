@@ -118,6 +118,12 @@ class Reader {
     }
   }
 
+  /** Whatever is left of the message. */
+  void Rest(nsTArray<uint8_t>& aOut) {
+    aOut.SetLength(Remaining());
+    dhanya_read_bytes(&mR, aOut.Elements(), uint32_t(aOut.Length()));
+  }
+
   bool Failed() const { return mR.error; }
   /** The rest of the body, unread. */
   void Rest(nsTArray<uint8_t>& aOut) {
@@ -161,6 +167,7 @@ static_assert(kCapPip == DHANYA_CAP_PIP);
 static_assert(kLayerPip == DHANYA_LAYER_PIP &&
               kLayerArtwork == DHANYA_LAYER_ARTWORK);
 static_assert(kCapAutofill == DHANYA_CAP_AUTOFILL);
+static_assert(kCapAccessibility == DHANYA_CAP_ACCESSIBILITY);
 
 bool IsSupportedShmFormat(uint32_t aFormat) {
   return aFormat == DHANYA_FORMAT_BGRA8;
@@ -483,6 +490,26 @@ OutMessage DeviceChooserReply(uint32_t aViewId, uint32_t aRequestId,
   return Writer(DHANYA_MSG_DEVICE_CHOOSER_REPLY, aViewId).Struct(body).Finish();
 }
 
+OutMessage A11yEnable(uint32_t aViewId, bool aEnable) {
+  return Bool(DHANYA_MSG_A11Y_ENABLE, aViewId, aEnable);
+}
+
+OutMessage CaretBrowsing(uint32_t aViewId, bool aEnable) {
+  return Bool(DHANYA_MSG_CARET_BROWSING, aViewId, aEnable);
+}
+
+OutMessage A11yAction(uint32_t aViewId, uint32_t aAction, uint32_t aTree,
+                      int32_t aNode, int32_t aStart, int32_t aEndNode,
+                      int32_t aEnd, const nsAString& aText,
+                      const nsAString& aEndText) {
+  DhanyaA11yAction body{aAction, aTree, aNode, aStart, aEndNode, aEnd};
+  return Writer(DHANYA_MSG_A11Y_ACTION, aViewId)
+      .Struct(body)
+      .Str(aText)
+      .Str(aEndText)
+      .Finish();
+}
+
 bool Decode(const uint8_t* aData, size_t aLength,
             nsTArray<UniqueFileHandle>&& aFds, InMessage& aOut) {
   using Kind = InMessage::Kind;
@@ -787,6 +814,16 @@ bool Decode(const uint8_t* aData, size_t aLength,
       aOut.mY = b.caret.y;
       aOut.mRectWidth = b.caret.width;
       aOut.mRectHeight = b.caret.height;
+      break;
+    }
+    case DHANYA_MSG_A11Y_UPDATE: {
+      aOut.mKind = Kind::A11yUpdate;
+      auto b = r.Struct<DhanyaA11yUpdate>();
+      aOut.mIsFirst = b.flags & DHANYA_A11Y_FIRST;
+      aOut.mIsLast = b.flags & DHANYA_A11Y_LAST;
+      if (!r.Failed()) {
+        r.Rest(aOut.mBytes);
+      }
       break;
     }
     default:

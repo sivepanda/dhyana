@@ -121,6 +121,11 @@ typedef enum DhanyaMsgType {
   /* Gecko -> host, passwords and autofill (144-159) */
   DHANYA_MSG_AUTOFILL_COMMAND = 144,
 
+  /* Gecko -> host, accessibility (192-207) */
+  DHANYA_MSG_A11Y_ENABLE = 192,
+  DHANYA_MSG_A11Y_ACTION = 193,
+  DHANYA_MSG_CARET_BROWSING = 194,
+
   /* host -> Gecko */
   DHANYA_MSG_HELLO_REPLY = 0x100,
   DHANYA_MSG_VIEW_CREATED = 0x101,
@@ -162,7 +167,10 @@ typedef enum DhanyaMsgType {
   DHANYA_MSG_PIP_STATE = 0x1A2,
 
   /* host -> Gecko, passwords and autofill (0x190-0x19F) */
-  DHANYA_MSG_AUTOFILL_EVENT = 0x190
+  DHANYA_MSG_AUTOFILL_EVENT = 0x190,
+
+  /* host -> Gecko, accessibility (0x1C0-0x1CF) */
+  DHANYA_MSG_A11Y_UPDATE = 0x1C0
 } DhanyaMsgType;
 
 /* nsIZenEngineView constants. */
@@ -492,6 +500,24 @@ typedef struct DhanyaPipCommand {
   uint32_t command; /* DhanyaPipCommandId */
 } DhanyaPipCommand;
 
+/* A11Y_ENABLE, CARET_BROWSING: DhanyaBool. */
+
+/* A11Y_ACTION. Strings: text (SET_VALUE: the value; SET_SELECTION: the
+ * start node's text, then a second string with the end node's). */
+#define DHANYA_A11Y_FOCUS 1u
+#define DHANYA_A11Y_DEFAULT_ACTION 2u
+#define DHANYA_A11Y_SCROLL_INTO_VIEW 3u /* start: 0 nearest, 1 top, 2 bottom */
+#define DHANYA_A11Y_SET_VALUE 4u
+#define DHANYA_A11Y_SET_SELECTION 5u
+typedef struct DhanyaA11yAction {
+  uint32_t action;
+  uint32_t tree;     /* from the A11Y_UPDATE stream */
+  int32_t node;      /* a DOM node id: > 0 */
+  int32_t start;     /* SET_SELECTION: UTF-16 offset in node's text */
+  int32_t endNode;   /* SET_SELECTION: same tree; == node for a text field */
+  int32_t end;
+} DhanyaA11yAction;
+
 /* ------------------------------------------------------------------ */
 /* host -> Gecko                                                       */
 /* ------------------------------------------------------------------ */
@@ -518,6 +544,8 @@ typedef struct DhanyaHelloReply {
 #define DHANYA_CAP_MEDIA_SESSION (1u << 11) /* AUDIO, MEDIA_* */
 #define DHANYA_CAP_PIP (1u << 12)           /* PIP_*, DHANYA_LAYER_PIP */
 #define DHANYA_CAP_AUTOFILL (1u << 10) /* AUTOFILL_COMMAND, AUTOFILL_EVENT */
+
+#define DHANYA_CAP_ACCESSIBILITY (1u << 13) /* A11Y_*, CARET_BROWSING */
 
 /* VIEW_CREATED: no body. */
 
@@ -568,6 +596,14 @@ typedef struct DhanyaHistory {
 
 /* AUDIO: DhanyaBool playing: the page makes sound (also while muted with
  * SET_MUTED). Only sent with DHANYA_CAP_MEDIA_SESSION. */
+
+/* A11Y_UPDATE: then the rest of the body is the next piece of a stream of
+ * records (DhanyaHostAccessibility.h). Only while A11Y_ENABLE is on. */
+#define DHANYA_A11Y_FIRST 1u /* drop what came before */
+#define DHANYA_A11Y_LAST 2u  /* the stream is complete: apply it */
+typedef struct DhanyaA11yUpdate {
+  uint32_t flags;
+} DhanyaA11yUpdate;
 
 /*
  * NEW_WINDOW_REQUEST, viewId = the opener. Strings: url, disposition.

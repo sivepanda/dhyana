@@ -11,6 +11,7 @@ Program("dhanya-cef-host")
 
 SOURCES += [
     "DhanyaCefHost.cpp",
+    "HostAccessibility.cpp",
     "HostAutofill.cpp",
     "HostDevices.cpp",
     "HostDownloads.cpp",
@@ -27,6 +28,7 @@ SOURCES += [
 
 # The wire format, for libxul's CefBackend: mozilla/zen/DhanyaHostProtocol.h.
 EXPORTS.mozilla.zen += [
+    "DhanyaHostAccessibility.h",
     "DhanyaHostIpc.h",
     "DhanyaHostProtocol.h",
 ]

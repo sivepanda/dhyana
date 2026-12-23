@@ -1044,7 +1044,7 @@ class nsZenEngineBrowser extends MozXULElement {
         ["a", "c", "v", "x", "z", "y"].includes(event.key.toLowerCase())
       );
     }
-    return ["F5", "F6", "F11", "F12"].includes(event.key);
+    return ["F5", "F6", "F7", "F11", "F12"].includes(event.key);
   }
 
   #onInput(event) {

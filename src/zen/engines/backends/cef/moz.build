@@ -44,6 +44,8 @@ EXPORTS.mozilla.zen += [
 ]
 
 SOURCES += [
+    "CefAccessibility.cpp",
+    "CefAccessibilityTree.cpp",
     "CefBackend.cpp",
     "CefDeviceChooser.cpp",
     "CefDmabuf.cpp",
@@ -64,6 +66,9 @@ XPCOM_MANIFESTS += [
 
 # DhanyaHostProtocol.h / DhanyaHostIpc.h, shared with dhanya-cef-host.
 LOCAL_INCLUDES += [
+    "/accessible/base",
+    "/accessible/generic",
+    "/accessible/ipc",
     "host",
 ]
 

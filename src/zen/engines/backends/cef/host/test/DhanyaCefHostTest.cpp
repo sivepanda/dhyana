@@ -38,6 +38,7 @@
 #include <string>
 #include <vector>
 
+#include "../DhanyaHostAccessibility.h"
 #include "../DhanyaHostIpc.h"
 
 namespace {
@@ -195,7 +196,23 @@ struct DmabufSlot {
   size_t mapSize = 0;
 };
 
+// The accessibility tree, as far as the checks need it.
+struct AxTestNode {
+  uint8_t role = 0;
+  uint32_t states = 0;
+  int32_t container = 0;
+  float x = 0, y = 0, w = 0, h = 0;
+  std::string name, value;
+};
+
 struct ViewState {
+  int axUpdates = 0;
+  bool axBroken = false;
+  std::string axPending;
+  std::map<std::pair<uint32_t, int32_t>, AxTestNode> ax;
+  uint32_t axFocusTree = 0;
+  int32_t axFocus = 0, axAnchor = 0, axAnchorOffset = 0, axCaret = 0,
+          axCaretOffset = 0;
   bool created = false;
   bool closed = false;
   std::string url;
@@ -268,6 +285,111 @@ struct PendingAck {
   uint32_t viewId;
   DhanyaFrameAck ack;
 };
+
+// Reads one stream (DhanyaHostAccessibility.h) into the view's nodes.
+bool ReadAxStream(const std::string& aBytes, ViewState& aView) {
+  size_t at = 0;
+  bool ok = true;
+  auto get = [&](auto& aOut) {
+    if (aBytes.size() - at < sizeof aOut) {
+      ok = false;
+      return;
+    }
+    memcpy(&aOut, aBytes.data() + at, sizeof aOut);
+    at += sizeof aOut;
+  };
+  auto u8 = [&] { uint8_t v = 0; get(v); return v; };
+  auto u32 = [&] { uint32_t v = 0; get(v); return v; };
+  auto i32 = [&] { int32_t v = 0; get(v); return v; };
+  auto str = [&] {
+    uint32_t n = u32();
+    if (!ok || aBytes.size() - at < n) {
+      ok = false;
+      return std::string();
+    }
+    at += n;
+    return aBytes.substr(at - n, n);
+  };
+  auto ints = [&] {
+    uint32_t n = u32();
+    for (uint32_t i = 0; ok && i < n; ++i) i32();
+  };
+  auto bounds = [&](AxTestNode& n) {
+    n.container = i32();
+    get(n.x), get(n.y), get(n.w), get(n.h);
+    if (u8()) {
+      for (int i = 0; i < 6; ++i) i32();
+    }
+  };
+  while (ok && at < aBytes.size()) {
+    switch (u8()) {
+      case DHANYA_AX_TREE: {
+        uint32_t tree = u32();
+        u32();
+        u32();
+        u8();
+        aView.axFocusTree = tree;
+        aView.axFocus = i32();
+        aView.axAnchor = i32();
+        aView.axAnchorOffset = i32();
+        aView.axCaret = i32();
+        aView.axCaretOffset = i32();
+        str(), str(), str();
+        break;
+      }
+      case DHANYA_AX_NODES: {
+        uint32_t tree = u32();
+        i32(), i32();
+        uint32_t count = u32();
+        for (uint32_t i = 0; ok && i < count; ++i) {
+          AxTestNode n;
+          int32_t id = i32();
+          n.role = u8();
+          n.states = u32();
+          bounds(n);
+          ints();
+          uint8_t attrs = u8();
+          for (uint8_t a = 0; ok && a < attrs; ++a) {
+            uint8_t key = u8();
+            if (key < DHANYA_AX_FIRST_STRING) {
+              i32();
+            } else if (key < DHANYA_AX_FIRST_FLOAT) {
+              std::string v = str();
+              if (key == DHANYA_AX_NAME) n.name = v;
+              if (key == DHANYA_AX_VALUE) n.value = v;
+            } else if (key < DHANYA_AX_FIRST_LIST) {
+              i32();
+            } else {
+              ints();
+            }
+          }
+          aView.ax[{tree, id}] = n;
+        }
+        break;
+      }
+      case DHANYA_AX_LOCATION: {
+        uint32_t tree = u32();
+        int32_t id = i32();
+        AxTestNode unknown;
+        auto it = aView.ax.find({tree, id});
+        bounds(it == aView.ax.end() ? unknown : it->second);
+        break;
+      }
+      case DHANYA_AX_EVENT:
+        u32(), u8(), i32();
+        break;
+      case DHANYA_AX_SCROLL:
+        i32(), i32();
+        break;
+      case DHANYA_AX_SCROLL_OFFSET:
+        u32(), i32(), i32(), i32();
+        break;
+      default:
+        ok = false;
+    }
+  }
+  return ok;
+}
 
 class Client {
  public:
@@ -531,6 +653,19 @@ class Client {
         Say("HelloReply: protocol %u, CEF %s, Chromium %s, shared %u, pid %u",
             hr.protocolVersion, mCefVersion.c_str(), chromium.c_str(),
             hr.sharedTextureSupported, hr.hostPid);
+        break;
+      }
+      case DHANYA_MSG_A11Y_UPDATE: {
+        DhanyaA11yUpdate u;
+        dhanya_read_struct(&r, &u, sizeof u);
+        if (u.flags & DHANYA_A11Y_FIRST) v.axPending.clear();
+        if (r.error) break;
+        v.axPending.append(reinterpret_cast<const char*>(r.p) + r.pos,
+                           r.len - r.pos);
+        if (u.flags & DHANYA_A11Y_LAST) {
+          ++v.axUpdates;
+          if (!ReadAxStream(v.axPending, v)) v.axBroken = true;
+        }
         break;
       }
       case DHANYA_MSG_VIEW_CREATED:
@@ -1045,6 +1180,18 @@ input{position:absolute;left:20px;width:400px;height:50px;font:30px sans-serif}
 <img id=im style="position:absolute;top:420px;left:20px;width:100px;height:100px" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==">
 </body></html>)";
 
+const char kA11yPage[] = R"(<!doctype html><html><head><title>a11y-ready</title>
+<style>body{margin:0;font:20px sans-serif}h1{position:absolute;left:40px;top:60px;width:300px;height:50px;margin:0}
+button{position:absolute;left:40px;top:150px;width:200px;height:40px}
+input{position:absolute;left:40px;top:220px;width:200px;height:40px}
+#far{position:absolute;top:3000px}</style></head><body>
+<h1>Hello heading</h1><button onclick="document.title='pressed'">Press me</button>
+<input aria-label="Field" value="abc" oninput="document.title='input:'+this.value">
+<p id=far>Far away</p>
+<script>onscroll=()=>{document.title='a11y-scrolled'};
+document.querySelector('input').onselect=e=>{document.title='selected:'+e.target.selectionStart+'-'+e.target.selectionEnd};
+</script></body></html>)";
+
 const char kTargetPage[] = R"(<!doctype html><html><head><title>target</title></head>
 <body>target</body></html>)";
 
@@ -1309,12 +1456,90 @@ void TestAutofill(Client& c, const PageServer& aPages) {
   }
 }
 
+// Nothing until asked, then the tree, and actions.
+void TestAccessibility(Client& c, PageServer& pages, uint32_t V, bool useShared) {
+  const uint32_t X = 70;
+  const double dpr = 2;
+  c.CreateView(X, pages.Url("/a11y.html"), 600, 400, dpr, 0, 0, useShared);
+  c.WaitFor([&] { return c.View(X).title == "a11y-ready" && !c.View(X).loading; }, 20,
+            "a11y page");
+  Check(c.mCaps & DHANYA_CAP_ACCESSIBILITY, "the host advertises accessibility");
+  c.Drain(1.0);
+  Check(c.View(X).axUpdates == 0 && c.View(V).axUpdates == 0,
+        "no accessibility updates before A11Y_ENABLE");
+  auto find = [&](const char* aName, uint8_t aRole) {
+    for (const auto& [id, node] : c.View(X).ax) {
+      if (node.name == aName && node.role == aRole) return id;
+    }
+    return std::pair<uint32_t, int32_t>{0, 0};
+  };
+  c.SendStruct(DHANYA_MSG_A11Y_ENABLE, X, DhanyaBool{1});
+  CHECK_AFTER(c.WaitFor([&] { return find("Field", DHANYA_AX_ROLE_TEXT_FIELD).second; }, 15,
+                        "a11y tree"),
+              "A11Y_ENABLE brings the tree (%zu nodes)", c.View(X).ax.size());
+  auto heading = find("Hello heading", DHANYA_AX_ROLE_HEADING);
+  auto button = find("Press me", DHANYA_AX_ROLE_BUTTON);
+  auto field = find("Field", DHANYA_AX_ROLE_TEXT_FIELD);
+  auto far = find("Far away", DHANYA_AX_ROLE_STATIC_TEXT);
+  Check(heading.second > 0 && button.second > 0 && far.second > 0,
+        "heading, button and text are in it");
+  AxTestNode h = c.View(X).ax[heading];
+  Say("heading bounds at dpr 2: %g,%g %gx%g in %d", h.x, h.y, h.w, h.h, h.container);
+  Check(h.x == 40 * dpr && h.y == 60 * dpr && h.w == 300 * dpr && h.h == 50 * dpr,
+        "bounds are in device pixels");
+  Check(c.View(V).axUpdates == 0, "the other view stays silent");
+
+  auto act = [&](uint32_t aAction, std::pair<uint32_t, int32_t> aNode, int32_t aStart,
+                 int32_t aEnd, const char* aText) {
+    DhanyaA11yAction a{aAction, aNode.first, aNode.second, aStart, aNode.second, aEnd};
+    c.Send(DHANYA_MSG_A11Y_ACTION, X, [&](DhanyaWriter& w) {
+      dhanya_write_struct(&w, &a);
+      dhanya_write_cstr(&w, aText);
+      dhanya_write_cstr(&w, aText);
+    });
+  };
+  auto title = [&](const char* aTitle) {
+    return c.WaitFor([&] { return c.View(X).title == aTitle; }, 10, aTitle);
+  };
+  c.SendStruct(DHANYA_MSG_SET_FOCUS, X, DhanyaBool{1});
+  act(DHANYA_A11Y_DEFAULT_ACTION, button, 0, 0, "");
+  CHECK_AFTER(title("pressed"), "the default action clicks the button");
+  act(DHANYA_A11Y_SET_VALUE, field, 0, 0, "new value");
+  CHECK_AFTER(title("input:new value"), "set value (title \"%s\")", c.View(X).title.c_str());
+  act(DHANYA_A11Y_FOCUS, field, 0, 0, "");
+  CHECK_AFTER(c.WaitFor([&] { return c.View(X).axFocus == field.second; }, 10, "a11y focus"),
+              "focus reaches the tree");
+  act(DHANYA_A11Y_SET_SELECTION, field, 1, 3, "new value");
+  CHECK_AFTER(title("selected:1-3"), "set selection (title \"%s\")",
+              c.View(X).title.c_str());
+  act(DHANYA_A11Y_SCROLL_INTO_VIEW, far, 0, 0, "");
+  CHECK_AFTER(title("a11y-scrolled"), "scroll into view");
+  act(DHANYA_A11Y_DEFAULT_ACTION, {far.first, 999999}, 0, 0, "");  // no such node
+  act(DHANYA_A11Y_DEFAULT_ACTION, button, 0, 0, "");
+  CHECK_AFTER(title("pressed"), "an unknown node is skipped, the next action runs");
+
+  c.SendStruct(DHANYA_MSG_A11Y_ENABLE, X, DhanyaBool{0});
+  c.Drain(1.0);
+  int before = c.View(X).axUpdates;
+  c.SendStr(DHANYA_MSG_LOAD_URI, X, pages.Url("/menu.html"));
+  title("menu-ready");
+  c.Drain(1.0);
+  Check(c.View(X).axUpdates == before, "silent again when turned off");
+  c.SendStruct(DHANYA_MSG_A11Y_ENABLE, X, DhanyaBool{1});
+  CHECK_AFTER(c.WaitFor([&] { return find("menu link", DHANYA_AX_ROLE_LINK).second; }, 15,
+                        "tree again"),
+              "and the whole tree comes again when turned on");
+  Check(!c.View(X).axBroken, "every stream was well-formed");
+  c.Send(DHANYA_MSG_CLOSE_VIEW, X);
+  c.Drain(0.3);
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
   std::string host;
   bool shared = false, offline = false, fences = false;
-  bool codecsOnly = false;
+  bool codecsOnly = false, onlyAx = false;
   std::string mediaDir;  // Firefox's dom/media/test
   for (int i = 1; i < argc; ++i) {
     if (!strncmp(argv[i], "--host=", 7)) host = argv[i] + 7;
@@ -1324,11 +1549,12 @@ int main(int argc, char* argv[]) {
     else if (!strcmp(argv[i], "--shared")) shared = true;
     else if (!strcmp(argv[i], "--fences")) fences = true;
     else if (!strcmp(argv[i], "--offline")) offline = true;
+    else if (!strcmp(argv[i], "--accessibility")) onlyAx = true;
     else if (!strcmp(argv[i], "--verbose")) gVerbose = true;
   }
   if (host.empty()) {
     fprintf(stderr, "usage: %s --host=<dhanya-cef-host> [--out=dir] [--shared] [--fences] "
-                    "[--offline] [--verbose]\n", argv[0]);
+                    "[--offline] [--accessibility] [--verbose]\n", argv[0]);
     return 2;
   }
   signal(SIGPIPE, SIG_IGN);
@@ -1365,6 +1591,7 @@ int main(int argc, char* argv[]) {
                  {"/eme.html", kEmePage},
                  {"/devices.html", kDevicesPage},
                  {"/login.html", kLoginPage},
+                 {"/a11y.html", kA11yPage},
                  {"/menu.html", kMenuPage},
                  {"/target.html", kTargetPage},
                  {"/favicon.ico", ""}});
@@ -1425,6 +1652,15 @@ int main(int argc, char* argv[]) {
   }
 
   const uint32_t V = 1;
+  if (onlyAx) {
+    TestAccessibility(c, pages, V, useShared);
+    c.Send(DHANYA_MSG_SHUTDOWN, 0);
+    double took = 0;
+    int code = WaitExit(c.Pid(), 15, &took);
+    Check(code == 0, "host exits after Shutdown (%d, %.1f s)", code, took);
+    Say("%d failure(s)", gFailures);
+    return gFailures ? 1 : 0;
+  }
   std::string first = offline ? DataUrl("<title>Example Domain</title><h1>Example "
                                         "Domain</h1><p style='color:#a00'>offline</p>")
                               : "https://example.com/";
@@ -1573,6 +1809,9 @@ int main(int argc, char* argv[]) {
   c.SendStruct(DHANYA_MSG_WHEEL, V, wheel);
   CHECK_AFTER(c.WaitFor([&] { return c.View(V).title == "scrolled"; }, 10, "scroll"),
         "wheel scrolls the page");
+
+  // 7a. Accessibility.
+  TestAccessibility(c, pages, V, useShared);
 
   // 7b. Context menus: link, selection, <input>; select-all, copy, paste.
   {

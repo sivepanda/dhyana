@@ -1,0 +1,37 @@
+diff --git a/accessible/base/FocusManager.cpp b/accessible/base/FocusManager.cpp
+index a82672d9a349f1ba10f1a0ce00ac606387fde682..29857f5f79072e3ee044a11979661dd0e3f1d85c 100644
+--- a/accessible/base/FocusManager.cpp
++++ b/accessible/base/FocusManager.cpp
+@@ -109,6 +109,12 @@ Accessible* FocusManager::FocusedAccessible() const {
+     return nullptr;
+   }
+ 
++  // dhanya: the focus is inside another engine's page.
++  if (auto* engine = ::zen::EngineDocument::GetFocused()) {
++    DocAccessibleParent* doc = engine->Document();
++    return doc ? doc->GetFocusedAcc() : nullptr;
++  }
++
+   // If we call GetFocusedBrowsingContext from the chrome process
+   // it returns the BrowsingContext for the focused _window_, which
+   // is not helpful here. Instead use GetFocusedBrowsingContextInChrome
+@@ -244,6 +250,9 @@ void FocusManager::ActiveItemChanged(LocalAccessible* aItem,
+   // document. For example, when combobox popup is closed, then
+   // the focus should be moved back to the combobox.
+   if (!mActiveItem && XRE_IsParentProcess()) {
++    if (auto* engine = ::zen::EngineDocument::GetFocused()) {  // dhanya
++      engine->RestoreFocus();
++    }
+     dom::BrowserParent* browser = dom::BrowserParent::GetFocused();
+     if (browser) {
+       a11y::DocAccessibleParent* dap = browser->GetTopLevelDocAccessible();
+@@ -453,7 +462,8 @@ nsINode* FocusManager::FocusedDOMNode() const {
+     // residing in chrome process because it means an element in content process
+     // keeps the focus. Similarly, suppress focus on OOP iframes because an
+     // element in another content process should now have the focus.
+-    if (EventStateManager::IsRemoteTarget(focusedElm)) {
++    if (EventStateManager::IsRemoteTarget(focusedElm) ||
++        ::zen::EngineDocument::Get(focusedElm)) {  // dhanya
+       return nullptr;
+     }
+     return focusedElm;

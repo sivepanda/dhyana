@@ -480,6 +480,27 @@ void HostView::CloseDevTools() {
   // VIEW_CLOSED follows from the DevTools view's OnBeforeClose.
 }
 
+void HostView::SetAccessibility(bool aOn) {
+  // Gecko asks after VIEW_CREATED, so the browser exists.
+  if (aOn && Live()) {
+    mAccessibility->Enable(mBrowser, mViewId);
+  } else {
+    mAccessibility->Disable();
+  }
+}
+
+void HostView::SetCaretBrowsing(bool aOn) {
+  // Chromium keeps this per profile: it applies to the whole context.
+  if (!mBrowser) return;
+  auto prefs = mBrowser->GetHost()->GetRequestContext();
+  CefRefPtr<CefValue> value = CefValue::Create();
+  value->SetBool(aOn);
+  CefString error;
+  if (!prefs->SetPreference("settings.a11y.caretbrowsing.enabled", value, error)) {
+    Log(0, "view %u: caret browsing: %s", mViewId, error.ToString().c_str());
+  }
+}
+
 void HostView::SetPendingWindow(uint32_t aRequestId,
                                 CefRefPtr<CefRequestContext> aCtx) {
   mPendingRequestId = aRequestId;
@@ -538,6 +559,7 @@ bool HostView::OnProcessMessageReceived(CefRefPtr<CefBrowser>,
 }
 
 void HostView::Close() {
+  mAccessibility->Disable();
   // New windows this view opened and Gecko hasn't answered for yet.
   if (mViewId) {
     std::vector<CefRefPtr<HostView>> orphans;
@@ -1111,6 +1133,7 @@ void HostView::OnBeforeClose(CefRefPtr<CefBrowser>) {
     gLingering.erase(mBrowser->GetIdentifier());
     ForgetDownloads(mBrowser->GetIdentifier());
   }
+  mAccessibility->Disable();
   mBrowser = nullptr;
   if (gLiveBrowsers) --gLiveBrowsers;
   if (mPendingRequestId) {
@@ -1298,6 +1321,7 @@ void HostView::OnRenderProcessTerminated(CefRefPtr<CefBrowser>,
       aCode);
   CancelContextMenu(true, "renderer gone");
   mUI->Drop(true, "renderer gone");
+  mAccessibility->Disable();
   CloseDevTools();
   if (!Live()) return;
   Msg(DHANYA_MSG_RENDERER_GONE, mViewId)
