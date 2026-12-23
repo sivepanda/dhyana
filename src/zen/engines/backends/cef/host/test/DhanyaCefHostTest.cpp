@@ -33,6 +33,7 @@
 #include <netinet/in.h>
 #include <pthread.h>
 
+#include <algorithm>
 #include <functional>
 #include <map>
 #include <set>
@@ -2909,10 +2910,13 @@ int main(int argc, char* argv[]) {
   int sent = c.View(V).frames[0] - before;
   int limit = useShared ? int(DHANYA_DMABUF_RING) : 2;
   Check(sent >= 1 && sent <= limit, "no ack: host sent %d frame(s), at most %d", sent, limit);
-  if (!c.mHeldAcks.empty()) {
+  // Other views, such as devtools, may have frames waiting too.
+  auto held = std::find_if(c.mHeldAcks.begin(), c.mHeldAcks.end(),
+                           [&](const PendingAck& a) { return a.viewId == V; });
+  if (held != c.mHeldAcks.end()) {
     before = c.View(V).frames[0];
-    c.Ack(c.mHeldAcks.front());
-    c.mHeldAcks.erase(c.mHeldAcks.begin());
+    c.Ack(*held);
+    c.mHeldAcks.erase(held);
     CHECK_AFTER(c.WaitFor([&] { return c.View(V).frames[0] > before; }, 3, "frame after ack"),
           "an ack releases the held frame");
   }
