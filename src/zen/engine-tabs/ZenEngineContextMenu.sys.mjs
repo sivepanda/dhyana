@@ -22,6 +22,8 @@
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  gZenEngineExtensions:
+    "resource:///modules/zen/enginetabs/ZenEngineExtensions.sys.mjs",
   gZenEngineRouter: "resource:///modules/zen/enginetabs/ZenEngineRouter.sys.mjs",
 });
 
@@ -134,7 +136,12 @@ function tabOf(browser) {
 function openInEngine(browser, url, menu) {
   url = checkedURL(browser, url, menu);
   let win = browser.documentGlobal;
-  if (!url || !win.gBrowser) {
+  if (
+    !url ||
+    !win.gBrowser ||
+    (/^chrome-extension:/i.test(url) &&
+      !lazy.gZenEngineExtensions.pageCanOpen(browser, url))
+  ) {
     return;
   }
   lazy.gZenEngineRouter.openTab(win, url, browser.zenEngine, {

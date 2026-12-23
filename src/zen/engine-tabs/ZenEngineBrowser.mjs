@@ -1490,7 +1490,13 @@ class nsZenEngineBrowser extends MozXULElement {
     }
     let gBrowser = this.documentGlobal.gBrowser;
     let tab = this.#tab;
-    if (!url || !gBrowser || !tab) {
+    if (
+      !url ||
+      !gBrowser ||
+      !tab ||
+      (/^chrome-extension:/i.test(url) &&
+        !lazy.gZenEngineExtensions.pageCanOpen(this, url))
+    ) {
       return "deny";
     }
     lazy.gZenEngineRouter.openTab(this.documentGlobal, url, this.zenEngine, {

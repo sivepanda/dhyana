@@ -60,6 +60,14 @@
       a.click();
       return "clicked";
     },
+    openTab: url => {
+      let a = document.createElement("a");
+      a.target = "_blank";
+      a.href = url;
+      document.body.append(a);
+      a.click();
+      return "clicked";
+    },
     text: () => {
       document.body.innerHTML = "<p>needle one</p><p>Needle two</p><p style='margin-top:300vh'>needle three</p>";
       addEventListener("scroll", () => say("scrolled"));

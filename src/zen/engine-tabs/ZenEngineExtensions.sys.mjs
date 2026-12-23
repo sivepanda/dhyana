@@ -685,6 +685,17 @@ class nsZenEngineExtensions {
     return String(url ?? "").startsWith(`chrome-extension://${id}/`);
   }
 
+  /**
+   * Whether the page in `browser` may have Gecko open this chrome-extension:
+   * link. Chromium checks which pages of an extension a site may open, but not
+   * for a tab that we open: to Chromium the user asked for that. So only the
+   * extension itself may.
+   */
+  pageCanOpen(browser, url) {
+    let id = /^chrome-extension:\/\/([a-p]{32})\//.exec(url)?.[1];
+    return !!id && this.#ownPage(id, browser.currentURI?.spec);
+  }
+
   /** Whether a Blink tab may show this chrome-extension: page. */
   canLoad(uri) {
     let id = /^chrome-extension:\/\/([a-p]{32})\//.exec(uri.spec)?.[1];

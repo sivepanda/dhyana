@@ -358,7 +358,56 @@ add_task(async function test_pages() {
     gZenEngineExtensions.get(ID).optionsUrl
   );
   await waitForTitle(page, /^active=/, "The options page opens in a tab");
+  Assert.ok(
+    gZenEngineExtensions.pageCanOpen(page, own.spec),
+    "An extension can open its own pages"
+  );
+  Assert.ok(
+    !gZenEngineExtensions.pageCanOpen(page, other.spec),
+    "but not another's"
+  );
   await removeTab(page.engineTab);
+
+  // Chromium doesn't stop a site here: only we know who asked.
+  let tab = await openBlinkTab(BLINK_PAGE_1);
+  let browser = tab.linkedBrowser;
+  Assert.ok(
+    !gZenEngineExtensions.pageCanOpen(browser, own.spec),
+    "A site can't open an extension's page"
+  );
+  let before = gBrowser.tabs.length;
+  for (let disposition of ["new_foreground_tab", "new_background_tab"]) {
+    await browser.onNewWindowRequest({
+      url: own.spec,
+      disposition,
+      userGesture: true,
+    });
+  }
+  Assert.equal(gBrowser.tabs.length, before, "No tab was opened for it");
+
+  let opened = [];
+  let onOpen = event => opened.push(event.target);
+  gBrowser.tabContainer.addEventListener("TabOpen", onOpen);
+  await runAction(browser, `openTab ${own.spec}`);
+  await waitForTitle(browser, "clicked");
+  // Then one that may be opened, to see that the first one wasn't.
+  await runAction(browser, `openTab ${BLINK_PAGE_2}`);
+  await TestUtils.waitForCondition(
+    () =>
+      opened.some(made => made.linkedBrowser.currentURI.spec === BLINK_PAGE_2),
+    "The site opens a page of its own",
+    100,
+    300
+  );
+  gBrowser.tabContainer.removeEventListener("TabOpen", onOpen);
+  for (let made of opened) {
+    Assert.ok(
+      !made.linkedBrowser.currentURI.spec.startsWith("chrome-extension:"),
+      "It isn't the extension's page"
+    );
+    await removeTab(made);
+  }
+  await removeTab(tab);
 });
 
 add_task(async function test_tabs() {
