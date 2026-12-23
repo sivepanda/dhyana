@@ -84,6 +84,20 @@ step_download() {
     --no-chromium-history --no-build --no-distrib
 }
 
+# CEF's hook takes a patch for applied if it can be reverted, which fails for
+# CEF's own once one of ours changed the same lines. So ours are taken out
+# first, the last one first, and the hook puts them back.
+revert_own_chromium_patches() {
+  local p
+  while read -r p; do
+    if (cd .. && git apply -p0 -R --check "cef/$p" 2>/dev/null); then
+      (cd .. && git apply -p0 -R "cef/$p")
+      log "took out $(basename "$p") to apply it again"
+    fi
+  done < <(git status --porcelain --untracked-files=all patch/patches |
+    awk '$1 == "??" || $1 == "A" { print $2 }' | sort -r)
+}
+
 step_patch() {
   # The hook below always configures $DEV_OUT.
   env_setup "$GN_ENV_DEV"
@@ -106,6 +120,7 @@ step_patch() {
   local want; want="$(cat "$PATCHES"/*.diff "$GN_ENV_DEV" | sha256sum)"
   if [[ "$(cat "$stamp" 2>/dev/null)" != "$want" || ! -f "../out/$DEV_OUT/build.ninja" ]]; then
     (cd tools && python3 translator.py --root-dir ..)
+    revert_own_chromium_patches
     # The hook updates the API hashes, applies patch/patches to Chromium and
     # runs gn.
     python3 tools/gclient_hook.py
