@@ -303,10 +303,15 @@ bool HostUI::OnBeforeUnloadDialog(CefRefPtr<CefBrowser>, const CefString&,
   body->SetBool("isReload", aIsReload);
   body->SetBool("closing", closing);
   CefRefPtr<HostUI> self = this;
-  bool asked = Ask("beforeUnload", body, [self, aCallback](UIDict aReply) {
+  int check = mCloseCheck;
+  bool asked = Ask("beforeUnload", body, [self, aCallback, check](UIDict aReply) {
     // Dropped: the page is going away, or nobody can answer.
     bool leave = !aReply || aReply->GetBool("ok");
-    if (!leave) self->EndCloseCheck(false);
+    // Not a check that began while the page asked about something else (a
+    // navigation): that one still has to ask, see RunCloseCheck.
+    if (!leave && check && check == self->mCloseCheck) {
+      self->EndCloseCheck(false);
+    }
     aCallback->Continue(leave, CefString());  // DoClose may follow
   });
   if (!asked) aCallback->Continue(true, CefString());
