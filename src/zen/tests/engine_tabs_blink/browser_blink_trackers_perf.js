@@ -155,6 +155,10 @@ add_task(async function test_page_load() {
       let times = { off: [], on: [] };
       for (let i = 0; i < LOADS * 2; i++) {
         let on = (i + (i >> 1)) % 2 === 1; // off, on, on, off, …
+        // Only a change makes the host forget its verdicts, so make one.
+        await SpecialPowers.pushPrefEnv({ set: [[BLOCK_TRACKERS_PREF, !on]] });
+        // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
+        await new Promise(resolve => setTimeout(resolve, 300));
         await SpecialPowers.pushPrefEnv({ set: [[BLOCK_TRACKERS_PREF, on]] });
         if (!cold) {
           await loadOnce(browser, port);
@@ -166,6 +170,7 @@ add_task(async function test_page_load() {
         times[on ? "on" : "off"].push(await loadOnce(browser, port));
         let asked = gZenEnginePrivacy.stats.trackersChecked - before;
         Assert.equal(asked, on && cold ? 100 : 0, "As many checks as expected");
+        await SpecialPowers.popPrefEnv();
         await SpecialPowers.popPrefEnv();
       }
       let f = (list, p) => percentile(list, p).toFixed(1);
