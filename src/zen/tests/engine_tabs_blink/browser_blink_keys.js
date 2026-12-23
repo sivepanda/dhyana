@@ -10,6 +10,9 @@ const { ZenKeyboardShortcuts } = ChromeUtils.importESModule(
   "resource:///modules/zen/kbs/ZenKeyboardShortcuts.sys.mjs"
 );
 
+// Zen's default for "Save page", with S.
+const SAVE_KEYS = { accelKey: true, altKey: true, shiftKey: true };
+
 add_setup(async function () {
   await setupBlink();
   MockFilePicker.init(window.browsingContext);
@@ -57,17 +60,17 @@ add_task(async function test_shortcuts() {
     "One command"
   );
 
-  // The page keeps Ctrl+S.
+  // The page keeps the shortcut for saving.
   browser.focus();
   let pickers = 0;
   MockFilePicker.showCallback = () => pickers++;
-  EventUtils.synthesizeKey("s", { accelKey: true }, window);
+  EventUtils.synthesizeKey("s", SAVE_KEYS, window);
   await waitForTitle(browser, "key s");
 
   EventUtils.synthesizeKey("f", { accelKey: true }, window);
   let bar = await gFindBarPromise;
   await TestUtils.waitForCondition(() => !bar.hidden, "Ctrl+F");
-  Assert.equal(pickers, 0, "Ctrl+S wasn't the browser's");
+  Assert.equal(pickers, 0, "Saving wasn't the browser's");
   bar.close(true);
   await waitForTitle(browser, "key f");
 
@@ -93,9 +96,9 @@ add_task(async function test_shortcuts() {
   await loadAction(browser, "keys");
   browser.focus();
   let shown = new Promise(resolve => (MockFilePicker.showCallback = resolve));
-  EventUtils.synthesizeKey("s", { accelKey: true }, window);
+  EventUtils.synthesizeKey("s", SAVE_KEYS, window);
   await shown;
-  Assert.ok(true, "Ctrl+S saves the page");
+  Assert.ok(true, "The shortcut saves the page");
   await removeTab(tab);
 });
 

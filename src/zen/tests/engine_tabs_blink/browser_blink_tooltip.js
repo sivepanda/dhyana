@@ -9,6 +9,21 @@ add_setup(async function () {
   await setupBlink();
   await SpecialPowers.pushPrefEnv({ set: [["ui.tooltip.delay_ms", 10]] });
   await SimpleTest.promiseFocus(window);
+  if (Cc["@mozilla.org/gfx/info;1"].getService(Ci.nsIGfxInfo).isHeadless) {
+    // Firefox's own function first asks the drag service, which needs a
+    // display. The rest of it is the same here.
+    let { showTooltip } = XULBrowserWindow;
+    XULBrowserWindow.showTooltip = (x, y, text, direction) => {
+      let tooltip = document.getElementById("remoteBrowserTooltip");
+      tooltip.label = text;
+      tooltip.style.direction = direction;
+      let dpr = window.devicePixelRatio;
+      tooltip.openPopupAtScreen(x / dpr, y / dpr, false, null);
+    };
+    registerCleanupFunction(() => {
+      XULBrowserWindow.showTooltip = showTooltip;
+    });
+  }
 });
 
 add_task(async function test_tooltip() {
