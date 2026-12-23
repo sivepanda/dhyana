@@ -1,8 +1,8 @@
 diff --git a/BUILD.gn b/BUILD.gn
-index 4d5ed330a..d6d3e81c2 100644
+index 61ebe00b6..bc4d15db0 100644
 --- a/BUILD.gn
 +++ b/BUILD.gn
-@@ -696,6 +696,8 @@ source_set("libcef_static") {
+@@ -700,6 +700,8 @@ source_set("libcef_static") {
      "libcef/browser/native/native_widget_delegate.h",
      "libcef/browser/navigation_entry_impl.cc",
      "libcef/browser/navigation_entry_impl.h",
@@ -222,18 +222,18 @@ index 000000000..35b20fb28
 +
 +#endif  // CEF_INCLUDE_CEF_NOTIFICATION_HANDLER_H_
 diff --git a/libcef/browser/chrome/chrome_browser_main_extra_parts_cef.cc b/libcef/browser/chrome/chrome_browser_main_extra_parts_cef.cc
-index 7c96eb632..2b6555755 100644
+index 65b3a4473..970b4c342 100644
 --- a/libcef/browser/chrome/chrome_browser_main_extra_parts_cef.cc
 +++ b/libcef/browser/chrome/chrome_browser_main_extra_parts_cef.cc
-@@ -10,6 +10,7 @@
- #include "cef/libcef/browser/chrome/chrome_startup_browser_creator.h"
+@@ -11,6 +11,7 @@
  #include "cef/libcef/browser/context.h"
+ #include "cef/libcef/browser/device_chooser.h"
  #include "cef/libcef/browser/file_dialog_runner.h"
 +#include "cef/libcef/browser/notification_bridge.h"
  #include "cef/libcef/browser/permission_prompt.h"
  #include "cef/libcef/common/app_manager.h"
  #include "chrome/browser/profiles/profile.h"
-@@ -95,6 +96,9 @@ void ChromeBrowserMainExtraPartsCef::PreMainMessageLoopRun() {
+@@ -97,6 +98,9 @@ void ChromeBrowserMainExtraPartsCef::PreMainMessageLoopRun() {
  }
  
  void ChromeBrowserMainExtraPartsCef::ToolkitInitialized() {
@@ -548,10 +548,10 @@ index 000000000..cbde83507
 +
 +#endif  // CEF_LIBCEF_BROWSER_NOTIFICATION_BRIDGE_H_
 diff --git a/patch/patch.cfg b/patch/patch.cfg
-index bf9fbb424..a81d13f63 100644
+index 6ed154b58..1d3590a31 100644
 --- a/patch/patch.cfg
 +++ b/patch/patch.cfg
-@@ -407,6 +407,10 @@ patches = [
+@@ -412,6 +412,10 @@ patches = [
      # https://github.com/chromiumembedded/cef/issues/3609
      'name': 'chrome_browser_startup',
    },
