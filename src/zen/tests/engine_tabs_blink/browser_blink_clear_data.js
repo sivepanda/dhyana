@@ -11,7 +11,8 @@ const { Sanitizer } = ChromeUtils.importESModule(
   "resource:///modules/Sanitizer.sys.mjs"
 );
 const DATA = BLINK_BASE + "blink_privacy.sjs?data";
-const OTHER_SITE = DATA.replace("127.0.0.1", "localhost");
+const OTHER_BASE = startOtherSite();
+const OTHER_SITE = OTHER_BASE + "blink_privacy.sjs?data";
 const KEPT = { cookie: "zen=kept", ls: "kept" };
 const NOTHING = { cookie: "", ls: null };
 const { CLEAR_COOKIES_AND_SITE_DATA, CLEAR_HISTORY, CLEAR_ALL_CACHES } =
@@ -169,7 +170,7 @@ add_task(async function test_clear_at_quit() {
 
   const principal =
     Services.scriptSecurityManager.createContentPrincipalFromOrigin(
-      "http://localhost:8888"
+      new URL(OTHER_BASE).origin
     );
   const EXCEPTION = "persist-data-on-shutdown";
   Services.perms.addFromPrincipal(

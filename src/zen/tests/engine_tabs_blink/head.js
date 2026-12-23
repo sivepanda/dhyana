@@ -17,6 +17,23 @@ const BLINK_BASE =
 const BLINK_PAGE_1 = BLINK_BASE + "blink_page1.html";
 const BLINK_PAGE_2 = BLINK_BASE + "blink_page2.html";
 
+/**
+ * This folder on another site, http://localhost:<port>/. The mochitest server
+ * refuses that name. Call it once per test file.
+ */
+function startOtherSite() {
+  const { HttpServer } = ChromeUtils.importESModule(
+    "resource://testing-common/httpd.sys.mjs"
+  );
+  let dir = getChromeDir(getResolvedURI(gTestPath));
+  let server = new HttpServer();
+  server.registerContentType("sjs", "sjs");
+  server.registerDirectory("/", dir);
+  server.start(-1);
+  registerCleanupFunction(() => new Promise(done => server.stop(done)));
+  return `http://localhost:${server.identity.primaryPort}/`;
+}
+
 // Real pages in a real engine: be patient on a loaded build machine.
 requestLongerTimeout(3);
 

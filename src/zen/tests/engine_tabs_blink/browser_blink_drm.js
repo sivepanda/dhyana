@@ -65,8 +65,7 @@ add_task(async function test_frame_of_another_site_only_offers() {
     return;
   }
   // localhost is another site than 127.0.0.1, and also a secure context.
-  let frame =
-    EME_PAGE.replace("127.0.0.1", "localhost") + "?system=com.widevine.alpha";
+  let frame = startOtherSite() + "blink_eme.html?system=com.widevine.alpha";
   let url = `${EME_PAGE}?frame=${encodeURIComponent(frame)}`;
   let tab = await openBlinkTab(url);
   let browser = tab.linkedBrowser;

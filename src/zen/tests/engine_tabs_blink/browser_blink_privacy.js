@@ -239,7 +239,8 @@ add_task(async function test_cookies_and_gpc_in_a_page() {
     return;
   }
   // The page is on 127.0.0.1, its frame on localhost: another site.
-  let tab = await openBlinkTab(`${ECHO}?page`);
+  let frame = encodeURIComponent(startOtherSite() + "blink_privacy.sjs?frame");
+  let tab = await openBlinkTab(`${ECHO}?page&${frame}`);
   let data = await titleData(tab.linkedBrowser, "The frame reported");
   Assert.equal(data.gpc, "1", "Sec-GPC is sent");
   Assert.equal(data.jsGpc, true, "navigator.globalPrivacyControl is set");
