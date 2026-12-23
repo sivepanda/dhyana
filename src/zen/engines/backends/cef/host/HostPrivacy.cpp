@@ -6,6 +6,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 
 #include <atomic>
@@ -54,6 +55,21 @@ void AskGecko(CefRefPtr<HostView> aView, bool aMainFrame, std::string aUrl,
   gChecks[id] = aCallback;
 }
 
+// CEF puts every cookie it finds on a request that has a handler, without
+// asking whether third-party cookies are blocked. Chromium adds the ones that
+// are allowed itself, but doesn't remove others.
+void DropCefCookies(CefRefPtr<CefRequest> aRequest) {
+  if (aRequest->GetHeaderByName("Cookie").empty()) return;
+  CefRequest::HeaderMap headers;
+  aRequest->GetHeaderMap(headers);
+  for (auto it = headers.begin(); it != headers.end();) {
+    std::string name = it->first.ToString();
+    it = strcasecmp(name.c_str(), "cookie") == 0 ? headers.erase(it)
+                                                 : std::next(it);
+  }
+  aRequest->SetHeaderMap(headers);
+}
+
 class Checker final : public CefResourceRequestHandler {
  public:
   Checker(CefRefPtr<HostView> aView, bool aMainFrame)
@@ -65,6 +81,7 @@ class Checker final : public CefResourceRequestHandler {
                                    CefRefPtr<CefCallback> aCallback) override {
     std::string url = aRequest->GetURL().ToString();
     if (url.compare(0, 4, "http") != 0) return RV_CONTINUE;
+    if (!mMainFrame) DropCefCookies(aRequest);
     CefPostTask(TID_UI, base::BindOnce(&AskGecko, mView, mMainFrame, url,
                                        aCallback));
     return RV_CONTINUE_ASYNC;
