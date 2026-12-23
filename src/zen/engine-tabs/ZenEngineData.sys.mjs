@@ -25,6 +25,11 @@ ChromeUtils.defineESModuleGetters(lazy, {
 
 const PENDING_FILE = "clear-on-stop.json";
 
+// A kind only for that file: the cookies of sites the user didn't except from
+// clearing on exit.
+const COOKIES_EXCEPT = "cookies-except";
+const OTHER_COOKIES = /^(Extension Cookies|Trust Tokens)/;
+
 // DHANYA_CLEAR_*
 const DONE = 1;
 
@@ -44,6 +49,30 @@ function matches(kind, name) {
     return !KEEP.test(name) && !Object.values(FILES).some(re => re.test(name));
   }
   return FILES[kind]?.test(name) ?? false;
+}
+
+/**
+ * Whether a host's data survives clearing on exit, as the Sanitizer decides it
+ * for a principal. Null if no site is excepted.
+ */
+function exceptedFromClearing() {
+  let hostsOf = (type, capability) =>
+    Services.perms
+      .getAllByTypes([type])
+      .filter(p => p.capability === capability && p.principal.isContentPrincipal)
+      .map(p => p.principal.host);
+  let kept = hostsOf(
+    "persist-data-on-shutdown",
+    Ci.nsIPermissionManager.ALLOW_ACTION
+  );
+  if (!kept.length) {
+    return null;
+  }
+  let session = hostsOf("cookie", Ci.nsICookiePermission.ACCESS_SESSION);
+  let within = (host, root) => host === root || host.endsWith(`.${root}`);
+  return host =>
+    !session.some(s => within(host, s)) &&
+    kept.some(k => within(host, k) || within(k, host));
 }
 
 class nsZenEngineData {
@@ -99,9 +128,40 @@ class nsZenEngineData {
     }
   }
 
-  /** Gecko's own cleanup of trackers doesn't start Chromium. */
+  /** Set by clearOnExit() until a host runs again. */
+  #nothingLeft = false;
+
+  /**
+   * Gecko's own cleanup of trackers doesn't start Chromium, and neither does
+   * clearing on exit, which asks for one site after the other.
+   */
   #worthwhile(isUserRequest) {
-    return isUserRequest || lazy.gZenEngineManager.isInitialized("blink");
+    return (
+      lazy.gZenEngineManager.isInitialized("blink") ||
+      (isUserRequest && !this.#nothingLeft)
+    );
+  }
+
+  /**
+   * "Clear cookies and site data on exit". The Sanitizer goes through the sites
+   * that have data in Gecko, which says nothing about those in Blink, so our
+   * marked line there calls this first. Excepted sites keep their cookies, but
+   * not their other storage: its files aren't per site.
+   */
+  clearOnExit() {
+    let run = this.#last.then(async () => {
+      if (await IOUtils.exists(this.#root)) {
+        let kinds = [COOKIES_EXCEPT, "storage"];
+        // With Blink tabs open, this is the retry after a crash. It is
+        // finished when they are gone.
+        this.#nothingLeft = await this.#clearFiles(
+          kinds,
+          await this.#contexts()
+        );
+      }
+    });
+    this.#last = run.catch(console.error);
+    return this.#last;
   }
 
   // -------------------------------------------------------
@@ -145,14 +205,9 @@ class nsZenEngineData {
       context === undefined ? await this.#contexts() : [Number(context) || 0];
 
     if (all) {
-      this.#addPending(kinds, contexts);
-      let quitting = Services.startup.shuttingDown;
-      if (quitting || !manager.liveViewCount("blink")) {
-        await this.#stopHost();
-        this.applyPending();
+      if (await this.#clearFiles(kinds, contexts)) {
         return;
       }
-      this.#finishAtQuit();
     } else if (kinds.includes("history")) {
       // Zen never shows Chromium's own list of pages, so all of it may go.
       this.#addPending(["history"], contexts);
@@ -197,6 +252,21 @@ class nsZenEngineData {
     }
   }
 
+  /** @returns {Promise<boolean>} false if it has to wait for Blink tabs */
+  async #clearFiles(kinds, contexts) {
+    this.#addPending(kinds, contexts);
+    if (
+      Services.startup.shuttingDown ||
+      !lazy.gZenEngineManager.liveViewCount("blink")
+    ) {
+      await this.#stopHost();
+      this.applyPending();
+      return true;
+    }
+    this.#finishAtQuit();
+    return false;
+  }
+
   #quitBlocker = false;
   /** Leftovers of a clear with open Blink tabs don't outlive the session. */
   #finishAtQuit() {
@@ -215,6 +285,7 @@ class nsZenEngineData {
   /** The host with this pid is stopping: delete the leftovers after it. */
   async finishPending(pid) {
     this.#stoppingPid = pid || this.#stoppingPid;
+    this.#nothingLeft = false;
     if (!this.#pendingFile.exists()) {
       return;
     }
@@ -318,6 +389,11 @@ class nsZenEngineData {
       }
     };
     for (let [id, kinds] of Object.entries(pending)) {
+      let excepted = null;
+      if (kinds.includes(COOKIES_EXCEPT) && !kinds.includes("cookies")) {
+        excepted = exceptedFromClearing();
+        kinds = excepted ? kinds : [...kinds, "cookies"];
+      }
       // Chromium keeps the default container's data in "Default".
       let names = [`ctx-${id}`, ...(id === "0" ? ["Default"] : [])];
       if (kinds.includes("history")) {
@@ -329,9 +405,19 @@ class nsZenEngineData {
         if (!dir.exists()) {
           continue;
         }
+        if (excepted) {
+          for (let path of ["Cookies", "Network/Cookies"]) {
+            let file = dir.clone();
+            file.appendRelativePath(path);
+            if (file.exists() && !this.#deleteCookies(file, excepted)) {
+              remove(file);
+            }
+          }
+        }
         for (let entry of [...dir.directoryEntries]) {
           if (
             name === "segmentation_platform" ||
+            (excepted && OTHER_COOKIES.test(entry.leafName)) ||
             kinds.some(kind => matches(kind, entry.leafName))
           ) {
             remove(entry);
@@ -341,6 +427,49 @@ class nsZenEngineData {
     }
     if (complete) {
       this.#writePending({});
+    }
+  }
+
+  /**
+   * Deletes cookies from Chromium's database, except those of some hosts.
+   *
+   * @param {nsIFile} file
+   * @param {(host: string) => boolean} keep
+   * @returns {boolean} false if the file couldn't be read
+   */
+  #deleteCookies(file, keep) {
+    let db;
+    try {
+      db = Services.storage.openUnsharedDatabase(file);
+      db.executeSimpleSQL("PRAGMA secure_delete = ON");
+      let hosts = [];
+      let select = db.createStatement("SELECT DISTINCT host_key FROM cookies");
+      while (select.executeStep()) {
+        hosts.push(select.getUTF8String(0));
+      }
+      select.finalize();
+      let remove = db.createStatement(
+        "DELETE FROM cookies WHERE host_key = :host"
+      );
+      for (let host of hosts) {
+        if (!keep(host.replace(/^\./, ""))) {
+          remove.params.host = host;
+          remove.execute();
+        }
+      }
+      remove.finalize();
+      // A cookie stored inside another site isn't covered by the exception.
+      db.executeSimpleSQL("DELETE FROM cookies WHERE top_frame_site_key != ''");
+      return true;
+    } catch (e) {
+      console.error(`Couldn't clear cookies in ${file.path}`, e);
+      return false;
+    } finally {
+      try {
+        db?.close();
+      } catch (e) {
+        console.error(e);
+      }
     }
   }
 }

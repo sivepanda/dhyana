@@ -1,0 +1,21 @@
+diff --git a/browser/modules/Sanitizer.sys.mjs b/browser/modules/Sanitizer.sys.mjs
+index a523f13..726ecfb 100644
+--- a/browser/modules/Sanitizer.sys.mjs
++++ b/browser/modules/Sanitizer.sys.mjs
+@@ -14,6 +14,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   ContextualIdentityService:
+     "moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs",
+   FormHistory: "resource://gre/modules/FormHistory.sys.mjs",
++  gZenEngineData: "resource:///modules/zen/enginetabs/ZenEngineData.sys.mjs",
+   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
+   PrincipalsCollector:
+     "moz-src:///toolkit/components/cleardata/PrincipalsCollector.sys.mjs",
+@@ -1054,6 +1055,8 @@ export var Sanitizer = {
+         // This is true if called by sanitizeOnShutdown.
+         // On shutdown we clear by principal to be able to honor the users exceptions
+         if (clearHonoringExceptions) {
++          // dhanya: the principals are only those with data in Gecko.
++          await lazy.gZenEngineData.clearOnExit();
+           progress.step = "getAllPrincipals";
+           let principalsForShutdownClearing =
+             await gPrincipalsCollector.getAllPrincipals(progress);

@@ -4,8 +4,12 @@
 "use strict";
 
 // Zen's data clearing reaches Blink: in a running host, for one site, for
-// everything, and for a container; and on disk once no Blink tab is open.
+// everything, and for a container; on disk once no Blink tab is open; and when
+// the browser quits.
 
+const { Sanitizer } = ChromeUtils.importESModule(
+  "resource:///modules/Sanitizer.sys.mjs"
+);
 const DATA = BLINK_BASE + "blink_privacy.sjs?data";
 const OTHER_SITE = DATA.replace("127.0.0.1", "localhost");
 const KEPT = { cookie: "zen=kept", ls: "kept" };
@@ -128,4 +132,92 @@ add_task(async function test_removed_container() {
     )
   );
   Assert.ok(!(await IOUtils.exists(blinkFile("ctx-4", "Local Storage"))), "Gone");
+});
+
+/** What the Sanitizer does at quit. No Blink tab may be open. */
+async function quitClearing(...items) {
+  let set = Object.keys(Sanitizer.items).map(item => [
+    `privacy.clearOnShutdown_v2.${item}`,
+    items.includes(item),
+  ]);
+  set.push(["privacy.sanitize.sanitizeOnShutdown", true]);
+  await SpecialPowers.pushPrefEnv({ set });
+  await Sanitizer.runSanitizeOnShutdown();
+  await SpecialPowers.popPrefEnv();
+  Assert.equal(blinkBackend().hostPid, 0, "No host is left running");
+  Assert.ok(
+    !(await IOUtils.exists(blinkFile("clear-on-stop.json"))),
+    "Nothing is left to delete"
+  );
+}
+
+// The sites are only known to Blink: Gecko never opened them.
+add_task(async function test_clear_at_quit() {
+  if (!blinkAvailable()) {
+    return;
+  }
+  let tab = await openBlinkTab(BLINK_PAGE_1);
+  await visit(tab.linkedBrowser, DATA);
+  await visit(tab.linkedBrowser, OTHER_SITE);
+  await removeTab(tab);
+  await quitClearing("cookiesAndStorage");
+
+  tab = await openBlinkTab(BLINK_PAGE_1);
+  Assert.deepEqual(await visit(tab.linkedBrowser, DATA), NOTHING, "Cleared");
+  Assert.deepEqual(await visit(tab.linkedBrowser, OTHER_SITE), NOTHING, "Both");
+  await removeTab(tab);
+
+  const principal =
+    Services.scriptSecurityManager.createContentPrincipalFromOrigin(
+      "http://localhost:8888"
+    );
+  const EXCEPTION = "persist-data-on-shutdown";
+  Services.perms.addFromPrincipal(
+    principal,
+    EXCEPTION,
+    Ci.nsIPermissionManager.ALLOW_ACTION
+  );
+  registerCleanupFunction(() =>
+    Services.perms.removeFromPrincipal(principal, EXCEPTION)
+  );
+  await quitClearing("cookiesAndStorage");
+  Services.perms.removeFromPrincipal(principal, EXCEPTION);
+  tab = await openBlinkTab(BLINK_PAGE_1);
+  Assert.deepEqual(await visit(tab.linkedBrowser, DATA), NOTHING, "Cleared");
+  Assert.equal(
+    (await visit(tab.linkedBrowser, OTHER_SITE)).cookie,
+    KEPT.cookie,
+    "An excepted site keeps its cookies"
+  );
+  await removeTab(tab);
+});
+
+add_task(async function test_segmentation_platform() {
+  if (!blinkAvailable()) {
+    return;
+  }
+  // Our host turns it off, so an earlier version's data stands in for it.
+  let tab = await openBlinkTab(BLINK_PAGE_1);
+  Assert.ok(
+    !(await IOUtils.exists(blinkFile("segmentation_platform", "ukm_db"))),
+    "Chromium doesn't write page URLs there"
+  );
+  await removeTab(tab);
+  gZenEngineManager.shutdown("blink");
+  await hostGone();
+  let file = blinkFile("segmentation_platform", "ukm_db");
+  let write = async () => {
+    await IOUtils.makeDirectory(PathUtils.parent(file));
+    await IOUtils.writeUTF8(file, "https://example.com/");
+  };
+
+  await write();
+  await quitClearing("cookiesAndStorage");
+  Assert.ok(await IOUtils.exists(file), "Clearing cookies leaves history alone");
+  await quitClearing("browsingHistoryAndDownloads");
+  Assert.ok(!(await IOUtils.exists(file)), "Clearing history at quit deletes it");
+
+  await write();
+  Assert.equal(await clear("deleteData"), 0);
+  Assert.ok(!(await IOUtils.exists(file)), "Clearing everything deletes it");
 });
