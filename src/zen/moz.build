@@ -30,6 +30,7 @@ DIRS += [
     "share",
     "spaces",
     "space-routing",
+    "engine-tabs",
     "sync",
     "tabs",
     "window-drag",
