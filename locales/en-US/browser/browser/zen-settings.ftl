@@ -14,6 +14,7 @@ zen-settings-window-pane-appearance = Appearance
 zen-settings-window-pane-tabs = Tabs
 zen-settings-window-pane-integrations = Integrations
 zen-settings-window-pane-containers = Containers
+zen-settings-window-pane-engine-extensions = Chrome Extensions
 zen-settings-window-pane-links = Links
 zen-settings-window-pane-search = Search
 zen-settings-window-pane-language = Language
@@ -130,6 +131,39 @@ zen-settings-window-containers-remove-body =
     }
 zen-settings-window-containers-remove-confirm = Remove
 zen-settings-window-containers-remove-cancel = Cancel
+
+## Chrome extensions in Blink tabs
+
+zen-settings-window-engine-extensions-description = Extensions from the Chrome Web Store, for tabs that use Blink. While you have any, Blink regularly asks Google for updates to them. Firefox add-ons are separate and work in Gecko tabs.
+zen-settings-window-engine-extensions-enabled = Allow Chrome extensions
+zen-settings-window-engine-extensions-later = Takes effect when Blink next starts. Close your Blink tabs or restart the browser.
+zen-settings-window-engine-extensions-add-header = Add an extension
+zen-settings-window-engine-extensions-add-field =
+    .placeholder = Chrome Web Store link or extension id
+    .aria-label = Chrome Web Store link or extension id
+zen-settings-window-engine-extensions-add = Add…
+zen-settings-window-engine-extensions-add-invalid = This isn’t a link to an extension in the Chrome Web Store.
+zen-settings-window-engine-extensions-adding = Getting it. You will be asked before it runs.
+zen-settings-window-engine-extensions-list-header = Your extensions
+zen-settings-window-engine-extensions-none = You have no Chrome extensions.
+zen-settings-window-engine-extensions-toggle =
+    .aria-label = On
+zen-settings-window-engine-extensions-private = Allow in private windows
+zen-settings-window-engine-extensions-options = Options
+zen-settings-window-engine-extensions-review = Review…
+zen-settings-window-engine-extensions-waiting = Off until you review what it asks for.
+zen-settings-window-engine-extensions-blocked = Off: it needs access that extensions don’t get here.
+zen-settings-window-engine-extensions-remove =
+    .title = Remove
+zen-settings-window-engine-extensions-remove-title = Remove this extension?
+# Variables:
+#   $name (String): the name of the extension
+zen-settings-window-engine-extensions-remove-body = This removes { $name } and what it stored.
+zen-settings-window-engine-extensions-remove-confirm = Remove
+zen-settings-window-engine-extensions-remove-cancel = Cancel
+zen-settings-window-engine-extensions-errors-header = Not added
+zen-settings-window-engine-extensions-dismiss =
+    .title = Dismiss
 
 ## Links
 

@@ -6,6 +6,7 @@ import { ZenSettingsAdvanced } from "./sections/ZenSettingsAdvanced.mjs";
 import { ZenSettingsAppearance } from "./sections/ZenSettingsAppearance.mjs";
 import { ZenSettingsFilter } from "./sections/ZenSettingsFilter.mjs";
 import { ZenSettingsContainers } from "./sections/ZenSettingsContainers.mjs";
+import { ZenSettingsExtensions } from "./sections/ZenSettingsExtensions.mjs";
 import { ZenSettingsGeneral } from "./sections/ZenSettingsGeneral.mjs";
 import { ZenSettingsLanguage } from "./sections/ZenSettingsLanguage.mjs";
 import { ZenSettingsLinks } from "./sections/ZenSettingsLinks.mjs";
@@ -128,6 +129,7 @@ class nsZenSettingsWindow {
       general: new ZenSettingsGeneral(this),
       appearance: new ZenSettingsAppearance(this),
       containers: new ZenSettingsContainers(this),
+      extensions: new ZenSettingsExtensions(this),
       links: new ZenSettingsLinks(this),
       search: new ZenSettingsSearch(this),
       language: new ZenSettingsLanguage(this),

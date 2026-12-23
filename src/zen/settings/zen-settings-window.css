@@ -1170,3 +1170,32 @@
     }
   }
 }
+
+/* Chrome extensions of Blink tabs. */
+
+#zen-settings-extensions-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--zen-space-8);
+}
+
+#zen-settings-extensions-list img {
+  -moz-context-properties: fill;
+  fill: currentColor;
+}
+
+#zen-settings-extensions-list label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--zen-space-8);
+}
+
+#zen-settings-extensions-link {
+  flex: 1;
+}
+
+.zen-settings-extension-detail {
+  color: var(--zen-settings-muted-color);
+  font-size: smaller;
+}

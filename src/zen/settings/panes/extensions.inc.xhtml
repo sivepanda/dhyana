@@ -1,0 +1,38 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+        <html:section id="zen-settings-pane-engine-extensions" class="zen-settings-pane" role="tabpanel" data-pane="engine-extensions" hidden="hidden">
+          <html:div class="zen-settings-group">
+            <html:p class="zen-settings-note" data-l10n-id="zen-settings-window-engine-extensions-description"/>
+            <html:div class="zen-settings-card">
+              <html:div class="zen-settings-row zen-settings-toggle-row">
+                <html:span class="zen-settings-row-text" data-l10n-id="zen-settings-window-engine-extensions-enabled"/>
+                <html:moz-toggle class="zen-settings-toggle" data-pref="zen.engines.blink.extensions.enabled"/>
+              </html:div>
+            </html:div>
+            <html:p id="zen-settings-extensions-later" class="zen-settings-note" data-l10n-id="zen-settings-window-engine-extensions-later" hidden="hidden"/>
+          </html:div>
+
+          <html:div class="zen-settings-group" data-depends-on="zen.engines.blink.extensions.enabled">
+            <html:h2 data-l10n-id="zen-settings-window-engine-extensions-add-header"/>
+            <html:div class="zen-settings-card">
+              <html:form id="zen-settings-extensions-add" class="zen-settings-row">
+                <html:input id="zen-settings-extensions-link" class="zen-settings-input" type="text" spellcheck="false" data-l10n-id="zen-settings-window-engine-extensions-add-field"/>
+                <html:button type="submit" class="zen-settings-button" data-l10n-id="zen-settings-window-engine-extensions-add"/>
+              </html:form>
+            </html:div>
+            <html:p id="zen-settings-extensions-status" class="zen-settings-note" role="status" hidden="hidden"/>
+          </html:div>
+
+          <html:div id="zen-settings-extensions-failures" class="zen-settings-group" hidden="hidden">
+            <html:h2 data-l10n-id="zen-settings-window-engine-extensions-errors-header"/>
+            <html:div class="zen-settings-card" role="list"/>
+          </html:div>
+
+          <html:div class="zen-settings-group" data-depends-on="zen.engines.blink.extensions.enabled">
+            <html:h2 data-l10n-id="zen-settings-window-engine-extensions-list-header"/>
+            <html:p id="zen-settings-extensions-none" class="zen-settings-note" data-l10n-id="zen-settings-window-engine-extensions-none"/>
+            <html:div id="zen-settings-extensions-list" role="list"/>
+          </html:div>
+        </html:section>
