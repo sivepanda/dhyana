@@ -11,12 +11,58 @@
 #   host/     dhanya-cef-host: CEF's browser process, which Gecko talks to
 #             over a socket (HOST_PROTOCOL.md)
 #   stage/    copies libcef and its resources next to them
+#   .         libxul: CefBackend/CefView, which drive the host over a socket
+#             and show its frames, and ZenCefRuntime (paths, version)
 #
-# libxul never links or loads libcef.so.
+# libxul never links or loads libcef.so; CEF only runs in the host and its
+# helpers, started with the first Blink tab.
 
 DIRS += [
     "wrapper",
     "helper",
     "host",
     "stage",
+]
+
+XPIDL_SOURCES += [
+    "nsIZenEngineSurface.idl",
+]
+
+XPIDL_MODULE = "zen_engines_cef"
+
+EXPORTS.mozilla += [
+    "CefBackend.h",
+]
+
+EXPORTS.mozilla.zen += [
+    "ZenCefRuntime.h",
+]
+
+SOURCES += [
+    "CefBackend.cpp",
+    "CefHost.cpp",
+    "CefHostChannel.cpp",
+    "CefHostMessages.cpp",
+    "CefView.cpp",
+    "ZenCefRuntime.cpp",
+]
+
+XPCOM_MANIFESTS += [
+    "components.conf",
+]
+
+# DhanyaHostProtocol.h / DhanyaHostIpc.h, shared with dhanya-cef-host.
+LOCAL_INCLUDES += [
+    "host",
+]
+
+if CONFIG["ZEN_CEF_VERSION"]:
+    DEFINES["ZEN_CEF_VERSION"] = '"%s"' % CONFIG["ZEN_CEF_VERSION"]
+
+include("/ipc/chromium/chromium-config.mozbuild")
+
+FINAL_LIBRARY = "xul"
+
+TEST_DIRS += [
+    "gtest",
 ]

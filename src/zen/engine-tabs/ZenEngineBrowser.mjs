@@ -158,7 +158,7 @@ class ZenEngineViewDelegate {
   #browser;
 
   QueryInterface = ChromeUtils.generateQI(
-    interfaceList("nsIZenEngineViewDelegate")
+    interfaceList("nsIZenEngineViewDelegate", "nsIZenEngineLifecycleDelegate") // dhanya
   );
 
   constructor(browser) {
@@ -182,6 +182,8 @@ class ZenEngineViewDelegate {
       "onStatusMessage",
       "onAudioStateChanged",
       "onNewWindowRequest",
+      "onCrashed", // dhanya
+      "onCloseRequested", // dhanya
     ]) {
       this.prototype[name] = function (...args) {
         let browser = this.#browser;
@@ -202,7 +204,9 @@ class ZenEngineViewDelegate {
 class nsZenEngineBrowser extends MozXULElement {
   static #placeholderMarkup = `
     <html:div class="zen-engine-placeholder" tabindex="-1"
-              style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 0; outline: none; background: Canvas; color: GrayText;">
+              style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 0; outline: none; background: Canvas; color: GrayText; position: relative; overflow: hidden;">
+      <html:canvas class="zen-engine-surface" hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;"/>
+      <html:canvas class="zen-engine-popup" hidden="true" style="position: absolute; pointer-events: none;"/>
       <html:div class="zen-engine-placeholder-engine"></html:div>
       <html:div class="zen-engine-placeholder-url"></html:div>
       <html:div class="zen-engine-placeholder-status"></html:div>
@@ -247,6 +251,7 @@ class nsZenEngineBrowser extends MozXULElement {
   #observedTab = null;
   #lastSize = null;
   #inputHandler = null;
+  #crashed = false; // dhanya
 
   // Remote-browser code checks frameLoader.remoteTab; null reads as "no
   // content process". Session store asks it to flush tab state, which an
@@ -360,6 +365,7 @@ class nsZenEngineBrowser extends MozXULElement {
     }
     this.#delegate = new ZenEngineViewDelegate(this);
     this.#call("setDelegate", this.#delegate);
+    this.#attachSurface(); // dhanya
     this.#call("setActive", this.#active);
     if (this.#zoom !== 1) {
       this.#call("setZoom", this.#zoom);
@@ -397,6 +403,73 @@ class nsZenEngineBrowser extends MozXULElement {
       return value === undefined ? fallback : value;
     } catch (e) {
       return fallback;
+    }
+  }
+
+  // dhanya: engines composited by Gecko (nsIZenEngineSurface) push their
+  // frames from C++ straight into these canvases.
+  #attachSurface() {
+    let view = this.#view;
+    if (!Ci.nsIZenEngineSurface || !(view instanceof Ci.nsIZenEngineSurface)) {
+      return;
+    }
+    let canvases = [".zen-engine-surface", ".zen-engine-popup"].map(sel => {
+      let canvas = this.querySelector(sel);
+      canvas.getContext("bitmaprenderer");
+      return canvas;
+    });
+    view.attachSurface(...canvases);
+  }
+
+  /** dhanya: shows the frames instead of the placeholder text, or back. */
+  #showSurface(painted) {
+    for (let child of this.querySelector(".zen-engine-placeholder")?.children || []) {
+      child.hidden = child.localName === "canvas"
+        ? !painted || child.classList.contains("zen-engine-popup")
+        : painted;
+    }
+  }
+
+  // dhanya: nsIZenEngineLifecycleDelegate. The engine process behind the tab is
+  // gone; the view is dead, and reload() starts a new one.
+  onCrashed(reason) {
+    let view = this.#view;
+    if (!view) {
+      return;
+    }
+    this.#view = null;
+    this.#delegate?.detach();
+    this.#delegate = null;
+    try {
+      view.close();
+    } catch (e) {}
+    gZenEngineManager.releaseView(this.#viewEngine);
+    this.#crashed = true;
+    this.#firstPaint = false;
+    this.#lastSize = null;
+    if (this.#loading) {
+      this.#loading = false;
+      this.isNavigating = false;
+      this.#notifyState(STATE_STOP | TOP_LEVEL_LOAD, Cr.NS_ERROR_FAILURE);
+    }
+    this.#pendingURL = null;
+    this.#errorText = "This tab crashed. Reload to open it again.";
+    this.#showSurface(false);
+    this.#updatePlaceholder();
+    this.#tab?.toggleAttribute("crashed", true);
+    this.dispatchEvent(
+      new this.documentGlobal.CustomEvent("ZenEngineCrashed", {
+        bubbles: true,
+        detail: { reason },
+      })
+    );
+  }
+
+  // dhanya: nsIZenEngineLifecycleDelegate. The page called window.close().
+  onCloseRequested() {
+    let tab = this.#tab;
+    if (tab) {
+      this.documentGlobal.gBrowser.removeTab(tab, { animate: true });
     }
   }
 
@@ -669,6 +742,7 @@ class nsZenEngineBrowser extends MozXULElement {
 
   onFirstPaint() {
     this.#firstPaint = true;
+    this.#showSurface(true); // dhanya
     this.dispatchEvent(
       new this.documentGlobal.CustomEvent("ZenEngineFirstPaint", { bubbles: true })
     );
@@ -917,6 +991,9 @@ class nsZenEngineBrowser extends MozXULElement {
   }
 
   reload() {
+    if (this.#crashed) {
+      return this.#reloadCrashed(); // dhanya
+    }
     this.#call("reload", false);
   }
 
@@ -926,7 +1003,23 @@ class nsZenEngineBrowser extends MozXULElement {
       (Ci.nsIWebNavigation.LOAD_FLAGS_BYPASS_CACHE |
         Ci.nsIWebNavigation.LOAD_FLAGS_BYPASS_PROXY)
     );
+    if (this.#crashed) {
+      return this.#reloadCrashed(); // dhanya
+    }
     this.#call("reload", bypass);
+  }
+
+  // dhanya: a crashed tab reloads in a new view (and engine process).
+  #reloadCrashed() {
+    let spec = this.#currentURI?.spec;
+    this.#crashed = false;
+    this.#errorText = null;
+    this.#tab?.removeAttribute("crashed");
+    if (spec && spec !== "about:blank") {
+      this.loadURI(spec);
+    } else {
+      this.#ensureView();
+    }
   }
 
   stop() {
