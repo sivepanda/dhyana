@@ -11,6 +11,8 @@
  * - says when a setting can't be passed on. Blink is unavailable then, and
  *   open Blink tabs move to Gecko;
  * - checks each navigation against Zen's Safe Browsing lists;
+ * - decides which third-party requests are trackers, with Zen's own lists,
+ *   settings and exceptions;
  * - knows how each page was really loaded, for the padlock.
  *
  * Clearing data is in ZenEngineData.sys.mjs. The messages are described in
@@ -34,27 +36,52 @@ ChromeUtils.defineESModuleGetters(lazy, {
 // DHANYA_MSG_* (DhanyaHostProtocol.h)
 const CLEAR_DATA = 0x201;
 const NAVIGATION_VERDICT = 0x202;
+const TRACKER_VERDICT = 0x203;
 const CHECK_NAVIGATION = 0x210;
 const CLEAR_DATA_DONE = 0x211;
 const SECURITY_STATE = 0x212;
+const CHECK_TRACKER = 0x213;
 
 // DHANYA_SECURITY_*
 const SECURITY_HTTPS = 1;
 const SECURITY_CERT_ERROR = 2;
 const SECURITY_MIXED = 4;
 
-// Blink can't block trackers yet. On: allow it anyway where Zen would block
-// them (private windows, and all windows with strict tracking protection).
+// DHANYA_TRACKER_*
+const TRACKER_IMAGE_OR_MEDIA = 1;
+const TRACKER_PRIVATE = 2;
+const TRACKER_URL_CUT = 4;
+const TRACKER_CONTAINER_SHIFT = 8;
+
+// Ask Zen's tracker lists about third-party requests. Does nothing with a CEF
+// that can't hold every kind of request (cef-request-checks.diff).
+const BLOCK_TRACKERS_PREF = "zen.engines.blink.block-trackers";
+
+// Blink doesn't have all of Zen's protection where Zen blocks trackers
+// (private windows, and all windows with strict protection). On: allow it there
+// anyway.
 const ALLOW_TRACKERS_PREF = "zen.engines.blink.allow-unblocked-trackers";
 
 const PROXY_FILTER_MODULE = "resource://gre/modules/ProxyChannelFilter.sys.mjs";
 const PROXY_FILTERS_TOPIC = "zen-proxy-filters-changed";
+const LISTS_TOPIC = "safebrowsing-update-finished";
+const LISTS_TIMEOUT_MS = 5000;
 const TOPICS = [
   "network:trr-mode-changed",
   "network:trr-uri-changed",
+  "perm-changed",
   PROXY_FILTERS_TOPIC,
 ];
+// What a tracker verdict depends on. The host forgets them all when it changes.
+const TRACKER_PREFS = [
+  BLOCK_TRACKERS_PREF,
+  "browser.contentblocking.category",
+  "privacy.antitracking.enableWebcompat",
+  "privacy.trackingprotection.",
+  "urlclassifier.",
+];
 const PREFS = [
+  ...TRACKER_PREFS,
   ALLOW_TRACKERS_PREF,
   "browser.safebrowsing.malware.enabled",
   "browser.safebrowsing.phishing.enabled",
@@ -66,7 +93,6 @@ const PREFS = [
   "privacy.donottrackheader.enabled",
   "privacy.globalprivacycontrol.",
   "privacy.resistFingerprinting",
-  "privacy.trackingprotection.enabled",
 ];
 
 // For a host that only clears data: every request goes to a proxy that isn't
@@ -95,6 +121,106 @@ const bool = (pref, fallback = false) =>
   Services.prefs.getBoolPref(pref, fallback);
 const int = (pref, fallback = 0) => Services.prefs.getIntPref(pref, fallback);
 const string = pref => Services.prefs.getStringPref(pref, "").trim();
+
+const tp = name => bool(`privacy.trackingprotection.${name}`);
+const skips = (service, isPrivate) =>
+  tp(`${service}.annotate_channels`) &&
+  tp(`${service}.skip.${isPrivate ? "pbmode." : ""}enabled`);
+
+/**
+ * What Gecko checks each of its own requests for, in the order of
+ * UrlClassifierFeatureFactory::GetCancelingFeaturesFromChannel. "exempts": what
+ * is on these lists is never blocked. The lists are urlclassifier.* prefs,
+ * because a feature's getTables isn't scriptable.
+ */
+const TRACKER_FEATURES = [
+  {
+    name: "consentmanager-annotation",
+    exempts: true,
+    isOn: isPrivate => skips("consentmanager", isPrivate),
+    block: "features.consentmanager.annotate.blocklistTables",
+    entity: "features.consentmanager.annotate.allowlistTables",
+  },
+  {
+    name: "antifraud-annotation",
+    exempts: true,
+    isOn: isPrivate => skips("antifraud", isPrivate),
+    block: "features.antifraud.annotate.blocklistTables",
+    entity: "features.antifraud.annotate.allowlistTables",
+  },
+  {
+    name: "emailtracking-protection",
+    isOn: isPrivate =>
+      tp("emailtracking.enabled") ||
+      (isPrivate && tp("emailtracking.pbmode.enabled")),
+    block: "features.emailtracking.blocklistTables",
+    entity: "features.emailtracking.allowlistTables",
+  },
+  {
+    name: "cryptomining-protection",
+    isOn: () => tp("cryptomining.enabled"),
+    block: "features.cryptomining.blacklistTables",
+    entity: "features.cryptomining.whitelistTables",
+  },
+  {
+    name: "fingerprinting-protection",
+    notImages: true,
+    isOn: () => tp("fingerprinting.enabled"),
+    block: "features.fingerprinting.blacklistTables",
+    entity: "features.fingerprinting.whitelistTables",
+  },
+  {
+    name: "socialtracking-protection",
+    isOn: () => tp("socialtracking.enabled"),
+    block: "features.socialtracking.blacklistTables",
+    entity: "features.socialtracking.whitelistTables",
+  },
+  {
+    name: "tracking-protection",
+    isOn: isPrivate => tp("enabled") || (isPrivate && tp("pbmode.enabled")),
+    block: "trackingTable",
+    entity: "trackingWhitelistTable",
+  },
+];
+
+/** The features that are on, or none if none of them would block anything. */
+function trackerFeatures(isPrivate) {
+  let on = TRACKER_FEATURES.filter(feature => feature.isOn(isPrivate));
+  return on.every(feature => feature.exempts) ? [] : on;
+}
+
+/** The lists the features need. "moztest-" ones are built in, for tests. */
+function neededLists(features) {
+  return features
+    .flatMap(({ block, entity }) => [block, entity])
+    .flatMap(pref => string(`urlclassifier.${pref}`).split(","))
+    .map(name => name.trim())
+    .filter(name => name && !name.startsWith("moztest-"));
+}
+
+/** Host of the request's site, for the entity lists; IP addresses as is. */
+function baseDomainOf(uri) {
+  try {
+    return Services.eTLD.getBaseDomain(uri);
+  } catch (e) {
+    return uri.asciiHost;
+  }
+}
+
+/** The names of the features that have a URI on one kind of their lists. */
+function classify(uri, names, listType) {
+  let service = Cc["@mozilla.org/url-classifier/dbservice;1"].getService(
+    Ci.nsIURIClassifier
+  );
+  return new Promise(resolve => {
+    service.asyncClassifyLocalWithFeatures(
+      uri,
+      names.map(name => service.getFeatureByName(name)),
+      listType,
+      results => resolve(new Set(results.map(result => result.feature.name)))
+    );
+  });
+}
 
 /** Extensions' proxy.onRequest listeners. The count is our marked line there. */
 function activeProxyFilters() {
@@ -232,9 +358,15 @@ class nsZenEnginePrivacy {
   /** @type {Map<number, Function>} clear requests waiting for the host */
   #clears = new Map();
   #nextClear = 0;
+  /** @type {Set<string>|null} tracker lists on disk; null: not known yet */
+  #lists = null;
+  #readingLists = null;
+  #watchingLists = false;
+  /** Features by isPrivate, while the observers keep it right. */
+  #features = new Map();
 
   /** For tests. */
-  stats = { checked: 0, blocked: 0 };
+  stats = { checked: 0, blocked: 0, trackersChecked: 0, trackersBlocked: 0 };
 
   /**
    * Why Blink can't be used right now without losing something Zen protects,
@@ -275,7 +407,100 @@ class nsZenEnginePrivacy {
     ) {
       return isPrivate ? "private-window" : "trackers";
     }
+    if (this.#listsMissing(isPrivate)) {
+      return "tracker-lists";
+    }
     return null;
+  }
+
+  // Tracker lists
+  // -------------
+
+  /** The tracker features Blink's requests are checked for; none: no checks. */
+  #featuresFor(isPrivate) {
+    let features = this.#observing && this.#features.get(isPrivate);
+    if (!features) {
+      features =
+        bool(BLOCK_TRACKERS_PREF) && this.#canCheckRequests()
+          ? trackerFeatures(isPrivate)
+          : [];
+      this.#features.set(isPrivate, features);
+    }
+    return features;
+  }
+
+  #canCheckRequests() {
+    let backend = lazy.gZenEngineManager.getBackend("blink");
+    return (
+      !!Ci.nsIZenCefPrivacy &&
+      backend instanceof Ci.nsIZenCefPrivacy &&
+      backend.canCheckRequests
+    );
+  }
+
+  /**
+   * Whether lists that are needed are known to be missing. To the classifier a
+   * missing list looks like one without a match.
+   */
+  #listsMissing(isPrivate) {
+    return (
+      !!this.#lists &&
+      neededLists(this.#featuresFor(isPrivate)).some(
+        name => !this.#lists.has(name)
+      )
+    );
+  }
+
+  /** Resolves once blockReason() takes the lists into account. */
+  async listsKnown() {
+    if (!this.#lists && neededLists(this.#featuresFor(false)).length) {
+      await this.#readLists();
+    }
+  }
+
+  #readLists() {
+    this.#readingLists ??= new Promise(resolve => {
+      let timer = Cc["@mozilla.org/timer;1"].createInstance(Ci.nsITimer);
+      let done = names => {
+        timer.cancel();
+        this.#readingLists = null;
+        this.#lists = new Set(names);
+        this.#watchLists();
+        this.#update(true);
+        resolve();
+      };
+      timer.initWithCallback(
+        () => done([]),
+        LISTS_TIMEOUT_MS,
+        Ci.nsITimer.TYPE_ONE_SHOT
+      );
+      try {
+        // One "name;chunks" line for each list. A late answer still counts.
+        Cc["@mozilla.org/url-classifier/dbservice;1"]
+          .getService(Ci.nsIUrlClassifierDBService)
+          .getTables(text => done(text.split("\n").map(l => l.split(";")[0])));
+      } catch (e) {
+        console.error(e);
+        done([]);
+      }
+    });
+    return this.#readingLists;
+  }
+
+  /** Lists that are missing are waited for even while Blink isn't running. */
+  #watchLists() {
+    let watch = this.#observing || this.#listsMissing(false);
+    if (watch !== this.#watchingLists) {
+      this.#watchingLists = watch;
+      if (watch) {
+        Services.obs.addObserver(this, LISTS_TOPIC);
+      } else {
+        Services.obs.removeObserver(this, LISTS_TOPIC);
+      }
+    }
+    if (!watch) {
+      this.#lists = null; // read again when Blink starts
+    }
   }
 
   /** Zen's settings as the host's "key=value" lines. */
@@ -323,7 +548,9 @@ class nsZenEnginePrivacy {
       `check-navigations=${flag(
         bool("browser.safebrowsing.malware.enabled") ||
           bool("browser.safebrowsing.phishing.enabled")
-      )}`
+      )}`,
+      `check-trackers=${flag(this.#featuresFor(false).length)}`,
+      `check-trackers.private=${flag(this.#featuresFor(true).length)}`
     );
     return lines.join("\n");
   }
@@ -337,10 +564,12 @@ class nsZenEnginePrivacy {
     this.#cef.privacyDelegate = this;
     if (!this.#observing) {
       this.#observing = true;
+      this.#features.clear();
       PREFS.forEach(pref => Services.prefs.addObserver(pref, this));
       TOPICS.forEach(topic => Services.obs.addObserver(this, topic));
     }
     this.#policy = null;
+    this.#watchLists();
     this.#update();
   }
 
@@ -361,6 +590,7 @@ class nsZenEnginePrivacy {
       this.#observing = false;
       PREFS.forEach(pref => Services.prefs.removeObserver(pref, this));
       TOPICS.forEach(topic => Services.obs.removeObserver(this, topic));
+      this.#watchLists();
     }
     if (this.#cef) {
       this.#cef.privacyDelegate = null;
@@ -372,11 +602,28 @@ class nsZenEnginePrivacy {
     }
   }
 
-  observe() {
-    this.#update();
+  observe(subject, topic, data) {
+    if (topic === LISTS_TOPIC) {
+      this.#readLists();
+      return;
+    }
+    if (topic === "perm-changed") {
+      // No subject: all permissions were cleared.
+      let type = subject?.QueryInterface(Ci.nsIPermission).type;
+      if (!type || type.startsWith("trackingprotection")) {
+        this.#update(true);
+      }
+      return;
+    }
+    this.#features.clear();
+    this.#update(
+      topic === "nsPref:changed" &&
+        TRACKER_PREFS.some(pref => data.startsWith(pref))
+    );
   }
 
-  #update() {
+  /** @param {boolean} forgetVerdicts the host must ask about trackers again */
+  #update(forgetVerdicts = false) {
     if (!this.#cef) {
       return;
     }
@@ -389,14 +636,18 @@ class nsZenEnginePrivacy {
       return;
     }
     let policy = this.#offline ? OFFLINE_POLICY : this.computePolicy();
-    if (policy !== this.#policy) {
-      if (this.#policy && proxyPart(policy) !== proxyPart(this.#policy)) {
-        // Chromium takes the proxy only when it starts.
-        this.#restart();
-        return;
-      }
+    if (this.#policy && proxyPart(policy) !== proxyPart(this.#policy)) {
+      // Chromium takes the proxy only when it starts.
+      this.#restart();
+      return;
+    }
+    if (policy !== this.#policy || forgetVerdicts) {
       this.#policy = policy;
-      this.#cef.privacyPolicy = policy;
+      this.#cef.privacyPolicy = policy; // this empties the host's verdicts
+    }
+    if (!this.#offline) {
+      // Until they are known, #isTracker holds the requests.
+      this.listsKnown();
     }
     if (this.blockReason(true)) {
       this.#moveTabsToGecko(true);
@@ -487,6 +738,9 @@ class nsZenEnginePrivacy {
       case CHECK_NAVIGATION:
         this.#checkNavigation(view, requestId, !!value, text);
         break;
+      case CHECK_TRACKER:
+        this.#checkTracker(requestId, value, text);
+        break;
       case CLEAR_DATA_DONE:
         this.#clears.get(requestId)?.(value);
         break;
@@ -554,6 +808,98 @@ class nsZenEnginePrivacy {
       console.error(e);
       answer(true);
     }
+  }
+
+  async #checkTracker(requestId, value, text) {
+    let cef = this.#cef;
+    let blocked = true;
+    try {
+      blocked = await this.#isTracker(value, text);
+    } catch (e) {
+      // Not a URL Gecko can check, or no lists to check it with: blocked.
+      console.error(e);
+    }
+    this.stats.trackersChecked++;
+    this.stats.trackersBlocked += blocked ? 1 : 0;
+    cef?.sendPrivacyMessage(TRACKER_VERDICT, requestId, blocked ? 0 : 1, "");
+  }
+
+  /** What Gecko would do with this request of a page. */
+  async #isTracker(value, text) {
+    let isPrivate = !!(value & TRACKER_PRIVATE);
+    let features = this.#featuresFor(isPrivate);
+    if (!features.length) {
+      return false;
+    }
+    let [topOrigin, url] = text.split("\n", 2);
+    let uri = Services.io.newURI(url);
+    // Unknown, or a page without a site: everything is third party.
+    let top = /^https?:/.test(topOrigin) ? Services.io.newURI(topOrigin) : null;
+    if (top) {
+      let site = u => Services.eTLD.getSchemelessSite(u);
+      if (
+        site(uri) === site(top) ||
+        this.#isProtectionOff(top, isPrivate, value >>> TRACKER_CONTAINER_SHIFT)
+      ) {
+        return false;
+      }
+    }
+
+    if (!this.#lists) {
+      await this.#readLists();
+    }
+    if (this.#listsMissing(isPrivate)) {
+      return true;
+    }
+    if (value & TRACKER_IMAGE_OR_MEDIA) {
+      features = features.filter(feature => !feature.notImages);
+    }
+    const { blocklist, entitylist } = Ci.nsIUrlClassifierFeature;
+    let found = await classify(
+      uri,
+      features.map(feature => feature.name),
+      blocklist
+    );
+    if (found.size && top) {
+      // Another site of the same company, as CreatePairwiseEntityListURI asks.
+      let pair = Services.io.newURI(
+        `http://${top.asciiHost.includes(":") ? `[${top.asciiHost}]` : top.asciiHost}` +
+          `/?resource=${baseDomainOf(uri)}`
+      );
+      found = found.difference(await classify(pair, [...found], entitylist));
+    }
+    if (found.size && !(value & TRACKER_URL_CUT)) {
+      let classifier = Cc[
+        "@mozilla.org/url-classifier/dbservice;1"
+      ].getService(Ci.nsIURIClassifier);
+      for (let name of [...found]) {
+        let { exceptionList } = classifier.getFeatureByName(name);
+        if (exceptionList?.matches(uri, top, isPrivate)) {
+          found.delete(name);
+        }
+      }
+    }
+    let matches = features.filter(feature => found.has(feature.name));
+    return !!matches.length && !matches.some(feature => feature.exempts);
+  }
+
+  /** Whether the user turned protection off for the page's site. */
+  #isProtectionOff(top, isPrivate, userContextId) {
+    let principal = Cc["@mozilla.org/content-blocking-allow-list;1"]
+      .getService(Ci.nsIContentBlockingAllowList)
+      .computeContentBlockingAllowListPrincipal(
+        Services.scriptSecurityManager.createContentPrincipal(top, {
+          privateBrowsingId: isPrivate ? 1 : 0,
+          userContextId,
+        })
+      );
+    return (
+      !!principal &&
+      Services.perms.testPermissionFromPrincipal(
+        principal,
+        isPrivate ? "trackingprotection-pb" : "trackingprotection"
+      ) === Services.perms.ALLOW_ACTION
+    );
   }
 
   // Used by ZenEngineData

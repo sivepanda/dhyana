@@ -41,6 +41,7 @@
 
 #include "../DhanyaHostAccessibility.h"
 #include "../DhanyaHostIpc.h"
+#include "../TrackerVerdicts.h"
 
 namespace {
 
@@ -574,6 +575,27 @@ class Client {
   std::vector<std::string> mEmeBlocked;  // "<system> main|frame <url>"
   std::vector<AutofillEvent> mAutofill;
 
+  // What CHECK_TRACKER asked: "<top origin> <url>". The answer blocks hosts
+  // that start with "tracker.", unless there is none.
+  std::vector<std::string> mTrackerChecks;
+  std::vector<uint32_t> mTrackerValues;
+  bool mAnswerTrackers = true;
+
+  size_t TrackerChecks(const char* aPart) const {
+    size_t n = 0;
+    for (const std::string& s : mTrackerChecks) n += s.find(aPart) != s.npos;
+    return n;
+  }
+
+  void SendPrivacy(uint32_t aType, uint32_t aId, uint32_t aValue,
+                   const std::string& aText = "") {
+    DhanyaPrivacy body{aId, aValue};
+    Send(aType, 0, [&](DhanyaWriter& w) {
+      dhanya_write_struct(&w, &body);
+      dhanya_write_str(&w, aText.data(), uint32_t(aText.size()));
+    });
+  }
+
   const AutofillEvent* LastAutofill(uint32_t aView, uint32_t aKind) const {
     for (auto it = mAutofill.rbegin(); it != mAutofill.rend(); ++it) {
       if (it->viewId == aView && it->e.kind == aKind) return &*it;
@@ -666,6 +688,29 @@ class Client {
         if (u.flags & DHANYA_A11Y_LAST) {
           ++v.axUpdates;
           if (!ReadAxStream(v.axPending, v)) v.axBroken = true;
+        }
+        break;
+      }
+      case DHANYA_MSG_CHECK_NAVIGATION: {
+        DhanyaPrivacy p;
+        dhanya_read_struct(&r, &p, sizeof p);
+        SendPrivacy(DHANYA_MSG_NAVIGATION_VERDICT, p.requestId, 1);
+        break;
+      }
+      case DHANYA_MSG_CHECK_TRACKER: {
+        DhanyaPrivacy p;
+        dhanya_read_struct(&r, &p, sizeof p);
+        std::string text = Str(r);
+        size_t line = text.find('\n');
+        if (!Check(!r.error && line != text.npos, "CHECK_TRACKER is well formed")) {
+          break;
+        }
+        std::string url = text.substr(line + 1);
+        mTrackerChecks.push_back(text.substr(0, line) + " " + url);
+        mTrackerValues.push_back(p.value);
+        if (mAnswerTrackers) {
+          SendPrivacy(DHANYA_MSG_TRACKER_VERDICT, p.requestId,
+                      url.find("://tracker.") == url.npos);
         }
         break;
       }
@@ -1324,6 +1369,25 @@ class PageServer {
   std::string Url(const char* aPath) const {
     return "http://127.0.0.1:" + std::to_string(mPort) + aPath;
   }
+  // Every name under .localhost is this machine, and a site of its own.
+  std::string Url(const char* aHost, const char* aPath) const {
+    return std::string("http://") + aHost + ".localhost:" +
+           std::to_string(mPort) + aPath;
+  }
+  // Requests for a path, each with its headers.
+  std::vector<std::string> Requests(const char* aPath) {
+    std::string start = std::string(" ") + aPath + " ";
+    std::vector<std::string> out;
+    pthread_mutex_lock(&mLock);
+    for (const std::string& r : mRequests) {
+      size_t at = r.find(' ');
+      if (at != r.npos && r.compare(at, start.size(), start) == 0) out.push_back(r);
+    }
+    pthread_mutex_unlock(&mLock);
+    return out;
+  }
+  // Header lines to send with a page. Before Start().
+  std::map<std::string, std::string> mExtraHeaders;
 
  private:
   struct Conn {
@@ -1356,12 +1420,29 @@ class PageServer {
         buf[n] = 0;
         char method[16], p[1024];
         if (sscanf(buf, "%15s %1023s", method, p) == 2) path = p;
+        pthread_mutex_lock(&self->mLock);
+        self->mRequests.push_back(buf);
+        pthread_mutex_unlock(&self->mLock);
       }
+      // /to/<host>/<path>: a redirect there.
+      std::string redirect;
+      if (path.compare(0, 4, "/to/") == 0) {
+        size_t slash = path.find('/', 4);
+        redirect = "Location: " + self->Url(path.substr(4, slash - 4).c_str(),
+                                            path.substr(slash).c_str()) + "\r\n";
+      }
+      auto extra = self->mExtraHeaders.find(path);
+      if (extra != self->mExtraHeaders.end()) redirect += extra->second;
+      const char* type = path.size() > 3 && path.compare(path.size() - 3, 3, ".js") == 0
+                             ? "text/javascript"
+                             : "text/html; charset=utf-8";
       auto it = self->mPages.find(path);
       std::string body = it == self->mPages.end() ? "not found" : it->second;
       std::string head = std::string("HTTP/1.1 ") +
-                         (it == self->mPages.end() ? "404 Not Found" : "200 OK") +
-                         "\r\nContent-Type: text/html; charset=utf-8\r\n"
+                         (path.compare(0, 4, "/to/") == 0  ? "302 Found"
+                          : it == self->mPages.end() ? "404 Not Found"
+                                                     : "200 OK") +
+                         "\r\nContent-Type: " + type + "\r\n" + redirect +
                          "Cache-Control: no-store\r\nConnection: close\r\n"
                          "Content-Length: " + std::to_string(body.size()) + "\r\n\r\n";
       std::string all = head + body;
@@ -1377,6 +1458,8 @@ class PageServer {
   int mFd = -1;
   int mPort = 0;
   std::map<std::string, std::string> mPages;
+  pthread_mutex_t mLock = PTHREAD_MUTEX_INITIALIZER;
+  std::vector<std::string> mRequests;
 };
 
 // Reports in its title what the page itself can see.
@@ -1550,12 +1633,310 @@ void TestAccessibility(Client& c, PageServer& pages, uint32_t V, bool useShared)
   c.Drain(0.3);
 }
 
+// The title becomes "done" when everything has ended one way or the other.
+const char kTrackersPage[] = R"(<!doctype html><title>loading</title><body><script>
+const at = (host, path) => `http://${host}.localhost:${location.port}${path}`;
+const settle = p => p.catch(() => {});
+const element = (tag, set) => new Promise(done => {
+  const e = document.createElement(tag);
+  e.onload = e.onerror = done;
+  setTimeout(done, 5000);  // a blocked frame says nothing
+  Object.assign(e, set);
+  document.body.append(e);
+});
+const worker = w => new Promise(done => {
+  (w.port || w).onmessage = done;
+  w.onerror = done;
+  setTimeout(done, 5000);
+});
+async function run() {
+  await Promise.all([
+    settle(fetch("/t/first-party")),
+    settle(fetch(at("clean", "/t/clean"), {mode: "no-cors"})),
+    settle(fetch(at("tracker", "/t/fetch"), {mode: "no-cors"})),
+    settle(fetch(at("clean", "/to/tracker/t/redirected"), {mode: "no-cors"})),
+    settle(fetch("/to/tracker/t/first-party-redirected", {mode: "no-cors"})),
+    element("img", {src: at("tracker", "/t/image")}),
+    element("script", {src: at("tracker", "/t/script")}),
+    element("link", {rel: "prefetch", href: at("tracker", "/t/prefetch")}),
+    element("iframe", {src: at("tracker", "/t/frame")}),
+    element("iframe", {src: at("clean", "/t/nested.html")}),
+    worker(new Worker("/t/worker.js")),
+    worker(new SharedWorker("/t/shared.js")),
+    settle((async () => {
+      const reg = await navigator.serviceWorker.register("/t/service.js");
+      const sw = reg.installing || reg.waiting || reg.active;
+      const answer = new Promise(done => {
+        navigator.serviceWorker.onmessage = done;
+        setTimeout(done, 5000);
+      });
+      sw.postMessage("go");
+      await answer;
+    })()),
+    new Promise(done => {
+      const ws = new WebSocket(at("tracker", "/t/socket").replace("http", "ws"));
+      ws.onerror = ws.onopen = ws.onclose = done;
+    }),
+  ]);
+  navigator.sendBeacon(at("tracker", "/t/beacon"), "x");
+  await settle(fetch(at("clean", "/t/last"), {mode: "no-cors"}));
+  await loaded;
+  document.title = "done";
+}
+const loaded = new Promise(done => { onload = done; });
+run();
+</script>)";
+
+const char kTrackersWorker[] = R"(
+const go = async (name, reply) => {
+  const at = `http://tracker.localhost:${location.port}/t/from-${name}`;
+  await fetch(at, {mode: "no-cors"}).catch(() => {});
+  reply("ok");
+};
+if (self.clients) onmessage = e => e.waitUntil(go("service", m => e.source.postMessage(m)));
+else if (self.SharedWorkerGlobalScope) onconnect = e => go("shared", m => e.ports[0].postMessage(m));
+else go("worker", m => postMessage(m));
+)";
+
+const char kThirdPartyPage[] = R"(<!doctype html><title>loading</title><body><script>
+(async () => {
+  const url = `http://third.localhost:${location.port}/c/`;
+  await fetch(url + "fetch", {mode: "no-cors", credentials: "include"}).catch(() => {});
+  const f = document.createElement("iframe");
+  f.src = url + "frame";
+  await new Promise(done => {
+    f.onload = done;
+    setTimeout(done, 12000);  // a blocked frame says nothing
+    document.body.append(f);
+  });
+  document.title = "done";
+})();
+</script>)";
+
+void TestVerdicts() {
+  Check(dhanya::HostOfURL("https://u:p@a.test:8443/x?y@z:1") == "a.test" &&
+            dhanya::HostOfURL("ws://[::1]:9/") == "[::1]" &&
+            dhanya::HostOfURL("https://a.test") == "a.test" &&
+            dhanya::HostOfURL("http://a.test?@b.test/") == "a.test" &&
+            dhanya::HostOfURL("null").empty(),
+        "trackers: the host of a URL");
+  dhanya::TrackerVerdicts v;
+  std::string log;
+  auto then = [&](bool aAllow) { log += aAllow ? '+' : '-'; };
+  uint32_t a = v.Check(false, "a", then);
+  Check(a && !v.Check(false, "a", then) && log.empty(), "trackers: a URL is asked once");
+  Check(v.Check(true, "a", then) > a, "trackers: private windows ask for themselves");
+  Check(v.Answer(a, true) && log == "++", "trackers: one answer for all who wait");
+  Check(!v.Answer(a, false) && !v.Answer(999, true) && log == "++",
+        "trackers: unknown answers do nothing");
+  Check(!v.Check(false, "a", then) && log == "+++", "trackers: the answer is kept");
+  uint32_t b = v.Check(false, "b", then);
+  Check(v.Fail(b) && log == "+++-" && v.Check(false, "b", then) > b,
+        "trackers: no answer blocks, and isn't kept");
+  uint32_t c = v.Check(false, "c", then);
+  v.Forget();
+  log.clear();
+  uint32_t c2 = v.Check(false, "c", then);
+  Check(c2 && c2 != c && v.Answer(c, true) && log == "+" && v.Size() == 0,
+        "trackers: an answer from before a change is used, not kept");
+  Check(v.Answer(c2, false) && v.Size() == 1 && !v.Check(false, "c", then) &&
+            log == "+--",
+        "trackers: the newer one is kept");
+  v.Answer(v.Check(true, "p", then), true);
+  v.ForgetPrivate();
+  Check(v.Size() == 1 && v.Check(true, "p", then), "trackers: private answers are dropped");
+  v.Answer(v.Check(false, std::string(3000, 'x'), then), true);
+  Check(v.Size() == 1, "trackers: long URLs aren't kept");
+  for (int i = 0; i < 5000; ++i) {
+    v.Answer(v.Check(false, std::to_string(i), then), true);
+  }
+  Check(v.Size() == v.kMaxKnown && v.Check(false, "0", then) &&
+            !v.Check(false, "4999", then),
+        "trackers: the oldest answers go first");
+}
+
+void TestTrackers(const std::string& aHost, const std::string& aRoot,
+                  const char* aOzone) {
+  TestVerdicts();
+
+  PageServer pages;
+  pages.mExtraHeaders["/c/fetch"] = "Set-Cookie: byfetch=1; SameSite=None; Secure\r\n";
+  pages.mExtraHeaders["/c/frame"] = "Set-Cookie: byframe=1; SameSite=None; Secure\r\n";
+  pages.mExtraHeaders["/c/set"] = "Set-Cookie: tp=1; SameSite=None; Secure\r\n";
+  if (!Check(pages.Start({{"/trackers.html", kTrackersPage},
+                          {"/third-party.html", kThirdPartyPage},
+                          {"/t/nested.html",
+                           "<script>fetch(`http://tracker.localhost:${location.port}"
+                           "/t/from-nested`, {mode: 'no-cors'}).catch(() => {})</script>"},
+                          {"/t/worker.js", kTrackersWorker},
+                          {"/t/shared.js", kTrackersWorker},
+                          {"/t/service.js", kTrackersWorker},
+                          {"/t/first-party", ""},
+                          {"/t/clean", ""},
+                          {"/t/last", ""},
+                          {"/c/set", "<title>set</title>"},
+                          {"/c/fetch", ""},
+                          {"/c/frame", ""}}),
+             "trackers: page server")) {
+    return;
+  }
+  auto start = [&](Client& c, const std::string& aRootDir, const std::string& aPolicy) {
+    DhanyaHello hello{DHANYA_HOST_PROTOCOL_VERSION, uint32_t(getpid())};
+    if (!Check(c.Spawn(aHost, aRootDir, aOzone), "trackers: spawn host")) return false;
+    c.Send(DHANYA_MSG_HELLO, 0, [&](DhanyaWriter& w) {
+      dhanya_write_struct(&w, &hello);
+      dhanya_write_cstr(&w, "trackers-test");
+      dhanya_write_u32(&w, DHANYA_GECKO_SENDS_POLICY);
+    });
+    c.SendPrivacy(DHANYA_MSG_PRIVACY_POLICY, 0, 0, aPolicy);
+    return c.WaitFor([&] { return c.mHello; }, 30, "HelloReply (trackers)");
+  };
+  auto stop = [&](Client& c) {
+    c.Send(DHANYA_MSG_SHUTDOWN, 0);
+    double took = 0;
+    if (WaitExit(c.Pid(), 8, &took) < 0) kill(c.Pid(), SIGKILL);
+    c.CloseSocket();
+  };
+  // Views 1-3: normal, container 3, private.
+  auto load = [&](Client& c, uint32_t aView, const std::string& aUrl, const char* aTitle,
+                  double aTimeout = 30) {
+    c.View(aView).title.clear();
+    if (c.View(aView).created) {
+      c.SendStr(DHANYA_MSG_LOAD_URI, aView, aUrl);
+    } else {
+      c.CreateView(aView, aUrl, 400, 300, 1.0, aView == 2 ? 3 : 0,
+                   aView == 3 ? DHANYA_CONTEXT_PRIVATE : 0, false);
+    }
+    return c.WaitFor([&] { return c.View(aView).title == aTitle; }, aTimeout, aTitle);
+  };
+  auto sentCookie = [&](const char* aPath, bool& aAsked) {
+    std::vector<std::string> all = pages.Requests(aPath);
+    aAsked = !all.empty();
+    return aAsked && (all.back().find("tp=1") != std::string::npos);
+  };
+  const std::string base = "proxy.mode=direct\ndoh.mode=off\ncheck-navigations=1\n";
+
+  // Third-party cookies stay blocked on requests the host holds.
+  auto cookies = [&](Client& c, uint32_t aView, const std::string& aPolicy,
+                     const char* aWhat) {
+    Check(load(c, aView, pages.Url("third", "/c/set"), "set"), "%s, view %u: a site sets a cookie",
+          aWhat, aView);
+    for (bool blocked : {true, false}) {
+      c.SendPrivacy(DHANYA_MSG_PRIVACY_POLICY, 0, 0,
+                    base + aPolicy +
+                        (blocked ? "cookies=1" : "cookies=0\ncookies.private=0"));
+      c.Drain(0.5);
+      Check(load(c, aView, pages.Url("top", "/third-party.html"), "done"),
+            "%s: another site loads it", aWhat);
+      for (const char* path : {"/c/fetch", "/c/frame"}) {
+        bool asked = false;
+        bool sent = sentCookie(path, asked);
+        Check(asked && sent == !blocked, "%s: %s %s the cookie (setting: %s)", aWhat,
+              path, sent ? "sends" : "doesn't send", blocked ? "block" : "allow");
+      }
+      load(c, aView, pages.Url("third", "/c/set"), "set");
+      std::string back = pages.Requests("/c/set").back();
+      bool fetchSet = Contains(back, "byfetch=1"), frameSet = Contains(back, "byframe=1");
+      Check(fetchSet == !blocked && frameSet == !blocked,
+            "%s: Set-Cookie there is %s (fetch %d, frame %d)", aWhat,
+            blocked ? "ignored" : "kept", fetchSet, frameSet);
+    }
+  };
+  {
+    Client c;
+    if (Check(start(c, aRoot + "-off", base + "cookies=1"), "host without tracker checks")) {
+      for (uint32_t view : {1, 2, 3}) cookies(c, view, "", "cookies");
+      Check(c.mTrackerChecks.empty(), "trackers: nothing is asked unless Gecko wants it");
+    }
+    stop(c);
+  }
+
+  const std::string policy = base + "cookies=1\ncheck-trackers=1\ncheck-trackers.private=1";
+  Client c;
+  if (!start(c, aRoot + "-on", policy)) {
+    double took = 0;
+    int code = WaitExit(c.Pid(), 10, &took);
+    Check(code == 5, "trackers: a CEF that can't check refuses the setting (exit code %d)",
+          code);
+    if (code < 0) kill(c.Pid(), SIGKILL);
+    Say("SKIP: this CEF can't check for trackers");
+    return;
+  }
+  Check(load(c, 1, pages.Url("top", "/trackers.html"), "done", 60),
+        "trackers: the page finishes");
+  c.Drain(1);
+  for (const char* path : {"/t/first-party", "/t/clean", "/t/last", "/t/nested.html"}) {
+    Check(pages.Requests(path).size() == 1, "trackers: %s is loaded", path);
+  }
+  for (const char* path :
+       {"/t/fetch", "/t/redirected", "/t/first-party-redirected", "/t/image", "/t/script",
+        "/t/prefetch", "/t/frame", "/t/from-nested", "/t/from-worker", "/t/from-shared",
+        "/t/from-service", "/t/beacon", "/t/socket"}) {
+    size_t asked = c.TrackerChecks(path);
+    size_t loaded = pages.Requests(path).size();
+    Check(asked && !loaded, "trackers: %s is blocked (asked %zu, loaded %zu)", path, asked,
+          loaded);
+  }
+  Check(!c.TrackerChecks("//top.localhost:0") && !c.TrackerChecks("/t/first-party "),
+        "trackers: first-party requests aren't asked");
+  for (size_t i = 0; i < c.mTrackerChecks.size(); ++i) {
+    bool image = Contains(c.mTrackerChecks[i], "/t/image");
+    if (image) {
+      Check(c.mTrackerValues[i] == DHANYA_TRACKER_IMAGE_OR_MEDIA,
+            "trackers: an image is said to be one (%#x)", c.mTrackerValues[i]);
+    }
+    if (Contains(c.mTrackerChecks[i], "/t/fetch")) {
+      Check(!c.mTrackerValues[i], "trackers: a fetch isn't (%#x)", c.mTrackerValues[i]);
+      Check(c.mTrackerChecks[i].rfind(pages.Url("top", ""), 0) == 0,
+            "trackers: the top-level site is given (%s)", c.mTrackerChecks[i].c_str());
+    }
+  }
+
+  // Answers are kept until the policy comes again.
+  size_t before = c.TrackerChecks("/t/clean");
+  load(c, 1, pages.Url("top", "/trackers.html"), "done", 60);
+  Check(c.TrackerChecks("/t/clean") == before && pages.Requests("/t/clean").size() == 2,
+        "trackers: a second load doesn't ask again");
+  c.SendPrivacy(DHANYA_MSG_PRIVACY_POLICY, 0, 0, policy);
+  load(c, 1, pages.Url("top", "/trackers.html"), "done", 60);
+  Check(c.TrackerChecks("/t/clean") == before + 1, "trackers: it does after a policy");
+
+  for (uint32_t view : {1, 2, 3}) {
+    cookies(c, view, "check-trackers=1\ncheck-trackers.private=1\n", "cookies with checks");
+  }
+  Check(c.TrackerChecks("/c/fetch") > 0, "trackers: those requests were held");
+
+  // CEF continues a request whose callback is dropped, so nothing may drop one.
+  c.SendPrivacy(DHANYA_MSG_PRIVACY_POLICY, 0, 0, policy);
+  c.mAnswerTrackers = false;
+  size_t asked = c.TrackerChecks("/t/script");
+  c.CreateView(4, pages.Url("top", "/trackers.html"), 400, 300, 1.0, 0, 0, false);
+  c.WaitFor([&] { return c.TrackerChecks("/t/script") > asked; }, 10, "a held script");
+  c.Send(DHANYA_MSG_CLOSE_VIEW, 4);
+  c.Drain(1);
+  Check(pages.Requests("/t/script").empty(), "trackers: closing a view lets nothing go");
+
+  // Gecko doesn't answer.
+  size_t loaded = pages.Requests("/c/fetch").size();
+  c.Drain(0.5);
+  double t0 = Now();
+  load(c, 1, pages.Url("top", "/third-party.html"), "done", 40);
+  double took = Now() - t0;
+  Check(took > 9 && took < 35 && pages.Requests("/c/fetch").size() == loaded,
+        "trackers: without an answer the request fails (after %.1f s)", took);
+  c.SendStr(DHANYA_MSG_LOAD_URI, 1, pages.Url("top", "/trackers.html"));
+  c.Drain(0.5);
+  stop(c);
+  Check(pages.Requests("/t/script").empty() && pages.Requests("/t/fetch").empty(),
+        "trackers: stopping the host lets nothing go");
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
   std::string host;
   bool shared = false, offline = false, fences = false;
-  bool codecsOnly = false, onlyAx = false;
+  bool codecsOnly = false, onlyAx = false, onlyTrackers = false;
   std::string mediaDir;  // Firefox's dom/media/test
   for (int i = 1; i < argc; ++i) {
     if (!strncmp(argv[i], "--host=", 7)) host = argv[i] + 7;
@@ -1566,11 +1947,12 @@ int main(int argc, char* argv[]) {
     else if (!strcmp(argv[i], "--fences")) fences = true;
     else if (!strcmp(argv[i], "--offline")) offline = true;
     else if (!strcmp(argv[i], "--accessibility")) onlyAx = true;
+    else if (!strcmp(argv[i], "--trackers")) onlyTrackers = true;
     else if (!strcmp(argv[i], "--verbose")) gVerbose = true;
   }
   if (host.empty()) {
     fprintf(stderr, "usage: %s --host=<dhanya-cef-host> [--out=dir] [--shared] [--fences] "
-                    "[--offline] [--accessibility] [--verbose]\n", argv[0]);
+                    "[--offline] [--accessibility] [--trackers] [--verbose]\n", argv[0]);
     return 2;
   }
   signal(SIGPIPE, SIG_IGN);
@@ -1582,6 +1964,12 @@ int main(int argc, char* argv[]) {
   const char* ozone = display && *display ? "x11" : "headless";
   Say("host %s, root %s, ozone %s%s", host.c_str(), root.c_str(), ozone,
       shared ? ", wants shared textures" : "");
+
+  if (onlyTrackers) {
+    TestTrackers(host, root, ozone);
+    printf("\n%d/%d checks passed\n", gChecks - gFailures, gChecks);
+    return gFailures ? 1 : 0;
+  }
 
   // One file per codec; stock CEF has no H.264, AAC (or HEVC).
   const struct { const char* file; const char* what; bool patchedOnly; } kCodecs[] = {
@@ -2599,6 +2987,8 @@ int main(int argc, char* argv[]) {
       Check(opened.empty(), "and English isn't used for it (%s)", opened.c_str());
     }
   }
+  // 12c. Trackers, in a host of their own.
+  TestTrackers(host, root + "-trackers", ozone);
 
   // 13. EOF: Gecko going away takes the host with it.
   {

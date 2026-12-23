@@ -105,9 +105,12 @@ typedef enum DhanyaMsgType {
   DHANYA_MSG_PRIVACY_POLICY = 0x200,     /* "key=value" lines */
   DHANYA_MSG_CLEAR_DATA = 0x201,         /* "key=value" lines */
   DHANYA_MSG_NAVIGATION_VERDICT = 0x202, /* value: 1 allow, 0 block */
+  DHANYA_MSG_TRACKER_VERDICT = 0x203,    /* value: 1 allow, 0 block */
   DHANYA_MSG_CHECK_NAVIGATION = 0x210,   /* value: 1 main frame; url */
   DHANYA_MSG_CLEAR_DATA_DONE = 0x211,    /* value: DHANYA_CLEAR_* */
   DHANYA_MSG_SECURITY_STATE = 0x212,     /* value: DHANYA_SECURITY_* */
+  /* value: DHANYA_TRACKER_*; top-level origin, newline, url */
+  DHANYA_MSG_CHECK_TRACKER = 0x213,
 
   /* Gecko -> host, browser UI (96-143) */
   DHANYA_MSG_UI_COMMAND = 96,
@@ -230,6 +233,12 @@ typedef struct DhanyaPrivacy {
 #define DHANYA_SECURITY_HTTPS 1u
 #define DHANYA_SECURITY_CERT_ERROR 2u /* loaded past a certificate warning */
 #define DHANYA_SECURITY_MIXED 4u      /* some content came over http */
+
+/* CHECK_TRACKER */
+#define DHANYA_TRACKER_IMAGE_OR_MEDIA 1u
+#define DHANYA_TRACKER_PRIVATE 2u
+#define DHANYA_TRACKER_URL_CUT 4u        /* the URL didn't fit */
+#define DHANYA_TRACKER_CONTAINER_SHIFT 8 /* the container id: bits 8-31 */
 
 #define DHANYA_CLEAR_FAILED 0u
 #define DHANYA_CLEAR_DONE 1u

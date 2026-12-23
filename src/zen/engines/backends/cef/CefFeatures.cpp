@@ -1,0 +1,17 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "CefFeatures.h"
+
+#include "include/internal/cef_types.h"
+
+namespace zen::cefhost {
+
+#ifdef CEF_HAS_REQUEST_CHECKS
+const bool kCefHasRequestChecks = true;
+#else
+const bool kCefHasRequestChecks = false;
+#endif
+
+}  // namespace zen::cefhost

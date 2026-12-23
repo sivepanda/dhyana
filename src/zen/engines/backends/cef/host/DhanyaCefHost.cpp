@@ -619,6 +619,7 @@ void BeginShutdown(const char* aWhy) {
   gShutdownStarted = true;
   Log(1, "shutting down (%s)", aWhy);
   Watchdog(5);
+  StopRequestChecks();
   CloseAllViews();  // quits the loop once the last browser is gone
   CefPostDelayedTask(TID_UI, base::BindOnce(&QuitNow), 1500);
 }

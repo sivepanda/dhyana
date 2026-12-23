@@ -6,6 +6,7 @@
 
 #include <cmath>
 
+#include "CefFeatures.h"
 #include "CefHost.h"
 #include "CefHostMessages.h"
 #include "CefView.h"
@@ -605,6 +606,12 @@ CefBackend::SetPrivacyPolicy(const nsACString& aPolicy) {
   if (!aPolicy.IsVoid()) {
     Send(cefhost::Privacy(cefhost::kPrivacyPolicy, 0, 0, aPolicy));
   }
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefBackend::GetCanCheckRequests(bool* aCan) {
+  *aCan = cefhost::kCefHasRequestChecks;
   return NS_OK;
 }
 

@@ -653,7 +653,8 @@ bool Decode(const uint8_t* aData, size_t aLength,
       break;
     case DHANYA_MSG_CHECK_NAVIGATION:
     case DHANYA_MSG_CLEAR_DATA_DONE:
-    case DHANYA_MSG_SECURITY_STATE: {
+    case DHANYA_MSG_SECURITY_STATE:
+    case DHANYA_MSG_CHECK_TRACKER: {
       aOut.mKind = Kind::Privacy;
       aOut.mPrivacyType = h.type;
       auto b = r.Struct<DhanyaPrivacy>();

@@ -15,11 +15,15 @@
 #include "HostKeys.h"
 #include "HostPolicy.h"
 #include "HostPrivacy.h"
+#include "HostTrackers.h"
 #include "HostMedia.h"
+#include "include/base/cef_callback.h"
 #include "include/cef_app.h"
 #include "include/cef_input_event_utils.h"
 #include "include/cef_navigation_entry.h"
 #include "include/cef_request_context_handler.h"
+#include "include/cef_task.h"
+#include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 
 namespace dhanya {
@@ -53,7 +57,7 @@ std::map<CefRequestContext*, std::vector<std::function<void()>>> gNotReady;
 
 class ContextReady final : public CefRequestContextHandler {
  public:
-  explicit ContextReady(bool aPrivate) : mPrivate(aPrivate) {}
+  ContextReady(uint32_t aId, bool aPrivate) : mId(aId), mPrivate(aPrivate) {}
   void OnRequestContextInitialized(CefRefPtr<CefRequestContext>) override {
     CefRefPtr<CefRequestContext> ctx = std::move(mContext);
     if (!ApplyPolicy(ctx, mPrivate)) {
@@ -65,9 +69,42 @@ class ContextReady final : public CefRequestContextHandler {
     gNotReady.erase(ctx.get());
     for (auto& then : waiting) then();
   }
+  // Workers. A view's requests are HostView's; they only get here if it had
+  // nothing to check.
+  CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(
+      CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+      CefRefPtr<CefRequest> aRequest, bool, bool, const CefString&,
+      bool&) override {
+    return RequestChecker(nullptr, aRequest, false, mId, mPrivate);
+  }
+#ifdef CEF_HAS_REQUEST_CHECKS
+  // WebSocket and WebTransport, which aren't resource requests.
+  cef_return_value_t OnBeforeConnection(CefRefPtr<CefBrowser>,
+                                        CefRefPtr<CefFrame>,
+                                        const CefString& aUrl,
+                                        const CefString& aTopFrameOrigin,
+                                        CefRefPtr<CefCallback> aCallback) override {
+    TrackerRequest request;
+    request.container = mId;
+    request.isPrivate = mPrivate;
+    request.topOrigin = aTopFrameOrigin.ToString();
+    request.url = aUrl.ToString();
+    if (!NeedsTrackerCheck(request)) return RV_CONTINUE;
+    CefPostTask(TID_UI, base::BindOnce(&CheckConnection, request,
+                                       std::make_shared<HeldRequest>(aCallback)));
+    return RV_CONTINUE_ASYNC;
+  }
+#endif
   CefRefPtr<CefRequestContext> mContext;  // as GetContext returned it
 
  private:
+  static void CheckConnection(TrackerRequest aRequest,
+                              HeldRequestPtr aHeld) {
+    CheckTracker(std::move(aRequest),
+                 [aHeld](bool aAllow) { aHeld->Finish(aAllow); });
+  }
+
+  const uint32_t mId;
   const bool mPrivate;
   IMPLEMENT_REFCOUNTING(ContextReady);
 };
@@ -86,7 +123,7 @@ CefRefPtr<CefRequestContext> GetContext(uint32_t aId, bool aPrivate) {
   auto it = gContexts.find(key);
   if (it != gContexts.end()) return it->second;
   CefRefPtr<CefRequestContext> ctx;
-  CefRefPtr<ContextReady> ready = new ContextReady(aPrivate);
+  CefRefPtr<ContextReady> ready = new ContextReady(aId, aPrivate);
   if (aId == 0 && !aPrivate) {
     // The global context's cache_path is <root>/ctx-0 (see main()).
     ctx = CefRequestContext::CreateContext(
@@ -211,6 +248,7 @@ void ReleasePrivateContext(HostView* aClosing, const ViewParams& aParams,
     if (r.context == aContext && r.popup.get() != aClosing) return;
   }
   gContexts.erase(std::make_pair(aParams.contextId, true));
+  ForgetPrivateTrackers();
   Log(1, "dropped private context %u", aParams.contextId);
 }
 
@@ -1275,10 +1313,10 @@ bool HostView::OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame,
 }
 
 CefRefPtr<CefResourceRequestHandler> HostView::GetResourceRequestHandler(
-    CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame, CefRefPtr<CefRequest>,
+    CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> aRequest,
     bool aIsNavigation, bool, const CefString&, bool&) {
-  if (!aIsNavigation) return nullptr;
-  return NavigationChecker(this, !aFrame || aFrame->IsMain());
+  return RequestChecker(this, aRequest, aIsNavigation, mParams.contextId,
+                        mParams.isPrivate);
 }
 
 bool HostView::OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,

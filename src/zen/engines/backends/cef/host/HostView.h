@@ -247,7 +247,7 @@ class HostView final : public CefClient,
                       CefRefPtr<CefRequest> aRequest, bool aUserGesture,
                       bool aIsRedirect) override;
   CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(
-      CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame, CefRefPtr<CefRequest>,
+      CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> aRequest,
       bool aIsNavigation, bool, const CefString&, bool&) override;
   bool OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
                         const CefString& aUrl,

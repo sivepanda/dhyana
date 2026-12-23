@@ -9,11 +9,12 @@
 #include <strings.h>
 #include <time.h>
 
-#include <atomic>
+#include <functional>
 #include <map>
 #include <set>
 
 #include "HostPolicy.h"
+#include "HostTrackers.h"
 #include "HostView.h"
 #include "include/base/cef_callback.h"
 #include "include/cef_callback.h"
@@ -29,30 +30,56 @@ namespace dhanya {
 
 namespace {
 
-// --- Navigation checks
+// --- Request checks
 
 // Unanswered checks, by request id. UI thread.
-std::map<uint32_t, CefRefPtr<CefCallback>> gChecks;
+std::map<uint32_t, std::function<void(bool)>> gChecks;
 uint32_t gNextCheck = 0;
+bool gStopped = false;
 
-void AskGecko(CefRefPtr<HostView> aView, bool aMainFrame, std::string aUrl,
-              CefRefPtr<CefCallback> aCallback) {
+// Safe Browsing. Calls aThen with false to stop the load.
+void CheckNavigation(uint32_t aViewId, bool aMainFrame, std::string aUrl,
+                     std::function<void(bool)> aThen) {
+  if (gStopped) {
+    aThen(false);
+    return;
+  }
   if (!PolicyIs("check-navigations", "1")) {
-    aCallback->Continue();
+    aThen(true);
     return;
   }
   uint32_t id = ++gNextCheck;
   DhanyaPrivacy body{id, uint32_t(aMainFrame)};
   // A URL too long for a message is checked by what fits of it.
   if (aUrl.size() > 32768) aUrl.resize(32768);
-  if (!Msg(DHANYA_MSG_CHECK_NAVIGATION, aView->Id())
+  if (!Msg(DHANYA_MSG_CHECK_NAVIGATION, aViewId)
            .Struct(body)
            .Str(aUrl)
            .Send()) {
-    aCallback->Cancel();
+    aThen(false);
     return;
   }
-  gChecks[id] = aCallback;
+  gChecks[id] = std::move(aThen);
+}
+
+void Check(CefRefPtr<HostView> aView, bool aNavigation, bool aMainFrame,
+           TrackerRequest aRequest, HeldRequestPtr aHeld) {
+  // The view may have got its id since: a new window waits for Gecko.
+  uint32_t viewId = aRequest.viewId = aView ? aView->Id() : 0;
+  auto last = [aHeld](bool aAllow) { aHeld->Finish(aAllow); };
+  if (!aNavigation) {
+    CheckTracker(std::move(aRequest), last);
+    return;
+  }
+  std::string url = aRequest.url;
+  CheckNavigation(viewId, aMainFrame, url,
+                  [aMainFrame, aRequest = std::move(aRequest), last](bool aAllow) {
+                    if (!aAllow || aMainFrame) {
+                      last(aAllow);
+                    } else {
+                      CheckTracker(aRequest, last);
+                    }
+                  });
 }
 
 // CEF puts every cookie it finds on a request that has a handler, without
@@ -72,24 +99,50 @@ void DropCefCookies(CefRefPtr<CefRequest> aRequest) {
 
 class Checker final : public CefResourceRequestHandler {
  public:
-  Checker(CefRefPtr<HostView> aView, bool aMainFrame)
-      : mView(aView), mMainFrame(aMainFrame) {}
+  Checker(CefRefPtr<HostView> aView, bool aNavigation, uint32_t aContainer,
+          bool aPrivate)
+      : mView(aView),
+        mNavigation(aNavigation),
+        mContainer(aContainer),
+        mPrivate(aPrivate) {}
 
   // Also called again for each redirect target.
   ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
                                    CefRefPtr<CefRequest> aRequest,
                                    CefRefPtr<CefCallback> aCallback) override {
-    std::string url = aRequest->GetURL().ToString();
-    if (url.compare(0, 4, "http") != 0) return RV_CONTINUE;
-    if (!mMainFrame) DropCefCookies(aRequest);
-    CefPostTask(TID_UI, base::BindOnce(&AskGecko, mView, mMainFrame, url,
-                                       aCallback));
+    TrackerRequest request = Describe(aRequest, mContainer, mPrivate);
+    if (request.url.compare(0, 4, "http") != 0) return RV_CONTINUE;
+    bool mainFrame = aRequest->GetResourceType() == RT_MAIN_FRAME;
+    if (!mainFrame) DropCefCookies(aRequest);
+    if (!mNavigation && (mainFrame || !NeedsTrackerCheck(request))) {
+      return RV_CONTINUE;
+    }
+    CefPostTask(TID_UI, base::BindOnce(&Check, mView, mNavigation, mainFrame,
+                                       request,
+                                       std::make_shared<HeldRequest>(aCallback)));
     return RV_CONTINUE_ASYNC;
   }
 
+  static TrackerRequest Describe(CefRefPtr<CefRequest> aRequest,
+                                 uint32_t aContainer, bool aPrivate) {
+    TrackerRequest request;
+    request.container = aContainer;
+    request.isPrivate = aPrivate;
+    request.url = aRequest->GetURL().ToString();
+    cef_resource_type_t type = aRequest->GetResourceType();
+    request.isImageOrMedia =
+        type == RT_IMAGE || type == RT_FAVICON || type == RT_MEDIA;
+#ifdef CEF_HAS_REQUEST_CHECKS
+    request.topOrigin = aRequest->GetTopFrameOrigin().ToString();
+#endif
+    return request;
+  }
+
  private:
-  CefRefPtr<HostView> mView;
-  bool mMainFrame;
+  const CefRefPtr<HostView> mView;
+  const bool mNavigation;
+  const uint32_t mContainer;
+  const bool mPrivate;
   IMPLEMENT_REFCOUNTING(Checker);
 };
 
@@ -392,24 +445,39 @@ void HandlePrivacyMessage(uint32_t aType, const DhanyaPrivacy& aBody,
     case DHANYA_MSG_NAVIGATION_VERDICT: {
       auto it = gChecks.find(aBody.requestId);
       if (it == gChecks.end()) return;
-      CefRefPtr<CefCallback> callback = it->second;
+      std::function<void(bool)> then = std::move(it->second);
       gChecks.erase(it);
-      if (aBody.value) {
-        callback->Continue();
-      } else {
-        Log(1, "navigation %u refused by Gecko", aBody.requestId);
-        callback->Cancel();
-      }
+      if (!aBody.value) Log(1, "navigation %u refused by Gecko", aBody.requestId);
+      then(aBody.value != 0);
       break;
     }
+    case DHANYA_MSG_TRACKER_VERDICT:
+      HandleTrackerVerdict(aBody.requestId, aBody.value == 1);
+      break;
     default:
       break;
   }
 }
 
-CefRefPtr<CefResourceRequestHandler> NavigationChecker(CefRefPtr<HostView> aView,
-                                                       bool aMainFrame) {
-  return new Checker(aView, aMainFrame);
+void StopRequestChecks() {
+  gStopped = true;
+  std::map<uint32_t, std::function<void(bool)>> checks;
+  checks.swap(gChecks);
+  for (auto& [id, then] : checks) then(false);
+  StopTrackerChecks();
+}
+
+CefRefPtr<CefResourceRequestHandler> RequestChecker(
+    CefRefPtr<HostView> aView, CefRefPtr<CefRequest> aRequest, bool aNavigation,
+    uint32_t aContainer, bool aPrivate) {
+  // CEF asks again for each redirect. Requests that need no check get no
+  // handler, because that costs time.
+  if (!aNavigation &&
+      (aRequest->GetResourceType() == RT_MAIN_FRAME ||
+       !NeedsTrackerCheck(Checker::Describe(aRequest, aContainer, aPrivate)))) {
+    return nullptr;
+  }
+  return new Checker(aView, aNavigation, aContainer, aPrivate);
 }
 
 void NoteVisit(const std::string& aUrl) {

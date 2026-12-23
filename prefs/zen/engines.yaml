@@ -7,6 +7,12 @@
 - name: zen.engines.blink.widevine.enabled
   value: false
 
+# Check the requests of Blink tabs against Zen's tracker lists and block what Zen
+# would block. Needs a CEF with cef-request-checks.diff. Off until its effect on
+# page load time has been measured (browser_blink_trackers_perf.js).
+- name: zen.engines.blink.block-trackers
+  value: false
+
 # Sites that need DRM and so open in a Gecko tab: "host" (with subdomains) or
 # "host/path". A routing rule for the site wins over this list.
 - name: zen.engines.drm.gecko-sites

@@ -376,6 +376,32 @@ TEST(ZenCefHost, PrivacyCodec)
   EXPECT_EQ(in.mRequestId, 9u);
   EXPECT_EQ(in.mPrivacyValue, 1u);
   EXPECT_STREQ(in.mURL.get(), "https://a.test/");
+
+  // Trackers: a worker of a page Chromium doesn't know, in container 5.
+  const uint32_t value = DHANYA_TRACKER_IMAGE_OR_MEDIA | DHANYA_TRACKER_PRIVATE |
+                         (5u << DHANYA_TRACKER_CONTAINER_SHIFT);
+  HostMessage tracker(DHANYA_MSG_CHECK_TRACKER, 0);
+  tracker.Struct(DhanyaPrivacy{11, value}).Str("\nhttps://t.test/a?b");
+  len = dhanya_writer_finish(&tracker.mW, 2);
+  cefhost::InMessage asked;
+  ASSERT_TRUE(cefhost::Decode(tracker.mBuf, len, {}, asked));
+  EXPECT_EQ(asked.mKind, cefhost::InMessage::Kind::Privacy);
+  EXPECT_EQ(asked.mPrivacyType, uint32_t(DHANYA_MSG_CHECK_TRACKER));
+  EXPECT_EQ(asked.mViewId, 0u);
+  EXPECT_EQ(asked.mRequestId, 11u);
+  EXPECT_EQ(asked.mPrivacyValue, value);
+  EXPECT_STREQ(asked.mURL.get(), "\nhttps://t.test/a?b");
+
+  auto verdict = cefhost::Privacy(DHANYA_MSG_TRACKER_VERDICT, 11, 1, ""_ns);
+  ASSERT_TRUE(dhanya_reader_init(&r, verdict.mData.Elements(),
+                                 verdict.mData.Length(), &h));
+  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_TRACKER_VERDICT));
+  dhanya_read_struct(&r, &body, sizeof body);
+  dhanya_read_str(&r, &s, &n);
+  EXPECT_FALSE(r.error);
+  EXPECT_EQ(body.requestId, 11u);
+  EXPECT_EQ(body.value, 1u);
+  EXPECT_EQ(n, 0u);
 }
 
 TEST(ZenCefHost, AutofillCodec)

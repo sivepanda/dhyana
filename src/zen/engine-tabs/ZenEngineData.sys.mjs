@@ -218,6 +218,7 @@ class nsZenEngineData {
     let leftovers = false;
     try {
       if (started) {
+        await lazy.gZenEnginePrivacy.listsKnown();
         lazy.gZenEnginePrivacy.setOffline(!!lazy.gZenEnginePrivacy.blockReason());
       }
       manager.startHost("blink");

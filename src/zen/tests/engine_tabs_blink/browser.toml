@@ -18,6 +18,7 @@ support-files = [
   "blink_anim.html",
   "blink_devices.html",
   "blink_privacy.sjs",
+  "trackers_server.py",
   "blink_download.sjs",
   "blink_ui.html",
   "blink_a11y.html",
@@ -62,6 +63,10 @@ prefs = [
 ["browser_blink_perf.js"]
 
 ["browser_blink_privacy.js"]
+
+["browser_blink_trackers.js"]
+
+["browser_blink_trackers_perf.js"]
 
 ["browser_blink_permissions.js"]
 

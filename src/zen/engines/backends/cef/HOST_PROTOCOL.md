@@ -280,9 +280,11 @@ Blink tabs may not be less private than Zen's own. Gecko decides
 | 0x200 | `PRIVACY_POLICY` | → host | – | settings, one `key=value` per line |
 | 0x201 | `CLEAR_DATA` | → host | – | what to clear, one `key=value` per line |
 | 0x202 | `NAVIGATION_VERDICT` | → host | 1 allow, 0 refuse | – |
+| 0x203 | `TRACKER_VERDICT` | → host | 1 allow, 0 block | – |
 | 0x210 | `CHECK_NAVIGATION` | → Gecko | 1 main frame, 0 subframe | URL |
 | 0x211 | `CLEAR_DATA_DONE` | → Gecko | 0 failed, 1 done, 2 partly | – |
 | 0x212 | `SECURITY_STATE` | → Gecko | 1 https, 2 certificate error, 4 mixed content (bits) | – |
+| 0x213 | `CHECK_TRACKER` | → Gecko | 1 image or media, 2 private, 4 URL was cut (bits); container id in bits 8–31 | top-level origin, newline, URL |
 
 - **Policy.** With `DHANYA_GECKO_SENDS_POLICY` in `HELLO`, the host waits for
   the first `PRIVACY_POLICY` before `CefInitialize`, so Chromium never runs with
@@ -292,7 +294,7 @@ Blink tabs may not be less private than Zen's own. Gecko decides
   `doh.mode` (`off`, `automatic`, `secure`), `doh.templates`; `cookies` (1 blocks
   third-party ones), `https-only`, `gpc`, `webrtc` (Chromium's IP handling
   policy), each also with `.private` for private views; `dnt`;
-  `check-navigations`.
+  `check-navigations`; `check-trackers`, also with `.private`.
 - **A new proxy needs a new host.** The proxy is passed to Chromium as switches.
   As a preference it reaches the network process late, and pages opened in that
   gap connect directly. If a later policy has other `proxy.*` lines, the host
@@ -301,6 +303,23 @@ Blink tabs may not be less private than Zen's own. Gecko decides
   root cache until the previous process is gone.
 - **Navigations.** With `check-navigations=1` the host holds each page and frame
   load, redirects included, until Gecko has asked Safe Browsing.
+- **Trackers.** With `check-trackers=1` the host holds each third-party request
+  (frames, redirects, workers, WebSocket and WebTransport too) until Gecko has
+  looked it up in Zen's tracker lists. Not asked: main frames, and URLs with the
+  top-level page's host. Gecko knows which other hosts are the same site.
+  - View 0 is a worker. An empty origin means the page isn't known, so everything
+    is third party. `ws:` and `wss:` are sent as `http:` and `https:`.
+  - No answer in 10 s blocks the request. So does everything else that goes
+    wrong, on both sides. CEF continues a request whose callback is dropped, so
+    the host only holds them in a `HeldRequest`, which cancels.
+  - Verdicts are kept for each URL, not host: Zen's exceptions are URL patterns.
+    Every `PRIVACY_POLICY` empties them, even one with the same text.
+  - It needs `patches/cef-request-checks.diff` (`CEF_HAS_REQUEST_CHECKS`). Without
+    it the host can't apply the setting and exits with code 5; Gecko asks
+    `nsIZenCefPrivacy.canCheckRequests` first.
+- **Cookies of held requests.** CEF adds all cookies to a request that has a
+  handler, blocked third-party ones too. `DropCefCookies` takes them off;
+  Chromium then adds the allowed ones.
 - **Clearing.** Keys: `context` (container id), `kinds` (comma-separated
   `cookies`, `storage`, `cache`, `auth`, `certs`), `site` (a host and its
   subdomains; empty for all), `from` (ms since the epoch, 0 for all). "Partly"

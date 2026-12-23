@@ -8,6 +8,7 @@
 
 #include "HostCommon.h"
 #include "HostSpelling.h"
+#include "HostTrackers.h"
 #include "include/cef_values.h"
 
 namespace dhanya {
@@ -152,7 +153,11 @@ bool SetPolicy(const std::string& aText) {
   static bool sFirst = true;
   bool sameProxy = sFirst || ProxyPart(aText) == ProxyPart(gPolicy);
   sFirst = false;
-  if (sameProxy) gPolicy = aText;
+  if (sameProxy) {
+    gPolicy = aText;
+    SetTrackerPolicy(Get("check-trackers", false, "0") == "1",
+                     Get("check-trackers", true, "0") == "1");
+  }
   return sameProxy;
 }
 
@@ -214,6 +219,11 @@ bool ApplyPolicy(CefRefPtr<CefRequestContext> aContext, bool aPrivate) {
   if (!manager) manager = CefPreferenceManager::GetGlobalPreferenceManager();
   if (!manager) return false;
   bool ok = true;
+  if (!kTrackerChecksSupported && (Get("check-trackers", false, "0") == "1" ||
+                                   Get("check-trackers", true, "0") == "1")) {
+    Log(0, "privacy: this CEF can't check for trackers");
+    ok = false;
+  }
   for (Pref& p : aContext ? ProfilePrefs(aPrivate) : GlobalPrefs()) {
     CefString error;
     if (!manager->SetPreference(p.name, p.value, error)) {

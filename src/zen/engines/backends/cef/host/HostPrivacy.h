@@ -20,10 +20,15 @@ class HostView;
 void HandlePrivacyMessage(uint32_t aType, const DhanyaPrivacy& aBody,
                           const std::string& aText);
 
-// Holds a page or frame navigation until Gecko has checked its URL. Null when
-// Gecko doesn't ask for that. IO thread.
-CefRefPtr<CefResourceRequestHandler> NavigationChecker(CefRefPtr<HostView> aView,
-                                                       bool aMainFrame);
+// Holds a request until Gecko has checked it: page and frame navigations
+// against Safe Browsing, third-party requests against the tracker lists. Null
+// if nothing has to be checked. aView null: a worker. IO thread.
+CefRefPtr<CefResourceRequestHandler> RequestChecker(
+    CefRefPtr<HostView> aView, CefRefPtr<CefRequest> aRequest, bool aNavigation,
+    uint32_t aContainer, bool aPrivate);
+
+// The host is stopping, or Gecko is gone: nothing that waits may load.
+void StopRequestChecks();
 
 // Pages an engine tab never shows: local files, and Chromium's own pages
 // (Gecko has its own settings; chrome://net-export and others leak state).

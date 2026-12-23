@@ -49,6 +49,7 @@ SOURCES += [
     "CefBackend.cpp",
     "CefDeviceChooser.cpp",
     "CefDmabuf.cpp",
+    "CefFeatures.cpp",
     "CefFrameChecks.cpp",
     "CefHost.cpp",
     "CefHostChannel.cpp",
@@ -71,6 +72,9 @@ LOCAL_INCLUDES += [
     "/accessible/ipc",
     "host",
 ]
+
+# The only file here that sees CEF's own headers, and only for its #defines.
+SOURCES["CefFeatures.cpp"].flags += ["-I" + CONFIG["ZEN_CEF_DIR"]]
 
 if CONFIG["ZEN_CEF_VERSION"]:
     DEFINES["ZEN_CEF_VERSION"] = '"%s"' % CONFIG["ZEN_CEF_VERSION"]

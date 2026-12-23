@@ -10,8 +10,8 @@ interface nsIZenEngineView;
 [scriptable, uuid(6b0f7a53-1f0e-4c39-9f5b-2a8d1c7e4f60)]
 interface nsIZenCefPrivacyDelegate : nsISupports {
   /**
-   * @param type DHANYA_MSG_CHECK_NAVIGATION, _CLEAR_DATA_DONE or
-   * _SECURITY_STATE.
+   * @param type DHANYA_MSG_CHECK_NAVIGATION, _CLEAR_DATA_DONE,
+   * _SECURITY_STATE or _CHECK_TRACKER.
    * @param view the view it is about, or null.
    */
   void onPrivacyMessage(in unsigned long type, in nsIZenEngineView view,
@@ -34,10 +34,20 @@ interface nsIZenCefPrivacy : nsISupports {
    */
   attribute AUTF8String privacyPolicy;
 
+  /**
+   * @brief Whether this CEF lets the host hold every request of a page
+   * (patches/cef-request-checks.diff). The host refuses to start with
+   * "check-trackers=1" otherwise.
+   */
+  readonly attribute boolean canCheckRequests;
+
   /** @brief Starts the host if it isn't running, without a view. */
   void startHost();
 
-  /** @brief Sends CLEAR_DATA or NAVIGATION_VERDICT. No-op without a host. */
+  /**
+   * @brief Sends CLEAR_DATA, NAVIGATION_VERDICT or TRACKER_VERDICT. No-op
+   * without a host.
+   */
   void sendPrivacyMessage(in unsigned long type, in unsigned long requestId,
                           in unsigned long value, in AUTF8String text);
 };
