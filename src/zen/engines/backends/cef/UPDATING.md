@@ -66,6 +66,56 @@ before the commit): CEF API changes in the host (`host/`),
 and the spike's ozone-wayland finding, worth retesting on each bump (see
 `tools/engine-spikes/cef/REPORT.md`).
 
+## Patched CEF: `npm run engines:build-patched`
+
+The device pickers and docked DevTools need small patches to CEF
+(`patches/README.md`), so CEF is built from source for them.
+
+- **`engines.json`** keeps the stock build under `cef.platforms` and has the
+  patched one under `cef.patched`.
+- **`npm run download:engines`** takes the patched archive when it is for the
+  same CEF version and is in `$DHANYA_ENGINE_ARCHIVES` (default
+  `~/.local/share/dhanya/engine-archives`), or has a `url` in `engines.json`.
+  Otherwise it warns and takes stock CEF, which works without those two
+  features. `DHANYA_STOCK_CEF=1` forces stock.
+- **Security updates don't wait for the patched build:** after `engines:bump` the
+  patched entry is for the old version and is ignored until you rebuild.
+
+After a bump, on a machine with about 200 GB free and 32 GB of RAM:
+
+```bash
+npm run engines:build-patched
+```
+
+That makes the **dev** configuration: no ThinLTO or PGO, quicker to build but
+slower than stock CEF, so it must not ship. For a release, build the other one:
+
+```bash
+DHANYA_CEF_CONFIG=release npm run engines:build-patched
+```
+
+It uses the flags of CEF's own Linux x64 builds plus H.264/AAC
+(`patches/gn-env-release.sh` lists the differences), in its own output
+directory, so the two don't disturb each other. `pin` records which one
+`engines.json` points at (`cef.patched.config`), and `download:engines` warns
+about a dev one.
+
+Set `DHANYA_CEF_SRC` to keep the sources somewhere other than
+`~/dhanya-cef-src`. The first build takes hours. After editing a patch,
+`-- patch build pack pin` is enough, but revert the old version of the patch
+in the CEF checkout first.
+
+The download step can't move an existing Chromium checkout to another CEF
+version (`automate-git.py` stops with "Current Chromium checkout ... is
+incorrect"). Delete `chromium_git/chromium/src` and `chromium_git/chromium/.gclient`
+first, or use a new `DHANYA_CEF_SRC`.
+
+If a patch no longer applies, fix it in the CEF checkout
+(`chromium_git/chromium/src/cef`) and write it back with
+`git diff HEAD -- <its files>`. The Chromium part of the device patch is
+`patch/patches/chrome_browser_device_chooser.patch`, which CEF's
+`tools/patcher.py --resave` can refresh.
+
 ## Zen base: `npm run update:upstream`
 
 ```bash

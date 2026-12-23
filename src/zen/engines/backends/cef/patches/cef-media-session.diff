@@ -1,0 +1,500 @@
+diff --git a/BUILD.gn b/BUILD.gn
+index 4d5ed33..0de83ea 100644
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -681,6 +681,8 @@ source_set("libcef_static") {
+     "libcef/browser/media_router/media_sink_impl.h",
+     "libcef/browser/media_router/media_source_impl.cc",
+     "libcef/browser/media_router/media_source_impl.h",
++    "libcef/browser/media_session_observer.cc",
++    "libcef/browser/media_session_observer.h",
+     "libcef/browser/media_stream_registrar.cc",
+     "libcef/browser/media_stream_registrar.h",
+     "libcef/browser/menu_manager.cc",
+diff --git a/include/cef_browser.h b/include/cef_browser.h
+index 150ffea..6bb67aa 100644
+--- a/include/cef_browser.h
++++ b/include/cef_browser.h
+@@ -1041,6 +1041,19 @@ class CefBrowserHost : public virtual CefBaseRefCounted {
+   /*--cef()--*/
+   virtual bool IsAudioMuted() = 0;
+ 
++#if CEF_API_ADDED(CEF_EXPERIMENTAL)
++  ///
++  /// Perform |action| on the browser's media session, as if the user had pressed
++  /// the matching media key. The page's own action handlers are used if it has
++  /// any. |value| is the position in seconds for SEEK_TO and the offset in
++  /// seconds (positive) for SEEK_BACKWARD and SEEK_FORWARD. Does nothing if
++  /// there is no media session. See CefDisplayHandler::OnMediaSessionChange.
++  ///
++  /*--cef(added=experimental)--*/
++  virtual void SendMediaSessionAction(cef_media_session_action_t action,
++                                      double value) = 0;
++#endif
++
+   ///
+   /// Returns true if the renderer is currently in browser fullscreen. This
+   /// differs from window fullscreen in that browser fullscreen is entered using
+diff --git a/include/cef_display_handler.h b/include/cef_display_handler.h
+index 5ba8049..3a41d0c 100644
+--- a/include/cef_display_handler.h
++++ b/include/cef_display_handler.h
+@@ -42,6 +42,7 @@
+ #include "include/cef_base.h"
+ #include "include/cef_browser.h"
+ #include "include/cef_frame.h"
++#include "include/cef_values.h"
+ 
+ ///
+ /// Implement this interface to handle events related to browser display state.
+@@ -164,6 +165,35 @@ class CefDisplayHandler : public virtual CefBaseRefCounted {
+                                    bool has_video_access,
+                                    bool has_audio_access) {}
+ 
++#if CEF_API_ADDED(CEF_EXPERIMENTAL)
++  ///
++  /// Called when the browser starts or stops emitting sound. The value does not
++  /// reflect muting with CefBrowserHost::SetAudioMuted.
++  ///
++  /*--cef(added=experimental)--*/
++  virtual void OnAudibleStateChange(CefRefPtr<CefBrowser> browser,
++                                    bool audible) {}
++
++  ///
++  /// Called when the state of the browser's media session has changed. A
++  /// browser has no media session until it first plays media. |state| contains:
++  ///   controllable (bool): There is something to control. The session remains
++  ///     but should not be shown to the user when this is false.
++  ///   playing (bool)
++  ///   title, artist, album (string): From the page, or defaults.
++  ///   artwork (list of dictionary): src and type (string), width and height
++  ///     (int, 0 if unknown).
++  ///   actions (int): Bitmask with (1 << cef_media_session_action_t) for each
++  ///     action that CefBrowserHost::SendMediaSessionAction can perform.
++  ///   position (dictionary, optional): duration (double, seconds, -1 if
++  ///     unbounded), position (double, seconds, at the time of this call) and
++  ///     rate (double, 0 while paused).
++  ///
++  /*--cef(added=experimental)--*/
++  virtual void OnMediaSessionChange(CefRefPtr<CefBrowser> browser,
++                                    CefRefPtr<CefDictionaryValue> state) {}
++#endif
++
+ #if CEF_API_ADDED(13700)
+   ///
+   /// Called when JavaScript is requesting new bounds via window.moveTo/By() or
+diff --git a/include/internal/cef_types.h b/include/internal/cef_types.h
+index 83fa672..a9b08dc 100644
+--- a/include/internal/cef_types.h
++++ b/include/internal/cef_types.h
+@@ -4178,6 +4178,31 @@ typedef enum {
+   CEF_TASK_TYPE_NUM_VALUES,
+ } cef_task_type_t;
+ 
++#if CEF_API_ADDED(CEF_EXPERIMENTAL)
++///
++/// Defined when CefDisplayHandler::OnMediaSessionChange exists.
++///
++#define CEF_HAS_MEDIA_SESSION 1
++
++///
++/// Actions for CefBrowserHost::SendMediaSessionAction.
++///
++typedef enum {
++  CEF_MEDIA_SESSION_ACTION_PLAY,
++  CEF_MEDIA_SESSION_ACTION_PAUSE,
++  CEF_MEDIA_SESSION_ACTION_STOP,
++  CEF_MEDIA_SESSION_ACTION_PREVIOUS_TRACK,
++  CEF_MEDIA_SESSION_ACTION_NEXT_TRACK,
++  CEF_MEDIA_SESSION_ACTION_SEEK_BACKWARD,
++  CEF_MEDIA_SESSION_ACTION_SEEK_FORWARD,
++  CEF_MEDIA_SESSION_ACTION_SEEK_TO,
++  CEF_MEDIA_SESSION_ACTION_SKIP_AD,
++  CEF_MEDIA_SESSION_ACTION_ENTER_PICTURE_IN_PICTURE,
++  CEF_MEDIA_SESSION_ACTION_EXIT_PICTURE_IN_PICTURE,
++  CEF_MEDIA_SESSION_ACTION_NUM_VALUES,
++} cef_media_session_action_t;
++#endif
++
+ ///
+ /// Structure representing task information provided by CefTaskManager.
+ ///
+diff --git a/libcef/browser/browser_host_base.cc b/libcef/browser/browser_host_base.cc
+index b6ae757..a008bf7 100644
+--- a/libcef/browser/browser_host_base.cc
++++ b/libcef/browser/browser_host_base.cc
+@@ -13,6 +13,7 @@
+ #include "cef/libcef/browser/context.h"
+ #include "cef/libcef/browser/hang_monitor.h"
+ #include "cef/libcef/browser/image_impl.h"
++#include "cef/libcef/browser/media_session_observer.h"
+ #include "cef/libcef/browser/navigation_entry_impl.h"
+ #include "cef/libcef/browser/printing/print_util.h"
+ #include "cef/libcef/browser/thread_util.h"
+@@ -33,6 +34,7 @@
+ #include "content/public/browser/download_manager.h"
+ #include "content/public/browser/download_request_utils.h"
+ #include "content/public/browser/file_select_listener.h"
++#include "content/public/browser/media_session.h"
+ #include "content/public/browser/navigation_entry.h"
+ #include "content/public/browser/render_view_host.h"
+ #include "content/public/browser/render_widget_host.h"
+@@ -279,6 +281,7 @@ void CefBrowserHostBase::InitializeBrowser() {
+   auto* web_contents = GetWebContents();
+   DCHECK(web_contents);
+   WebContentsUserDataAdapter::Register(this);
++  CefMediaSessionObserver::CreateForWebContents(web_contents);
+ 
+   // Trigger a web preferences update now that the browser is attached.
+   // This ensures that OverrideWebPreferences can access browser settings.
+@@ -905,6 +908,65 @@ bool CefBrowserHostBase::IsAudioMuted() {
+   return false;
+ }
+ 
++void CefBrowserHostBase::SendMediaSessionAction(
++    cef_media_session_action_t action,
++    double value) {
++  if (!CEF_CURRENTLY_ON_UIT()) {
++    CEF_POST_TASK(CEF_UIT,
++                  base::BindOnce(&CefBrowserHostBase::SendMediaSessionAction,
++                                 this, action, value));
++    return;
++  }
++  auto* web_contents = GetWebContents();
++  auto* session =
++      web_contents ? content::MediaSession::GetIfExists(web_contents) : nullptr;
++  if (!session) {
++    return;
++  }
++  constexpr auto kUI = content::MediaSession::SuspendType::kUI;
++  switch (action) {
++    case CEF_MEDIA_SESSION_ACTION_PLAY:
++      session->Resume(kUI);
++      break;
++    case CEF_MEDIA_SESSION_ACTION_PAUSE:
++      session->Suspend(kUI);
++      break;
++    case CEF_MEDIA_SESSION_ACTION_STOP:
++      // Stop() requires an active or suspended session.
++      if (session->GetMediaSessionInfoSync()->state !=
++          media_session::mojom::MediaSessionInfo::SessionState::kInactive) {
++        session->Stop(kUI);
++      }
++      break;
++    case CEF_MEDIA_SESSION_ACTION_PREVIOUS_TRACK:
++      session->PreviousTrack();
++      break;
++    case CEF_MEDIA_SESSION_ACTION_NEXT_TRACK:
++      session->NextTrack();
++      break;
++    case CEF_MEDIA_SESSION_ACTION_SEEK_BACKWARD:
++      session->Seek(-base::Seconds(value));
++      break;
++    case CEF_MEDIA_SESSION_ACTION_SEEK_FORWARD:
++      session->Seek(base::Seconds(value));
++      break;
++    case CEF_MEDIA_SESSION_ACTION_SEEK_TO:
++      session->SeekTo(base::Seconds(value));
++      break;
++    case CEF_MEDIA_SESSION_ACTION_SKIP_AD:
++      session->SkipAd();
++      break;
++    case CEF_MEDIA_SESSION_ACTION_ENTER_PICTURE_IN_PICTURE:
++      session->EnterPictureInPicture();
++      break;
++    case CEF_MEDIA_SESSION_ACTION_EXIT_PICTURE_IN_PICTURE:
++      session->ExitPictureInPicture();
++      break;
++    default:
++      break;
++  }
++}
++
+ void CefBrowserHostBase::NotifyMoveOrResizeStarted() {
+ #if BUILDFLAG(IS_WIN) || (BUILDFLAG(IS_POSIX) && !BUILDFLAG(IS_MAC))
+   if (!CEF_CURRENTLY_ON_UIT()) {
+diff --git a/libcef/browser/browser_host_base.h b/libcef/browser/browser_host_base.h
+index 16b325a..9396350 100644
+--- a/libcef/browser/browser_host_base.h
++++ b/libcef/browser/browser_host_base.h
+@@ -278,6 +278,8 @@ class CefBrowserHostBase : public CefBrowserHost,
+                             const CefSize& max_size) override;
+   void SetAudioMuted(bool mute) override;
+   bool IsAudioMuted() override;
++  void SendMediaSessionAction(cef_media_session_action_t action,
++                              double value) override;
+   void NotifyMoveOrResizeStarted() override;
+   void NotifyScreenInfoChanged() override;
+   bool IsFullscreen() override;
+diff --git a/libcef/browser/media_session_observer.cc b/libcef/browser/media_session_observer.cc
+new file mode 100644
+index 0000000..e05827c
+--- /dev/null
++++ b/libcef/browser/media_session_observer.cc
+@@ -0,0 +1,186 @@
++// Copyright 2026 The Chromium Embedded Framework Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "cef/libcef/browser/media_session_observer.h"
++
++#include "base/functional/bind.h"
++#include "cef/libcef/browser/browser_host_base.h"
++#include "cef/libcef/browser/thread_util.h"
++#include "content/public/browser/media_session.h"
++#include "content/public/browser/web_contents.h"
++
++namespace {
++
++using media_session::mojom::MediaSessionAction;
++
++int ToCefAction(MediaSessionAction action) {
++  switch (action) {
++    case MediaSessionAction::kPlay:
++      return CEF_MEDIA_SESSION_ACTION_PLAY;
++    case MediaSessionAction::kPause:
++      return CEF_MEDIA_SESSION_ACTION_PAUSE;
++    case MediaSessionAction::kStop:
++      return CEF_MEDIA_SESSION_ACTION_STOP;
++    case MediaSessionAction::kPreviousTrack:
++      return CEF_MEDIA_SESSION_ACTION_PREVIOUS_TRACK;
++    case MediaSessionAction::kNextTrack:
++      return CEF_MEDIA_SESSION_ACTION_NEXT_TRACK;
++    case MediaSessionAction::kSeekBackward:
++      return CEF_MEDIA_SESSION_ACTION_SEEK_BACKWARD;
++    case MediaSessionAction::kSeekForward:
++      return CEF_MEDIA_SESSION_ACTION_SEEK_FORWARD;
++    case MediaSessionAction::kSeekTo:
++      return CEF_MEDIA_SESSION_ACTION_SEEK_TO;
++    case MediaSessionAction::kSkipAd:
++      return CEF_MEDIA_SESSION_ACTION_SKIP_AD;
++    case MediaSessionAction::kEnterPictureInPicture:
++      return CEF_MEDIA_SESSION_ACTION_ENTER_PICTURE_IN_PICTURE;
++    case MediaSessionAction::kExitPictureInPicture:
++      return CEF_MEDIA_SESSION_ACTION_EXIT_PICTURE_IN_PICTURE;
++    default:
++      return -1;
++  }
++}
++
++}  // namespace
++
++CefMediaSessionObserver::CefMediaSessionObserver(
++    content::WebContents* web_contents)
++    : content::WebContentsObserver(web_contents),
++      content::WebContentsUserData<CefMediaSessionObserver>(*web_contents) {
++  if (auto* session = content::MediaSession::GetIfExists(web_contents)) {
++    MediaSessionCreated(session);
++  }
++}
++
++CefMediaSessionObserver::~CefMediaSessionObserver() = default;
++
++void CefMediaSessionObserver::OnAudioStateChanged(bool audible) {
++  auto browser = CefBrowserHostBase::GetBrowserForContents(web_contents());
++  if (!browser || !browser->GetClient()) {
++    return;
++  }
++  if (auto handler = browser->GetClient()->GetDisplayHandler()) {
++    handler->OnAudibleStateChange(browser.get(), audible);
++  }
++}
++
++void CefMediaSessionObserver::MediaSessionCreated(
++    content::MediaSession* media_session) {
++  receiver_.reset();
++  media_session->AddObserver(receiver_.BindNewPipeAndPassRemote());
++}
++
++void CefMediaSessionObserver::MediaSessionInfoChanged(
++    media_session::mojom::MediaSessionInfoPtr info) {
++  info_ = std::move(info);
++  ScheduleNotify();
++}
++
++void CefMediaSessionObserver::MediaSessionMetadataChanged(
++    const std::optional<media_session::MediaMetadata>& metadata) {
++  if (metadata) {
++    metadata_.emplace(*metadata);
++  } else {
++    metadata_.reset();
++  }
++  ScheduleNotify();
++}
++
++void CefMediaSessionObserver::MediaSessionActionsChanged(
++    const std::vector<MediaSessionAction>& actions) {
++  actions_ = actions;
++  ScheduleNotify();
++}
++
++void CefMediaSessionObserver::MediaSessionImagesChanged(
++    const base::flat_map<media_session::mojom::MediaSessionImageType,
++                         std::vector<media_session::MediaImage>>& images) {
++  auto it = images.find(media_session::mojom::MediaSessionImageType::kArtwork);
++  artwork_ = it == images.end() ? std::vector<media_session::MediaImage>()
++                                : it->second;
++  ScheduleNotify();
++}
++
++void CefMediaSessionObserver::MediaSessionPositionChanged(
++    const std::optional<media_session::MediaPosition>& position) {
++  position_ = position;
++  ScheduleNotify();
++}
++
++void CefMediaSessionObserver::ScheduleNotify() {
++  if (!notify_pending_) {
++    notify_pending_ = true;
++    CEF_POST_TASK(CEF_UIT, base::BindOnce(&CefMediaSessionObserver::Notify,
++                                          weak_ptr_factory_.GetWeakPtr()));
++  }
++}
++
++void CefMediaSessionObserver::Notify() {
++  notify_pending_ = false;
++  if (!info_ || !web_contents()) {
++    return;
++  }
++  auto browser = CefBrowserHostBase::GetBrowserForContents(web_contents());
++  if (!browser || !browser->GetClient()) {
++    return;
++  }
++  auto handler = browser->GetClient()->GetDisplayHandler();
++  if (!handler) {
++    return;
++  }
++
++  CefRefPtr<CefDictionaryValue> state = CefDictionaryValue::Create();
++  state->SetBool("controllable", info_->is_controllable);
++  state->SetBool("playing",
++                 info_->playback_state ==
++                     media_session::mojom::MediaPlaybackState::kPlaying);
++  if (metadata_) {
++    state->SetString("title", metadata_->title);
++    state->SetString("artist", metadata_->artist);
++    state->SetString("album", metadata_->album);
++  }
++
++  CefRefPtr<CefListValue> artwork = CefListValue::Create();
++  for (const auto& image : artwork_) {
++    CefRefPtr<CefDictionaryValue> entry = CefDictionaryValue::Create();
++    entry->SetString("src", image.src.spec());
++    entry->SetString("type", image.type);
++    int width = 0;
++    int height = 0;
++    for (const auto& size : image.sizes) {
++      if (size.GetArea() >= width * height) {
++        width = size.width();
++        height = size.height();
++      }
++    }
++    entry->SetInt("width", width);
++    entry->SetInt("height", height);
++    artwork->SetDictionary(artwork->GetSize(), entry);
++  }
++  state->SetList("artwork", artwork);
++
++  int actions = 0;
++  for (auto action : actions_) {
++    const int cef_action = ToCefAction(action);
++    if (cef_action >= 0) {
++      actions |= 1 << cef_action;
++    }
++  }
++  state->SetInt("actions", actions);
++
++  if (position_) {
++    CefRefPtr<CefDictionaryValue> position = CefDictionaryValue::Create();
++    position->SetDouble("duration", position_->duration().is_max()
++                                        ? -1
++                                        : position_->duration().InSecondsF());
++    position->SetDouble("position", position_->GetPosition().InSecondsF());
++    position->SetDouble("rate", position_->playback_rate());
++    state->SetDictionary("position", position);
++  }
++
++  handler->OnMediaSessionChange(browser.get(), state);
++}
++
++WEB_CONTENTS_USER_DATA_KEY_IMPL(CefMediaSessionObserver);
+diff --git a/libcef/browser/media_session_observer.h b/libcef/browser/media_session_observer.h
+new file mode 100644
+index 0000000..7836cd2
+--- /dev/null
++++ b/libcef/browser/media_session_observer.h
+@@ -0,0 +1,74 @@
++// Copyright 2026 The Chromium Embedded Framework Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CEF_LIBCEF_BROWSER_MEDIA_SESSION_OBSERVER_H_
++#define CEF_LIBCEF_BROWSER_MEDIA_SESSION_OBSERVER_H_
++#pragma once
++
++#include <map>
++#include <optional>
++#include <vector>
++
++#include "base/memory/weak_ptr.h"
++#include "content/public/browser/web_contents_observer.h"
++#include "content/public/browser/web_contents_user_data.h"
++#include "mojo/public/cpp/bindings/receiver.h"
++#include "services/media_session/public/cpp/media_image.h"
++#include "services/media_session/public/cpp/media_metadata.h"
++#include "services/media_session/public/cpp/media_position.h"
++#include "services/media_session/public/mojom/media_session.mojom.h"
++
++// Reports audible state and media session changes of a browser to
++// CefDisplayHandler. Owned by the WebContents.
++class CefMediaSessionObserver final
++    : public content::WebContentsObserver,
++      public content::WebContentsUserData<CefMediaSessionObserver>,
++      public media_session::mojom::MediaSessionObserver {
++ public:
++  CefMediaSessionObserver(const CefMediaSessionObserver&) = delete;
++  CefMediaSessionObserver& operator=(const CefMediaSessionObserver&) = delete;
++
++  ~CefMediaSessionObserver() override;
++
++ private:
++  friend class content::WebContentsUserData<CefMediaSessionObserver>;
++  explicit CefMediaSessionObserver(content::WebContents* web_contents);
++
++  // content::WebContentsObserver methods:
++  void OnAudioStateChanged(bool audible) override;
++  void MediaSessionCreated(content::MediaSession* media_session) override;
++
++  // media_session::mojom::MediaSessionObserver methods:
++  void MediaSessionInfoChanged(
++      media_session::mojom::MediaSessionInfoPtr info) override;
++  void MediaSessionMetadataChanged(
++      const std::optional<media_session::MediaMetadata>& metadata) override;
++  void MediaSessionActionsChanged(
++      const std::vector<media_session::mojom::MediaSessionAction>& actions)
++      override;
++  void MediaSessionImagesChanged(
++      const base::flat_map<media_session::mojom::MediaSessionImageType,
++                           std::vector<media_session::MediaImage>>& images)
++      override;
++  void MediaSessionPositionChanged(
++      const std::optional<media_session::MediaPosition>& position) override;
++
++  // One notification for the changes that arrive together.
++  void ScheduleNotify();
++  void Notify();
++
++  media_session::mojom::MediaSessionInfoPtr info_;
++  std::optional<media_session::MediaMetadata> metadata_;
++  std::vector<media_session::mojom::MediaSessionAction> actions_;
++  std::vector<media_session::MediaImage> artwork_;
++  std::optional<media_session::MediaPosition> position_;
++  bool notify_pending_ = false;
++
++  mojo::Receiver<media_session::mojom::MediaSessionObserver> receiver_{this};
++  base::WeakPtrFactory<CefMediaSessionObserver> weak_ptr_factory_{this};
++
++  WEB_CONTENTS_USER_DATA_KEY_DECL();
++};
++
++#endif  // CEF_LIBCEF_BROWSER_MEDIA_SESSION_OBSERVER_H_

@@ -107,6 +107,9 @@ async function findPatched(pins, platform) {
     log(`warning: the patched CEF is for ${patched.version}; using stock CEF (see UPDATING.md)`);
     return null;
   }
+  if (patched.config !== 'release') {
+    log('warning: this patched CEF is a development build, slower than stock CEF; do not ship it');
+  }
   const archive = path.join(ARCHIVES, pin.file);
   if (pin.url) return { pin, archive: path.join(CACHE, pin.file), url: pin.url };
   if (!existsSync(archive)) {

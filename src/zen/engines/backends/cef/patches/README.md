@@ -1,0 +1,106 @@
+# Dhanya's CEF patches
+
+Applied to the CEF repository (not to Chromium) by
+`npm run engines:build-patched`. Each file applies to a clean checkout of the
+commit in `engines.json` on its own, in any order. Generated wrappers (`libcef_dll/`, `include/capi/`) are not
+in them: `tools/translator.sh` makes those.
+
+They end in `.diff`, not `.patch`: `npm run import` applies every
+`src/**/*.patch` to Firefox.
+
+| Patch | Header define | Adds |
+|---|---|---|
+| `cef-accessibility.diff` | none (no API change) | selection end, scroll offsets and caret browsing for windowless accessibility |
+| `cef-clear-site-data.diff` | none (the host tries the call) | `Storage.clearDataForOrigin` takes `*` and `*.example.com`, with a start time (clearing data) |
+| `cef-device-chooser.diff` | `CEF_HAS_DEVICE_CHOOSER` | `CefPermissionHandler::OnShowDeviceChooser` |
+| `cef-osr-devtools.diff` | `CEF_HAS_OSR_DEVTOOLS` | windowless `CefBrowserHost::ShowDevTools` |
+| `cef-find-scroll.diff` | none | find scrolls to the match |
+| `cef-frame-isolated-world.diff` | `CEF_HAS_FRAME_ISOLATED_WORLD` | `CefFrame::GetIsolatedV8Context`, `GetSecurityOrigin`, `ConvertRectToRootView` (autofill) |
+| `cef-media-session.diff` | `CEF_HAS_MEDIA_SESSION` | audible state, media session state and media key actions |
+| `cef-osr-picture-in-picture.diff` | `CEF_HAS_OSR_PICTURE_IN_PICTURE` | video picture-in-picture for windowless browsers |
+| `cef-notifications.diff` | `CEF_HAS_NOTIFICATION_HANDLER` | `CefNotificationHandler`, from `CefBrowserProcessHandler::GetNotificationHandler`: the client shows web notifications |
+| `cef-optional-widevine.diff` | none | lets `enable_widevine=false` build; CEF insists on true |
+| `cef-windowless-dialogs.diff` | `CEF_HAS_WINDOWLESS_DIALOGS` | windowless browsers ask the client instead of crashing on Chromium's dialogs |
+
+The host checks the defines, so it also builds against stock CEF, without
+these features.
+
+One trap when editing the headers: the translator skips a method, without any
+message, if its `/*--cef(...)--*/` attributes contain a character it doesn't expect,
+such as the `-` in `default_retval=-1`. The build then fails late with
+"abstract class" errors in `libcef_dll/`.
+
+Another: everything added to the public headers, types too, goes inside
+`#if CEF_API_ADDED(CEF_EXPERIMENTAL)`. Otherwise the patch step stops with
+"Hashes for version ... do not match".
+
+## cef-device-chooser.diff, for upstream
+
+**Problem.** WebUSB, WebHID, Web Serial and Web Bluetooth choosers all go
+through `chrome::ShowDeviceChooserDialog`, which needs a `Browser` window. For
+Alloy style browsers it does nothing, so every `requestDevice()` is cancelled
+right away and the client never hears about it.
+
+**Change.**
+- `patch/patches/chrome_browser_device_chooser.patch` adds an optional
+  callback in front of the dialog, in the style of
+  `SetCreatePermissionPromptFunction`. The call sites also pass which API is
+  asking.
+- `CefPermissionHandler::OnShowDeviceChooser` gives the client the requesting
+  frame, origin, type and a `CefDeviceChooser` (options, `Select`, `Cancel`,
+  `Refresh`). A `CefDeviceChooserObserver` reports changes.
+- Enumeration, filters, blocklists and stored grants stay in Chromium's own
+  `ChooserController` classes.
+- Returning false keeps today's behaviour in both styles. The API is marked
+  `added=experimental`.
+
+## cef-osr-devtools.diff, for upstream
+
+**Problem.** `ShowDevTools` with `windowless_rendering_enabled` logs "Windowless
+rendering is not supported for this DevTools window" and opens a native window.
+`DevToolsWindow` creates the frontend's WebContents without an off-screen
+view, and needs a `Browser`.
+
+**Change.** CEF only, no Chromium patch. When the window info is windowless and
+the client has a `CefRenderHandler`, CEF creates an ordinary windowless Alloy
+browser for the frontend and connects it with `DevToolsUIBindings`, Chrome's
+own class for that. Windowed DevTools is unchanged.
+
+**Not available there:** the eye dropper, the certificate viewer, "Search" on a
+selection and opening a second DevTools window for a worker, because
+Chromium's versions need a `Browser` window. `OnBeforeDevToolsPopup` isn't
+called.
+
+## cef-media-session.diff, for upstream
+
+**Problem.** A CEF client can't tell whether a browser makes sound, can't see
+`navigator.mediaSession`, and can't send it media keys. Chromium's own Linux
+MPRIS and media key support works only for the process as a whole.
+
+**Change.** CEF only, no Chromium patch. `CefMediaSessionObserver` observes the
+WebContents and its `content::MediaSession`:
+- `CefDisplayHandler::OnAudibleStateChange` and `OnMediaSessionChange` (a
+  dictionary with metadata, artwork, position and supported actions);
+- `CefBrowserHost::SendMediaSessionAction`.
+
+## cef-osr-picture-in-picture.diff, for upstream
+
+**Problem.** `requestPictureInPicture()` fails for windowless browsers, because
+Chromium shows the video in a native window.
+
+**Change.** CEF only, no Chromium patch. For windowless browsers CEF supplies its
+own `content::VideoOverlayWindow`. It draws the video surface with a small
+compositor and passes the frames to `CefRenderHandler::OnPictureInPicturePaint`.
+The client shows them in its own window. Off unless the client returns true
+from `IsPictureInPictureSupported`.
+
+**Limits.** Frames are CPU bitmaps (BGRA), at the size of the client's window.
+Document picture-in-picture is not covered.
+
+## cef-optional-widevine.diff
+
+Not a proposal for upstream. With `enable_widevine=true`, Chromium's component
+updater downloads Google's CDM into every profile by itself, and its licence
+needs an agreement Dhyana doesn't have. DRM sites open in Gecko instead. To
+turn Widevine back on, set `enable_widevine=true` in both `gn-env*.sh`; the
+patch can stay.

@@ -1,0 +1,305 @@
+diff --git a/include/cef_frame.h b/include/cef_frame.h
+index 083c9fd06f1ce91be5a1c68fc7960ab58b109225..0671c8a11543b9781a920eeef07979bb034c7ed5 100644
+--- a/include/cef_frame.h
++++ b/include/cef_frame.h
+@@ -256,6 +256,53 @@ class CefFrame : public virtual CefBaseRefCounted {
+   /*--cef()--*/
+   virtual void SendProcessMessage(CefProcessId target_process,
+                                   CefRefPtr<CefProcessMessage> message) = 0;
++
++#if CEF_API_ADDED(CEF_EXPERIMENTAL)
++  ///
++  /// Get the V8 context of the client's isolated world in this frame, creating
++  /// it if necessary. Script in an isolated world works on the same DOM as the
++  /// page but shares no JavaScript objects with it, so the page can't read or
++  /// change its globals, wrappers or prototypes. The context lives as long as
++  /// the current document. CefRenderProcessHandler::OnContextCreated and
++  /// OnContextReleased are also called for it. Returns NULL if the frame is
++  /// detached. This method can only be called from the render process.
++  ///
++  /*--cef(added=experimental)--*/
++  virtual CefRefPtr<CefV8Context> GetIsolatedV8Context() = 0;
++
++  ///
++  /// Returns the serialized security origin of the document that is currently
++  /// loaded in this frame, or "null" if that is an opaque origin (sandboxed
++  /// frames, data: URLs and so on). Unlike GetURL() this is correct for
++  /// about:blank, about:srcdoc and blob: documents. In the browser process the
++  /// value is the browser's own, not one that the render process claims.
++  /// Returns an empty string if the frame is detached. This method must be
++  /// called on the browser process UI thread or the render process main thread.
++  ///
++  /*--cef(added=experimental)--*/
++  virtual CefString GetSecurityOrigin() = 0;
++
++  ///
++  /// Convert |rect| towards the coordinates of the browser view. In the render
++  /// process |rect| is in CSS pixels relative to this frame's viewport and the
++  /// result is in DIP relative to the frame's local root, which is the nearest
++  /// ancestor (or this frame) that is rendered in its own widget. In the
++  /// browser process |rect| is such a result and the return value is in DIP
++  /// relative to the browser view. Returns an empty rectangle if the frame is
++  /// detached. This method must be called on the browser process UI thread or
++  /// the render process main thread.
++  ///
++  /*--cef(added=experimental)--*/
++  virtual CefRect ConvertRectToRootView(const CefRect& rect) = 0;
++#endif
+ };
+ 
++#if CEF_API_ADDED(CEF_EXPERIMENTAL)
++///
++/// Defined when CefFrame has GetIsolatedV8Context, GetSecurityOrigin and
++/// ConvertRectToRootView.
++///
++#define CEF_HAS_FRAME_ISOLATED_WORLD 1
++#endif
++
+ #endif  // CEF_INCLUDE_CEF_FRAME_H_
+diff --git a/libcef/browser/frame_host_impl.cc b/libcef/browser/frame_host_impl.cc
+index a9bd3397efcfd37a755c7d6187e9f8f36c3cc8f7..f0d8792a2266c7f7cd79ea6ee7f79ee5617d9289 100644
+--- a/libcef/browser/frame_host_impl.cc
++++ b/libcef/browser/frame_host_impl.cc
+@@ -21,8 +21,10 @@
+ #include "content/public/browser/navigation_controller.h"
+ #include "content/public/browser/render_process_host.h"
+ #include "content/public/browser/render_view_host.h"
++#include "content/public/browser/render_widget_host_view.h"
+ #include "content/public/browser/web_contents.h"
+ #include "services/service_manager/public/cpp/interface_provider.h"
++#include "ui/gfx/geometry/point.h"
+ 
+ namespace {
+ 
+@@ -304,6 +306,32 @@ void CefFrameHostImpl::SendProcessMessage(
+   }
+ }
+ 
++CefRefPtr<CefV8Context> CefFrameHostImpl::GetIsolatedV8Context() {
++  DCHECK(false)
++      << "GetIsolatedV8Context cannot be called from the browser process";
++  return nullptr;
++}
++
++CefString CefFrameHostImpl::GetSecurityOrigin() {
++  CEF_REQUIRE_UIT_RETURN(CefString());
++  if (!render_frame_host_) {
++    return CefString();
++  }
++  // Opaque origins serialize to "null".
++  return render_frame_host_->GetLastCommittedOrigin().Serialize();
++}
++
++CefRect CefFrameHostImpl::ConvertRectToRootView(const CefRect& rect) {
++  CEF_REQUIRE_UIT_RETURN(CefRect());
++  auto* view = render_frame_host_ ? render_frame_host_->GetView() : nullptr;
++  if (!view) {
++    return CefRect();
++  }
++  const gfx::Point origin =
++      view->TransformPointToRootCoordSpace(gfx::Point(rect.x, rect.y));
++  return CefRect(origin.x(), origin.y(), rect.width, rect.height);
++}
++
+ void CefFrameHostImpl::SetFocused(bool focused) {
+   CEF_REQUIRE_UIT();
+   base::AutoLock lock_scope(state_lock_);
+diff --git a/libcef/browser/frame_host_impl.h b/libcef/browser/frame_host_impl.h
+index 04127166299fe7eba8159f1ceff1b81685925c23..f9a066f8ec9dde6ebdb57d92c8bdea73ecf8e17c 100644
+--- a/libcef/browser/frame_host_impl.h
++++ b/libcef/browser/frame_host_impl.h
+@@ -81,6 +81,9 @@ class CefFrameHostImpl : public CefFrame, public cef::mojom::BrowserFrame {
+       CefRefPtr<CefURLRequestClient> client) override;
+   void SendProcessMessage(CefProcessId target_process,
+                           CefRefPtr<CefProcessMessage> message) override;
++  CefRefPtr<CefV8Context> GetIsolatedV8Context() override;
++  CefString GetSecurityOrigin() override;
++  CefRect ConvertRectToRootView(const CefRect& rect) override;
+ 
+   void SetFocused(bool focused);
+   void RefreshAttributes();
+diff --git a/libcef/renderer/blink_glue.cc b/libcef/renderer/blink_glue.cc
+index f6bf90ee363a1204f3a17672c52f549b115138cf..bfdb85fe4d2d46bfaa08826cae60c83bdc55a406 100644
+--- a/libcef/renderer/blink_glue.cc
++++ b/libcef/renderer/blink_glue.cc
+@@ -27,7 +27,9 @@
+ #include "third_party/blink/renderer/core/frame/frame_owner.h"
+ #include "third_party/blink/renderer/core/frame/local_dom_window.h"
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
++#include "third_party/blink/renderer/core/frame/local_frame_view.h"
+ #include "third_party/blink/renderer/core/frame/settings.h"
++#include "third_party/blink/renderer/core/frame/web_frame_widget_impl.h"
+ #include "third_party/blink/renderer/core/frame/web_local_frame_impl.h"
+ #include "third_party/blink/renderer/core/loader/frame_load_request.h"
+ #include "third_party/blink/renderer/core/page/page.h"
+@@ -37,6 +39,7 @@
+ #include "third_party/blink/renderer/platform/loader/fetch/resource_response.h"
+ #include "third_party/blink/renderer/platform/loader/fetch/script_fetch_options.h"
+ #include "third_party/blink/renderer/platform/weborigin/scheme_registry.h"
++#include "ui/gfx/geometry/rect_conversions.h"
+ #undef LOG
+ 
+ #include "base/logging.h"
+@@ -303,6 +306,23 @@ bool HasPluginFrameOwner(blink::WebLocalFrame* frame) {
+   return core_frame->Owner() && core_frame->Owner()->IsPlugin();
+ }
+ 
++gfx::Rect ConvertRectToLocalRoot(blink::WebLocalFrame* frame,
++                                 const gfx::Rect& rect) {
++  auto* core_frame =
++      blink::To<blink::LocalFrame>(blink::WebFrame::ToCoreFrame(*frame));
++  blink::LocalFrameView* view = core_frame->View();
++  blink::WebFrameWidgetImpl* widget =
++      blink::WebLocalFrameImpl::FromFrame(core_frame->LocalFrameRoot())
++          ->FrameWidgetImpl();
++  if (!view || !widget) {
++    return gfx::Rect();
++  }
++  // CSS pixels to Blink's physical pixels, with page zoom.
++  const gfx::Rect physical =
++      gfx::ScaleToEnclosingRect(rect, core_frame->LayoutZoomFactor());
++  return widget->BlinkSpaceToEnclosedDIPs(view->FrameToViewport(physical));
++}
++
+ // Based on WebLocalFrameImpl::StartNavigation which was removed in
+ // https://crrev.com/de4fc2a5fe.
+ void StartNavigation(blink::WebLocalFrame* frame,
+diff --git a/libcef/renderer/blink_glue.h b/libcef/renderer/blink_glue.h
+index 048402909952dc594b0ac36e1c55fe2d709c4901..a0a5e8719d41abf91bfb87a4429ae05317c0c252 100644
+--- a/libcef/renderer/blink_glue.h
++++ b/libcef/renderer/blink_glue.h
+@@ -14,6 +14,7 @@
+ #include "cef/include/internal/cef_types.h"
+ #include "third_party/blink/public/mojom/frame/lifecycle.mojom-blink-forward.h"
+ #include "third_party/blink/public/platform/web_common.h"
++#include "ui/gfx/geometry/rect.h"
+ #include "v8/include/v8.h"
+ 
+ namespace blink {
+@@ -119,6 +120,11 @@ BLINK_EXPORT bool ResponseWasCached(const blink::WebURLResponse& response);
+ // Returns true if the frame owner is a plugin.
+ BLINK_EXPORT bool HasPluginFrameOwner(blink::WebLocalFrame* frame);
+ 
++// Converts |rect| from CSS pixels in the viewport of |frame| to DIP in the
++// widget of its local root.
++BLINK_EXPORT gfx::Rect ConvertRectToLocalRoot(blink::WebLocalFrame* frame,
++                                              const gfx::Rect& rect);
++
+ BLINK_EXPORT void StartNavigation(blink::WebLocalFrame* frame,
+                                   const blink::WebURLRequest& request);
+ 
+diff --git a/libcef/renderer/frame_impl.cc b/libcef/renderer/frame_impl.cc
+index d5899d1a44fb51ad694eb56a9b92fde96b02ee69..8e767aabdcc599443820f13d996c5141fe5e4a90 100644
+--- a/libcef/renderer/frame_impl.cc
++++ b/libcef/renderer/frame_impl.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "cef/libcef/renderer/frame_impl.h"
+ 
++#include <tuple>
++
+ #include "build/build_config.h"
+ 
+ // Enable deprecation warnings on Windows. See http://crbug.com/585142.
+@@ -34,9 +36,13 @@
+ #include "cef/libcef/renderer/render_frame_util.h"
+ #include "cef/libcef/renderer/thread_util.h"
+ #include "cef/libcef/renderer/v8_impl.h"
++#include "chrome/common/chrome_isolated_world_ids.h"
++#include "content/public/common/isolated_world_ids.h"
+ #include "content/renderer/render_frame_impl.h"
+ #include "third_party/blink/public/platform/scheduler/web_agent_group_scheduler.h"
+ #include "third_party/blink/public/platform/web_data.h"
++#include "third_party/blink/public/platform/web_isolated_world_info.h"
++#include "third_party/blink/public/platform/web_security_origin.h"
+ #include "third_party/blink/public/platform/web_string.h"
+ #include "third_party/blink/public/platform/web_url.h"
+ #include "third_party/blink/public/web/blink.h"
+@@ -48,6 +54,7 @@
+ #include "third_party/blink/public/web/web_script_source.h"
+ #include "third_party/blink/public/web/web_view.h"
+ #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
++#include "ui/gfx/geometry/rect.h"
+ 
+ namespace {
+ 
+@@ -72,6 +79,13 @@ v8::Isolate* GetFrameIsolate(blink::WebLocalFrame* frame) {
+   return frame->GetAgentGroupScheduler()->Isolate();
+ }
+ 
++// Isolated world for CefFrame::GetIsolatedV8Context. The first ID that content
++// leaves to embedders; Chrome's own (ChromeIsolatedWorldIDs) start after it and
++// those of extensions after Chrome's.
++constexpr int32_t kClientIsolatedWorldId =
++    content::ISOLATED_WORLD_ID_CONTENT_END;
++static_assert(kClientIsolatedWorldId < ISOLATED_WORLD_ID_TRANSLATE);
++
+ }  // namespace
+ 
+ CefFrameImpl::CefFrameImpl(CefBrowserImpl* browser, blink::WebLocalFrame* frame)
+@@ -316,6 +330,51 @@ void CefFrameImpl::SendProcessMessage(CefProcessId target_process,
+   }
+ }
+ 
++CefRefPtr<CefV8Context> CefFrameImpl::GetIsolatedV8Context() {
++  CEF_REQUIRE_RT_RETURN(nullptr);
++
++  if (!frame_) {
++    return nullptr;
++  }
++
++  // The world keeps the document's origin and content security policy. The name
++  // is shown in the DevTools context picker.
++  static const bool registered = [] {
++    blink::WebIsolatedWorldInfo info;
++    info.human_readable_name = blink::WebString::FromUtf8("CEF client");
++    blink::SetIsolatedWorldInfo(kClientIsolatedWorldId, info);
++    return true;
++  }();
++  std::ignore = registered;
++
++  v8::Isolate* isolate = GetFrameIsolate(frame_);
++  v8::HandleScope handle_scope(isolate);
++  v8::Local<v8::Context> context =
++      frame_->GetScriptContextFromWorldId(isolate, kClientIsolatedWorldId);
++  if (context.IsEmpty()) {
++    return nullptr;
++  }
++  return new CefV8ContextImpl(isolate, context);
++}
++
++CefString CefFrameImpl::GetSecurityOrigin() {
++  CEF_REQUIRE_RT_RETURN(CefString());
++  if (!frame_) {
++    return CefString();
++  }
++  return CefString(frame_->GetSecurityOrigin().ToString().Utf16());
++}
++
++CefRect CefFrameImpl::ConvertRectToRootView(const CefRect& rect) {
++  CEF_REQUIRE_RT_RETURN(CefRect());
++  if (!frame_) {
++    return CefRect();
++  }
++  const gfx::Rect result = blink_glue::ConvertRectToLocalRoot(
++      frame_, gfx::Rect(rect.x, rect.y, rect.width, rect.height));
++  return CefRect(result.x(), result.y(), result.width(), result.height());
++}
++
+ void CefFrameImpl::MaybeReconnect() {
+   if (browser_connection_state_ == ConnectionState::DISCONNECTED &&
+       did_commit_provisional_load_) {
+diff --git a/libcef/renderer/frame_impl.h b/libcef/renderer/frame_impl.h
+index 21fced6d4a83a135c22a597ac04962235db195c2..474b48d9fb8cbad5566a07833014cf190d9ae17d 100644
+--- a/libcef/renderer/frame_impl.h
++++ b/libcef/renderer/frame_impl.h
+@@ -79,6 +79,9 @@ class CefFrameImpl
+       CefRefPtr<CefURLRequestClient> client) override;
+   void SendProcessMessage(CefProcessId target_process,
+                           CefRefPtr<CefProcessMessage> message) override;
++  CefRefPtr<CefV8Context> GetIsolatedV8Context() override;
++  CefString GetSecurityOrigin() override;
++  CefRect ConvertRectToRootView(const CefRect& rect) override;
+ 
+   // Forwarded from CefRenderFrameObserver.
+   void MaybeReconnect();
