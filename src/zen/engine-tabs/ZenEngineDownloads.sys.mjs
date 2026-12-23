@@ -99,7 +99,9 @@ class EngineDownloadSaver extends DownloadCopySaver {
       }
       lazy.gZenEngineManager.releaseView(ENGINE);
     }
-    // Firefox's download protection works on the hash.
+    // Firefox's download protection (nsIApplicationReputationService) works on
+    // the hash. It has the file until then only as ".part", and a blocked one
+    // stays that way. Redirects on the way to the file aren't known here.
     let hex = await IOUtils.computeHexDigest(partFilePath, "sha256");
     this._sha256Hash = String.fromCharCode(...Uint8Array.fromHex(hex));
     this._signatureInfo = [];
@@ -117,8 +119,12 @@ class EngineDownloadSaver extends DownloadCopySaver {
 
   /** A state from the engine. */
   update({ state, received, total, reason }) {
-    if (state === "active" || state === "paused") {
+    let running = state === "active" || state === "paused";
+    if (running || state === "complete") {
+      // The safety check wants the final size, too.
       this._setProgressBytes?.(received, total > 0 ? total : -1, true);
+    }
+    if (running) {
       return;
     }
     this.ended(state, { reason });
@@ -177,10 +183,11 @@ class EngineDownloadSaver extends DownloadCopySaver {
     await super.removeData(canRemoveFinalTarget);
   }
 
-  // Nothing to save: a new session couldn't resume it. DownloadStore skips
-  // downloads without a saver, except finished ones (see below).
+  // DownloadStore skips downloads without a saver. A new session couldn't
+  // resume one, but it can still unblock or delete a file that was blocked.
   toSerializable() {
-    return this.download.succeeded ? "copy" : null;
+    let { succeeded, hasBlockedData } = this.download;
+    return succeeded || hasBlockedData ? "copy" : null;
   }
 }
 

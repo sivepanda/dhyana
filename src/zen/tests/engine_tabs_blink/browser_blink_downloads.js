@@ -8,6 +8,12 @@
 const { Downloads } = ChromeUtils.importESModule(
   "resource://gre/modules/Downloads.sys.mjs"
 );
+const { DownloadIntegration } = ChromeUtils.importESModule(
+  "resource://gre/modules/DownloadIntegration.sys.mjs"
+);
+const { sinon } = ChromeUtils.importESModule(
+  "resource://testing-common/Sinon.sys.mjs"
+);
 const { MockFilePicker } = SpecialPowers;
 const SERVER = BLINK_BASE + "blink_download.sjs";
 
@@ -217,4 +223,71 @@ add_task(async function test_always_ask() {
   Assert.equal((await list.getAll()).length, before, "Canceled: no download");
   await removeTab(tab);
   await SpecialPowers.popPrefEnv();
+});
+
+// Firefox asks its reputation service before a file gets its name. The service
+// needs Google's lists, so the test gives the verdict.
+add_task(async function test_malware_check() {
+  if (!blinkAvailable()) {
+    return;
+  }
+  let sandbox = sinon.createSandbox();
+  registerCleanupFunction(() => sandbox.restore());
+  let asked = [];
+  sandbox
+    .stub(DownloadIntegration, "shouldBlockForReputationCheck")
+    .callsFake(async download => {
+      asked.push({
+        url: download.source.url,
+        referrer: download.source.referrerInfo?.originalReferrer?.spec,
+        size: download.currentBytes,
+        hash: download.saver.getSha256Hash()?.length,
+        signatures: Array.isArray(download.saver.getSignatureInfo()),
+        written: (await IOUtils.stat(download.target.path)).size,
+      });
+      return {
+        shouldBlock: true,
+        verdict: Ci.nsIApplicationReputationService.VERDICT_DANGEROUS,
+      };
+    });
+  sandbox.stub(DownloadIntegration, "shouldKeepBlockedData").returns(true);
+
+  let tab = await openBlinkTab(BLINK_UI);
+  let browser = tab.linkedBrowser;
+  let blocked = async name => {
+    let download = await startDownload(browser, `download name=${name}&size=50`);
+    await TestUtils.waitForCondition(
+      () => download.stopped && download.error,
+      `${name} stopped`
+    );
+    Assert.ok(download.error.becauseBlockedByReputationCheck, "Blocked");
+    Assert.equal(download.error.reputationCheckVerdict, "Malware", "Verdict");
+    Assert.ok(download.hasBlockedData, "The user can still decide");
+    Assert.equal(
+      (await IOUtils.stat(download.target.path)).size,
+      0,
+      "Only an empty file has its name"
+    );
+    Assert.ok(download.toSerializable(), "It is remembered over a restart");
+    return download;
+  };
+
+  let download = await blocked("kept.exe");
+  Assert.equal(asked.length, 1, "Asked once");
+  let { url, referrer, ...rest } = asked[0];
+  Assert.ok(url.startsWith(SERVER), `The file's address: ${url}`);
+  Assert.ok(referrer.startsWith(BLINK_UI), `The page's address: ${referrer}`);
+  Assert.deepEqual(
+    rest,
+    { size: 50, hash: 32, signatures: true, written: 0 },
+    "What the service needs, before the file is available"
+  );
+  await download.unblock();
+  await checkFile(download, "kept.exe", 50);
+
+  download = await blocked("deleted.exe");
+  await download.confirmBlock();
+  Assert.ok(!(await IOUtils.exists(download.target.partFilePath)), "Deleted");
+  sandbox.restore();
+  await removeTab(tab);
 });
