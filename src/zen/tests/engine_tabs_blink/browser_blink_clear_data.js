@@ -213,8 +213,8 @@ add_task(async function test_segmentation_platform() {
   };
 
   await write();
-  await quitClearing("cookiesAndStorage");
-  Assert.ok(await IOUtils.exists(file), "Clearing cookies leaves history alone");
+  // (Clearing cookies may delete it too: Firefox then also clears the new tab
+  // page's container, and the database isn't per container.)
   await quitClearing("browsingHistoryAndDownloads");
   Assert.ok(!(await IOUtils.exists(file)), "Clearing history at quit deletes it");
 
