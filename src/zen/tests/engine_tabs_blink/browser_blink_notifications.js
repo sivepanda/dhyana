@@ -83,3 +83,26 @@ add_task(async function test_notification() {
   await removeTab(tab);
   BrowserTestUtils.removeTab(other);
 });
+
+// The engine stops when it is idle. The next process must get the site
+// permissions as they are then.
+add_task(async function test_permission_changed_while_stopped() {
+  if (!blinkAvailable()) {
+    return;
+  }
+  let principal = Services.scriptSecurityManager.createContentPrincipal(
+    Services.io.newURI(BLINK_UI),
+    {}
+  );
+  for (let [action, state] of [
+    [Services.perms.DENY_ACTION, "denied"],
+    [Services.perms.ALLOW_ACTION, "granted"],
+  ]) {
+    gZenEngineManager.shutdown("blink");
+    Services.perms.addFromPrincipal(principal, "desktop-notification", action);
+    let tab = await openBlinkTab(BLINK_UI);
+    await runAction(tab.linkedBrowser, "notifyState");
+    await waitForTitle(tab.linkedBrowser, `notify is ${state}`);
+    await removeTab(tab);
+  }
+});

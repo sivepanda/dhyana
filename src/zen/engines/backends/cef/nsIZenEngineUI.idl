@@ -15,7 +15,8 @@
  * A view implements it for its page. The engine backend implements it for
  * what outlives a page (downloads); its messages arrive as the observer
  * notification "zen-engine-ui-message" (data: the JSON), and
- * "zen-engine-host-gone" says that the engine process went away.
+ * "zen-engine-host-gone" says that the engine process went away: it was
+ * stopped, or it crashed.
  */
 [scriptable, builtinclass, uuid(6d0c1f7e-3b52-4a86-9e41-c8a5f2d7b093)]
 interface nsIZenEngineUIChannel : nsISupports {

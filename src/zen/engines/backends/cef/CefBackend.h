@@ -121,6 +121,8 @@ class CefBackend final : public nsIZenEngineBackend,
 
   nsresult EnsureHost();
   void StopHost();
+  /** Tells the browser UI that the process ended, by itself or not. */
+  void NotifyHostGone();
   void AddShutdownObserver();
   void HandleUIEvent(const cefhost::InMessage& aMsg);
 

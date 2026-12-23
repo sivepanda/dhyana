@@ -296,10 +296,19 @@ void CefBackend::StopHost() {
   if (mVsync) {
     mVsync->Shutdown();
   }
-  if (RefPtr<CefHost> host = std::move(mHost)) {
-    host->Shutdown();
-  }
+  RefPtr<CefHost> host = std::move(mHost);
   mHostReady = false;
+  if (host) {
+    host->Shutdown();
+    NotifyHostGone();
+  }
+}
+
+void CefBackend::NotifyHostGone() {
+  mUIText.Truncate();
+  if (nsCOMPtr<nsIObserverService> obs = mozilla::services::GetObserverService()) {
+    obs->NotifyObservers(nullptr, "zen-engine-host-gone", nullptr);
+  }
 }
 
 NS_IMETHODIMP
@@ -538,10 +547,7 @@ void CefBackend::OnHostGone(CefHost* aHost) {
   for (auto& view : views) {
     view->OnCrashed("host-exited"_ns);
   }
-  mUIText.Truncate();
-  if (nsCOMPtr<nsIObserverService> obs = mozilla::services::GetObserverService()) {
-    obs->NotifyObservers(nullptr, "zen-engine-host-gone", nullptr);
-  }
+  NotifyHostGone();
 }
 
 // nsIZenEngineUIChannel, for what belongs to no view
