@@ -317,7 +317,7 @@ blinkTask(async function test_choose_from_popup() {
   clickAt(browser, row(0));
   let items = await waitForPopup("loginWithOrigin", "username");
   Assert.deepEqual(
-    items.map(i => i.getAttribute("ac-label") ?? "").sort(),
+    items.map(i => i.querySelector("autocomplete-row-item").label).sort(),
     ["alice", "bob"],
     "Only this origin's logins"
   );
@@ -493,7 +493,7 @@ blinkTask(async function test_address() {
   await type(browser, row(3), "20095");
   EventUtils.synthesizeKey("KEY_Enter");
   await TestUtils.waitForCondition(
-    () => notification("autofill-address", browser),
+    () => notification("address-save-update", browser),
     "The address doorhanger",
     100,
     100
@@ -538,7 +538,7 @@ blinkTask(async function test_card() {
   await type(browser, row(3), "2038");
   EventUtils.synthesizeKey("KEY_Enter");
   await TestUtils.waitForCondition(
-    () => notification("autofill-credit-card", browser),
+    () => notification("credit-card-save-update", browser),
     "The card doorhanger",
     100,
     100
