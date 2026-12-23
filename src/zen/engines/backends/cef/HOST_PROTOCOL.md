@@ -485,6 +485,85 @@ says it can show the window with `DHYANA_GECKO_PIP` in `Hello`; otherwise
   subtitles or fullscreen in the window. Firefox's hover toggle on videos isn't
   there; the context menu item is.
 
+## Extensions
+
+Chrome extensions (Manifest V3, from the Chrome Web Store) in Blink tabs. Needs
+`patches/cef-extensions.diff`; the `features` event then says `extensions: true`.
+No message ids of its own: the settings travel in `PRIVACY_POLICY`, because
+Chromium needs them before it starts, and the rest as browser UI commands and
+events (JSON, above).
+
+**Settings.** One line, `extensions=<JSON object>`, by extension id:
+`{enabled, private, approved: [permission, …]}`. Without the line the feature is
+off for the whole life of the host process: CEF gets no extension handler, and
+extensions from an earlier run aren't loaded (`--disable-extensions`). Turning it
+on or off needs a new host. A later policy with another object applies at once.
+
+**Installing.** The host writes `<root cache>/extension-policy/managed/` and names
+it to Chromium as its policy folder. Each id is `normal_installed` from the store;
+Chromium downloads it, checks Google's signature, updates it, and removes it when
+its entry goes. `extensions.install.denylist = ["*"]` stays, so the store's own
+button does nothing. Every container installs its own copy.
+
+**Approval.** An extension never runs before the user has agreed to what it asks
+for, and stops when an update asks for more:
+
+1. It is installed disabled. The `extension` event has `needsApproval`,
+   `permissions` and `warnings` (the same as sentences).
+2. Gecko asks the user, and puts exactly those `permissions` in `approved`. An
+   empty list is a yes too; without `approved` nobody has been asked.
+3. The host grants them if every one that the *installed* version asks for is in
+   `approved`. The same check covers updates, restarts and other containers.
+
+As in Chrome, an update waits while the extension is in use. It is applied at a
+reload, a later update check or the next start.
+
+`force_installed` would skip this: Chromium grants such extensions everything,
+updates included. Unpatched, it does the same for `normal_installed` ones at the
+next start (`chrome_browser_extensions_windowless.patch`).
+
+Never allowed: `contentSettings`, `nativeMessaging`, `privacy` and `proxy`. They
+could undo Zen's settings or reach programs outside the browser. An extension that
+requires one isn't installed (`extensionFailed`, reason 18, which has no other
+cause here); optional ones are refused.
+
+**Tabs.** An engine view is a tab for extensions once Gecko has sent
+`extensionTab`. Popups and other extension pages are normal views without it.
+
+| command (Gecko → host) | view | body |
+|---|---|---|
+| `extensionTab` | tab | windowId, index, active, pinned. Also before the browser exists |
+| `extensionWindow` | 0 | windowId of the focused window; "current window" for extensions |
+| `extensionClick` | tab | id. The button was clicked: gives `activeTab` access |
+| `extensionCreateTabReply` | new tab, or 0 | request. Sent through the new view, after `CREATE_VIEW`; view 0 refuses |
+| `extensionList` | 0 | send every `extension` event again. Also makes the default container, so that extensions are installed without a tab |
+| `extensionPopup` | any | maxWidth, maxHeight. The view takes the size of its page, 25x25 to 800x600; `extensionPopupSize` says it |
+
+| event (host → Gecko) | view | body |
+|---|---|---|
+| `extension` | 0 | userContextId, id, name, version, description, optionsUrl, icon (data URL), enabled, needsApproval, blockedByPolicy, privateAllowed, permissions, warnings |
+| `extensionRemoved` | 0 | userContextId, id |
+| `extensionFailed` | 0 | userContextId, id, reason (Chromium's `InstallStageTracker::FailureReason`) |
+| `extensionAction` | tab | id, title, badge, badgeColor (ARGB), popup, enabled, icon (data URL, if the extension set one). Only when it changed |
+| `extensionClicked` | tab | id, popup: the URL to open in a new view, or empty; private: whether that view is a private one (only for `"incognito": "split"`) |
+| `extensionPopupSize` | popup | width, height, CSS px |
+| `extensionCreateTab` | 0 | request, userContextId, isPrivate, id, url, active, windowId (-1: focused). Refused after 30 s |
+| `extensionActivateTab`, `extensionCloseTab` | tab | – |
+
+**Not there.** `chrome.windows`, `tabs.move`, `highlight`, `duplicate` and groups
+(there is no Chromium window), `action.openPopup`, side panels, keyboard shortcuts,
+and `permissions.request` (it would need Chromium's own dialog). Extensions don't
+see Gecko tabs.
+
+**Data.** Removing an extension deletes what it stored. Clearing every site's data
+leaves it alone (`cef-clear-site-data.diff`), and so does clearing on exit, except
+for its `localStorage` and `CacheStorage`: those files are shared with the sites.
+
+**Test store.** Not in release builds (`MOZILLA_OFFICIAL`). With
+`DHYANA_CEF_HOST_TEST_EXTENSIONS` in its environment the host also takes
+`testUpdateUrl` in an entry, for `http://127.0.0.1:` only. The host test and
+`browser_blink_extensions.js` use it.
+
 ## Passwords and autofill
 
 Capability bit 10, `DHYANA_CAP_AUTOFILL`. The host sets it only when built

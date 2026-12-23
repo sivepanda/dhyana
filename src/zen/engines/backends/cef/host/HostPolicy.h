@@ -28,6 +28,7 @@ std::string TextValue(const std::string& aText, const char* aKey);
 // started with: Chromium can't change it without a gap.
 bool SetPolicy(const std::string& aText);
 bool PolicyIs(const char* aKey, const char* aValue);
+std::string PolicyValue(const char* aKey);
 
 // Fixed switches: features that contact Google, and GPC support.
 void AppendPrivacySwitches(CefRefPtr<CefCommandLine> aCommandLine);

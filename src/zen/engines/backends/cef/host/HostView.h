@@ -56,6 +56,8 @@ class HostView final : public CefClient,
   void Stop();
   void Reload(bool aBypassCache);
   void SetSize(double aW, double aH, double aDpr);
+  // Reports the page's own size (extensionPopupSize) from now on.
+  void SizeToContent(int aMaxWidth, int aMaxHeight);
   void SetActive(bool aActive);
   void SetFocus(bool aFocused);
   void SetZoom(double aFactor);
@@ -191,6 +193,7 @@ class HostView final : public CefClient,
   void OnAddressChange(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame,
                        const CefString& aUrl) override;
   void OnTitleChange(CefRefPtr<CefBrowser>, const CefString& aTitle) override;
+  bool OnAutoResize(CefRefPtr<CefBrowser>, const CefSize& aSize) override;
   void OnFaviconURLChange(CefRefPtr<CefBrowser>,
                           const std::vector<CefString>& aUrls) override;
   void OnStatusMessage(CefRefPtr<CefBrowser>, const CefString& aText) override;
@@ -306,6 +309,7 @@ class HostView final : public CefClient,
   double mPendingZoom = 0;
   bool mHasPendingZoom = false;
   int mPendingMuted = -1;
+  CefSize mMaxAutoSize;  // of an extension popup; empty for other views
 
   ShmLayer mShm[2];
   DmabufLayer mDmabuf[2];
@@ -353,6 +357,7 @@ class HostView final : public CefClient,
 
 // The view registry and request contexts (HostView.cpp).
 CefRefPtr<HostView> FindView(uint32_t aViewId);
+void ForEachView(const std::function<void(HostView*)>& aThen);
 void CreateView(uint32_t aViewId, const ViewParams& aParams,
                 const std::string& aUrl);
 void CloseView(uint32_t aViewId);

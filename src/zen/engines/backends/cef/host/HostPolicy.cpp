@@ -161,6 +161,8 @@ bool SetPolicy(const std::string& aText) {
   return sameProxy;
 }
 
+std::string PolicyValue(const char* aKey) { return TextValue(gPolicy, aKey); }
+
 bool PolicyIs(const char* aKey, const char* aValue) {
   return TextValue(gPolicy, aKey) == aValue;
 }

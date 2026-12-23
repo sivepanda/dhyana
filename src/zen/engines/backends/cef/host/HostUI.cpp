@@ -10,6 +10,7 @@
 #include "HostCommon.h"
 #include "HostDownloads.h"
 #include "HostDrag.h"
+#include "HostExtensions.h"
 #include "HostNotifications.h"
 #include "HostView.h"
 #include "include/cef_parser.h"
@@ -46,11 +47,13 @@ void RunCommand(uint32_t aViewId, const std::string& aText) {
     } else if (type == "features") {
       UIDict features = CefDictionaryValue::Create();
       features->SetBool("notifications", kHasNotifications);
+      features->SetBool("extensions", kExtensionsSupported);
 #ifdef CEF_HAS_WINDOWLESS_DIALOGS
       features->SetBool("windowlessDialogs", true);
 #endif
       SendUI(0, "features", features);
-    } else if (!DownloadCommand(type, msg) && !NotificationCommand(type, msg)) {
+    } else if (!DownloadCommand(type, msg) && !NotificationCommand(type, msg) &&
+               !ExtensionCommand(type, msg)) {
       Log(0, "unknown UI command %s", type.c_str());
     }
     return;
@@ -60,7 +63,9 @@ void RunCommand(uint32_t aViewId, const std::string& aText) {
     Log(1, "UI command %s for unknown view %u", type.c_str(), aViewId);
     return;
   }
-  view->UI()->Command(type, msg);
+  if (!ExtensionViewCommand(view.get(), type, msg)) {
+    view->UI()->Command(type, msg);
+  }
 }
 
 }  // namespace

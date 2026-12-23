@@ -37,6 +37,7 @@
 
 #include "HostAutofill.h"
 #include "HostCommon.h"
+#include "HostExtensions.h"
 #include "HostMedia.h"
 #include "HostFrames.h"
 #include "HostPolicy.h"
@@ -505,6 +506,12 @@ class HostApp final : public CefApp, public CefBrowserProcessHandler {
   }
 #endif
 
+#ifdef CEF_HAS_EXTENSION_HANDLER
+  CefRefPtr<CefExtensionHandler> GetExtensionHandler() override {
+    return GetHostExtensionHandler();
+  }
+#endif
+
   void OnContextInitialized() override { OnGlobalContextReady(); }
 
   void OnBeforeChildProcessLaunch(
@@ -534,6 +541,7 @@ class HostApp final : public CefApp, public CefBrowserProcessHandler {
     }
     if (aProcessType.empty()) {
       AppendPrivacySwitches(aCommandLine);
+      AppendExtensionSwitches(aCommandLine);
       // Gecko owns the media keys and MPRIS; Chromium must not register a
       // second player.
       MergeSwitch(aCommandLine, "disable-features", "HardwareMediaKeyHandling");
@@ -724,6 +732,8 @@ int main(int argc, char* argv[]) {
   if (!gConfig.locale.empty()) {
     CefString(&settings.locale) = gConfig.locale;
   }
+
+  CefString(&settings.chrome_policy_id) = StartExtensions();
 
   auto t0 = std::chrono::steady_clock::now();
   CefRefPtr<HostApp> app = new HostApp();

@@ -13,6 +13,7 @@
 #include <map>
 #include <set>
 
+#include "HostExtensions.h"
 #include "HostPolicy.h"
 #include "HostTrackers.h"
 #include "HostView.h"
@@ -344,6 +345,8 @@ class ClearJob final : public CefClient,
         "file_systems,indexeddb,local_storage,service_workers,cache_storage";
     // Only read by the patched call below.
     if (mFrom > 0) types += ",since=" + std::to_string(int64_t(mFrom));
+    // The same: an extension's data goes with the extension.
+    if (HasExtensionData()) types += ",keep-extensions";
     CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
     params->SetString("origin", aOrigin);
     params->SetString("storageTypes", types);
@@ -436,6 +439,7 @@ void HandlePrivacyMessage(uint32_t aType, const DhyanaPrivacy& aBody,
         return;
       }
       ApplyPolicyToAllContexts();
+      UpdateExtensions();
       break;
     case DHYANA_MSG_CLEAR_DATA: {
       CefRefPtr<ClearJob> job = new ClearJob(aBody.requestId, aText);

@@ -16,6 +16,7 @@ SOURCES += [
     "HostDevices.cpp",
     "HostDownloads.cpp",
     "HostDrag.cpp",
+    "HostExtensions.cpp",
     "HostFrames.cpp",
     "HostKeys.cpp",
     "HostMedia.cpp",

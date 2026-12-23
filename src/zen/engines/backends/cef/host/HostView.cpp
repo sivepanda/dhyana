@@ -7,11 +7,13 @@
 #include <math.h>
 #include <string.h>
 
+#include <algorithm>
 #include <map>
 #include <tuple>
 
 #include "HostAutofill.h"
 #include "HostCommon.h"
+#include "HostExtensions.h"
 #include "HostKeys.h"
 #include "HostPolicy.h"
 #include "HostPrivacy.h"
@@ -165,6 +167,7 @@ CefRefPtr<CefRequestContext> GetContext(uint32_t aId, bool aPrivate) {
         auto& [forPrivate, url, type] = site;
         if (forPrivate == aPrivate) ApplySiteSetting(ctx, url, type, value);
       }
+      WatchExtensions(ctx);
     });
   }
   return ctx;
@@ -266,6 +269,7 @@ void ReleasePrivateContext(HostView* aClosing, const ViewParams& aParams,
   for (auto& [id, r] : gRequests) {
     if (r.context == aContext && r.popup.get() != aClosing) return;
   }
+  UnwatchExtensions(aContext);
   gContexts.erase(std::make_pair(aParams.contextId, true));
   ForgetPrivateTrackers();
   Log(1, "dropped private context %u", aParams.contextId);
@@ -286,6 +290,11 @@ void MaybeFinishShutdown() {
 CefRefPtr<HostView> FindView(uint32_t aViewId) {
   auto it = gViews.find(aViewId);
   return it == gViews.end() ? nullptr : it->second;
+}
+
+void ForEachView(const std::function<void(HostView*)>& aThen) {
+  auto views = gViews;  // aThen may close some
+  for (auto& [id, view] : views) aThen(view.get());
 }
 
 void CreateView(uint32_t aViewId, const ViewParams& aParams,
@@ -708,6 +717,25 @@ void HostView::SetSize(double aW, double aH, double aDpr) {
   auto host = mBrowser->GetHost();
   if (dprChanged) host->NotifyScreenInfoChanged();
   host->WasResized();
+}
+
+void HostView::SizeToContent(int aMaxWidth, int aMaxHeight) {
+  // Chromium's own limits for popups.
+  mMaxAutoSize = CefSize(std::clamp(aMaxWidth, 25, 800),
+                         std::clamp(aMaxHeight, 25, 600));
+  if (mBrowser) {
+    mBrowser->GetHost()->SetAutoResizeEnabled(true, CefSize(25, 25),
+                                              mMaxAutoSize);
+  }
+}
+
+bool HostView::OnAutoResize(CefRefPtr<CefBrowser>, const CefSize& aSize) {
+  if (mMaxAutoSize.IsEmpty()) return false;
+  UIDict body = CefDictionaryValue::Create();
+  body->SetInt("width", std::min(aSize.width, mMaxAutoSize.width));
+  body->SetInt("height", std::min(aSize.height, mMaxAutoSize.height));
+  if (Live()) SendUI(mViewId, "extensionPopupSize", body);
+  return true;
 }
 
 void HostView::SetActive(bool aActive) {
@@ -1167,6 +1195,9 @@ void HostView::OnAfterCreated(CefRefPtr<CefBrowser> aBrowser) {
   if (mHasPendingZoom) host->SetZoomLevel(mPendingZoom);
   // A SET_FRAME_RATE that came while the browser was being created.
   if (mParams.frameRate) host->SetWindowlessFrameRate(int(mParams.frameRate));
+  if (!mMaxAutoSize.IsEmpty()) {
+    SizeToContent(mMaxAutoSize.width, mMaxAutoSize.height);
+  }
   if (mPendingMuted >= 0) host->SetAudioMuted(mPendingMuted != 0);
   if (!mActive) host->WasHidden(true);
   if (mFocused) host->SetFocus(true);
@@ -1175,6 +1206,7 @@ void HostView::OnAfterCreated(CefRefPtr<CefBrowser> aBrowser) {
     mPendingLoad.clear();
   }
   if (mViewId) Msg(DHYANA_MSG_VIEW_CREATED, mViewId).Send();
+  ExtensionViewCreated(this);
 }
 
 void HostView::OnBeforeClose(CefRefPtr<CefBrowser>) {
@@ -1189,6 +1221,7 @@ void HostView::OnBeforeClose(CefRefPtr<CefBrowser>) {
   if (mBrowser) {
     gLingering.erase(mBrowser->GetIdentifier());
     ForgetDownloads(mBrowser->GetIdentifier());
+    ExtensionViewClosed(mBrowser->GetIdentifier());
   }
   mAccessibility->Disable();
   mBrowser = nullptr;
