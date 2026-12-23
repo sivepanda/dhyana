@@ -2610,8 +2610,11 @@ int main(int argc, char* argv[]) {
       c.SendStr(DHANYA_MSG_LOAD_URI, W, pages.Url("/devices.html") + "#" + aApi);
       c.WaitFor([&] { return c.View(W).title == "devices-ready"; }, 20, "devices page");
     };
-    // Clicks until a chooser shows (early input is dropped). Null if none does.
-    auto open = [&]() -> Chooser* {
+    // Loads the page and clicks until a chooser shows. Chromium drops early input,
+    // and a click after that can be refused without a chooser: then load the page
+    // again, so that no old error is left in the title. Null if none shows.
+    auto open = [&](const std::string& aApi) -> Chooser* {
+      load(aApi);
       size_t before = c.mChoosers.size();
       for (int i = 0; i < 6; ++i) {
         c.Click(W, 100, 100);
@@ -2621,14 +2624,15 @@ int main(int argc, char* argv[]) {
                          c.View(W).title.rfind("err:", 0) == 0;
                 },
                 5, "device chooser")) {
-          break;
+          if (c.mChoosers.size() > before) break;
+          Say("    %s: refused without a chooser, again", aApi.c_str());
+          load(aApi);
         }
       }
       return c.mChoosers.size() > before ? &c.mChoosers.back() : nullptr;
     };
     for (const Api& api : apis) {
-      load(api.name);
-      Chooser* dc = open();
+      Chooser* dc = open(api.name);
       if (!Check(dc != nullptr, "%s: the page's request shows a chooser (title \"%s\")",
                  api.name, c.View(W).title.c_str())) {
         continue;
@@ -2652,8 +2656,7 @@ int main(int argc, char* argv[]) {
       CHECK_AFTER(c.WaitFor([&] { return c.View(W).title == error; }, 5, "rejection"),
                   "  selecting an unknown device rejects (\"%s\")", c.View(W).title.c_str());
 
-      load(api.name);
-      dc = open();
+      dc = open(api.name);
       if (!Check(dc != nullptr, "  the chooser shows again")) continue;
       reply(dc->m.requestId, DHANYA_DC_REPLY_CANCEL, 0);
       CHECK_AFTER(c.WaitFor([&] { return c.View(W).title == error; }, 5, "cancel"),
@@ -2664,8 +2667,7 @@ int main(int argc, char* argv[]) {
         Say("  %s: nothing selected here", api.name);
         continue;
       }
-      load(api.name);
-      dc = open();
+      dc = open(api.name);
       if (!Check(dc != nullptr, "  the chooser shows a third time")) continue;
       c.WaitFor([&] { return !c.mChoosers.back().options.empty(); }, 5, "a device");
       if (c.mChoosers.back().options.empty()) continue;
@@ -2678,8 +2680,7 @@ int main(int argc, char* argv[]) {
                   c.View(W).title.c_str());
     }
     // Navigating away drops the chooser.
-    load("usb");
-    if (Chooser* dc = open()) {
+    if (Chooser* dc = open("usb")) {
       (void)dc;
       c.SendStr(DHANYA_MSG_LOAD_URI, W, pages.Url("/target.html"));
       CHECK_AFTER(c.WaitFor([&] { return c.mChoosers.back().closed; }, 10, "chooser closed"),
