@@ -71,11 +71,11 @@ add_task(async function test_private_blink_tab_tells_no_more_than_gecko() {
   let win = await BrowserTestUtils.openNewBrowserWindow({ private: true });
   let gecko = await readBack(win, "gecko");
   let blink = await readBack(win, "blink");
-  for (let [name, result] of Object.entries({ gecko, blink })) {
-    Assert.greater(result.noise, 0, `${name}: noise`);
-    Assert.lessOrEqual(result.most, 3, `${name}: that nobody sees`);
-    Assert.ok(result.stable, `${name}: the same when read twice`);
-  }
+  // Gecko's default leaves the pixels alone and marks exported PNGs instead.
+  Assert.greater(blink.noise, 0, "Blink: noise");
+  Assert.greaterOrEqual(blink.noise, gecko.noise, "No less than in Gecko");
+  Assert.lessOrEqual(blink.most, 3, "that nobody sees");
+  Assert.ok(blink.stable, "the same when read twice");
   Assert.equal(blink.processors, gecko.processors, "The same processor count");
   Assert.deepEqual(blink.screen, [true, true], "No sign of the desktop's panels");
   Assert.lessOrEqual(blink.touchPoints, 1, "No count of touch points");
