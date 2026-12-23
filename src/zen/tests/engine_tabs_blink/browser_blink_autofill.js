@@ -227,6 +227,12 @@ add_setup(async function () {
       ["extensions.formautofill.addresses.supported", "on"],
       ["extensions.formautofill.addresses.enabled", true],
       ["extensions.formautofill.addresses.capture.enabled", true],
+      // By default a US address is only saved with its state, which the form
+      // doesn't have.
+      [
+        "extensions.formautofill.addresses.capture.requiredFields",
+        "street-address,postal-code,address-level2",
+      ],
       ["extensions.formautofill.creditCards.supported", "on"],
       ["extensions.formautofill.creditCards.enabled", true],
       ["extensions.formautofill.addresses.supportedCountries", "US,DE"],
