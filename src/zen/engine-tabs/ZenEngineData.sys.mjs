@@ -41,8 +41,11 @@ const FILES = {
     /^(Local Storage|Session Storage|IndexedDB|Service Worker|File System|WebStorage|SharedStorage|Shared Dictionary|shared_proto_db|blob_storage|databases|Storage|QuotaManager|InterestGroups|PrivateAggregation)/,
   cache: /^(Cache|Code Cache|GPUCache|Dawn\w*Cache|Media Cache)/,
 };
+// Where the host keeps what it was told about extensions. While it is there,
+// an extension's data isn't cleared with the sites': it goes with the extension.
+const EXTENSION_POLICY = "extension-policy";
 const KEEP =
-  /^(Custom Dictionary|Extensions|Extension (State|Rules|Scripts)|Local Extension Settings|Sync Extension Settings|Managed Extension Settings)/;
+  /^(Custom Dictionary|Extensions|(DNR )?Extension (State|Rules|Scripts)|Local Extension Settings|Sync Extension Settings|Managed Extension Settings)/;
 
 function matches(kind, name) {
   if (kind === "history") {
@@ -166,6 +169,12 @@ class nsZenEngineData {
 
   // -------------------------------------------------------
 
+  #hasExtensions() {
+    let dir = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+    dir.initWithPath(PathUtils.join(this.#root, EXTENSION_POLICY));
+    return dir.exists();
+  }
+
   /** Joins the kinds one ClearDataService call asks for into one job. */
   #request(kind, scope) {
     let key = JSON.stringify(scope);
@@ -204,7 +213,19 @@ class nsZenEngineData {
     let contexts =
       context === undefined ? await this.#contexts() : [Number(context) || 0];
 
-    if (all) {
+    // Files of storage can hold sites and extensions; the host can tell them
+    // apart.
+    let viaHost =
+      all &&
+      kinds.includes("storage") &&
+      this.#hasExtensions() &&
+      !Services.startup.shuttingDown;
+    if (viaHost) {
+      let others = kinds.filter(kind => kind !== "storage");
+      if (await this.#clearFiles(others, contexts)) {
+        kinds = ["storage"];
+      }
+    } else if (all) {
       if (await this.#clearFiles(kinds, contexts)) {
         return;
       }
@@ -243,7 +264,9 @@ class nsZenEngineData {
         this.applyPending();
       }
     }
-    if (all) {
+    if (viaHost && leftovers) {
+      await this.#clearFiles(["storage"], contexts);
+    } else if (all) {
       // What the host cleared needs no file deletion, so data stored from now
       // on may stay. Only storage and history can be left over.
       this.#removePending(
@@ -348,11 +371,15 @@ class nsZenEngineData {
       }
       return;
     }
+    this.#writeFile(file, JSON.stringify(pending));
+  }
+
+  #writeFile(file, text) {
     let out = Cc["@mozilla.org/network/file-output-stream;1"].createInstance(
       Ci.nsIFileOutputStream
     );
     out.init(file, -1, 0o600, 0);
-    let text = JSON.stringify(pending);
+    text = unescape(encodeURIComponent(text)); // write() takes bytes
     out.write(text, text.length);
     out.close();
   }
@@ -383,6 +410,7 @@ class nsZenEngineData {
   applyPending() {
     let pending = this.#readPending();
     let dir = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+    let keepsExtensions = this.#hasExtensions();
     let complete = true;
     let remove = file => {
       try {
@@ -419,6 +447,9 @@ class nsZenEngineData {
           }
         }
         for (let entry of [...dir.directoryEntries]) {
+          if (keepsExtensions && this.#removeOthers(kinds, entry, remove)) {
+            continue;
+          }
           if (
             name === "segmentation_platform" ||
             (excepted && OTHER_COOKIES.test(entry.leafName)) ||
@@ -432,6 +463,35 @@ class nsZenEngineData {
     if (complete) {
       this.#writePending({});
     }
+  }
+
+  /**
+   * Deletes the sites' part of a file or folder that extensions use too. (They
+   * share the databases behind localStorage and CacheStorage with the sites, so
+   * there they lose theirs.)
+   *
+   * @returns {boolean} false if it isn't one of those
+   */
+  #removeOthers(kinds, entry, remove) {
+    if (kinds.includes("storage") && entry.leafName === "IndexedDB") {
+      for (let db of [...entry.directoryEntries]) {
+        if (!db.leafName.startsWith("chrome-extension_")) {
+          remove(db);
+        }
+      }
+      return true;
+    }
+    if (kinds.includes("history") && entry.leafName === "Preferences") {
+      // It says which extensions are installed, and also has site settings.
+      try {
+        let { extensions } = JSON.parse(Cu.readUTF8File(entry));
+        this.#writeFile(entry, JSON.stringify({ extensions }));
+        return true;
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    return false;
   }
 
   /**
