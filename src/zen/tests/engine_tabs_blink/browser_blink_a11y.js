@@ -346,9 +346,11 @@ async function testLiveChanges(browser) {
   await renamed;
   Assert.equal(byId(doc, "button").name, "Pressed", "And so did its name");
 
+  // By identity: an accessible that is gone doesn't tell its role.
+  let item = byId(doc, "list").firstChild;
   let hidden = waitForA11yEvent(
     Ci.nsIAccessibleEvent.EVENT_HIDE,
-    e => role(e.accessible) === "listitem",
+    e => e.accessible === item,
     "a list item went away"
   );
   EventUtils.synthesizeKey("n", {}, window);
