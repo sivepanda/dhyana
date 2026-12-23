@@ -1,0 +1,97 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "nsISupports.idl"
+
+webidl Element;
+webidl MediaController;
+
+/**
+ * @brief Media controls and picture-in-picture of an engine view whose media
+ * plays in another process (Blink through dhanya-cef-host).
+ * <zen-engine-browser> QIs the view for it.
+ */
+[scriptable, builtinclass, uuid(5a8c1f0e-92d7-4e36-b1a4-7c03e9d25b68)]
+interface nsIZenEngineMedia : nsISupports {
+  /**
+   * @brief The view's media session, driven like the one of a Gecko tab; null
+   * until the page first had media that can be controlled.
+   */
+  readonly attribute MediaController mediaController;
+
+  /** @brief False when the engine can't report its media sessions. */
+  readonly attribute boolean mediaSessionSupported;
+
+  /** @brief False when the engine can't show picture-in-picture videos. */
+  readonly attribute boolean pictureInPictureSupported;
+
+  /**
+   * @brief True while the media session's one video can go into
+   * picture-in-picture: enterPictureInPictureFromMediaSession().
+   */
+  readonly attribute boolean mediaSessionHasPictureInPicture;
+  void enterPictureInPictureFromMediaSession();
+
+  /**
+   * @brief Moves the video at a point (CSS px, relative to the view) into
+   * picture-in-picture. onPictureInPictureChange follows if there is one.
+   */
+  void enterPictureInPicture(in double x, in double y);
+
+  /**
+   * @brief Sets where the picture-in-picture video is drawn: an
+   * <html:canvas> with a "bitmaprenderer" context, or null.
+   */
+  void attachPictureInPicture(in Element canvas);
+
+  /**
+   * @brief The space the canvas has, in device px. Frames fit into it and
+   * keep the video's aspect ratio.
+   */
+  void setPictureInPictureSize(in unsigned long width,
+                               in unsigned long height);
+
+  /** @brief Plays or pauses the picture-in-picture video. */
+  void togglePictureInPicturePlayback();
+
+  /** @brief Puts the video back into the page, and pauses it if asked to. */
+  void closePictureInPicture(in boolean pause);
+};
+
+/**
+ * @brief Optional delegate extension for engines that play media in another
+ * process. <zen-engine-browser> implements it; engines QI the delegate for
+ * it. Called on the main thread.
+ */
+[scriptable, uuid(b7d04c1e-3f52-4a86-9c0d-2e61a5f8d743)]
+interface nsIZenEngineMediaDelegate : nsISupports {
+  /**
+   * @brief A page asked for a DRM system (navigator.
+   * requestMediaKeySystemAccess) and this engine doesn't offer it.
+   * Called once per document and system.
+   * @param keySystem "com.widevine.alpha" or "com.microsoft.playready".
+   * @param isMainFrame false when an embedded frame asked.
+   * @param frameURL that frame's URL; empty when too long to pass on.
+   */
+  void onEmeBlocked(in ACString keySystem, in boolean isMainFrame,
+                    in ACString frameURL);
+
+  /**
+   * @brief The view's mediaController became active: the page plays media
+   * the browser should show controls for.
+   */
+  void onMediaControllerActivated();
+
+  /** @brief The media controls want this tab shown. */
+  void onMediaFocusRequested();
+
+  /**
+   * @brief A video entered or left picture-in-picture, or, while it is in
+   * it, was played, paused or changed its size.
+   * @param width, height the video's own size in px; 0 while unknown.
+   */
+  void onPictureInPictureChange(in boolean active, in boolean playing,
+                                in unsigned long width,
+                                in unsigned long height);
+};

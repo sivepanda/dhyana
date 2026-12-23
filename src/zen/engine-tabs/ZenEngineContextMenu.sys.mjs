@@ -63,6 +63,8 @@ const ITEMS = [
   { id: "open-image", when: m => m.isImage, enabled: m => !m.srcTruncated, run: (m, b) => openInEngine(b, m.srcURL, m) },
   { id: "copy-image-link", when: m => m.isImage, enabled: m => !m.srcTruncated, run: m => copyString(m.srcURL) },
   "-",
+  { id: "pip", when: (m, b) => m.isVideo && !!b.canUsePictureInPicture, run: (m, b) => b.enterPictureInPicture(m.x, m.y) },
+  "-",
   // Spelling suggestions are inserted here (see #fill).
   { id: "spelling", spelling: true },
   { id: "add-to-dictionary", when: m => !!m.misspelledWord, command: "addToDictionary" },

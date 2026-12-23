@@ -34,6 +34,7 @@
 #include <thread>
 
 #include "HostCommon.h"
+#include "HostMedia.h"
 #include "HostFrames.h"
 #include "HostPolicy.h"
 #include "HostPrivacy.h"
@@ -183,6 +184,7 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
       dhanya_read_bytes(&r, &geckoFlags, sizeof geckoFlags);
     }
     gConfig.geckoFlags = geckoFlags;
+    OnGeckoFlagsKnown();
     Log(1, "hello from Gecko pid %u (%s), protocol %u, flags %#x", hello.geckoPid,
         app.c_str(), hello.protocolVersion, geckoFlags);
     char chromium[64];
@@ -199,6 +201,12 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
     capabilities |= DHANYA_CAP_DEVTOOLS;
 #endif
     if (kDeviceChoosersSupported) capabilities |= DHANYA_CAP_DEVICE_CHOOSER;
+#ifdef CEF_HAS_MEDIA_SESSION
+    capabilities |= DHANYA_CAP_MEDIA_SESSION;
+#endif
+#ifdef CEF_HAS_OSR_PICTURE_IN_PICTURE
+    capabilities |= DHANYA_CAP_PIP;
+#endif
     Msg(DHANYA_MSG_HELLO_REPLY, 0)
         .Struct(reply)
         .Str(CEF_VERSION)
@@ -348,6 +356,26 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
     case DHANYA_MSG_CLOSE_DEVTOOLS:
       view->CloseDevTools();
       break;
+    case DHANYA_MSG_MEDIA_ACTION: {
+      auto a = ReadStruct<DhanyaMediaAction>(r);
+      if (!r.error) view->MediaAction(a);
+      break;
+    }
+    case DHANYA_MSG_PIP_ENTER: {
+      auto p = ReadStruct<DhanyaPipEnter>(r);
+      if (!r.error) view->PipEnter(p);
+      break;
+    }
+    case DHANYA_MSG_PIP_SIZE: {
+      auto s = ReadStruct<DhanyaPipSize>(r);
+      if (!r.error) view->PipSize(s);
+      break;
+    }
+    case DHANYA_MSG_PIP_COMMAND: {
+      auto c = ReadStruct<DhanyaPipCommand>(r);
+      if (!r.error) view->PipCommand(c);
+      break;
+    }
     case DHANYA_MSG_CONTEXT_MENU_COMMAND: {
       auto c = ReadStruct<DhanyaContextMenuCommand>(r);
       std::string arg;
@@ -449,6 +477,8 @@ class HostApp final : public CefApp, public CefBrowserProcessHandler {
   }
 #endif
 
+  void OnContextInitialized() override { OnGlobalContextReady(); }
+
   void OnBeforeCommandLineProcessing(
       const CefString& aProcessType,
       CefRefPtr<CefCommandLine> aCommandLine) override {
@@ -460,6 +490,9 @@ class HostApp final : public CefApp, public CefBrowserProcessHandler {
     }
     if (aProcessType.empty()) {
       AppendPrivacySwitches(aCommandLine);
+      // Gecko owns the media keys and MPRIS; Chromium must not register a
+      // second player.
+      MergeSwitch(aCommandLine, "disable-features", "HardwareMediaKeyHandling");
       // dmabufs only arrive with ozone x11 (tools/engine-spikes/cef/REPORT.md).
       aCommandLine->AppendSwitchWithValue("ozone-platform", gConfig.ozone);
       if (gConfig.ozone == "headless") {

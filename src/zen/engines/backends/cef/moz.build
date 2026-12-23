@@ -27,6 +27,7 @@ DIRS += [
 XPIDL_SOURCES += [
     "nsIZenCefPrivacy.idl",
     "nsIZenEngineDragStarter.idl",
+    "nsIZenEngineMedia.idl",
     "nsIZenEngineSurface.idl",
     "nsIZenEngineUI.idl",
 ]
@@ -50,6 +51,7 @@ SOURCES += [
     "CefHost.cpp",
     "CefHostChannel.cpp",
     "CefHostMessages.cpp",
+    "CefMedia.cpp",
     "CefView.cpp",
     "CefVsync.cpp",
     "ZenCefRuntime.cpp",

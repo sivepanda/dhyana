@@ -6,10 +6,12 @@
 
 #include "CefBackend.h"
 #include "CefHostMessages.h"
+#include "CefMedia.h"
 #include "js/Array.h"
 #include "js/PropertyAndElement.h"
 #include "jsapi.h"
 #include "mozilla/Logging.h"
+#include "mozilla/StaticPrefs_media.h"
 #include "mozilla/TimeStamp.h"
 #include "mozilla/dom/CanvasRenderingContextHelper.h"
 #include "mozilla/dom/Document.h"
@@ -26,6 +28,7 @@
 #include "mozilla/gfx/2D.h"
 #include "nsAtom.h"
 #include "nsGkAtoms.h"
+#include "nsIZenEngineMedia.h"
 #include "nsPrintfCString.h"
 #include "xpcpublic.h"
 
@@ -72,6 +75,9 @@ NS_IMPL_CYCLE_COLLECTION_TRAVERSE_BEGIN(CefView)
     ImplCycleCollectionTraverse(cb, canvas, "mCanvas", 0);
   }
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mVideo)
+  if (tmp->mMedia) {
+    ImplCycleCollectionTraverse(cb, tmp->mMedia->Controller(), "mMedia", 0);
+  }
 NS_IMPL_CYCLE_COLLECTION_TRAVERSE_END
 
 NS_IMPL_CYCLE_COLLECTION_UNLINK_BEGIN(CefView)
@@ -80,6 +86,7 @@ NS_IMPL_CYCLE_COLLECTION_UNLINK_BEGIN(CefView)
     canvas = nullptr;
   }
   NS_IMPL_CYCLE_COLLECTION_UNLINK(mVideo)
+  tmp->mMedia = nullptr;
 NS_IMPL_CYCLE_COLLECTION_UNLINK_END
 
 NS_IMPL_CYCLE_COLLECTING_ADDREF(CefView)
@@ -90,6 +97,7 @@ NS_INTERFACE_MAP_BEGIN_CYCLE_COLLECTION(CefView)
   NS_INTERFACE_MAP_ENTRY(nsIZenEngineIME)
   NS_INTERFACE_MAP_ENTRY(nsIZenEngineSurface)
   NS_INTERFACE_MAP_ENTRY(nsIZenEngineUIChannel)
+  NS_INTERFACE_MAP_ENTRY(nsIZenEngineMedia)
   NS_INTERFACE_MAP_ENTRY_AMBIGUOUS(nsISupports, nsIZenEngineView)
 NS_INTERFACE_MAP_END
 
@@ -271,6 +279,7 @@ void CefView::RestartWithoutSharedFrames() {
   }
   CancelContextMenu();
   CancelTimers();
+  EndMedia();
   Send(cefhost::CloseView(mId));
   // The old browser's slots die with it; nothing to ack.
   mRetiredDmabufs.Clear();
@@ -522,6 +531,7 @@ CefView::Close() {
   }
   CancelContextMenu();
   CancelTimers();
+  EndMedia();
   Send(cefhost::CloseView(mId));
   mClosed = true;
   mRetiredDmabufs.Clear();
@@ -583,9 +593,8 @@ CefView::AttachSurface(Element* aMain, Element* aPopup, Element* aVideo) {
 NS_IMETHODIMP
 CefView::DetachSurface() {
   SetVideoShown(false);
-  for (auto& canvas : mCanvas) {
-    canvas = nullptr;
-  }
+  mCanvas[cefhost::kLayerMain] = nullptr;
+  mCanvas[cefhost::kLayerPopup] = nullptr;
   mVideo = nullptr;
   return NS_OK;
 }
@@ -879,6 +888,12 @@ void CefView::PresentFrame(uint32_t aLayer, CefFrame&& aFrame) {
   if (mClosed || aLayer >= cefhost::kLayerCount) {
     return;
   }
+  if (aLayer == cefhost::kLayerArtwork) {
+    if (mMedia && aFrame.mSurface) {
+      mMedia->SetArtwork(aFrame.mSurface);
+    }
+    return;
+  }
   mozilla::TimeStamp start = mozilla::TimeStamp::Now();
   RetireDmabuf(aLayer);
   if (aFrame.mDmabuf) {
@@ -1079,6 +1094,28 @@ void CefView::HandleMessage(cefhost::InMessage& aMsg) {
     case Kind::UIEvent:
       HandleUIEvent(aMsg);
       break;
+    case Kind::EmeBlocked:
+      if (nsCOMPtr<nsIZenEngineMediaDelegate> media = do_QueryInterface(d)) {
+        media->OnEmeBlocked(aMsg.mKeySystem, aMsg.mFlag, aMsg.mFrameURL);
+      }
+      break;
+    case Kind::MediaSession:
+      HandleMediaSession(aMsg.mMedia);
+      break;
+    case Kind::PipState:
+      mInPictureInPicture = aMsg.mFlag;
+      if (!aMsg.mFlag) {
+        mLastFrame[cefhost::kLayerPip] = nullptr;
+        mCanvas[cefhost::kLayerPip] = nullptr;
+      }
+      if (mMedia) {
+        mMedia->SetPictureInPicture(aMsg.mFlag);
+      }
+      if (nsCOMPtr<nsIZenEngineMediaDelegate> media = do_QueryInterface(d)) {
+        media->OnPictureInPictureChange(aMsg.mFlag, aMsg.mPlaying, aMsg.mWidth,
+                                        aMsg.mHeight);
+      }
+      break;
     case Kind::RendererGone:
       OnCrashed(aMsg.mReason);
       break;
@@ -1086,6 +1123,7 @@ void CefView::HandleMessage(cefhost::InMessage& aMsg) {
       // The host already dropped the browser; nothing to send back.
       mMenuRequest.reset();
       CancelTimers();
+      EndMedia();
       mDead = true;
       UpdateVsync();
       if (nsCOMPtr<nsIZenEngineLifecycleDelegate> life = do_QueryInterface(d)) {
@@ -1194,7 +1232,8 @@ void CefView::HandleContextMenu(const cefhost::InMessage& aMsg) {
     bool mValue;
   } flags[] = {
       {"isLink", aMsg.mIsLink},       {"isMedia", aMsg.mIsMedia},
-      {"isImage", aMsg.mIsImage},     {"isSelection", aMsg.mIsSelection},
+      {"isImage", aMsg.mIsImage},     {"isVideo", aMsg.mIsVideo},
+      {"isSelection", aMsg.mIsSelection},
       {"isEditable", aMsg.mIsEditable}, {"canUndo", aMsg.mCanUndo},
       {"canRedo", aMsg.mCanRedo},     {"canCut", aMsg.mCanCut},
       {"canCopy", aMsg.mCanCopy},     {"canPaste", aMsg.mCanPaste},
@@ -1215,6 +1254,155 @@ void CefView::HandleContextMenu(const cefhost::InMessage& aMsg) {
   }
 }
 
+// nsIZenEngineMedia
+// -----------------
+
+void CefView::HandleMediaSession(const cefhost::MediaState& aState) {
+  mSessionHasPip =
+      aState.mControllable &&
+      (aState.mActions & (1u << uint32_t(cefhost::MediaAction::EnterPip)));
+  if (!mMedia || !mMedia->Controller()) {
+    if (!aState.mControllable) {
+      return;
+    }
+    // The view owns mMedia, which drops the callback when it goes.
+    mMedia = std::make_unique<CefMedia>(
+        [this](const CefMedia::Action& aAction) { OnMediaAction(aAction); });
+  }
+  bool isPrivate = false;
+  mContext->GetIsPrivate(&isPrivate);
+  const bool activated = mMedia->Update(
+      aState,
+      isPrivate &&
+          !mozilla::StaticPrefs::media_privatebrowsing_metadata_enabled());
+  mMedia->SetPictureInPicture(mInPictureInPicture);
+  if (!activated) {
+    return;
+  }
+  nsCOMPtr<nsIZenEngineMediaDelegate> media = do_QueryInterface(mDelegate);
+  if (media) {
+    media->OnMediaControllerActivated();
+  }
+}
+
+void CefView::OnMediaAction(const CefMedia::Action& aAction) {
+  if (!Alive()) {
+    return;
+  }
+  if (aAction.mKey ==
+      mozilla::Some(mozilla::dom::MediaControlKey::Focus)) {
+    nsCOMPtr<nsIZenEngineMediaDelegate> media = do_QueryInterface(mDelegate);
+    if (media) {
+      media->OnMediaFocusRequested();
+    }
+    return;
+  }
+  cefhost::MediaAction action;
+  double value;
+  if (ToHostAction(aAction, action, value)) {
+    Send(cefhost::SendMediaAction(mId, action, value));
+  }
+}
+
+void CefView::EndMedia() {
+  mSessionHasPip = false;
+  if (mMedia) {
+    mMedia->SetPictureInPicture(false);
+    mMedia->Shutdown();
+  }
+  if (!mInPictureInPicture) {
+    return;
+  }
+  mInPictureInPicture = false;
+  mCanvas[cefhost::kLayerPip] = nullptr;
+  mLastFrame[cefhost::kLayerPip] = nullptr;
+  nsCOMPtr<nsIZenEngineMediaDelegate> media = do_QueryInterface(mDelegate);
+  if (media) {
+    media->OnPictureInPictureChange(false, false, 0, 0);
+  }
+}
+
+NS_IMETHODIMP
+CefView::GetMediaController(mozilla::dom::MediaController** aController) {
+  RefPtr<mozilla::dom::MediaController> controller =
+      mMedia ? mMedia->Controller() : nullptr;
+  controller.forget(aController);
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefView::GetMediaSessionSupported(bool* aSupported) {
+  *aSupported =
+      Alive() && mBackend->MayHaveCapability(cefhost::kCapMediaSession);
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefView::GetPictureInPictureSupported(bool* aSupported) {
+  *aSupported = Alive() && mBackend->MayHaveCapability(cefhost::kCapPip);
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefView::GetMediaSessionHasPictureInPicture(bool* aHas) {
+  bool supported = false;
+  GetPictureInPictureSupported(&supported);
+  *aHas = supported && mSessionHasPip;
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefView::EnterPictureInPictureFromMediaSession() {
+  ENSURE_ALIVE();
+  NS_ENSURE_TRUE(mSessionHasPip, NS_ERROR_NOT_AVAILABLE);
+  Send(cefhost::SendMediaAction(mId, cefhost::MediaAction::EnterPip));
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefView::EnterPictureInPicture(double aX, double aY) {
+  ENSURE_ALIVE();
+  NS_ENSURE_TRUE(mBackend->MayHaveCapability(cefhost::kCapPip),
+                 NS_ERROR_NOT_IMPLEMENTED);
+  Send(cefhost::PipEnter(mId, aX, aY));
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefView::AttachPictureInPicture(Element* aCanvas) {
+  NS_ENSURE_TRUE(!aCanvas || HTMLCanvasElement::FromNodeOrNull(aCanvas),
+                 NS_ERROR_INVALID_ARG);
+  mCanvas[cefhost::kLayerPip] = aCanvas;
+  Draw(cefhost::kLayerPip);
+  return NS_OK;
+}
+
+// Like the messages below, for a video that is in picture-in-picture, so the
+// host is known to understand them.
+NS_IMETHODIMP
+CefView::SetPictureInPictureSize(uint32_t aWidth, uint32_t aHeight) {
+  if (Alive() && mInPictureInPicture && aWidth && aHeight) {
+    Send(cefhost::PipSize(mId, aWidth, aHeight));
+  }
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefView::TogglePictureInPicturePlayback() {
+  if (Alive() && mInPictureInPicture) {
+    Send(cefhost::PipTogglePlayback(mId));
+  }
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefView::ClosePictureInPicture(bool aPause) {
+  if (Alive() && mInPictureInPicture) {
+    Send(cefhost::PipClose(mId, aPause));
+  }
+  return NS_OK;
+}
+
 void CefView::OnCrashed(const nsACString& aReason) {
   if (!Alive()) {
     return;
@@ -1223,6 +1411,7 @@ void CefView::OnCrashed(const nsACString& aReason) {
   // A renderer crash leaves the host running: free the browser there.
   CancelContextMenu();
   CancelTimers();
+  EndMedia();
   Send(cefhost::CloseView(mId));
   mDead = true;
   UpdateVsync();

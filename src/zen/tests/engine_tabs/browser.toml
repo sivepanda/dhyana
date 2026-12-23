@@ -17,6 +17,8 @@ prefs = [
 
 ["browser_engine_tabs_back_forward.js"]
 
+["browser_engine_tabs_drm.js"]
+
 ["browser_engine_tabs_manager.js"]
 
 ["browser_engine_tabs_reopen_in.js"]

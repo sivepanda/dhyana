@@ -18,6 +18,7 @@
 #include "base/process_util.h"
 #include "chrome/common/process_watcher.h"
 #include "mozilla/Logging.h"
+#include "mozilla/Preferences.h"
 #include "mozilla/TimeStamp.h"
 #include "mozilla/gfx/2D.h"
 #include "mozilla/intl/LocaleService.h"
@@ -33,6 +34,7 @@ namespace zen {
 using mozilla::Maybe;
 using mozilla::MutexAutoLock;
 using mozilla::Nothing;
+using mozilla::Preferences;
 using mozilla::Some;
 using mozilla::UniqueFileHandle;
 using mozilla::UniquePtr;
@@ -117,7 +119,8 @@ already_AddRefed<CefHost> CefHost::Launch(CefBackend* aOwner,
           do_GetService("@mozilla.org/xre/app-info;1")) {
     info->GetVersion(appVersion);
   }
-  host->Send(cefhost::Hello(uint32_t(getpid()), appVersion, true));
+  host->Send(cefhost::Hello(uint32_t(getpid()), appVersion, true,
+      Preferences::GetBool("zen.engines.blink.widevine.enabled", false)));
   host->Send(cefhost::Privacy(cefhost::kPrivacyPolicy, 0, 0, aPrivacyPolicy));
   *aRv = NS_OK;
   return host.forget();

@@ -57,6 +57,9 @@ zen-engine-context-select-all =
 zen-engine-context-search =
     .label = Search the Web for Selection
     .accesskey = S
+zen-engine-context-pip =
+    .label = Watch in Picture-in-Picture
+    .accesskey = u
 zen-engine-context-reopen-gecko =
     .label = Reopen in Gecko
     .accesskey = n
@@ -148,3 +151,18 @@ zen-engine-permission-loopback-network = Allow { $host } to connect to other app
 zen-engine-permission-midi = Allow { $host } to control and reprogram your MIDI devices?
 zen-engine-permission-storage = Allow { $host } to use its cookies and site data here?
 zen-engine-permission-screen-warning = This shares your entire screen. Only share it with sites you trust.
+
+## Protected (DRM) media, which Blink tabs can't play
+
+# Variables:
+#   $site (String) - The site's domain, e.g. "example.com".
+zen-engine-drm-moved = { $site } uses protected media, so it was opened in a Gecko tab. You may need to sign in again.
+zen-engine-drm-back-button =
+    .label = Go Back to Blink
+    .accesskey = B
+# Variables:
+#   $site (String) - The site's domain, e.g. "example.com".
+zen-engine-drm-blocked = { $site } asked for protected media, which Blink tabs can’t play.
+zen-engine-drm-open-button =
+    .label = Open in Gecko
+    .accesskey = O

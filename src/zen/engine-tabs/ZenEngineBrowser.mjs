@@ -45,6 +45,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   gZenEnginePrivacy: "resource:///modules/zen/enginetabs/ZenEnginePrivacy.sys.mjs",
   gZenEngineDrag: "resource:///modules/zen/enginetabs/ZenEngineDrag.sys.mjs", // dhanya
   gZenEngineKeys: "resource:///modules/zen/enginetabs/ZenEngineKeys.sys.mjs", // dhanya
+  gZenEngineDrm: "resource:///modules/zen/enginetabs/ZenEngineDrm.sys.mjs", // dhanya
+  gZenEnginePip: "resource:///modules/zen/enginetabs/ZenEnginePip.sys.mjs", // dhanya
   gZenEngineRouter: "resource:///modules/zen/enginetabs/ZenEngineRouter.sys.mjs",
   ZenEngineHistory: "resource:///modules/zen/enginetabs/ZenEngineHistory.sys.mjs", // dhanya
 });
@@ -182,7 +184,8 @@ class ZenEngineViewDelegate {
       "nsIZenEngineLifecycleDelegate",
       "nsIZenEngineContextMenuDelegate",
       "nsIZenEngineDeviceChooserDelegate",
-      "nsIZenEngineUIDelegate"
+      "nsIZenEngineUIDelegate",
+      "nsIZenEngineMediaDelegate"
     )
   );
 
@@ -215,6 +218,10 @@ class ZenEngineViewDelegate {
       "onDeviceChooserUpdate", // dhanya
       "onDeviceChooserClosed", // dhanya
       "onUIMessage", // dhanya
+      "onEmeBlocked", // dhanya
+      "onMediaControllerActivated", // dhanya
+      "onMediaFocusRequested", // dhanya
+      "onPictureInPictureChange", // dhanya
     ]) {
       this.prototype[name] = function (...args) {
         let browser = this.#browser;
@@ -645,6 +652,79 @@ class nsZenEngineBrowser extends MozXULElement {
     }
   }
 
+  // dhanya: nsIZenEngineMediaDelegate. The page asked for DRM this engine
+  // doesn't have; ZenEngineDrm opens it in Gecko or offers to.
+  onEmeBlocked(keySystem, isMainFrame, frameURL) {
+    lazy.gZenEngineDrm.onEmeBlocked(this, keySystem, isMainFrame, frameURL);
+  }
+
+  // dhanya: nsIZenEngineMedia of the view, or null.
+  get #media() {
+    let view = this.#view;
+    return Ci.nsIZenEngineMedia && view instanceof Ci.nsIZenEngineMedia
+      ? view
+      : null;
+  }
+
+  /**
+   * dhanya: the MediaController of the tab's media, where <browser> has
+   * browsingContext.mediaController. Null until the page plays something.
+   */
+  get zenMediaController() {
+    return this.#media?.mediaController ?? null;
+  }
+
+  // Zen's media card is made when a tab starts to make sound. The sound may
+  // be reported before the media session.
+  onMediaControllerActivated() {
+    if (this.#tab?.hasAttribute("soundplaying")) {
+      this.documentGlobal.gZenMediaController?.onAudioPlaybackStarted(this);
+    }
+  }
+
+  onMediaFocusRequested() {
+    let win = this.documentGlobal;
+    win.focus();
+    win.gZenWorkspaces.switchTabIfNeeded(this.#tab);
+  }
+
+  #inPip = false; // dhanya
+
+  get canUsePictureInPicture() {
+    return !!this.#media?.pictureInPictureSupported;
+  }
+
+  /** For Zen's media card: the playing media is one video that can pop out. */
+  get zenMediaCanPip() {
+    return !!this.#media?.mediaSessionHasPictureInPicture;
+  }
+
+  zenMediaEnterPip() {
+    this.#media?.enterPictureInPictureFromMediaSession();
+  }
+
+  /** The video at this point (CSS px, relative to the page) pops out. */
+  enterPictureInPicture(x, y) {
+    this.#media?.enterPictureInPicture(x, y);
+  }
+
+  onPictureInPictureChange(active, playing, width, height) {
+    if (active || this.#inPip) {
+      this.#inPip = active;
+      lazy.gZenEnginePip.onChange(
+        this,
+        this.#media,
+        active,
+        playing,
+        width,
+        height
+      );
+    }
+  }
+
+  /** dhanya: text was typed into the current page (it would be lost). */
+  userTypedInPage = false;
+
   // dhanya: the refresh rate of the screen the window is on (Hz; 0 unknown).
   #screenRefreshRate() {
     try {
@@ -1024,6 +1104,7 @@ class nsZenEngineBrowser extends MozXULElement {
           !event.metaKey
             ? event.key
             : "";
+        this.userTypedInPage ||= !!text; // dhanya
         this.#call(
           "sendKey",
           event.type,
@@ -1188,6 +1269,7 @@ class nsZenEngineBrowser extends MozXULElement {
       }
       this.#documentURI = uri;
       this.#title = "";
+      this.userTypedInPage = false; // dhanya
     }
     this.#history.onURLChanged(isSameDocument); // dhanya
     let flags = isSameDocument ? LOCATION_CHANGE_SAME_DOCUMENT : 0;
@@ -1196,6 +1278,10 @@ class nsZenEngineBrowser extends MozXULElement {
     this.#updatePlaceholder();
     this.#updateBackForwardCommands();
     this.#history.persist(); // dhanya
+    // dhanya: a link led to a site that needs DRM.
+    if (!isSameDocument && lazy.gZenEngineDrm.redirect(this, uri)) {
+      this.stop();
+    }
   }
 
   onTitleChanged(title) {
@@ -1341,6 +1427,9 @@ class nsZenEngineBrowser extends MozXULElement {
       this.#pendingURL = null;
       this.onURLChanged("about:blank", false);
       return;
+    }
+    if (lazy.gZenEngineDrm.redirect(this, target)) {
+      return; // dhanya: the tab reopens in Gecko.
     }
     this.#pendingURL = target.spec;
     this.#errorText = null;
@@ -1883,6 +1972,10 @@ class nsZenEngineBrowser extends MozXULElement {
     this.mDestroyed = true;
     this.closeDevTools(); // dhanya
     this.#closeUI("closed"); // dhanya
+    // dhanya
+    if (this.#inPip) {
+      lazy.gZenEnginePip.close(this);
+    }
     this.#webProgress.removeAllProgressListeners();
     this.#resizeObserver?.disconnect();
     this.#tabObserver?.disconnect();

@@ -14,6 +14,12 @@ XPCOMUtils.defineLazyPreferenceGetter(
   true
 );
 
+// dhanya: tabs of other engines have no browsing context, so no browserId
+// (0) and no browsingContext.mediaController.
+function isSameBrowser(a, b) {
+  return a.browserId ? a.browserId === b.browserId : a === b;
+}
+
 const MAX_STACKED_CARDS = 3;
 const MAX_PEEK_LEVELS = 2;
 
@@ -88,9 +94,7 @@ class ZenMediaCard {
     if (this.controller.isBeingUsedInPIPModeOrFullscreen) {
       return false;
     }
-    return (
-      this.window.gBrowser.selectedBrowser.browserId !== this.browser.browserId
-    );
+    return !isSameBrowser(this.window.gBrowser.selectedBrowser, this.browser);
   }
 
   #initListeners() {
@@ -309,6 +313,12 @@ class ZenMediaCard {
   }
 
   updatePipButton() {
+    // dhanya: the engine says whether its video can pop out.
+    if (!this.isSharing && !this.browser.browsingContext) {
+      this.element.toggleAttribute("can-pip", !!this.browser.zenMediaCanPip);
+      return;
+    }
+
     if (this.isSharing) {
       this.element.removeAttribute("can-pip");
       return;
@@ -377,6 +387,11 @@ class ZenMediaCard {
   }
 
   onPip() {
+    // dhanya
+    if (!this.browser.browsingContext) {
+      this.browser.zenMediaEnterPip();
+      return;
+    }
     this.browser.browsingContext.currentWindowGlobal
       .getActor("PictureInPictureLauncher")
       .sendAsyncMessage("PictureInPicture:KeyToggle");
@@ -534,7 +549,7 @@ export class ZenMediaController extends ZenUIComponent {
     }, 1000);
 
     this.activateMediaControls(
-      browser.browsingContext?.mediaController,
+      browser.browsingContext?.mediaController ?? browser.zenMediaController,
       browser
     );
   }
@@ -561,7 +576,7 @@ export class ZenMediaController extends ZenUIComponent {
   #sharingCardForBrowser(browser) {
     return (
       Array.from(this.#cards.values()).find(
-        card => card.isSharing && card.browser.browserId === browser.browserId
+        card => card.isSharing && isSameBrowser(card.browser, browser)
       ) ?? null
     );
   }
@@ -569,7 +584,7 @@ export class ZenMediaController extends ZenUIComponent {
   #cardForBrowser(browser) {
     return (
       Array.from(this.#cards.values()).find(
-        card => card.browser.browserId === browser.browserId
+        card => isSameBrowser(card.browser, browser)
       ) ?? null
     );
   }
@@ -637,7 +652,7 @@ export class ZenMediaController extends ZenUIComponent {
     }
 
     for (const card of Array.from(this.#cards.values())) {
-      if (card.browser.browserId === linkedBrowser.browserId) {
+      if (isSameBrowser(card.browser, linkedBrowser)) {
         card.destroy();
       }
     }

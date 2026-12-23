@@ -158,7 +158,7 @@ interface nsIZenEngineContextMenuDelegate : nsISupports {
    * @param menu {requestId, x, y (CSS px, relative to the element),
    *   pageURL, frameURL, linkURL, srcURL, titleText (the element's title or
    *   alt text), selectionText (may be cut short),
-   *   isLink, isMedia, isImage, isSelection, isEditable,
+   *   isLink, isMedia, isImage, isVideo, isSelection, isEditable,
    *   canUndo, canRedo, canCut, canCopy, canPaste, canDelete, canSelectAll,
    *   linkTruncated, srcTruncated (the URL was too long to pass on),
    *   misspelledWord, suggestions (array of strings)}.

@@ -1,8 +1,17 @@
 diff --git a/dom/media/mediacontrol/MediaController.h b/dom/media/mediacontrol/MediaController.h
-index 101c952b23cb67b9fe911eefa3f78a88f5b6378c..e2c3d511f505bd9739bba7315f4f248effb77400 100644
+index 5286edcd326ef5733f159f5202ea22b43f8f2036..96acf9f0841145cf540fba21ec8af3777cd22fee 100644
 --- a/dom/media/mediacontrol/MediaController.h
 +++ b/dom/media/mediacontrol/MediaController.h
-@@ -91,6 +91,7 @@ class MediaController final : public DOMEventTargetHelper,
+@@ -5,6 +5,8 @@
+ #ifndef DOM_MEDIA_MEDIACONTROL_MEDIACONTROLLER_H_
+ #define DOM_MEDIA_MEDIACONTROL_MEDIACONTROLLER_H_
+ 
++#include <functional>  // dhanya
++
+ #include "AudioSessionManager.h"
+ #include "AudioSessionRecord.h"
+ #include "MediaEventSource.h"
+@@ -95,6 +97,7 @@ class MediaController final : public DOMEventTargetHelper,
                         JS::Handle<JSObject*> aGivenProto) override;
    void GetSupportedKeys(nsTArray<MediaControlKey>& aRetVal) const;
    void GetMetadata(MediaMetadataInit& aMetadata, ErrorResult& aRv);
@@ -10,3 +19,27 @@ index 101c952b23cb67b9fe911eefa3f78a88f5b6378c..e2c3d511f505bd9739bba7315f4f248e
    IMPL_EVENT_HANDLER(activated);
    IMPL_EVENT_HANDLER(deactivated);
    IMPL_EVENT_HANDLER(audiblechange);
+@@ -152,6 +155,13 @@ class MediaController final : public DOMEventTargetHelper,
+   // then calling any its method won't take any effect.
+   void Shutdown();
+ 
++  // dhanya: for media in another engine's tab, which has no BrowsingContext.
++  // Gets every action instead of the content process; null to detach.
++  void SetExternalActionHandler(
++      std::function<void(const MediaControlAction&)>&& aHandler) {
++    mExternalActionHandler = std::move(aHandler);
++  }
++
+   // This event would be notified media controller's supported media keys
+   // change.
+   MediaEventSource<nsTArray<MediaControlKey>>& SupportedKeysChangedEvent() {
+@@ -242,6 +252,9 @@ class MediaController final : public DOMEventTargetHelper,
+   bool ShouldPropagateActionToAllContexts(
+       const MediaControlAction& aAction) const;
+ 
++  std::function<void(const MediaControlAction&)>
++      mExternalActionHandler;  // dhanya
++
+   bool mIsActive = false;
+   bool mShutdown = false;
+   bool mIsMuted = false;

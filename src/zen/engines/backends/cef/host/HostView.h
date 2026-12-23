@@ -76,6 +76,12 @@ class HostView final : public CefClient,
   }
   void ShowDevTools(const DhanyaShowDevTools& aMsg);
   void CloseDevTools();
+  // Media keys and picture-in-picture (HostMedia.cpp).
+  void MediaAction(const DhanyaMediaAction& aMsg);
+  void PipEnter(const DhanyaPipEnter& aMsg);
+  void PipSize(const DhanyaPipSize& aMsg);
+  void PipCommand(const DhanyaPipCommand& aMsg);
+  void OnArtwork(const std::string& aUrl, CefRefPtr<CefImage> aImage);
 
   uint32_t Id() const { return mViewId; }
   bool HasBrowser() const { return !!mBrowser; }
@@ -105,6 +111,10 @@ class HostView final : public CefClient,
     return this;
   }
 
+  bool OnProcessMessageReceived(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame,
+                                CefProcessId,
+                                CefRefPtr<CefProcessMessage> aMessage) override;
+
   // CefRenderHandler
   void GetViewRect(CefRefPtr<CefBrowser>, CefRect& aRect) override;
   bool GetScreenInfo(CefRefPtr<CefBrowser>, CefScreenInfo& aInfo) override;
@@ -133,6 +143,15 @@ class HostView final : public CefClient,
   void UpdateDragCursor(CefRefPtr<CefBrowser>, DragOperation aOp) override {
     mUI->DragCursor(aOp);
   }
+
+#ifdef CEF_HAS_OSR_PICTURE_IN_PICTURE  // our cef-osr-picture-in-picture.diff
+  bool IsPictureInPictureSupported(CefRefPtr<CefBrowser>) override;
+  void OnPictureInPictureChange(CefRefPtr<CefBrowser>, bool aActive,
+                                bool aPlaying,
+                                const CefSize& aVideoSize) override;
+  void OnPictureInPicturePaint(CefRefPtr<CefBrowser>, const void* aBuffer,
+                               int aW, int aH) override;
+#endif
 
   // CefLifeSpanHandler
   bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int aPopupId,
@@ -168,6 +187,11 @@ class HostView final : public CefClient,
   bool OnConsoleMessage(CefRefPtr<CefBrowser>, cef_log_severity_t,
                         const CefString& aMessage, const CefString& aSource,
                         int aLine) override;
+#ifdef CEF_HAS_MEDIA_SESSION  // our cef-media-session.diff
+  void OnAudibleStateChange(CefRefPtr<CefBrowser>, bool aAudible) override;
+  void OnMediaSessionChange(CefRefPtr<CefBrowser>,
+                            CefRefPtr<CefDictionaryValue> aState) override;
+#endif
 
   void OnMediaAccessChange(CefRefPtr<CefBrowser>, bool aVideo,
                            bool aAudio) override {
@@ -272,6 +296,9 @@ class HostView final : public CefClient,
 
   ShmLayer mShm[2];
   DmabufLayer mDmabuf[2];
+  ShmLayer mPip;  // the picture-in-picture video
+  ShmLayer mArtwork;  // the media session's image, freed once acked
+  std::string mArtworkUrl;  // of the last MEDIA_SESSION
   bool mShared = false;
   bool mPopupShown = false;
 

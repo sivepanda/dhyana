@@ -6,12 +6,14 @@
 #define mozilla_zen_CefView_h
 
 #include "CefHost.h"
+#include "mozilla/UniquePtr.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/nsZenEngineHistoryEntry.h"
 #include "nsCOMPtr.h"
 #include "nsCycleCollectionParticipant.h"
 #include "nsITimer.h"
 #include "nsIZenEngineContext.h"
+#include "nsIZenEngineMedia.h"
 #include "nsIZenEngineSurface.h"
 #include "nsIZenEngineUI.h"
 #include "nsIZenEngineView.h"
@@ -24,11 +26,13 @@ class Image;
 }
 namespace mozilla::dom {
 class Element;
+struct MediaControlAction;
 }
 
 namespace zen {
 
 class CefBackend;
+class CefMedia;
 
 /**
  * @brief A Blink page in dhanya-cef-host, seen from Gecko.
@@ -45,7 +49,8 @@ class CefBackend;
 class CefView final : public nsIZenEngineView,
                       public nsIZenEngineIME,
                       public nsIZenEngineSurface,
-                      public nsIZenEngineUIChannel {
+                      public nsIZenEngineUIChannel,
+                      public nsIZenEngineMedia {
  public:
   NS_DECL_CYCLE_COLLECTING_ISUPPORTS
   NS_DECL_CYCLE_COLLECTION_CLASS_AMBIGUOUS(CefView, nsIZenEngineView)
@@ -53,6 +58,7 @@ class CefView final : public nsIZenEngineView,
   NS_DECL_NSIZENENGINEIME
   NS_DECL_NSIZENENGINESURFACE
   NS_DECL_NSIZENENGINEUICHANNEL
+  NS_DECL_NSIZENENGINEMEDIA
 
   CefView(CefBackend* aBackend, uint32_t aId, nsIZenEngineContext* aContext,
           const nsACString& aInitialURL);
@@ -91,6 +97,11 @@ class CefView final : public nsIZenEngineView,
   void HandleNewWindowRequest(const cefhost::InMessage& aMsg);
   void HandleContextMenu(const cefhost::InMessage& aMsg);
   void HandleUIEvent(const cefhost::InMessage& aMsg);
+  void HandleMediaSession(const cefhost::MediaState& aState);
+  /** A button of the media controls or a media key. */
+  void OnMediaAction(const mozilla::dom::MediaControlAction& aAction);
+  /** Ends the media session and picture-in-picture: the page is gone. */
+  void EndMedia();
   /** The layer's shown dmabuf slot (if any) waits for the compositor to let
    * go of it, then goes back to the host. */
   void RetireDmabuf(uint32_t aLayer);
@@ -204,6 +215,11 @@ class CefView final : public nsIZenEngineView,
   }
   /** This view's DevTools (showDevTools), a view of its own. */
   RefPtr<CefView> mDevTools;
+
+  /** Made with the first media session (nsIZenEngineMedia). */
+  mozilla::UniquePtr<CefMedia> mMedia;
+  bool mInPictureInPicture = false;
+  bool mSessionHasPip = false;  // the session offers MediaAction::EnterPip
 
   uint32_t mFrameCount = 0;
   bool mFirstPaint = false;

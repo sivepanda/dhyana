@@ -24,9 +24,10 @@ struct OutMessage {
 };
 
 /** Says Gecko takes frame fences (DHANYA_GECKO_FRAME_FENCES).
- * aSendsPolicy: a PRIVACY_POLICY follows, and the host waits for it. */
+ * aSendsPolicy: a PRIVACY_POLICY follows, and the host waits for it.
+ * aAllowEme: pages may use DRM (DHANYA_GECKO_ALLOW_EME). */
 OutMessage Hello(uint32_t aGeckoPid, const nsACString& aAppVersion,
-                 bool aSendsPolicy = false);
+                 bool aSendsPolicy = false, bool aAllowEme = false);
 /** Any Gecko -> host message of the privacy range. */
 OutMessage Privacy(uint32_t aType, uint32_t aRequestId, uint32_t aValue,
                    const nsACString& aText);
@@ -75,6 +76,27 @@ OutMessage ShowDevTools(uint32_t aViewId, uint32_t aDevToolsViewId,
                         double aInspectX, double aInspectY);
 OutMessage CloseDevTools(uint32_t aViewId);
 
+/** Same values as DHANYA_MEDIA_*; also the bits of MediaState::mActions. */
+enum class MediaAction : uint32_t {
+  Play,
+  Pause,
+  Stop,
+  PreviousTrack,
+  NextTrack,
+  SeekBackward,
+  SeekForward,
+  SeekTo,
+  SkipAd,
+  EnterPip,  // the page's one video
+};
+OutMessage SendMediaAction(uint32_t aViewId, MediaAction aAction,
+                           double aValue = 0);
+OutMessage PipEnter(uint32_t aViewId, double aX, double aY);
+/** Device px. */
+OutMessage PipSize(uint32_t aViewId, uint32_t aWidth, uint32_t aHeight);
+OutMessage PipTogglePlayback(uint32_t aViewId);
+OutMessage PipClose(uint32_t aViewId, bool aPause);
+
 /** An answer to a context menu, by its nsIZenEngineSurface name ("cancel",
  * "copy", "replaceMisspelling", …). aArg: the replacement word, or the word
  * to add to the dictionary.
@@ -94,7 +116,9 @@ nsTArray<OutMessage> UICommand(uint32_t aViewId, const nsACString& aJSON);
 
 constexpr uint32_t kLayerMain = 0;
 constexpr uint32_t kLayerPopup = 1;
-constexpr uint32_t kLayerCount = 2;
+constexpr uint32_t kLayerPip = 2;  // the picture-in-picture video
+constexpr uint32_t kLayerArtwork = 3;  // the media session's image
+constexpr uint32_t kLayerCount = 4;
 
 struct Rect {
   int32_t x, y, width, height;
@@ -102,6 +126,22 @@ struct Rect {
 
 struct DmabufPlane {
   uint32_t mStride, mOffset;
+};
+
+/** A view's media session (MEDIA_SESSION). */
+struct MediaState {
+  struct Artwork {
+    nsString mSrc, mType, mSizes;
+  };
+  bool mControllable = false;
+  bool mPlaying = false;
+  uint32_t mActions = 0;  // bit n: MediaAction n
+  bool mHasPosition = false;
+  double mDuration = 0;  // -1: endless
+  double mPosition = 0;
+  double mRate = 0;
+  nsString mTitle, mArtist, mAlbum;
+  nsTArray<Artwork> mArtwork;
 };
 
 struct HistoryItem {
@@ -141,6 +181,9 @@ struct InMessage {
     DeviceChooser,
     Privacy,
     UIEvent,
+    EmeBlocked,
+    MediaSession,
+    PipState,
   };
 
   Kind mKind = Kind::Unknown;
@@ -177,7 +220,7 @@ struct InMessage {
   uint32_t mHistoryFirst = 0;
   nsTArray<HistoryItem> mHistory;
 
-  bool mFlag = false;  // Audio (playing)
+  bool mFlag = false;  // Audio (playing), EmeBlocked (main frame), PipState (on)
 
   // NewWindowRequest
   uint32_t mRequestId = 0;
@@ -187,6 +230,10 @@ struct InMessage {
   /** RendererGone: "renderer-crashed", "renderer-killed", "renderer-oom",
    * "renderer-launch-failed" or "renderer-gone". */
   nsCString mReason;
+
+  nsCString mKeySystem;  // EmeBlocked (with mFrameURL)
+  MediaState mMedia;     // MediaSession
+  bool mPlaying = false;  // PipState (with mFlag, mWidth, mHeight)
 
   // Frames
   uint32_t mLayer = 0;
@@ -209,6 +256,7 @@ struct InMessage {
   bool mIsLink = false;
   bool mIsMedia = false;
   bool mIsImage = false;
+  bool mIsVideo = false;
   bool mIsSelection = false;
   bool mIsEditable = false;
   bool mCanUndo = false, mCanRedo = false, mCanCut = false, mCanCopy = false,
@@ -261,6 +309,8 @@ constexpr uint32_t kCapUI = 1u << 6;        // DHANYA_CAP_UI
 
 /** Longest browser UI object either side takes, in bytes. */
 constexpr size_t kMaxUIText = 16 * 1024 * 1024;
+constexpr uint32_t kCapMediaSession = 1u << 11;  // DHANYA_CAP_MEDIA_SESSION
+constexpr uint32_t kCapPip = 1u << 12;           // DHANYA_CAP_PIP
 
 }  // namespace zen::cefhost
 

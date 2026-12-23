@@ -4,6 +4,9 @@
 
 #include "CefHostMessages.h"
 
+#include <algorithm>
+#include <cmath>
+
 #include "DhanyaHostIpc.h"
 #include "DhanyaHostProtocol.h"
 #include "mozilla/Atomics.h"
@@ -153,17 +156,23 @@ static_assert(kCapDeviceChooser == DHANYA_CAP_DEVICE_CHOOSER);
 static_assert(kPrivacyPolicy == DHANYA_MSG_PRIVACY_POLICY);
 static_assert(kCapUI == DHANYA_CAP_UI);
 static_assert(kMaxUIText == DHANYA_UI_MAX_TEXT);
+static_assert(kCapMediaSession == DHANYA_CAP_MEDIA_SESSION);
+static_assert(kCapPip == DHANYA_CAP_PIP);
+static_assert(kLayerPip == DHANYA_LAYER_PIP &&
+              kLayerArtwork == DHANYA_LAYER_ARTWORK);
 
 bool IsSupportedShmFormat(uint32_t aFormat) {
   return aFormat == DHANYA_FORMAT_BGRA8;
 }
 
 OutMessage Hello(uint32_t aGeckoPid, const nsACString& aAppVersion,
-                 bool aSendsPolicy) {
+                 bool aSendsPolicy, bool aAllowEme) {
   DhanyaHello body{DHANYA_HOST_PROTOCOL_VERSION, aGeckoPid};
   // Flags go after the string: older hosts ignore what follows it.
   const uint32_t geckoFlags = DHANYA_GECKO_FRAME_FENCES | DHANYA_GECKO_UI |
-                              (aSendsPolicy ? DHANYA_GECKO_SENDS_POLICY : 0);
+                              DHANYA_GECKO_PIP |
+                              (aSendsPolicy ? DHANYA_GECKO_SENDS_POLICY : 0u) |
+                              (aAllowEme ? DHANYA_GECKO_ALLOW_EME : 0u);
   return Writer(DHANYA_MSG_HELLO, 0)
       .Struct(body)
       .Str(aAppVersion)
@@ -379,6 +388,38 @@ nsTArray<OutMessage> UICommand(uint32_t aViewId, const nsACString& aJSON) {
   return out;
 }
 
+static_assert(uint32_t(MediaAction::Play) == DHANYA_MEDIA_PLAY &&
+              uint32_t(MediaAction::EnterPip) == DHANYA_MEDIA_ENTER_PIP);
+
+OutMessage SendMediaAction(uint32_t aViewId, MediaAction aAction,
+                           double aValue) {
+  DhanyaMediaAction body{uint32_t(aAction), aValue};
+  return Writer(DHANYA_MSG_MEDIA_ACTION, aViewId).Struct(body).Finish();
+}
+
+OutMessage PipEnter(uint32_t aViewId, double aX, double aY) {
+  DhanyaPipEnter body{aX, aY};
+  return Writer(DHANYA_MSG_PIP_ENTER, aViewId).Struct(body).Finish();
+}
+
+OutMessage PipSize(uint32_t aViewId, uint32_t aWidth, uint32_t aHeight) {
+  DhanyaPipSize body{aWidth, aHeight};
+  return Writer(DHANYA_MSG_PIP_SIZE, aViewId)
+      .Struct(body)
+      .Finish(CoalesceKey(DHANYA_MSG_PIP_SIZE, aViewId));
+}
+
+OutMessage PipTogglePlayback(uint32_t aViewId) {
+  DhanyaPipCommand body{DHANYA_PIP_TOGGLE_PLAYBACK};
+  return Writer(DHANYA_MSG_PIP_COMMAND, aViewId).Struct(body).Finish();
+}
+
+OutMessage PipClose(uint32_t aViewId, bool aPause) {
+  DhanyaPipCommand body{
+      uint32_t(aPause ? DHANYA_PIP_CLOSE_AND_PAUSE : DHANYA_PIP_CLOSE)};
+  return Writer(DHANYA_MSG_PIP_COMMAND, aViewId).Struct(body).Finish();
+}
+
 OutMessage Shutdown() { return Empty(DHANYA_MSG_SHUTDOWN, 0); }
 
 Maybe<OutMessage> ContextMenuCommand(uint32_t aViewId, uint32_t aRequestId,
@@ -532,6 +573,7 @@ bool Decode(const uint8_t* aData, size_t aLength,
       aOut.mIsLink = b.typeFlags & DHANYA_CM_TYPE_LINK;
       aOut.mIsMedia = b.typeFlags & DHANYA_CM_TYPE_MEDIA;
       aOut.mIsImage = b.mediaType == DHANYA_CM_MEDIA_IMAGE;
+      aOut.mIsVideo = b.mediaType == DHANYA_CM_MEDIA_VIDEO;
       aOut.mIsSelection = b.typeFlags & DHANYA_CM_TYPE_SELECTION;
       aOut.mIsEditable = b.typeFlags & DHANYA_CM_TYPE_EDITABLE;
       aOut.mCanUndo = b.editFlags & DHANYA_CM_EDIT_CAN_UNDO;
@@ -584,6 +626,46 @@ bool Decode(const uint8_t* aData, size_t aLength,
       aOut.mFlag = r.Struct<DhanyaUI>().flags & DHANYA_UI_MORE;
       r.Str(aOut.mUIText);
       break;
+    case DHANYA_MSG_EME_BLOCKED:
+      aOut.mKind = Kind::EmeBlocked;
+      aOut.mFlag = r.Struct<DhanyaEmeBlocked>().isMainFrame;
+      r.Str(aOut.mKeySystem);
+      r.Str(aOut.mFrameURL);
+      break;
+    case DHANYA_MSG_MEDIA_SESSION: {
+      aOut.mKind = Kind::MediaSession;
+      auto b = r.Struct<DhanyaMediaSession>();
+      MediaState& m = aOut.mMedia;
+      m.mControllable = b.flags & DHANYA_MEDIA_CONTROLLABLE;
+      m.mPlaying = b.flags & DHANYA_MEDIA_PLAYING;
+      m.mActions = b.actions;
+      m.mHasPosition = (b.flags & DHANYA_MEDIA_HAS_POSITION) &&
+                       std::isfinite(b.duration) &&
+                       std::isfinite(b.position) && std::isfinite(b.rate);
+      m.mDuration = b.duration;
+      m.mPosition = b.position;
+      m.mRate = b.rate;
+      r.Str(m.mTitle);
+      r.Str(m.mArtist);
+      r.Str(m.mAlbum);
+      uint32_t count = std::min(b.artworkCount, DHANYA_MEDIA_MAX_ARTWORK);
+      for (uint32_t i = 0; i < count && !r.Failed(); ++i) {
+        MediaState::Artwork* image = m.mArtwork.AppendElement();
+        r.Str(image->mSrc);
+        r.Str(image->mType);
+        r.Str(image->mSizes);
+      }
+      break;
+    }
+    case DHANYA_MSG_PIP_STATE: {
+      aOut.mKind = Kind::PipState;
+      auto b = r.Struct<DhanyaPipState>();
+      aOut.mFlag = b.active;
+      aOut.mPlaying = b.playing;
+      aOut.mWidth = b.videoWidth;
+      aOut.mHeight = b.videoHeight;
+      break;
+    }
     case DHANYA_MSG_RENDERER_GONE: {
       aOut.mKind = Kind::RendererGone;
       auto b = r.Struct<DhanyaRendererGone>();

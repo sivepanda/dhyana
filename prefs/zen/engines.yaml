@@ -1,0 +1,18 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+# Let pages in Blink tabs use DRM (Widevine). Off: using it there needs a
+# licence from Google. Takes effect when the Blink process next starts.
+- name: zen.engines.blink.widevine.enabled
+  value: false
+
+# Sites that need DRM and so open in a Gecko tab: "host" (with subdomains) or
+# "host/path". A routing rule for the site wins over this list.
+- name: zen.engines.drm.gecko-sites
+  value: "netflix.com, disneyplus.com, primevideo.com, amazon.com/gp/video, amazon.co.uk/gp/video, amazon.de/gp/video, amazon.co.jp/gp/video, music.amazon.com, max.com, hbomax.com, hulu.com, peacocktv.com, paramountplus.com, crunchyroll.com, dazn.com, open.spotify.com, tv.apple.com, music.apple.com, tidal.com"
+
+# Move other pages to a Gecko tab when they ask for DRM and Blink refuses.
+# Off: only offer it.
+- name: zen.engines.drm.auto-reopen
+  value: true

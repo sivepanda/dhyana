@@ -9,6 +9,7 @@ Program("dhanya-cef-helper")
 
 SOURCES += [
     "DhanyaCefHelper.cpp",
+    "HelperMedia.cpp",
 ]
 
 cef_dir = CONFIG["ZEN_CEF_DIR"]

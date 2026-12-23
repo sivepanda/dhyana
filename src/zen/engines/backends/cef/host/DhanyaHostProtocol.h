@@ -112,6 +112,12 @@ typedef enum DhanyaMsgType {
   /* Gecko -> host, browser UI (96-143) */
   DHANYA_MSG_UI_COMMAND = 96,
 
+  /* Gecko -> host, media (160-191) */
+  DHANYA_MSG_MEDIA_ACTION = 160,
+  DHANYA_MSG_PIP_ENTER = 161,
+  DHANYA_MSG_PIP_SIZE = 162,
+  DHANYA_MSG_PIP_COMMAND = 163,
+
   /* host -> Gecko */
   DHANYA_MSG_HELLO_REPLY = 0x100,
   DHANYA_MSG_VIEW_CREATED = 0x101,
@@ -145,7 +151,12 @@ typedef enum DhanyaMsgType {
   DHANYA_MSG_DEVICE_CHOOSER_CLOSE = 0x152,
 
   /* host -> Gecko, browser UI (0x160-0x18F) */
-  DHANYA_MSG_UI_EVENT = 0x160
+  DHANYA_MSG_UI_EVENT = 0x160,
+
+  /* host -> Gecko, media (0x1A0-0x1BF) */
+  DHANYA_MSG_EME_BLOCKED = 0x1A0,
+  DHANYA_MSG_MEDIA_SESSION = 0x1A1,
+  DHANYA_MSG_PIP_STATE = 0x1A2
 } DhanyaMsgType;
 
 /* nsIZenEngineView constants. */
@@ -167,6 +178,10 @@ typedef enum DhanyaMsgType {
 /* Frame layers. */
 #define DHANYA_LAYER_MAIN 0u
 #define DHANYA_LAYER_POPUP 1u
+#define DHANYA_LAYER_PIP 2u /* the picture-in-picture video, always shm */
+/* One frame: the decoded image of the current MEDIA_SESSION's first artwork.
+ * Always shm. */
+#define DHANYA_LAYER_ARTWORK 3u
 
 /* DhanyaFrameShmSetup.format */
 #define DHANYA_FORMAT_BGRA8 1u /* B,G,R,A bytes; premultiplied alpha */
@@ -210,6 +225,12 @@ typedef struct DhanyaPrivacy {
 /* geckoFlags: Gecko answers UI_EVENT requests. Without it the host refuses
  * dialogs, pickers, downloads and permissions itself and sends none. */
 #define DHANYA_GECKO_UI (1u << 6)
+
+/* geckoFlags: pages may use DRM (EME key systems other than ClearKey).
+ * Absent: the host turns it off. HOST_PROTOCOL.md, "Media". */
+#define DHANYA_GECKO_ALLOW_EME (1u << 11)
+/* geckoFlags: Gecko shows picture-in-picture videos (DHANYA_LAYER_PIP). */
+#define DHANYA_GECKO_PIP (1u << 12)
 
 #define DHANYA_CONTEXT_PRIVATE 1u /* DhanyaCreateView.contextFlags */
 
@@ -417,6 +438,54 @@ typedef struct DhanyaShowDevTools {
 
 /* CLOSE_DEVTOOLS, viewId = the inspected view: no body. */
 
+/* DhanyaMediaAction.action, and bits (1 << n) of DhanyaMediaSession.actions.
+ * The values match CEF's cef_media_session_action_t. */
+typedef enum DhanyaMediaActionId {
+  DHANYA_MEDIA_PLAY = 0,
+  DHANYA_MEDIA_PAUSE = 1,
+  DHANYA_MEDIA_STOP = 2,
+  DHANYA_MEDIA_PREVIOUS_TRACK = 3,
+  DHANYA_MEDIA_NEXT_TRACK = 4,
+  DHANYA_MEDIA_SEEK_BACKWARD = 5, /* value: seconds, positive */
+  DHANYA_MEDIA_SEEK_FORWARD = 6,  /* value: seconds, positive */
+  DHANYA_MEDIA_SEEK_TO = 7,       /* value: position in seconds */
+  DHANYA_MEDIA_SKIP_AD = 8,
+  DHANYA_MEDIA_ENTER_PIP = 9,
+  DHANYA_MEDIA_EXIT_PIP = 10,
+  DHANYA_MEDIA_ACTION_COUNT = 11
+} DhanyaMediaActionId;
+
+/* MEDIA_ACTION: do this to the view's media session (a media key, a button
+ * of the browser's media controls). Needs DHANYA_CAP_MEDIA_SESSION. */
+typedef struct DhanyaMediaAction {
+  uint32_t action; /* DhanyaMediaActionId */
+  double value;    /* 0 when the action takes none */
+} DhanyaMediaAction;
+
+/* PIP_ENTER: put the video at this point (CSS px, as MOUSE) into
+ * picture-in-picture. The PIP_* messages need DHANYA_CAP_PIP. */
+typedef struct DhanyaPipEnter {
+  double x;
+  double y;
+} DhanyaPipEnter;
+
+/* PIP_SIZE: the space Gecko's window has for the video. Frames of
+ * DHANYA_LAYER_PIP fit into it and keep the video's aspect ratio. */
+typedef struct DhanyaPipSize {
+  uint32_t width; /* device px */
+  uint32_t height;
+} DhanyaPipSize;
+
+typedef enum DhanyaPipCommandId {
+  DHANYA_PIP_TOGGLE_PLAYBACK = 0,
+  DHANYA_PIP_CLOSE = 1,          /* the video goes on in the page */
+  DHANYA_PIP_CLOSE_AND_PAUSE = 2
+} DhanyaPipCommandId;
+
+typedef struct DhanyaPipCommand {
+  uint32_t command; /* DhanyaPipCommandId */
+} DhanyaPipCommand;
+
 /* ------------------------------------------------------------------ */
 /* host -> Gecko                                                       */
 /* ------------------------------------------------------------------ */
@@ -440,6 +509,8 @@ typedef struct DhanyaHelloReply {
 #define DHANYA_CAP_DEVICE_CHOOSER (1u << 5) /* DEVICE_CHOOSER_* */
 #define DHANYA_CAP_PRIVACY (1u << 16) /* messages 0x200-0x21F */
 #define DHANYA_CAP_UI (1u << 6)       /* UI_COMMAND, UI_EVENT */
+#define DHANYA_CAP_MEDIA_SESSION (1u << 11) /* AUDIO, MEDIA_* */
+#define DHANYA_CAP_PIP (1u << 12)           /* PIP_*, DHANYA_LAYER_PIP */
 
 /* VIEW_CREATED: no body. */
 
@@ -488,7 +559,8 @@ typedef struct DhanyaHistory {
   uint32_t count;
 } DhanyaHistory;
 
-/* AUDIO: DhanyaBool playing. */
+/* AUDIO: DhanyaBool playing: the page makes sound (also while muted with
+ * SET_MUTED). Only sent with DHANYA_CAP_MEDIA_SESSION. */
 
 /*
  * NEW_WINDOW_REQUEST, viewId = the opener. Strings: url, disposition.
@@ -790,6 +862,54 @@ typedef struct DhanyaUI {
 #define DHANYA_UI_MAX_PIECE 60000u             /* bytes of text per message */
 #define DHANYA_UI_MAX_TEXT (16u * 1024 * 1024) /* bytes of a whole object */
 
+/*
+ * EME_BLOCKED: a page asked for a DRM system (requestMediaKeySystemAccess)
+ * and was told NotSupportedError. Once per document and system. Strings: the
+ * key system ("com.widevine.alpha" or "com.microsoft.playready"), and the
+ * URL of the frame that asked (empty if over DHANYA_EME_MAX_URL bytes).
+ */
+#define DHANYA_EME_MAX_URL 8192u
+typedef struct DhanyaEmeBlocked {
+  uint32_t isMainFrame;
+} DhanyaEmeBlocked;
+
+/* DhanyaMediaSession.flags */
+#define DHANYA_MEDIA_CONTROLLABLE 1u /* else: hide the controls */
+#define DHANYA_MEDIA_PLAYING 2u
+#define DHANYA_MEDIA_HAS_POSITION 4u /* duration, position, rate are set */
+
+#define DHANYA_MEDIA_MAX_TEXT 1024u /* title, artist, album (bytes) */
+#define DHANYA_MEDIA_MAX_URL 4096u  /* longer artwork URLs are left out */
+#define DHANYA_MEDIA_MAX_ARTWORK 8u
+
+/*
+ * MEDIA_SESSION: the view's whole media session state (Chromium's, which
+ * includes navigator.mediaSession), after a change. The host downloads the
+ * first artwork itself (Chromium's sandbox decodes it) and sends the pixels
+ * as DHANYA_LAYER_ARTWORK; Gecko never fetches these URLs. Strings: title, artist,
+ * album, then for each of artworkCount images: src, type, sizes ("96x96",
+ * empty if unknown).
+ */
+typedef struct DhanyaMediaSession {
+  uint32_t flags;   /* DHANYA_MEDIA_* */
+  uint32_t actions; /* bit n: DhanyaMediaActionId n is supported */
+  double duration;  /* seconds, -1 if endless */
+  double position;  /* seconds, when this was sent */
+  double rate;      /* 0 while paused */
+  uint32_t artworkCount;
+} DhanyaMediaSession;
+
+/*
+ * PIP_STATE: a video entered or left picture-in-picture, or what is below
+ * changed. While active, its frames come as FRAME_SHM of DHANYA_LAYER_PIP.
+ */
+typedef struct DhanyaPipState {
+  uint32_t active;
+  uint32_t playing;
+  uint32_t videoWidth; /* the video's own size, px */
+  uint32_t videoHeight;
+} DhanyaPipState;
+
 #pragma pack(pop)
 
 #ifdef __cplusplus
@@ -816,6 +936,8 @@ DHANYA_STATIC_ASSERT(sizeof(DhanyaDeviceChooserShow) == 16, "DeviceChooserShow")
 DHANYA_STATIC_ASSERT(sizeof(DhanyaDeviceChooserUpdate) == 24, "DeviceChooserUpdate");
 DHANYA_STATIC_ASSERT(sizeof(DhanyaDeviceChooserReply) == 12, "DeviceChooserReply");
 DHANYA_STATIC_ASSERT(sizeof(DhanyaShowDevTools) == 52, "ShowDevTools");
+DHANYA_STATIC_ASSERT(sizeof(DhanyaMediaAction) == 12, "MediaAction");
+DHANYA_STATIC_ASSERT(sizeof(DhanyaMediaSession) == 36, "MediaSession");
 #undef DHANYA_STATIC_ASSERT
 
 #endif /* DhanyaHostProtocol_h */

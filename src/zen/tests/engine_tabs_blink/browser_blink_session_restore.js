@@ -220,6 +220,10 @@ add_task(async function test_private_blink_tabs_stay_off_disk() {
     ok(true, "Built without the Blink engine; nothing to test");
     return;
   }
+  // Private windows use Gecko until Blink can block trackers.
+  await SpecialPowers.pushPrefEnv({
+    set: [["zen.engines.blink.allow-unblocked-trackers", true]],
+  });
   let marker = `private-${Date.now()}`;
   let url1 = `${BLINK_PAGE_1}?${marker}`;
   let url2 = `${BLINK_PAGE_2}?${marker}`;
@@ -254,4 +258,5 @@ add_task(async function test_private_blink_tabs_stay_off_disk() {
     await IOUtils.readJSON(files[0], { decompress: true })
   );
   Assert.ok(!text.includes(marker), "No private URL after closing the window");
+  await SpecialPowers.popPrefEnv();
 });

@@ -209,15 +209,20 @@ struct ViewState {
   std::string cursor;
   std::string status;
   int rendererGone = -1;
+  // Media (sections 9c-9e)
+  int audible = -1;
+  DhanyaMediaSession media{};
+  std::string mediaTitle, mediaArtist, mediaAlbum, mediaArtwork;
+  DhanyaPipState pip{};
   std::vector<std::string> favicons;
   bool popupShown = false;
   int popupShows = 0;
   double progress = 0;
   int loadErrors = 0;
   // Frames per layer
-  ShmMap shm[2];
-  int frames[2] = {0, 0};
-  int shmSetups[2] = {0, 0};
+  ShmMap shm[4];
+  int frames[4] = {0, 0, 0, 0};
+  int shmSetups[4] = {0, 0, 0, 0};
   int dmabufSetups[2] = {0, 0};
   uint32_t dmabufGen[2] = {0, 0};
   int dmabufW = 0, dmabufH = 0;
@@ -437,6 +442,7 @@ class Client {
   std::vector<ContextMenu> mMenus;
   std::vector<uint32_t> mMenusClosed;
   std::vector<Chooser> mChoosers;
+  std::vector<std::string> mEmeBlocked;  // "<system> main|frame <url>"
   bool mHello = false;
   bool mShared = false;
   std::string mCefVersion;
@@ -600,6 +606,38 @@ class Client {
         mMenus.push_back(std::move(cm));
         break;
       }
+      case DHANYA_MSG_EME_BLOCKED: {
+        DhanyaEmeBlocked eb;
+        dhanya_read_struct(&r, &eb, sizeof eb);
+        std::string system = Str(r), url = Str(r);
+        Say("view %u EME blocked: %s", h.viewId, system.c_str());
+        mEmeBlocked.push_back(system + (eb.isMainFrame ? " main " : " frame ") + url);
+        break;
+      }
+      case DHANYA_MSG_AUDIO: {
+        DhanyaBool b;
+        dhanya_read_struct(&r, &b, sizeof b);
+        v.audible = int(b.value);
+        Say("view %u audible: %d", h.viewId, v.audible);
+        break;
+      }
+      case DHANYA_MSG_MEDIA_SESSION: {
+        dhanya_read_struct(&r, &v.media, sizeof v.media);
+        v.mediaTitle = Str(r);
+        v.mediaArtist = Str(r);
+        v.mediaAlbum = Str(r);
+        v.mediaArtwork = v.media.artworkCount ? Str(r) : "";
+        if (r.error) Check(false, "well-formed MediaSession");
+        Say("view %u media: flags %#x actions %#x %.2f/%.2f x%g \"%s\" \"%s\" %u images",
+            h.viewId, v.media.flags, v.media.actions, v.media.position, v.media.duration,
+            v.media.rate, v.mediaTitle.c_str(), v.mediaArtist.c_str(), v.media.artworkCount);
+        break;
+      }
+      case DHANYA_MSG_PIP_STATE:
+        dhanya_read_struct(&r, &v.pip, sizeof v.pip);
+        Say("view %u picture-in-picture: active %u playing %u %ux%u", h.viewId, v.pip.active,
+            v.pip.playing, v.pip.videoWidth, v.pip.videoHeight);
+        break;
       case DHANYA_MSG_CONTEXT_MENU_CLOSED: {
         DhanyaContextMenuClosed cc;
         dhanya_read_struct(&r, &cc, sizeof cc);
@@ -667,7 +705,7 @@ class Client {
       case DHANYA_MSG_FRAME_SHM_SETUP: {
         DhanyaFrameShmSetup s;
         dhanya_read_struct(&r, &s, sizeof s);
-        if (s.layer > 1 || fdv.size() != 1) {
+        if (s.layer > DHANYA_LAYER_ARTWORK || fdv.size() != 1) {
           Check(false, "FrameShmSetup carries one fd (got %zu)", fdv.size());
           break;
         }
@@ -689,7 +727,7 @@ class Client {
       case DHANYA_MSG_FRAME_SHM: {
         DhanyaFrameShm f;
         dhanya_read_struct(&r, &f, sizeof f);
-        if (f.layer > 1) break;
+        if (f.layer > DHANYA_LAYER_ARTWORK) break;
         ShmMap& m = v.shm[f.layer];
         if (f.generation != m.generation || !m.map || f.half > 1) {
           Check(false, "FrameShm matches its setup (gen %u vs %u)", f.generation,
@@ -807,7 +845,6 @@ class Client {
       case DHANYA_MSG_IME_RANGE:
         ++v.imeRanges;
         break;
-      case DHANYA_MSG_AUDIO:
         break;
       default:
         Say("unexpected message type %#x", h.type);
@@ -978,6 +1015,66 @@ const char kCookiePage[] = R"(<!doctype html><html><head><script>
 document.title='cookie:'+document.cookie;document.cookie='p=1';</script></head>
 <body>cookie</body></html>)";
 
+// The title says what each key system answered.
+// Click to play 30 s of a tone with a media session.
+const char kMediaPage[] = R"(<!doctype html><html><head><title>media-ready</title><style>
+html,body{margin:0;height:100%}</style></head><body>click<script>
+const rate=8000,n=rate*30,b=new DataView(new ArrayBuffer(44+n));
+const s=(o,t)=>{for(let i=0;i<4;i++)b.setUint8(o+i,t.charCodeAt(i))};
+s(0,'RIFF');b.setUint32(4,36+n,true);s(8,'WAVE');s(12,'fmt ');b.setUint32(16,16,true);
+b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,rate,true);b.setUint32(28,rate,true);
+b.setUint16(32,1,true);b.setUint16(34,8,true);s(36,'data');b.setUint32(40,n,true);
+for(let i=0;i<n;i++)b.setUint8(44+i,128+60*Math.sin(i*440*2*Math.PI/rate));
+const a=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));
+const c=document.createElement('canvas');c.width=c.height=64;
+const g=c.getContext('2d');g.fillStyle='#ff8800';g.fillRect(0,0,64,64);
+const ms=navigator.mediaSession;
+ms.metadata=new MediaMetadata({title:'Tone',artist:'Dhyana',album:'Tests',
+  artwork:[{src:c.toDataURL(),sizes:'64x64',type:'image/png'}]});
+ms.setActionHandler('nexttrack',()=>{document.title='next'});
+ms.setActionHandler('seekto',d=>{a.currentTime=d.seekTime;document.title='seek:'+d.seekTime});
+document.onclick=()=>a.play().catch(e=>{document.title='refused:'+e.name});
+a.onplaying=()=>{document.title='playing'};a.onpause=()=>{document.title='paused'};
+</script></body></html>)";
+
+// A 640x360 video of orange frames across the top left. Click it to play.
+const char kPipPage[] = R"(<!doctype html><html><head><title>pip</title><style>
+html,body{margin:0}video{display:block;width:320px;height:180px;background:#000}</style></head>
+<body><video id=v muted autoplay></video><script>
+const c=document.createElement('canvas');c.width=640;c.height=360;const g=c.getContext('2d');
+let i=0;setInterval(()=>{g.fillStyle='#ff8800';g.fillRect(0,0,640,360);
+  g.fillStyle='#000';g.fillRect(600,(i++*4)%340,20,20)},33);
+v.srcObject=c.captureStream(30);
+v.addEventListener('playing',()=>{document.title='pip-ready'},{once:true});
+v.addEventListener('enterpictureinpicture',()=>{document.title='pip-in'});
+v.addEventListener('leavepictureinpicture',()=>{document.title='pip-out'});
+</script></body></html>)";
+
+// Plays each file of the query for a moment; the title says how it went.
+const char kCodecPage[] = R"(<!doctype html><html><head><title>codecs</title></head><body><script>
+const one=(name)=>new Promise(done=>{const v=document.createElement('video');v.muted=true;
+  document.body.append(v);let t=setTimeout(()=>end('timeout'),10000);
+  const end=r=>{clearTimeout(t);v.remove();done(name+'='+r)};
+  v.ontimeupdate=()=>{if(v.currentTime>0.05){
+    const q=v.getVideoPlaybackQuality();
+    end(v.videoWidth?(q.totalVideoFrames>0?'video':'noframes'):'audio')}};
+  v.onended=()=>end(v.videoWidth?'video':'audio');
+  v.onerror=()=>end('error'+v.error.code);v.src='/media/'+name;v.play().catch(()=>{})});
+(async()=>{const out=[];for(const n of location.hash.slice(1).split(','))out.push(await one(n));
+document.title='codecs:'+out.join(' ')})();
+</script></body></html>)";
+
+const char kEmePage[] = R"(<!doctype html><html><head><title>eme</title><script>
+const cfg=[{initDataTypes:['cenc','keyids'],
+  videoCapabilities:[{contentType:'video/mp4;codecs="avc1.42E01E"'}]},
+  {initDataTypes:['keyids'],videoCapabilities:[{contentType:'video/webm;codecs="vp8"'}]}];
+const ask=s=>navigator.requestMediaKeySystemAccess(s,cfg).then(()=>'yes',e=>e.name);
+(async()=>{let out=[];
+for(const s of ['org.w3.clearkey','com.widevine.alpha','com.widevine.alpha'])out.push(await ask(s));
+let native=/\[native code\]/.test(navigator.requestMediaKeySystemAccess);
+document.title='eme:'+out.join(',')+':'+native;})();
+</script></head><body>eme</body></html>)";
+
 const char kAnimatedPage[] = R"(<!doctype html><html><head><title>animated</title>
 <style>body{margin:0}#b{width:200px;height:200px;background:#0a0;animation:m 1s linear infinite}
 @keyframes m{from{transform:translateX(0)}to{transform:translateX(600px)}}</style></head>
@@ -1068,7 +1165,11 @@ class PageServer {
                          "Cache-Control: no-store\r\nConnection: close\r\n"
                          "Content-Length: " + std::to_string(body.size()) + "\r\n\r\n";
       std::string all = head + body;
-      send(c, all.data(), all.size(), MSG_NOSIGNAL);
+      for (size_t sent = 0; sent < all.size();) {
+        ssize_t w = send(c, all.data() + sent, all.size() - sent, MSG_NOSIGNAL);
+        if (w <= 0) break;
+        sent += size_t(w);
+      }
       close(c);
     }
     return nullptr;
@@ -1083,9 +1184,13 @@ class PageServer {
 int main(int argc, char* argv[]) {
   std::string host;
   bool shared = false, offline = false, fences = false;
+  bool codecsOnly = false;
+  std::string mediaDir;  // Firefox's dom/media/test
   for (int i = 1; i < argc; ++i) {
     if (!strncmp(argv[i], "--host=", 7)) host = argv[i] + 7;
     else if (!strncmp(argv[i], "--out=", 6)) gOut = argv[i] + 6;
+    else if (!strncmp(argv[i], "--media=", 8)) mediaDir = argv[i] + 8;
+    else if (!strcmp(argv[i], "--codecs")) codecsOnly = true;
     else if (!strcmp(argv[i], "--shared")) shared = true;
     else if (!strcmp(argv[i], "--fences")) fences = true;
     else if (!strcmp(argv[i], "--offline")) offline = true;
@@ -1106,16 +1211,33 @@ int main(int argc, char* argv[]) {
   Say("host %s, root %s, ozone %s%s", host.c_str(), root.c_str(), ozone,
       shared ? ", wants shared textures" : "");
 
+  // One file per codec; stock CEF has no H.264, AAC (or HEVC).
+  const struct { const char* file; const char* what; bool patchedOnly; } kCodecs[] = {
+      {"gizmo.mp4", "H.264 + AAC", true}, {"adts.aac", "AAC", true},
+      {"id3tags.mp3", "MP3", false},      {"vp9.webm", "VP9", false},
+      {"av1.mp4", "AV1", false},          {"detodos.opus", "Opus", false},
+  };
+  std::map<std::string, std::string> served;
+  if (!mediaDir.empty()) {
+    for (auto& k : kCodecs) {
+      served[std::string("/media/") + k.file] = ReadFile(mediaDir + "/" + k.file);
+    }
+  }
+
   PageServer pages;
-  if (!Check(pages.Start({{"/input.html", kInputPage},
-                          {"/opener.html", kOpenerPage},
-                          {"/animated.html", kAnimatedPage},
-                          {"/cookie.html", kCookiePage},
-                          {"/menu.html", kMenuPage},
-                          {"/target.html", kTargetPage},
-                          {"/devices.html", kDevicesPage},
-                          {"/favicon.ico", ""}}),
-             "local page server")) {
+  served.insert({{"/media.html", kMediaPage},
+                 {"/pip.html", kPipPage},
+                 {"/codecs.html", kCodecPage}});
+  served.insert({{"/input.html", kInputPage},
+                 {"/opener.html", kOpenerPage},
+                 {"/animated.html", kAnimatedPage},
+                 {"/cookie.html", kCookiePage},
+                 {"/eme.html", kEmePage},
+                 {"/devices.html", kDevicesPage},
+                 {"/menu.html", kMenuPage},
+                 {"/target.html", kTargetPage},
+                 {"/favicon.ico", ""}});
+  if (!Check(pages.Start(served), "local page server")) {
     return 1;
   }
 
@@ -1128,13 +1250,39 @@ int main(int argc, char* argv[]) {
   c.Send(DHANYA_MSG_HELLO, 0, [&](DhanyaWriter& w) {
     dhanya_write_struct(&w, &hello);
     dhanya_write_cstr(&w, "dhanya-cef-host-test");
-    if (fences) dhanya_write_u32(&w, DHANYA_GECKO_FRAME_FENCES);
+    dhanya_write_u32(&w, DHANYA_GECKO_PIP | (fences ? DHANYA_GECKO_FRAME_FENCES : 0u));
   });
   CHECK_AFTER(c.WaitFor([&] { return c.mHello; }, 30, "HelloReply"),
         "HelloReply after %.0f ms", (Now() - t0) * 1000);
   if (!c.mHello) return 1;
   if (shared && !c.mShared) Say("host has no shared texture support; CPU path only");
   bool useShared = shared && c.mShared;
+
+  // Section 9e, or all there is with --codecs.
+  auto checkCodecs = [&] {
+    const uint32_t K = 32;
+    std::string url = pages.Url("/codecs.html#");
+    for (auto& k : kCodecs) url += std::string(k.file) + (&k == std::end(kCodecs) - 1 ? "" : ",");
+    c.CreateView(K, url, 400, 300, 1.0, 0, 0, false);
+    c.WaitFor([&] { return Contains(c.View(K).title, "codecs:"); }, 70, "codecs");
+    const std::string& got = c.View(K).title;
+    for (auto& k : kCodecs) {
+      bool plays = Contains(got, (std::string(k.file) + "=video").c_str()) ||
+                   Contains(got, (std::string(k.file) + "=audio").c_str());
+      if (k.patchedOnly && !plays && !(c.mCaps & DHANYA_CAP_DEVTOOLS)) {
+        Say("%s doesn't play in stock CEF", k.what);
+      } else {
+        Check(plays, "%s plays (%s)", k.what, k.file);
+      }
+    }
+    Say("%s", got.c_str());
+    c.Send(DHANYA_MSG_CLOSE_VIEW, K);
+  };
+  if (codecsOnly) {
+    checkCodecs();
+    printf("\n%d/%d checks passed\n", gChecks - gFailures, gChecks);
+    return gFailures ? 1 : 0;
+  }
 
   // 2. The host's own process: no Gecko allocator or libraries.
   {
@@ -1816,6 +1964,127 @@ int main(int argc, char* argv[]) {
     c.Send(DHANYA_MSG_CLOSE_VIEW, 2);
     c.Send(DHANYA_MSG_CLOSE_VIEW, 3);
   }
+
+  // 9a. No DRM unless Gecko allows it (HELLO here doesn't): Widevine is
+  // refused in every kind of context and reported once, ClearKey works.
+  {
+    const struct { uint32_t view, ctx, flags; const char* what; } kinds[] = {
+        {20, 0, 0, "default"},
+        {21, 6, 0, "container"},
+        {22, 0, DHANYA_CONTEXT_PRIVATE, "private"},
+    };
+    for (auto& k : kinds) {
+      size_t before = c.mEmeBlocked.size();
+      c.CreateView(k.view, pages.Url("/eme.html"), 400, 300, 1.0, k.ctx, k.flags, false);
+      CHECK_AFTER(c.WaitFor([&] { return Contains(c.View(k.view).title, "eme:"); }, 30, "eme page"),
+                  "EME answers in a %s view (title \"%s\")", k.what,
+                  c.View(k.view).title.c_str());
+      Check(c.View(k.view).title == "eme:yes,NotSupportedError,NotSupportedError:true",
+            "  ... ClearKey yes, Widevine no");
+      c.Drain(0.5);
+      Check(c.mEmeBlocked.size() == before + 1 &&
+                c.mEmeBlocked.back() == "com.widevine.alpha main " + pages.Url("/eme.html"),
+            "  ... one EmeBlocked (%zu)", c.mEmeBlocked.size() - before);
+      c.Send(DHANYA_MSG_CLOSE_VIEW, k.view);
+    }
+  }
+
+  // 9c. The media session reaches Gecko and its actions reach the page.
+  if (!(c.mCaps & DHANYA_CAP_MEDIA_SESSION)) {
+    Say("SKIP media session: this CEF has no cef-media-session.diff");
+  } else {
+    const uint32_t M = 30;
+    auto action = [&](uint32_t a, double value = 0) {
+      DhanyaMediaAction ma{a, value};
+      c.Send(DHANYA_MSG_MEDIA_ACTION, M,
+             [&](DhanyaWriter& w) { dhanya_write_struct(&w, &ma); });
+    };
+    ViewState& v = c.View(M);
+    c.CreateView(M, pages.Url("/media.html"), 400, 300, 1.0, 0, 0, false);
+    c.WaitFor([&] { return v.title == "media-ready" && v.frames[0] > 0; }, 30, "media page");
+    Check(!(v.media.flags & DHANYA_MEDIA_CONTROLLABLE), "nothing to control before playing");
+    c.Click(M, 100, 100);
+    CHECK_AFTER(c.WaitFor([&] {
+      return (v.media.flags & (DHANYA_MEDIA_CONTROLLABLE | DHANYA_MEDIA_PLAYING)) ==
+             (DHANYA_MEDIA_CONTROLLABLE | DHANYA_MEDIA_PLAYING);
+    }, 15, "playing session"), "playing media can be controlled (title \"%s\")", v.title.c_str());
+    c.WaitFor([&] { return v.mediaTitle == "Tone" && (v.media.flags & DHANYA_MEDIA_HAS_POSITION); },
+              5, "metadata");
+    Check(v.mediaTitle == "Tone" && v.mediaArtist == "Dhyana" && v.mediaAlbum == "Tests",
+          "its metadata (\"%s\", \"%s\")", v.mediaTitle.c_str(), v.mediaArtist.c_str());
+    Check((v.media.flags & DHANYA_MEDIA_HAS_POSITION) && v.media.duration > 29 &&
+              v.media.duration < 31,
+          "its duration (%.1f s)", v.media.duration);
+    Check(v.media.actions & (1u << DHANYA_MEDIA_NEXT_TRACK), "next track is supported");
+    CHECK_AFTER(c.WaitFor([&] { return v.frames[DHANYA_LAYER_ARTWORK] > 0; }, 10, "artwork"),
+                "its artwork, decoded (%dx%d)", v.shm[DHANYA_LAYER_ARTWORK].w,
+                v.shm[DHANYA_LAYER_ARTWORK].h);
+    CHECK_AFTER(c.WaitFor([&] { return v.audible == 1; }, 10, "audible"), "it is audible");
+    action(DHANYA_MEDIA_NEXT_TRACK);
+    CHECK_AFTER(c.WaitFor([&] { return v.title == "next"; }, 5, "next"), "next track");
+    action(DHANYA_MEDIA_SEEK_TO, 20);
+    CHECK_AFTER(c.WaitFor([&] { return v.title == "seek:20"; }, 5, "seek"), "seek to 20 s");
+    action(DHANYA_MEDIA_PAUSE);
+    CHECK_AFTER(c.WaitFor([&] {
+      return v.title == "paused" && !(v.media.flags & DHANYA_MEDIA_PLAYING);
+    }, 5, "paused"), "pause");
+    CHECK_AFTER(c.WaitFor([&] { return v.audible == 0; }, 10, "silent"), "  ... and silent");
+    action(DHANYA_MEDIA_PLAY);
+    CHECK_AFTER(c.WaitFor([&] { return v.title == "playing"; }, 5, "playing"), "play again");
+    c.SendStr(DHANYA_MSG_LOAD_URI, M, pages.Url("/target.html"));
+    CHECK_AFTER(c.WaitFor([&] { return !(v.media.flags & DHANYA_MEDIA_CONTROLLABLE); }, 10,
+                          "session end"),
+                "leaving the page ends the session");
+    c.Send(DHANYA_MSG_CLOSE_VIEW, M);
+  }
+
+  // 9d. Picture-in-picture: the video's frames, sized to Gecko's window.
+  if (!(c.mCaps & DHANYA_CAP_PIP)) {
+    Say("SKIP picture-in-picture: this CEF has no cef-osr-picture-in-picture.diff");
+  } else {
+    const uint32_t P = 31;
+    ViewState& v = c.View(P);
+    auto command = [&](uint32_t id) {
+      DhanyaPipCommand pc{id};
+      c.Send(DHANYA_MSG_PIP_COMMAND, P,
+             [&](DhanyaWriter& w) { dhanya_write_struct(&w, &pc); });
+    };
+    c.CreateView(P, pages.Url("/pip.html"), 400, 300, 1.0, 0, 0, false);
+    CHECK_AFTER(c.WaitFor([&] { return v.title == "pip-ready" && v.frames[0] > 0; }, 30, "video"),
+                "a playing video");
+    DhanyaPipEnter pe{100, 90};
+    c.Send(DHANYA_MSG_PIP_ENTER, P, [&](DhanyaWriter& w) { dhanya_write_struct(&w, &pe); });
+    CHECK_AFTER(c.WaitFor([&] { return v.pip.active && v.title == "pip-in"; }, 10, "pip"),
+                "the video at a point enters picture-in-picture");
+    DhanyaPipSize ps{320, 320};
+    c.Send(DHANYA_MSG_PIP_SIZE, P, [&](DhanyaWriter& w) { dhanya_write_struct(&w, &ps); });
+    CHECK_AFTER(c.WaitFor([&] { return v.shm[DHANYA_LAYER_PIP].w == 320; }, 10, "pip size"),
+                "frames fit the window (%dx%d)", v.shm[DHANYA_LAYER_PIP].w,
+                v.shm[DHANYA_LAYER_PIP].h);
+    Check(v.shm[DHANYA_LAYER_PIP].h == 180, "  ... in the video's shape");
+    int before = v.frames[DHANYA_LAYER_PIP];
+    CHECK_AFTER(c.WaitFor([&] { return v.frames[DHANYA_LAYER_PIP] > before + 5; }, 5, "pip frames"),
+                "  ... and keep coming (%d)", v.frames[DHANYA_LAYER_PIP]);
+    // A hidden tab goes on playing in the window.
+    c.Send(DHANYA_MSG_SET_ACTIVE, P, [&](DhanyaWriter& w) {
+      DhanyaBool off{0};
+      dhanya_write_struct(&w, &off);
+    });
+    c.Drain(0.5);
+    before = v.frames[DHANYA_LAYER_PIP];
+    CHECK_AFTER(c.WaitFor([&] { return v.frames[DHANYA_LAYER_PIP] > before + 5; }, 5,
+                          "pip frames, tab hidden"),
+                "  ... also while its tab is hidden");
+    command(DHANYA_PIP_TOGGLE_PLAYBACK);
+    CHECK_AFTER(c.WaitFor([&] { return v.pip.active && !v.pip.playing; }, 5, "pip pause"), "pause");
+    command(DHANYA_PIP_CLOSE);
+    CHECK_AFTER(c.WaitFor([&] { return !v.pip.active && v.title == "pip-out"; }, 10, "pip end"),
+                "the video goes back into the page");
+    c.Send(DHANYA_MSG_CLOSE_VIEW, P);
+  }
+
+  // 9e. Codecs, with --media=<Firefox source>/dom/media/test.
+  if (!mediaDir.empty()) checkCodecs();
 
   // 9b. A private context keeps cookies while used, and starts empty again
   // once its last view is gone.

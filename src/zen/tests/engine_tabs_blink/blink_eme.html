@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+  <head>
+    <title>eme</title>
+    <script>
+      // ?system=…: asks for that key system; the title says how it went.
+      const params = new URLSearchParams(location.search);
+      const config = [
+        {
+          initDataTypes: ["keyids"],
+          videoCapabilities: [{ contentType: 'video/webm;codecs="vp8"' }],
+        },
+      ];
+      if (params.has("frame")) {
+        addEventListener("DOMContentLoaded", () => {
+          let frame = document.createElement("iframe");
+          frame.allow = "encrypted-media";
+          frame.src = params.get("frame");
+          document.body.append(frame);
+        });
+      } else {
+        navigator
+          .requestMediaKeySystemAccess(params.get("system"), config)
+          .then(
+            () => "yes",
+            e => e.name
+          )
+          .then(answer => (document.title = `eme ${answer}`));
+      }
+    </script>
+  </head>
+  <body></body>
+</html>

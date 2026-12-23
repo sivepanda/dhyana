@@ -12,6 +12,8 @@ support-files = [
   "blink_page1.html",
   "blink_page2.html",
   "blink_menu.html",
+  "blink_eme.html",
+  "blink_media.html",
   "blink_long.html",
   "blink_anim.html",
   "blink_devices.html",
@@ -34,6 +36,8 @@ prefs = [
 
 ["browser_blink_devtools.js"]
 
+["browser_blink_drm.js"]
+
 ["browser_blink_host_crash.js"]
 
 ["browser_blink_dialogs.js"]
@@ -49,6 +53,8 @@ prefs = [
 ["browser_blink_fullscreen.js"]
 
 ["browser_blink_notifications.js"]
+
+["browser_blink_media.js"]
 
 ["browser_blink_perf.js"]
 

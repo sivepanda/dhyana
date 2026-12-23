@@ -8,11 +8,12 @@
 
 #include <unistd.h>
 
+#include "HelperMedia.h"
 #include "include/cef_app.h"
 
 int main(int argc, char* argv[]) {
   CefMainArgs mainArgs(argc, argv);
-  int exitCode = CefExecuteProcess(mainArgs, nullptr, nullptr);
+  int exitCode = CefExecuteProcess(mainArgs, dhanya::NewHelperApp(), nullptr);
   // -1 means this was not started as a CEF subprocess (no --type switch).
   // _exit, not return: running static destructors after CefExecuteProcess
   // tripped the stack protector in the spike (tools/engine-spikes/cef).

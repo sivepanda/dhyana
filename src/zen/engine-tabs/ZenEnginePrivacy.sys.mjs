@@ -533,7 +533,7 @@ class nsZenEnginePrivacy {
         // Zen's warning page belongs to Gecko, so show the page there.
         let tab = this.#browserFor(view)?.engineTab;
         if (tab) {
-          lazy.gZenEngineRouter.reopenIn(tab, "gecko", url);
+          lazy.gZenEngineRouter.reopenIn(tab, "gecko", { url });
         }
       }
     };

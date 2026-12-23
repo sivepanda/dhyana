@@ -14,6 +14,7 @@
 #include "HostKeys.h"
 #include "HostPolicy.h"
 #include "HostPrivacy.h"
+#include "HostMedia.h"
 #include "include/cef_app.h"
 #include "include/cef_input_event_utils.h"
 #include "include/cef_navigation_entry.h"
@@ -58,6 +59,7 @@ class ContextReady final : public CefRequestContextHandler {
       BeginShutdown("Chromium refused Zen's privacy settings");
       return;
     }
+    ApplyEmePref(ctx);
     std::vector<std::function<void()>> waiting = std::move(gNotReady[ctx.get()]);
     gNotReady.erase(ctx.get());
     for (auto& then : waiting) then();
@@ -379,7 +381,9 @@ HostView::HostView(uint32_t aViewId, const ViewParams& aParams)
       mUI(new HostUI(this)),
       mParams(aParams),
       mShm{{aViewId, DHANYA_LAYER_MAIN}, {aViewId, DHANYA_LAYER_POPUP}},
-      mDmabuf{{aViewId, DHANYA_LAYER_MAIN}, {aViewId, DHANYA_LAYER_POPUP}} {
+      mDmabuf{{aViewId, DHANYA_LAYER_MAIN}, {aViewId, DHANYA_LAYER_POPUP}},
+      mPip(aViewId, DHANYA_LAYER_PIP),
+      mArtwork(aViewId, DHANYA_LAYER_ARTWORK) {
   mShared = aParams.wantsShared && gConfig.sharedTextureSupported;
 }
 
@@ -498,6 +502,8 @@ void HostView::Adopt(uint32_t aViewId) {
     mShm[i].SetViewId(aViewId);
     mDmabuf[i].SetViewId(aViewId);
   }
+  mPip.SetViewId(aViewId);
+  mArtwork.SetViewId(aViewId);
   Msg(DHANYA_MSG_VIEW_CREATED, mViewId).Send();
   mActive = true;
   auto host = mBrowser->GetHost();
@@ -542,6 +548,8 @@ void HostView::Close() {
   for (int i = 0; i < 2; ++i) {
     mShm[i].Release();
     mDmabuf[i].Release();
+    mPip.Release();
+    mArtwork.Release();
   }
   if (!mBrowser) return;
   int browserId = mBrowser->GetIdentifier();
@@ -874,6 +882,14 @@ void HostView::ImeCancel() {
 }
 
 void HostView::FrameAck(const DhanyaFrameAck& aAck) {
+  if (aAck.layer == DHANYA_LAYER_PIP) {
+    mPip.Ack(aAck.generation, aAck.index);
+    return;
+  }
+  if (aAck.layer == DHANYA_LAYER_ARTWORK) {
+    mArtwork.Release();  // Gecko has its copy; the next image is a new one
+    return;
+  }
   if (aAck.layer > 1) return;
   if (mShared) {
     if (mDmabuf[aAck.layer].Ack(aAck.generation, aAck.index) && mBrowser) {
@@ -1468,6 +1484,14 @@ void HostView::ContextMenuCommand(const DhanyaContextMenuCommand& aCmd,
       Log(0, "view %u: unknown context menu command %u", mViewId, aCmd.command);
       break;
   }
+}
+
+bool HostView::OnProcessMessageReceived(CefRefPtr<CefBrowser>,
+                                        CefRefPtr<CefFrame> aFrame,
+                                        CefProcessId,
+                                        CefRefPtr<CefProcessMessage> aMessage) {
+  if (!Live() || mInspectedId) return false;
+  return HandleMediaProcessMessage(mViewId, aFrame, aMessage);
 }
 
 // --- History

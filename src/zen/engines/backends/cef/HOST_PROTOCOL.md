@@ -50,7 +50,7 @@ this file in the same commit as both sides.
 
 | type | body |
 |---|---|
-| `Hello` | protocol version, app version, Gecko pid, then (after the string) Gecko flags: `FRAME_FENCES` |
+| `Hello` | protocol version, app version, Gecko pid, then (after the string) Gecko flags: `FRAME_FENCES`, `ALLOW_EME` |
 | `CreateView` | viewId, contextId (`ctx-<n>`, or private), initial URL, cssW, cssH, dpr, `wantsShared` (dmabuf), background RGBA, frame rate |
 | `CloseView` | viewId |
 | `LoadURI` / `GoBack` / `GoForward` / `Stop` | url or none |
@@ -388,12 +388,85 @@ changes; the host applies them to each context, also ones created later.
 Closing a view doesn't stop its downloads: the host keeps the browser, hidden
 and on `about:blank`, until they finish.
 
+## Media: protected content
+
+Ids: host → Gecko 0x1A0 `EmeBlocked`. No capability bit: an older host just
+never sends it.
+
+- **DRM is off unless Gecko allows it.** `Hello`'s Gecko flags carry
+  `DHANYA_GECKO_ALLOW_EME` (bit 11), from the pref
+  `zen.engines.blink.widevine.enabled` (default false: using Widevine in
+  Blink needs a licence agreement with Google). Without the flag the host
+  sets Chromium's `webkit.webprefs.encrypted_media_enabled` to false on every
+  request context, before its first page loads. Pages then get
+  `NotSupportedError` for every key system except ClearKey, even if
+  Chromium's component updater has put a Widevine CDM in the profile.
+- **`EmeBlocked`** (viewId; `isMainFrame`, then key system and frame URL):
+  a page asked for `com.widevine.alpha` or `com.microsoft.playready` through
+  `navigator.requestMediaKeySystemAccess` and got `NotSupportedError`. Sent
+  once per document and system. `dhanya-cef-helper` wraps that function in
+  each renderer script context (`helper/HelperMedia.cpp`) and tells the host
+  with a CEF process message. The host accepts only those two system names,
+  and Gecko decides by the tab's own URL, so a compromised renderer can at
+  most make its own tab reopen in Gecko.
+- **What Gecko does** (`ZenEngineDrm.sys.mjs`): sites in
+  `zen.engines.drm.gecko-sites` never load in Blink; on `EmeBlocked` it
+  reopens the tab in Gecko with a notice, or only offers to.
+
+## Media: controls and media keys
+
+Ids: Gecko → host 160 `MediaAction`; host → Gecko 0x1A1 `MediaSession`, and
+0x10B `Audio`. Capability `DHANYA_CAP_MEDIA_SESSION` (bit 11). It needs our
+`cef-media-session.diff` (`CEF_HAS_MEDIA_SESSION`): stock CEF tells its client
+nothing about media, and its `CefAudioHandler` takes the sound away from the
+speakers. A host without it sends neither message, and its tabs have no sound
+icon and no media controls.
+
+- **`Audio`**: the page makes sound. Drives the tab's sound icon. Muting
+  (`SetMuted`) doesn't change it.
+- **`MediaSession`**: the state of Chromium's media session, which covers both
+  `navigator.mediaSession` and plain media elements longer than 5 s. Sent whole
+  after each change, metadata included.
+- **Artwork**: the host lets the page's renderer download and decode the
+  largest image (at most 512 px) and sends the pixels as the one frame of
+  `DHANYA_LAYER_ARTWORK`. Gecko never fetches a URL or decodes an image that a
+  Blink page names.
+- **`MediaAction`**: a button or media key, for the page's media session.
+- **What Gecko does** (`CefMedia.cpp`): each view with media gets a Gecko
+  `MediaController` with an id of its own. `MediaControlService` handles it
+  like a Gecko tab's, so MPRIS, media keys and Zen's media cards follow. The
+  marked `SetExternalActionHandler` in `MediaController.h` returns its
+  actions. In private windows the metadata stays out, as for Gecko tabs
+  (`media.privatebrowsing.metadata.enabled`).
+- The host turns off Chromium's own media key handling and MPRIS player
+  (`HardwareMediaKeyHandling`), or the desktop would list two players.
+- Not covered: MPRIS `xesam:url` (Gecko reads it from a BrowsingContext),
+  volume (Chromium's media session has none), and Gecko's optional pausing of
+  other tabs (`media.audioFocus.management`, off by default).
+
+## Media: picture-in-picture
+
+Ids: Gecko → host 161 `PipEnter`, 162 `PipSize`, 163 `PipCommand`; host →
+Gecko 0x1A2 `PipState`. Capability `DHANYA_CAP_PIP` (bit 12), from our
+`cef-osr-picture-in-picture.diff` (`CEF_HAS_OSR_PICTURE_IN_PICTURE`). Gecko
+says it can show the window with `DHANYA_GECKO_PIP` in `Hello`; otherwise
+`document.pictureInPictureEnabled` stays false.
+
+- A video enters by the page's or Chromium's own button, by Gecko's context
+  menu (`PipEnter`: the video at that point) or from Zen's media card
+  (`MediaAction` 9). `PipState` then opens Gecko's window
+  (`ZenEnginePip.sys.mjs`).
+- Its frames are `FrameShm` messages of `DHANYA_LAYER_PIP`, also while the page
+  itself uses dmabufs, and also while the tab is hidden. They fit into the
+  last `PipSize`.
+- Trade-offs: frames are copied through the CPU, so a large window costs more
+  than Firefox's. There is no document picture-in-picture, and no seek bar,
+  subtitles or fullscreen in the window. Firefox's hover toggle on videos isn't
+  there; the context menu item is.
+
 ## Other host policy
 
 - `file://` navigations are refused (spec, Security).
-- The `Audio` message is defined but CEF 158 has no audible-state callback
-  that leaves playback alone (`CefAudioHandler` diverts the audio stream to
-  the embedder), so the host doesn't send it yet.
 
 ## Vsync-driven frames (core, `cef-gecko`)
 

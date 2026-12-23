@@ -19,11 +19,13 @@
 #include "CefHost.h"
 #include "CefHostChannel.h"
 #include "CefHostMessages.h"
+#include "CefMedia.h"
 #include "DhanyaHostIpc.h"
 #include "DhanyaHostProtocol.h"
 #include "gtest/gtest.h"
 #include "mozilla/Mutex.h"
 #include "mozilla/SpinEventLoopUntil.h"
+#include "mozilla/dom/MediaControlService.h"
 #include "mozilla/gfx/2D.h"
 #include "mozilla/zen/ZenCefRuntime.h"
 #include "nsString.h"
@@ -472,6 +474,185 @@ TEST(ZenCefHost, DeviceChooserCodec)
   EXPECT_EQ(d.requestId, 9u);
   EXPECT_EQ(d.action, DHANYA_DC_REPLY_SELECT);
   EXPECT_EQ(d.optionId, 3u);
+}
+
+TEST(ZenCefHost, EmeCodec)
+{
+  // HELLO says whether pages may use DRM; off unless asked for.
+  auto allowsEme = [](const cefhost::OutMessage& aHello) {
+    DhanyaReader r;
+    DhanyaMsgHeader h;
+    EXPECT_TRUE(dhanya_reader_init(&r, aHello.mData.Elements(),
+                                   aHello.mData.Length(), &h));
+    DhanyaHello hb;
+    dhanya_read_struct(&r, &hb, sizeof hb);
+    const char* s;
+    uint32_t n;
+    dhanya_read_str(&r, &s, &n);
+    uint32_t flags = dhanya_read_u32(&r);
+    EXPECT_FALSE(r.error);
+    return (flags & DHANYA_GECKO_ALLOW_EME) != 0;
+  };
+  EXPECT_FALSE(allowsEme(cefhost::Hello(42, "1.0"_ns)));
+  EXPECT_TRUE(allowsEme(cefhost::Hello(42, "1.0"_ns, false, true)));
+
+  HostMessage blocked(DHANYA_MSG_EME_BLOCKED, 4);
+  blocked.Struct(DhanyaEmeBlocked{1})
+      .Str("com.widevine.alpha")
+      .Str("https://example.com/watch");
+  uint32_t len = dhanya_writer_finish(&blocked.mW, 1);
+  cefhost::InMessage msg;
+  ASSERT_TRUE(cefhost::Decode(blocked.mBuf, len, {}, msg));
+  EXPECT_EQ(msg.mKind, cefhost::InMessage::Kind::EmeBlocked);
+  EXPECT_EQ(msg.mViewId, 4u);
+  EXPECT_TRUE(msg.mFlag);
+  EXPECT_TRUE(msg.mKeySystem.EqualsLiteral("com.widevine.alpha"));
+  EXPECT_TRUE(msg.mFrameURL.EqualsLiteral("https://example.com/watch"));
+}
+
+TEST(ZenCefHost, MediaCodec)
+{
+  HostMessage m(DHANYA_MSG_MEDIA_SESSION, 4);
+  DhanyaMediaSession s{};
+  s.flags = DHANYA_MEDIA_CONTROLLABLE | DHANYA_MEDIA_HAS_POSITION;
+  s.actions = 1u << DHANYA_MEDIA_NEXT_TRACK;
+  s.duration = -1;
+  s.position = 3.5;
+  s.rate = 1;
+  s.artworkCount = 1;
+  m.Struct(s).Str("Song").Str("Band").Str("Album");
+  m.Str("https://example.com/a.png").Str("image/png").Str("96x96");
+  uint32_t len = dhanya_writer_finish(&m.mW, 1);
+  cefhost::InMessage msg;
+  ASSERT_TRUE(cefhost::Decode(m.mBuf, len, {}, msg));
+  EXPECT_EQ(msg.mKind, cefhost::InMessage::Kind::MediaSession);
+  EXPECT_TRUE(msg.mMedia.mControllable);
+  EXPECT_FALSE(msg.mMedia.mPlaying);
+  EXPECT_TRUE(msg.mMedia.mHasPosition);
+  EXPECT_EQ(msg.mMedia.mDuration, -1.0);
+  EXPECT_EQ(msg.mMedia.mPosition, 3.5);
+  EXPECT_TRUE(msg.mMedia.mTitle.EqualsLiteral("Song"));
+  EXPECT_TRUE(msg.mMedia.mAlbum.EqualsLiteral("Album"));
+  ASSERT_EQ(msg.mMedia.mArtwork.Length(), 1u);
+  EXPECT_TRUE(msg.mMedia.mArtwork[0].mSizes.EqualsLiteral("96x96"));
+
+  // A count larger than what follows is malformed, not a crash.
+  HostMessage bad(DHANYA_MSG_MEDIA_SESSION, 4);
+  s.artworkCount = 1000;
+  bad.Struct(s).Str("Song").Str("Band").Str("Album");
+  len = dhanya_writer_finish(&bad.mW, 1);
+  cefhost::InMessage badMsg;
+  EXPECT_FALSE(cefhost::Decode(bad.mBuf, len, {}, badMsg));
+
+  auto action =
+      cefhost::SendMediaAction(4, cefhost::MediaAction::SeekTo, 12.5);
+  DhanyaMsgHeader h;
+  DhanyaReader r;
+  ASSERT_TRUE(dhanya_reader_init(&r, action.mData.Elements(),
+                                 action.mData.Length(), &h));
+  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_MEDIA_ACTION));
+  DhanyaMediaAction a;
+  dhanya_read_struct(&r, &a, sizeof a);
+  EXPECT_EQ(a.action, uint32_t(DHANYA_MEDIA_SEEK_TO));
+  EXPECT_EQ(a.value, 12.5);
+
+  HostMessage pip(DHANYA_MSG_PIP_STATE, 4);
+  pip.Struct(DhanyaPipState{1, 1, 640, 360});
+  len = dhanya_writer_finish(&pip.mW, 1);
+  cefhost::InMessage pipMsg;
+  ASSERT_TRUE(cefhost::Decode(pip.mBuf, len, {}, pipMsg));
+  EXPECT_EQ(pipMsg.mKind, cefhost::InMessage::Kind::PipState);
+  EXPECT_TRUE(pipMsg.mFlag && pipMsg.mPlaying);
+  EXPECT_EQ(pipMsg.mWidth, 640u);
+  EXPECT_EQ(pipMsg.mHeight, 360u);
+}
+
+TEST(ZenCefHost, MediaController)
+{
+  using mozilla::dom::MediaControlKey;
+  using mozilla::dom::MediaControlService;
+  RefPtr<MediaControlService> service = MediaControlService::GetService();
+  ASSERT_TRUE(service);
+  const uint32_t before = service->GetActiveControllersNum();
+
+  nsTArray<std::pair<cefhost::MediaAction, double>> actions;
+  CefMedia media([&](const CefMedia::Action& aAction) {
+    cefhost::MediaAction action;
+    double value;
+    if (ToHostAction(aAction, action, value)) {
+      actions.AppendElement(std::make_pair(action, value));
+    }
+  });
+  RefPtr<mozilla::dom::MediaController> controller = media.Controller();
+
+  cefhost::MediaState state;
+  EXPECT_FALSE(media.Update(state, false)) << "nothing to control yet";
+  EXPECT_FALSE(controller->IsActive());
+
+  state.mControllable = state.mPlaying = true;
+  state.mTitle = u"Song"_ns;
+  state.mArtist = u"Band"_ns;
+  state.mActions = 1u << uint32_t(cefhost::MediaAction::NextTrack);
+  state.mHasPosition = true;
+  state.mDuration = 200;
+  state.mPosition = 10;
+  state.mRate = 1;
+  EXPECT_TRUE(media.Update(state, false)) << "playing activates it";
+  EXPECT_TRUE(controller->IsActive());
+  EXPECT_TRUE(controller->IsPlaying());
+  EXPECT_TRUE(controller->IsAudible());
+  EXPECT_EQ(service->GetActiveControllersNum(), before + 1);
+  EXPECT_TRUE(controller->GetCurrentMediaMetadata().mTitle.EqualsLiteral("Song"));
+  auto position = controller->GetCurrentPositionState();
+  ASSERT_TRUE(position);
+  EXPECT_EQ(position->mDuration, 200.0);
+  // The supported keys arrive as an event.
+  mozilla::SpinEventLoopUntil("ZenCefHost keys"_ns, [&] {
+    return controller->GetSupportedMediaKeys().Contains(
+        MediaControlKey::Nexttrack);
+  });
+
+  EXPECT_FALSE(media.Update(state, false)) << "already active";
+  controller->NextTrack();
+  controller->Pause();
+  controller->SeekTo(42, false);
+  controller->SeekForward(0);
+  controller->SetVolume(0.5);  // Chromium has none
+  ASSERT_EQ(actions.Length(), 4u);
+  EXPECT_EQ(actions[0].first, cefhost::MediaAction::NextTrack);
+  EXPECT_EQ(actions[1].first, cefhost::MediaAction::Pause);
+  EXPECT_EQ(actions[2].first, cefhost::MediaAction::SeekTo);
+  EXPECT_EQ(actions[2].second, 42.0);
+  EXPECT_EQ(actions[3].second, 10.0) << "a default distance";
+
+  state.mPlaying = false;
+  media.Update(state, false);
+  EXPECT_FALSE(controller->IsPlaying());
+  EXPECT_TRUE(controller->IsActive()) << "paused media can be resumed";
+
+  // Private windows: nothing about the page leaves the controller.
+  media.Update(state, true);
+  EXPECT_FALSE(
+      controller->GetCurrentMediaMetadata().mTitle.EqualsLiteral("Song"));
+
+  // Without a position the duration is endless, never missing.
+  state.mHasPosition = false;
+  media.Update(state, false);
+  position = controller->GetCurrentPositionState();
+  ASSERT_TRUE(position);
+  EXPECT_TRUE(std::isinf(position->mDuration));
+
+  media.Update(cefhost::MediaState(), false);
+  EXPECT_FALSE(controller->IsActive()) << "the page has no media any more";
+  state.mPlaying = true;
+  EXPECT_TRUE(media.Update(state, false)) << "and starts again";
+  EXPECT_TRUE(controller->GetCurrentMediaMetadata().mTitle.EqualsLiteral("Song"));
+
+  media.Shutdown();
+  EXPECT_FALSE(controller->IsActive());
+  EXPECT_EQ(service->GetActiveControllersNum(), before);
+  controller->Play();
+  EXPECT_EQ(actions.Length(), 4u) << "a dead tab gets no actions";
 }
 
 TEST(ZenCefHost, DevToolsCodec)
