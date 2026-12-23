@@ -23,6 +23,7 @@ struct OutMessage {
   uint64_t mCoalesceKey = 0;
 };
 
+/** Says Gecko takes frame fences (DHANYA_GECKO_FRAME_FENCES). */
 OutMessage Hello(uint32_t aGeckoPid, const nsACString& aAppVersion);
 OutMessage CreateView(uint32_t aViewId, uint32_t aContextId, bool aPrivate,
                       const nsACString& aURL, double aWidth, double aHeight,
@@ -75,6 +76,10 @@ constexpr uint32_t kLayerCount = 2;
 
 struct Rect {
   int32_t x, y, width, height;
+};
+
+struct DmabufPlane {
+  uint32_t mStride, mOffset;
 };
 
 struct HistoryItem {
@@ -166,6 +171,10 @@ struct InMessage {
   uint32_t mStride = 0;
   uint32_t mFormat = 0;
   uint64_t mHalfSize = 0;
+  // FrameDmabufSetup (mFormat: DRM fourcc; mFds: one per plane)
+  uint32_t mRingSize = 0;
+  uint64_t mModifier = 0;
+  nsTArray<DmabufPlane> mPlanes;
   nsTArray<Rect> mDirty;
   nsTArray<mozilla::UniqueFileHandle> mFds;
 

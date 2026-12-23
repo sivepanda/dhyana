@@ -5,13 +5,20 @@
 #ifndef mozilla_zen_CefHost_h
 #define mozilla_zen_CefHost_h
 
+#include "CefDmabuf.h"
 #include "CefHostChannel.h"
 #include "CefHostMessages.h"
 #include "mozilla/Mutex.h"
+#include "mozilla/TimeStamp.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/UniquePtr.h"
 #include "mozilla/gfx/2D.h"
+#include "nsRegion.h"
 #include "nsTHashMap.h"
+
+namespace mozilla::gfx {
+class SourceSurfaceSharedData;
+}
 
 namespace zen {
 
@@ -20,7 +27,17 @@ class CefBackend;
 /** A frame copied out of the host's shm, ready to show. */
 struct CefFrame {
   RefPtr<mozilla::gfx::SourceSurface> mSurface;
+  int32_t mRingIndex = -1;  // which of its mapping's surfaces (CefHost)
   nsTArray<cefhost::Rect> mDirty;
+  // A dmabuf frame instead (mSurface is null): slot mDmabufSlot of mDmabuf.
+  RefPtr<CefDmabufRing> mDmabuf;
+  int32_t mDmabufSlot = -1;
+  /** sync_file fence of the host's copy into the slot, if it sent one. */
+  mozilla::UniqueFileHandle mFence;
+  // For frame stats (nsIZenEngineSurface.frameStats).
+  mozilla::TimeStamp mReceived;  // the frame message reached the I/O thread
+  double mCopyMs = 0;            // getting it into mSurface, I/O thread
+  uint32_t mSuperseded = 0;      // newer frames replaced it before delivery
 };
 
 /**
@@ -81,12 +98,36 @@ class CefHost final : public CefHostChannel::Listener {
 
   void HandleShmSetup(cefhost::InMessage& aMsg);
   void HandleShm(cefhost::InMessage& aMsg);
+  void HandleDmabufSetup(cefhost::InMessage& aMsg);
+  void HandleDmabuf(cefhost::InMessage& aMsg);
+  /** Acks a dmabuf frame that will never be shown. Any thread. */
+  void DropDmabufFrame(uint32_t aViewId, uint32_t aLayer,
+                       const CefFrame& aFrame);
 
   // Main thread.
   void Deliver(mozilla::UniquePtr<cefhost::InMessage> aMsg);
   void DeliverFrames(uint32_t aViewId);
   void DeliverDeath();
   void Teardown();
+
+  /**
+   * Surfaces a mapping's frames are copied into, reused frame after frame
+   * (no allocation per frame). Each keeps the damage it hasn't caught up
+   * with yet, so a frame copies only that and tells WebRender to upload only
+   * that (SourceSurfaceSharedData::Invalidate). The one on screen is never
+   * written; of the others the least recently shown is, which gives the
+   * compositor a frame of slack to finish reading a surface it was shown.
+   * Guarded by mFrameLock, except the copy into the surface being written,
+   * which nothing else touches while it is out of the pending slot.
+   */
+  static constexpr uint32_t kRingSize = 3;
+  struct Ring {
+    RefPtr<mozilla::gfx::SourceSurfaceSharedData> mSurfaces[kRingSize];
+    mozilla::gfx::IntRegion mDamage[kRingSize];
+    uint64_t mShownAt[kRingSize] = {};
+    int32_t mFront = -1;
+    uint64_t mShows = 0;
+  };
 
   /** One mapped memfd: two halves of one generation of a layer. */
   struct ShmMapping {
@@ -98,6 +139,7 @@ class CefHost final : public CefHostChannel::Listener {
     uint32_t mHeight = 0;
     uint32_t mStride = 0;
     uint64_t mHalfSize = 0;
+    Ring mRing;
 
    private:
     ~ShmMapping();
@@ -105,6 +147,8 @@ class CefHost final : public CefHostChannel::Listener {
 
   struct PendingFrames {
     mozilla::Maybe<CefFrame> mLayers[cefhost::kLayerCount];
+    /** The mapping each pending frame's surface belongs to. */
+    RefPtr<ShmMapping> mMaps[cefhost::kLayerCount];
     bool mScheduled = false;
   };
 
@@ -120,6 +164,8 @@ class CefHost final : public CefHostChannel::Listener {
   mozilla::Mutex mFrameLock{"CefHost::mFrameLock"};
   nsTHashMap<uint64_t, RefPtr<ShmMapping>> mShm MOZ_GUARDED_BY(mFrameLock);
   nsTHashMap<uint32_t, PendingFrames> mPending MOZ_GUARDED_BY(mFrameLock);
+  nsTHashMap<uint64_t, RefPtr<CefDmabufRing>> mDmabuf
+      MOZ_GUARDED_BY(mFrameLock);
 };
 
 }  // namespace zen

@@ -5,9 +5,19 @@
 #include "mozilla/zen/ZenCefRuntime.h"
 
 #include <stdlib.h>
+
+#include <algorithm>
+#include <cmath>
 #include <string.h>
 
 #include "gfxPlatform.h"
+#include <dirent.h>
+
+#include "mozilla/Components.h"
+#include "mozilla/WidgetUtilsGtk.h"
+#include "mozilla/widget/Screen.h"
+#include "nsIGfxInfo.h"
+#include "mozilla/widget/ScreenManager.h"
 #include "nsAppDirectoryServiceDefs.h"
 #include "nsCOMPtr.h"
 #include "nsDirectoryServiceDefs.h"
@@ -77,6 +87,58 @@ const char* ZenCefRuntime::OzonePlatform() {
 
 bool ZenCefRuntime::SupportsSharedTexture() {
   return !strcmp(OzonePlatform(), "x11");
+}
+
+static uint32_t CountRenderNodes() {
+  uint32_t count = 0;
+  if (DIR* dir = opendir("/dev/dri")) {
+    while (struct dirent* e = readdir(dir)) {
+      if (!strncmp(e->d_name, "renderD", 7)) {
+        ++count;
+      }
+    }
+    closedir(dir);
+  }
+  return count;
+}
+
+bool ZenCefRuntime::IsTestedForSharedTextures(const char** aWhyNot) {
+  if (!mozilla::widget::GdkIsWaylandDisplay()) {
+    *aWhyNot = "not tested outside Wayland";
+    return false;
+  }
+  nsAutoString vendor;
+  if (nsCOMPtr<nsIGfxInfo> gfxInfo = mozilla::components::GfxInfo::Service()) {
+    gfxInfo->GetAdapterDriverVendor(vendor);
+  }
+  if (vendor.Find(u"mesa"_ns) == kNotFound) {
+    *aWhyNot = "not tested outside Mesa drivers";
+    return false;
+  }
+  if (CountRenderNodes() != 1) {
+    *aWhyNot = "not tested with several GPUs";
+    return false;
+  }
+  return true;
+}
+
+uint32_t ZenCefRuntime::FrameRate(double aDisplayHz) {
+  double hz = aDisplayHz;
+  if (const char* env = getenv("DHANYA_CEF_FRAME_RATE"); env && *env) {
+    hz = atof(env);
+  }
+  if (!(hz > 0)) {
+    RefPtr<mozilla::widget::Screen> screen =
+        mozilla::widget::ScreenManager::GetSingleton().GetPrimaryScreen();
+    int32_t rate = 0;
+    if (screen && NS_SUCCEEDED(screen->GetRefreshRate(&rate))) {
+      hz = rate;
+    }
+  }
+  if (!(hz > 0)) {
+    hz = 60;
+  }
+  return uint32_t(std::clamp(std::lround(hz), 30l, 240l));
 }
 
 }  // namespace mozilla::zen

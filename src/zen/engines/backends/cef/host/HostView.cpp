@@ -408,7 +408,14 @@ void HostView::SetSize(double aW, double aH, double aDpr) {
 
 void HostView::SetActive(bool aActive) {
   mActive = aActive;
-  if (!aActive) CancelContextMenu(true, "hidden");
+  if (!aActive) {
+    CancelContextMenu(true, "hidden");
+    // Free the frame buffers of a hidden view; Gecko keeps showing its last
+    // frame from its own fds. The next Paint sets up a new generation, and
+    // late acks for the old one are ignored.
+    for (auto& layer : mDmabuf) layer.Release();
+    for (auto& layer : mShm) layer.Release();
+  }
   if (mBrowser && !mPendingRequestId) mBrowser->GetHost()->WasHidden(!aActive);
 }
 

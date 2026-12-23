@@ -10,6 +10,7 @@
 #include "mozilla/nsZenEngineHistoryEntry.h"
 #include "nsCOMPtr.h"
 #include "nsCycleCollectionParticipant.h"
+#include "nsITimer.h"
 #include "nsIZenEngineContext.h"
 #include "nsIZenEngineSurface.h"
 #include "nsIZenEngineView.h"
@@ -17,6 +18,9 @@
 #include "nsString.h"
 #include "nsTArray.h"
 
+namespace mozilla::layers {
+class Image;
+}
 namespace mozilla::dom {
 class Element;
 }
@@ -52,8 +56,19 @@ class CefView final : public nsIZenEngineView,
 
   uint32_t Id() const { return mId; }
 
-  /** Records what CreateView already told the host. */
-  void InitState(double aWidth, double aHeight, double aDpr, bool aActive);
+  /** Records what CreateView will tell the host. */
+  void InitState(double aWidth, double aHeight, double aDpr, bool aActive,
+                 bool aWantsShared, uint32_t aFrameRate);
+  /** SET_ACTIVE for the current state (CreateView has no such field). */
+  void SendActive();
+  /** Recreates the host browser on the shm frame path, at the current URL
+   * (CefBackend::SharedFramesFailed). Page state is lost. */
+  void RestartWithoutSharedFrames();
+
+  nsIZenEngineContext* Context() const { return mContext; }
+  double Width() const { return mWidth; }
+  double Height() const { return mHeight; }
+  double Dpr() const { return mDpr; }
 
   // From CefBackend, main thread.
   void HandleMessage(cefhost::InMessage& aMsg);
@@ -70,15 +85,51 @@ class CefView final : public nsIZenEngineView,
   void UpdatePopupCanvas();
   void HandleNewWindowRequest(const cefhost::InMessage& aMsg);
   void HandleContextMenu(const cefhost::InMessage& aMsg);
+  /** The layer's shown dmabuf slot (if any) waits for the compositor to let
+   * go of it, then goes back to the host. */
+  void RetireDmabuf(uint32_t aLayer);
+  /** Acks the retired slots nothing uses any more; polls for the rest. */
+  void AckReleasedDmabufs();
+  void ArmFirstFrameTimer();
+  /** All of a ring's slots held by Gecko for long: the host can't paint. */
+  void CheckDmabufStall();
+  mozilla::TimeStamp mAllHeldSince;
+  bool mWithholdForTesting = false;
+  nsTArray<RefPtr<mozilla::layers::Image>> mWithheldForTesting;
+  mozilla::TimeStamp mLastStallRecovery;
+  /** Shows aImage (a dmabuf frame) in mVideo. False without a video. */
+  bool ShowInVideo(mozilla::layers::Image* aImage);
+  /** Which of mVideo and the main canvas shows ("gpu-frames"). */
+  void SetVideoShown(bool aShown);
+  void CancelTimers();
   /** Answers the open context menu request, if any, with Cancel. */
   void CancelContextMenu();
 
   RefPtr<CefBackend> mBackend;
-  const uint32_t mId;
+  uint32_t mId;  // changes only in RestartWithoutSharedFrames
   nsCOMPtr<nsIZenEngineContext> mContext;
   nsCOMPtr<nsIZenEngineViewDelegate> mDelegate;
   RefPtr<mozilla::dom::Element> mCanvas[cefhost::kLayerCount];
+  RefPtr<mozilla::dom::Element> mVideo;  // GPU frames of the main layer
+  bool mVideoShown = false;
   RefPtr<mozilla::gfx::SourceSurface> mLastFrame[cefhost::kLayerCount];
+  /** The layer's last dmabuf frame, shown instead of mLastFrame. */
+  RefPtr<mozilla::layers::Image> mLastImage[cefhost::kLayerCount];
+
+  // The dmabuf path.
+  struct DmabufSlot {
+    RefPtr<CefDmabufRing> mRing;
+    uint32_t mSlot = 0;
+    uint32_t mLayer = 0;
+    mozilla::TimeStamp mRetired;  // when a newer frame replaced it
+  };
+  bool mWantsShared = false;
+  bool mCreated = false;  // VIEW_CREATED came: the host browser exists
+  uint32_t mFrameRate = 60;
+  mozilla::Maybe<DmabufSlot> mShownDmabuf[cefhost::kLayerCount];
+  nsTArray<DmabufSlot> mRetiredDmabufs;
+  nsCOMPtr<nsITimer> mReleaseTimer;
+  nsCOMPtr<nsITimer> mFirstFrameTimer;
 
   // Reported by the host.
   nsTArray<RefPtr<nsZenEngineHistoryEntry>> mEntries;
@@ -103,6 +154,35 @@ class CefView final : public nsIZenEngineView,
   /** The context menu request not answered yet. The host keeps one per
    * view; a newer request replaces (and cancels) the older. */
   mozilla::Maybe<uint32_t> mMenuRequest;
+
+  struct Stat {
+    double mSum = 0, mMax = 0;
+    uint32_t mCount = 0;
+    void Add(double aMs) {
+      mSum += aMs;
+      mMax = std::max(mMax, aMs);
+      ++mCount;
+    }
+  };
+  struct FrameStats {
+    uint32_t mFrames = 0;
+    uint32_t mDmabufFrames = 0;
+    uint32_t mForcedAcks = 0;  // retired slots acked while still referenced
+    Stat mRelease;             // retired -> nothing references it, ms
+    uint32_t mMaxHeld = 0;     // most dmabuf slots Gecko held at once
+    uint32_t mStallRecoveries = 0;  // see CheckDmabufStall
+    uint32_t mSuperseded = 0;
+    Stat mCopy, mDeliver, mPresent;
+    nsTArray<double> mLatency;  // capped
+  };
+  FrameStats mStats;
+  /** The first input sent since the last presented frame. */
+  mozilla::TimeStamp mInputSent;
+  void NoteInput() {
+    if (mInputSent.IsNull()) {
+      mInputSent = mozilla::TimeStamp::Now();
+    }
+  }
 
   uint32_t mFrameCount = 0;
   bool mFirstPaint = false;

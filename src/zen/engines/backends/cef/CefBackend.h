@@ -74,6 +74,19 @@ class CefBackend final : public nsIZenEngineBackend,
   // From CefView, main thread.
   void Send(cefhost::OutMessage&& aMsg);
   void ViewClosed(CefView* aView);
+  /** Sends CREATE_VIEW for aView's current id, size and context. */
+  void SendCreateView(CefView* aView, const nsACString& aURL,
+                      bool aWantsShared, uint32_t aFrameRate);
+  /** Gives aView a new id (its host browser is gone or being replaced). */
+  uint32_t RekeyView(CefView* aView);
+  /**
+   * The dmabuf path doesn't work here (no first frame, or Gecko can't
+   * import the buffers): no view asks for it again this session, and aView
+   * starts over on the shm path.
+   */
+  void SharedFramesFailed(CefView* aView, const char* aWhy);
+  /** Whether new views ask the host for dmabuf frames; if not, why. */
+  bool WantsSharedFrames(const char** aWhyNot = nullptr) const;
   CefHost* Host() const { return mHost; }
 
   /** Runs a backend on an existing socket instead of launching the host
@@ -90,6 +103,10 @@ class CefBackend final : public nsIZenEngineBackend,
   nsString mProfileDir;
   RefPtr<CefHost> mHost;
   bool mHostReady = false;
+  /** From HELLO_REPLY; true until a host says otherwise. */
+  bool mHostShared = true;
+  /** The dmabuf path failed once this session. */
+  bool mSharedBroken = false;
   bool mObserving = false;
   nsCString mCefVersion;
   uint32_t mNextViewId = 1;

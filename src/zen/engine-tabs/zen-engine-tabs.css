@@ -60,3 +60,11 @@ zen-engine-browser {
 .tabbrowser-tab[zen-engine="mock"] {
   --zen-engine-badge-color: #9e9e9e;
 }
+
+/* dhanya: GPU (dmabuf) frames show in the video, which the compositor can
+ * put on its own native layer; CPU frames show in the canvas. Keep the video
+ * a plain rect (no transform, opacity or filter) so it stays promotable. */
+.zen-engine-placeholder[gpu-frames] > .zen-engine-surface,
+.zen-engine-placeholder:not([gpu-frames]) > .zen-engine-video {
+  display: none;
+}

@@ -136,7 +136,7 @@ class DmabufLayer {
   uint32_t mNextSlot = 0;
   bool mNeedsRepaint = false;
   Damage mPending;
-  uint64_t mFramesSent = 0, mFramesDropped = 0;
+  uint64_t mFramesSent = 0, mFramesDropped = 0, mFencesSent = 0;
 };
 
 }  // namespace dhanya

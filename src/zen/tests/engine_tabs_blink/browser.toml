@@ -12,6 +12,8 @@ support-files = [
   "blink_page1.html",
   "blink_page2.html",
   "blink_menu.html",
+  "blink_long.html",
+  "blink_anim.html",
 ]
 prefs = [
   "zen.engines.mock.enabled=true",
@@ -24,4 +26,11 @@ prefs = [
 
 ["browser_blink_host_crash.js"]
 
+["browser_blink_perf.js"]
+
+["browser_gecko_scroll_perf.js"]
+
 ["browser_engine_tabs_window_sync.js"]
+
+# Last: it turns the dmabuf path off for the rest of the session.
+["browser_blink_gpu_fallback.js"]

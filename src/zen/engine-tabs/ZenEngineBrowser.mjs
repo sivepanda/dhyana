@@ -218,6 +218,7 @@ class nsZenEngineBrowser extends MozXULElement {
               style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 0; outline: none; background: Canvas; color: GrayText; position: relative; overflow: hidden;">
       <html:canvas class="zen-engine-surface" hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;"/>
       <html:canvas class="zen-engine-popup" hidden="true" style="position: absolute; pointer-events: none;"/>
+      <html:video class="zen-engine-video" hidden="true" muted="true" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; object-fit: fill;"/>
       <html:div class="zen-engine-placeholder-engine"></html:div>
       <html:div class="zen-engine-placeholder-url"></html:div>
       <html:div class="zen-engine-placeholder-status"></html:div>
@@ -365,6 +366,7 @@ class nsZenEngineBrowser extends MozXULElement {
           height: rect.height,
           devicePixelRatio: dpr,
           active: this.#active,
+          frameRate: this.#screenRefreshRate(), // dhanya
         },
       });
       this.#viewEngine = engine;
@@ -429,13 +431,13 @@ class nsZenEngineBrowser extends MozXULElement {
       canvas.getContext("bitmaprenderer");
       return canvas;
     });
-    view.attachSurface(...canvases);
+    view.attachSurface(...canvases, this.querySelector(".zen-engine-video"));
   }
 
   /** dhanya: shows the frames instead of the placeholder text, or back. */
   #showSurface(painted) {
     for (let child of this.querySelector(".zen-engine-placeholder")?.children || []) {
-      child.hidden = child.localName === "canvas"
+      child.hidden = ["canvas", "video"].includes(child.localName)
         ? !painted || child.classList.contains("zen-engine-popup")
         : painted;
     }
@@ -499,6 +501,19 @@ class nsZenEngineBrowser extends MozXULElement {
       this,
       requestId
     );
+  }
+
+  // dhanya: the refresh rate of the screen the window is on (Hz; 0 unknown).
+  #screenRefreshRate() {
+    try {
+      let win = this.documentGlobal;
+      return Cc["@mozilla.org/gfx/screenmanager;1"]
+        .getService(Ci.nsIScreenManager)
+        .screenForRect(win.screenX, win.screenY, win.outerWidth, win.outerHeight)
+        .refreshRate;
+    } catch {
+      return 0;
+    }
   }
 
   // dhanya: buttons the engine saw go down and not up yet, and where.

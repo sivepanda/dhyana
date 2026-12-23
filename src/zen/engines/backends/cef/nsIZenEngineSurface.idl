@@ -13,7 +13,7 @@ webidl Element;
  * The view pushes each frame from C++ straight into the canvases, which must
  * already have a "bitmaprenderer" context. No per-frame JS runs.
  */
-[scriptable, builtinclass, uuid(8e1f4a52-3b6d-4c09-9d7e-2a5c1f0b6e83)]
+[scriptable, builtinclass, uuid(2c7d9e14-5f3a-4b86-a1e9-7b0c4d2f8a63)]
 interface nsIZenEngineSurface : nsISupports {
   /**
    * @brief Sets where frames are drawn.
@@ -22,8 +22,14 @@ interface nsIZenEngineSurface : nsISupports {
    * @param popup <html:canvas> for <select> popups (layer 1), or null. The
    * view positions it (CSS px, relative to the element) and toggles its
    * hidden attribute.
+   * @param video <html:video> for GPU (dmabuf) frames of the page, or null.
+   * They go to the compositor through its ImageContainer, as decoded video
+   * does, so the compositor can give them their own native layer (a Wayland
+   * subsurface). While they show, the view sets "gpu-frames" on the video's
+   * parent; style the canvas hidden then, and the video otherwise.
    */
-  void attachSurface(in Element main, [optional] in Element popup);
+  void attachSurface(in Element main, [optional] in Element popup,
+                     [optional] in Element video);
 
   /** @brief Stops drawing into the canvases and releases them. */
   void detachSurface();
@@ -33,6 +39,24 @@ interface nsIZenEngineSurface : nsISupports {
 
   /** @brief True once the engine process behind this view has gone away. */
   readonly attribute boolean crashed;
+
+  /**
+   * @brief Frame delivery numbers since the view was made or reset, for
+   * measuring: {frames (presented, main layer), superseded (replaced before
+   * the main thread got to them), copyMs/deliverMs/presentMs {avg, max}
+   * (copy on the I/O thread; I/O thread to main thread; main-thread
+   * present), latencyMs (array: input sent -> next frame presented)}.
+   */
+  [implicit_jscontext] readonly attribute jsval frameStats;
+  void resetFrameStats();
+
+  /**
+   * @brief Tests: while on, the view keeps an extra reference to every GPU
+   * frame it shows, as if something in Gecko never let go of them, so the
+   * dmabuf ring fills up and the host stops painting. The stall watchdog's
+   * recovery drops these references too.
+   */
+  void withholdFrameReleasesForTesting(in boolean withhold);
 
   /**
    * @brief Answers a context menu request (nsIZenEngineContextMenuDelegate).
@@ -96,7 +120,7 @@ interface nsIZenEngineLifecycleDelegate : nsISupports {
 };
 
 /** @brief Test hooks of the Blink backend. */
-[scriptable, builtinclass, uuid(b9a0d7e3-4c1f-4b8e-a5d2-3e6f8c9b0a71)]
+[scriptable, builtinclass, uuid(4e2b8c61-9a7d-4f35-b0c8-6d1e2f3a4b57)]
 interface nsIZenCefBackendTesting : nsISupports {
   /** @brief pid of dhanya-cef-host, or 0 when it isn't running. */
   readonly attribute long hostPid;
@@ -109,4 +133,11 @@ interface nsIZenCefBackendTesting : nsISupports {
 
   /** @brief SIGKILLs the host, as a crash would. */
   void killHostForTesting();
+
+  /**
+   * @brief Acts as if the dmabuf path failed for this view (a view of this
+   * backend): it starts over on the shm path, and no view asks for dmabufs
+   * again this session.
+   */
+  void failSharedFramesForTesting(in nsISupports view);
 };

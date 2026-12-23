@@ -225,6 +225,48 @@ TEST(ZenCefHost, DecodesHostMessages)
   EXPECT_EQ(unknown.mKind, cefhost::InMessage::Kind::Unknown);
 }
 
+TEST(ZenCefHost, FrameFences)
+{
+  // HELLO says Gecko takes fences, after its string.
+  auto hello = cefhost::Hello(42, "1.0"_ns);
+  DhanyaReader r;
+  DhanyaMsgHeader h;
+  ASSERT_TRUE(dhanya_reader_init(&r, hello.mData.Elements(),
+                                 hello.mData.Length(), &h));
+  DhanyaHello hb;
+  dhanya_read_struct(&r, &hb, sizeof hb);
+  const char* s;
+  uint32_t n;
+  dhanya_read_str(&r, &s, &n);
+  EXPECT_EQ(nsDependentCSubstring(s, n), "1.0"_ns);
+  uint32_t flags = dhanya_read_u32(&r);
+  EXPECT_FALSE(r.error);
+  EXPECT_EQ(flags & DHANYA_GECKO_FRAME_FENCES, DHANYA_GECKO_FRAME_FENCES);
+
+  // FRAME_DMABUF carries at most one fd: the fence.
+  auto frame = [](unsigned aFds, cefhost::InMessage& aOut) {
+    HostMessage m(DHANYA_MSG_FRAME_DMABUF, 3);
+    m.Struct(DhanyaFrameDmabuf{0, 1, 2, 0});
+    uint32_t len = dhanya_writer_finish(&m.mW, 1);
+    nsTArray<mozilla::UniqueFileHandle> fds;
+    for (unsigned i = 0; i < aFds; ++i) {
+      int p[2];
+      EXPECT_EQ(pipe(p), 0);
+      close(p[1]);
+      fds.AppendElement(mozilla::UniqueFileHandle(p[0]));
+    }
+    return cefhost::Decode(m.mBuf, len, std::move(fds), aOut);
+  };
+  cefhost::InMessage none, fenced, bad;
+  ASSERT_TRUE(frame(0, none));
+  EXPECT_EQ(none.mKind, cefhost::InMessage::Kind::FrameDmabuf);
+  EXPECT_TRUE(none.mFds.IsEmpty());
+  ASSERT_TRUE(frame(1, fenced));
+  EXPECT_EQ(fenced.mFds.Length(), 1u);
+  EXPECT_EQ(fenced.mIndex, 2u);
+  EXPECT_FALSE(frame(2, bad)) << "more than a fence is a protocol error";
+}
+
 TEST(ZenCefHost, ContextMenuCodec)
 {
   HostMessage cm(DHANYA_MSG_CONTEXT_MENU, 4);
@@ -476,6 +518,50 @@ TEST(ZenCefHost, ShmFramesAreCopiedAndAcked)
   // The surface is Gecko's own copy: the host may reuse the half now.
   memset(map + half, 0, half);
   EXPECT_EQ(px[2], 0xC0);
+
+  // Surfaces are reused: once each of the three is made, a frame copies
+  // only the damage that surface missed.
+  const int32_t firstIndex = got->mRingIndex;
+  EXPECT_GE(firstIndex, 0);
+  for (uint32_t i = 0; i < 2; ++i) {
+    for (uint32_t y = 0; y < hgt; ++y) {
+      for (uint32_t x = 0; x < w; ++x) {
+        uint8_t* p = map + i * half + y * stride + x * 4;
+        p[0] = uint8_t(x), p[1] = uint8_t(y), p[2] = 0xC0, p[3] = 0xFF;
+      }
+    }
+  }
+  auto sendFrame = [&](uint32_t aHalf, DhanyaRect aDirty) {
+    DhanyaFrameShm f{0, 5, aHalf, 1};
+    EXPECT_TRUE(
+        HostMessage(DHANYA_MSG_FRAME_SHM, 9).Struct(f).Struct(aDirty).Send(fd));
+    EXPECT_TRUE(ReadFromGecko(fd, h, r, buf));
+    EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_FRAME_ACK));
+    mozilla::Maybe<CefFrame> next;
+    mozilla::SpinEventLoopUntil("ZenCefHost frame"_ns, [&] {
+      next = host->TakeFrame(9, 0);
+      return next.isSome();
+    });
+    return next;
+  };
+  auto second = sendFrame(0, DhanyaRect{0, 0, 1, 1});
+  auto third = sendFrame(1, DhanyaRect{0, 0, 1, 1});
+  ASSERT_TRUE(second && third);
+  EXPECT_NE(second->mRingIndex, firstIndex);
+  EXPECT_NE(third->mRingIndex, firstIndex);
+  EXPECT_NE(third->mRingIndex, second->mRingIndex);
+  // In damage: copied. Outside all damage since the first frame: not.
+  map[1 * 4 + 2] = 0x11;                    // (1, 0)
+  map[1 * stride + 3 * 4 + 2] = 0x22;       // (3, 1)
+  auto fourth = sendFrame(0, DhanyaRect{1, 0, 1, 1});
+  ASSERT_TRUE(fourth);
+  EXPECT_EQ(fourth->mRingIndex, firstIndex) << "the oldest surface is reused";
+  EXPECT_EQ(fourth->mSurface, got->mSurface);
+  const uint8_t* base = mapped.GetData();
+  EXPECT_EQ(base[1 * 4 + 2], 0x11) << "damaged pixel copied";
+  EXPECT_EQ(base[0 * 4 + 2], 0xC0) << "frames 2-3 damage caught up";
+  EXPECT_EQ(base[1 * mapped.GetStride() + 3 * 4 + 2], 0xC0)
+      << "undamaged pixel left alone";
   munmap(map, half * 2);
 
   // An old generation's frame is acked but not shown.

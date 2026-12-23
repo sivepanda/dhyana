@@ -33,7 +33,7 @@ add_task(async function test_blink_page_renders_and_responds() {
   );
   await maybeSaveFrame(browser, "blink_page1");
   for (let child of placeholderOf(browser).children) {
-    if (child.localName !== "canvas") {
+    if (!["canvas", "video"].includes(child.localName)) {
       Assert.ok(child.hidden, "Placeholder text is hidden once painted");
     }
   }
@@ -66,12 +66,12 @@ add_task(async function test_blink_page_renders_and_responds() {
   Assert.ok(browser.canGoForward, "Can go forward after going back");
 
   // Resizing reaches the engine: a narrower window repaints at a new size.
-  let before = browser.querySelector(".zen-engine-surface").width;
+  let before = frameWidth(browser);
   let shrunk = BrowserTestUtils.waitForEvent(window, "resize");
   window.resizeBy(-100, 0);
   await shrunk;
   await TestUtils.waitForCondition(
-    () => browser.querySelector(".zen-engine-surface").width !== before,
+    () => frameWidth(browser) !== before,
     "Frames follow the new size"
   );
   let resized = BrowserTestUtils.waitForEvent(window, "resize");

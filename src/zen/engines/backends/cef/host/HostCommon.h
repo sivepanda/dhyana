@@ -56,6 +56,7 @@ struct HostConfig {
   std::string locale;
   std::string exeDir;
   bool sharedTextureSupported = false;
+  uint32_t geckoFlags = 0;  // DHANYA_GECKO_*, from HELLO
 };
 extern HostConfig gConfig;
 

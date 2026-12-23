@@ -40,8 +40,11 @@
 #define DHANYA_MAX_FDS 4u
 /* Dirty rects per frame message; past that the sender sends their bounds. */
 #define DHANYA_MAX_DIRTY_RECTS 64u
-/* Ring size of the dmabuf path. */
-#define DHANYA_DMABUF_RING 3u
+/* Ring size of the dmabuf path. Gecko holds the shown slot, and WebRender
+ * keeps a replaced one for the frames still in flight on the GPU (about
+ * 3 frames, ~50 ms at 60 Hz, measured), so 3 left the host one slot and
+ * capped GPU frames at ~30 fps. Readers take any ringSize up to 8. */
+#define DHANYA_DMABUF_RING 6u
 
 /* Command-line switches Gecko passes to dhanya-cef-host. */
 #define DHANYA_SWITCH_IPC_FD "--ipc-fd="
@@ -143,11 +146,19 @@ typedef enum DhanyaMsgType {
 /* Gecko -> host                                                       */
 /* ------------------------------------------------------------------ */
 
-/* HELLO, viewId 0. Strings: appVersion. The host answers HELLO_REPLY. */
+/*
+ * HELLO, viewId 0. Strings: appVersion. Then, after the string, an optional
+ * uint32_t geckoFlags (DHANYA_GECKO_*; absent from older Geckos: read as 0).
+ * It follows the string so that older hosts, which ignore extra bytes, still
+ * read the string right. The host answers HELLO_REPLY.
+ */
 typedef struct DhanyaHello {
   uint32_t protocolVersion; /* DHANYA_HOST_PROTOCOL_VERSION */
   uint32_t geckoPid;
 } DhanyaHello;
+
+/* geckoFlags: Gecko takes a sync_file fence with FRAME_DMABUF. */
+#define DHANYA_GECKO_FRAME_FENCES 1u
 
 #define DHANYA_CONTEXT_PRIVATE 1u /* DhanyaCreateView.contextFlags */
 
@@ -454,8 +465,14 @@ typedef struct DhanyaFrameDmabufSetup {
 } DhanyaFrameDmabufSetup;
 
 /*
- * FRAME_DMABUF: slot `slot` holds a new full frame; the GPU copy into it has
- * finished. Followed by `rectCount` DhanyaRect, as for FRAME_SHM.
+ * FRAME_DMABUF: slot `slot` holds a new full frame. Followed by `rectCount`
+ * DhanyaRect, as for FRAME_SHM.
+ * - With no fd, the GPU copy into the slot has finished (glFinish).
+ * - With 1 fd (only if HELLO had DHANYA_GECKO_FRAME_FENCES): a sync_file
+ *   fence (EGL_ANDROID_native_fence_sync, eglDupNativeFenceFDANDROID after
+ *   the copy) that signals when the copy has finished. Gecko gives it to
+ *   whatever reads the slot; it doesn't wait on it itself.
+ * The slot is written again only after FRAME_ACK, either way.
  */
 typedef struct DhanyaFrameDmabuf {
   uint32_t layer;

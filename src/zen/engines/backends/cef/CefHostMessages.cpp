@@ -146,7 +146,13 @@ bool IsSupportedShmFormat(uint32_t aFormat) {
 
 OutMessage Hello(uint32_t aGeckoPid, const nsACString& aAppVersion) {
   DhanyaHello body{DHANYA_HOST_PROTOCOL_VERSION, aGeckoPid};
-  return Writer(DHANYA_MSG_HELLO, 0).Struct(body).Str(aAppVersion).Finish();
+  // Flags go after the string: older hosts ignore what follows it.
+  const uint32_t geckoFlags = DHANYA_GECKO_FRAME_FENCES;
+  return Writer(DHANYA_MSG_HELLO, 0)
+      .Struct(body)
+      .Str(aAppVersion)
+      .Struct(geckoFlags)
+      .Finish();
 }
 
 OutMessage CreateView(uint32_t aViewId, uint32_t aContextId, bool aPrivate,
@@ -501,9 +507,19 @@ bool Decode(const uint8_t* aData, size_t aLength,
       aOut.mLayer = b.layer;
       aOut.mGeneration = b.generation;
       aOut.mIndex = b.slot;
+      aOut.mRingSize = b.ringSize;
       aOut.mWidth = b.width;
       aOut.mHeight = b.height;
       aOut.mFormat = b.fourcc;
+      aOut.mModifier = b.modifier;
+      if (b.planeCount < 1 || b.planeCount > 4 ||
+          aFds.Length() != b.planeCount) {
+        return false;
+      }
+      for (uint32_t i = 0; i < b.planeCount; ++i) {
+        aOut.mPlanes.AppendElement(
+            DmabufPlane{b.planes[i].stride, b.planes[i].offset});
+      }
       break;
     }
     case DHANYA_MSG_FRAME_DMABUF: {
@@ -513,6 +529,9 @@ bool Decode(const uint8_t* aData, size_t aLength,
       aOut.mGeneration = b.generation;
       aOut.mIndex = b.slot;
       r.Rects(b.rectCount, aOut.mDirty);
+      if (aFds.Length() > 1) {
+        return false;  // at most a fence
+      }
       break;
     }
     case DHANYA_MSG_POPUP_SHOW:

@@ -72,8 +72,27 @@ async function openBlinkTab(url) {
   return tab;
 }
 
+/** Device-px width of the frames shown, from the canvas or the video. */
+function frameWidth(browser) {
+  return placeholderOf(browser).hasAttribute("gpu-frames")
+    ? browser.querySelector(".zen-engine-video").videoWidth
+    : browser.querySelector(".zen-engine-surface").width;
+}
+
 /** The colour at a point of the frame shown in the tab (CSS px). */
 function framePixel(browser, x, y) {
+  if (placeholderOf(browser).hasAttribute("gpu-frames")) {
+    // Shown through the video's ImageContainer: read what is painted.
+    let video = browser.querySelector(".zen-engine-video");
+    Assert.ok(!video.hidden, "The frame video is shown");
+    let rect = browser.getBoundingClientRect();
+    let copy = document.createElementNS("http://www.w3.org/1999/xhtml", "canvas");
+    copy.width = copy.height = 1;
+    let ctx = copy.getContext("2d");
+    ctx.drawWindow(window, rect.left + x, rect.top + y, 1, 1, "rgb(255,0,255)");
+    let [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+    return { r, g, b, a };
+  }
   let canvas = browser.querySelector(".zen-engine-surface");
   Assert.ok(canvas && !canvas.hidden, "The frame canvas is shown");
   Assert.greater(canvas.width, 0, "The frame canvas has a size");
@@ -141,4 +160,135 @@ async function removeTab(tab) {
   let closed = BrowserTestUtils.waitForEvent(tab, "TabClose");
   gBrowser.removeTab(tab);
   await closed;
+}
+
+// Measuring (browser_blink_perf.js, browser_gecko_scroll_perf.js)
+// ---------
+
+const { Subprocess } = ChromeUtils.importESModule(
+  "resource://gre/modules/Subprocess.sys.mjs"
+);
+
+/** Runs a shell command, returns its stdout. */
+async function sh(command) {
+  let proc = await Subprocess.call({
+    command: "/bin/sh",
+    arguments: ["-c", command],
+  });
+  let out = "";
+  let chunk;
+  while ((chunk = await proc.stdout.readString())) {
+    out += chunk;
+  }
+  await proc.wait();
+  return out;
+}
+
+/**
+ * CPU ms of the host and everything it started (CEF's GPU, renderer, …
+ * processes): utime + stime from /proc, 100 Hz ticks.
+ */
+async function hostCpuMs(hostPid) {
+  if (!hostPid) {
+    return 0;
+  }
+  let out = await sh("cat /proc/[0-9]*/stat 2>/dev/null");
+  let procs = new Map();
+  for (let line of out.split("\n")) {
+    let close = line.lastIndexOf(")");
+    if (close < 0) {
+      continue;
+    }
+    let pid = line.slice(0, line.indexOf(" "));
+    let fields = line.slice(close + 2).split(" ");
+    procs.set(pid, {
+      ppid: fields[1],
+      ms: (Number(fields[11]) + Number(fields[12])) * 10,
+    });
+  }
+  let tree = new Set([String(hostPid)]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (let [pid, { ppid }] of procs) {
+      if (tree.has(ppid) && !tree.has(pid)) {
+        tree.add(pid);
+        grew = true;
+      }
+    }
+  }
+  let ms = 0;
+  for (let pid of tree) {
+    ms += procs.get(pid)?.ms || 0;
+  }
+  return ms;
+}
+
+/** CPU ms of Gecko's parent process and of some of its threads. */
+async function geckoCpuMs() {
+  let info = await ChromeUtils.requestProcInfo();
+  let pid = Services.appinfo.processID;
+  let out = {
+    gecko: info.cpuTime / 1e6,
+    main: 0,
+    io: 0,
+    renderer: 0,
+    // Content, GPU, … processes (they draw Gecko tabs).
+    children: info.children.reduce((sum, c) => sum + c.cpuTime / 1e6, 0),
+  };
+  for (let t of info.threads) {
+    let ms = t.cpuTime / 1e6;
+    if (t.tid === pid) {
+      out.main += ms;
+    } else if (t.name === "ZenCefHostIO") {
+      out.io += ms;
+    } else if (/^(Renderer|WRRenderBackend|WRSceneBuilder|WRWorker)/.test(t.name)) {
+      out.renderer += ms;
+    }
+  }
+  return out;
+}
+
+async function cpuSnapshot(hostPid) {
+  return { ...(await geckoCpuMs()), host: await hostCpuMs(hostPid) };
+}
+
+function percentile(values, p) {
+  if (!values.length) {
+    return 0;
+  }
+  let sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))];
+}
+
+function report(label, stats, cpu, seconds) {
+  let f = n => n.toFixed(2);
+  let lat = stats.latencyMs;
+  info(
+    `PERF ${label}: ${stats.frames} frames in ${seconds}s ` +
+      `(${f(stats.frames / seconds)} fps), superseded ${stats.superseded}`
+  );
+  info(
+    `PERF ${label}: copy avg ${f(stats.copyMs.avg)} max ${f(stats.copyMs.max)} ms | ` +
+      `deliver avg ${f(stats.deliverMs.avg)} max ${f(stats.deliverMs.max)} ms | ` +
+      `present avg ${f(stats.presentMs.avg)} max ${f(stats.presentMs.max)} ms`
+  );
+  info(
+    `PERF ${label}: input->frame p50 ${f(percentile(lat, 50))} ` +
+      `p90 ${f(percentile(lat, 90))} p99 ${f(percentile(lat, 99))} ms (${lat.length} samples)`
+  );
+  info(
+    `PERF ${label}: CPU ms/s: gecko ${f(cpu.gecko / seconds)} ` +
+      `main ${f(cpu.main / seconds)} io ${f(cpu.io / seconds)} ` +
+      `webrender ${f(cpu.renderer / seconds)} ` +
+      `gecko-children ${f(cpu.children / seconds)} ` +
+      `host+children ${f(cpu.host / seconds)}`
+  );
+}
+
+function diff(a, b) {
+  let out = {};
+  for (let k of Object.keys(a)) {
+    out[k] = b[k] - a[k];
+  }
+  return out;
 }

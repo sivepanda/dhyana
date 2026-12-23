@@ -271,6 +271,7 @@ typedef void* EGLContext;
 typedef void* EGLConfig;
 typedef void* EGLImage;
 typedef void* EGLSurface;
+typedef void* EGLSync;
 typedef intptr_t EGLAttrib;
 typedef int32_t EGLint;
 typedef unsigned int EGLBoolean;
@@ -298,6 +299,9 @@ constexpr EGLint kEglContextMajor = 0x3098;
 constexpr EGLint kEglRenderableType = 0x3040;
 constexpr EGLint kEglEs3Bit = 0x40;
 constexpr EGLint kEglSurfaceType = 0x3033;
+constexpr EGLenum kEglSyncNativeFence = 0x3144;      // EGL_SYNC_NATIVE_FENCE_ANDROID
+constexpr EGLint kEglSyncNativeFenceFd = 0x3145;     // EGL_SYNC_NATIVE_FENCE_FD_ANDROID
+constexpr EGLint kEglNoNativeFenceFd = -1;           // EGL_NO_NATIVE_FENCE_FD_ANDROID
 
 constexpr GLenum kGlTexture2D = 0x0DE1;
 constexpr GLenum kGlReadFb = 0x8CA8;
@@ -345,6 +349,11 @@ struct Gpu {
                                 const EGLint*);
   EGLBoolean (*eglDestroyImageKHR)(EGLDisplay, EGLImage);
   EGLint (*eglGetError)();
+  // EGL_KHR_fence_sync + EGL_ANDROID_native_fence_sync (optional)
+  EGLSync (*eglCreateSyncKHR)(EGLDisplay, EGLenum, const EGLint*) = nullptr;
+  EGLBoolean (*eglDestroySyncKHR)(EGLDisplay, EGLSync) = nullptr;
+  EGLint (*eglDupNativeFenceFDANDROID)(EGLDisplay, EGLSync) = nullptr;
+  bool fences = false;
   // GLES
   void (*glGenTextures)(GLsizei, GLuint*);
   void (*glDeleteTextures)(GLsizei, const GLuint*);
@@ -363,6 +372,7 @@ struct Gpu {
   void (*glBlitFramebuffer)(GLint, GLint, GLint, GLint, GLint, GLint, GLint,
                             GLint, GLbitfield, GLenum);
   void (*glFinish)();
+  void (*glFlush)();
   GLenum (*glGetError)();
   // GBM
   gbm_device* (*gbm_create_device)(int);
@@ -615,11 +625,41 @@ bool GpuInitImpl() {
     Log(0, "shared textures off: GLES functions missing");
     return false;
   }
+  if (HasExt(exts, "EGL_KHR_fence_sync") &&
+      HasExt(exts, "EGL_ANDROID_native_fence_sync") &&
+      GlSym(g.glFlush, "glFlush") &&
+      !getenv("DHANYA_CEF_NO_FENCES")) {
+    g.eglCreateSyncKHR = reinterpret_cast<decltype(g.eglCreateSyncKHR)>(
+        g.eglGetProcAddress("eglCreateSyncKHR"));
+    g.eglDestroySyncKHR = reinterpret_cast<decltype(g.eglDestroySyncKHR)>(
+        g.eglGetProcAddress("eglDestroySyncKHR"));
+    g.eglDupNativeFenceFDANDROID =
+        reinterpret_cast<decltype(g.eglDupNativeFenceFDANDROID)>(
+            g.eglGetProcAddress("eglDupNativeFenceFDANDROID"));
+    g.fences = g.eglCreateSyncKHR && g.eglDestroySyncKHR &&
+               g.eglDupNativeFenceFDANDROID;
+  }
   g.glGenFramebuffers(1, &g.readFbo);
   g.glGenFramebuffers(1, &g.drawFbo);
-  Log(1, "GPU copy path ready on %s (EGL %d.%d, modifiers %d)", path, major,
-      minor, g.modifiers);
+  Log(1, "GPU copy path ready on %s (EGL %d.%d, modifiers %d, fences %d)", path,
+      major, minor, g.modifiers, g.fences);
   return true;
+}
+
+// After the blit: a sync_file fd that signals when it is done, or -1 (then
+// the caller has to glFinish). The flush submits the blit before CEF gets its
+// buffer back; the kernel's implicit sync on that dmabuf orders CEF's next
+// write after our read.
+int BlitFence() {
+  Gpu& g = gGpu;
+  if (!g.fences || !(gConfig.geckoFlags & DHANYA_GECKO_FRAME_FENCES)) return -1;
+  EGLint attrs[] = {kEglSyncNativeFenceFd, kEglNoNativeFenceFd, kEglNone};
+  EGLSync sync = g.eglCreateSyncKHR(g.dpy, kEglSyncNativeFence, attrs);
+  if (!sync) return -1;
+  g.glFlush();
+  int fd = g.eglDupNativeFenceFDANDROID(g.dpy, sync);
+  g.eglDestroySyncKHR(g.dpy, sync);
+  return fd >= 0 ? fd : -1;
 }
 
 }  // namespace
@@ -773,8 +813,10 @@ void DmabufLayer::Paint(const DmabufSource& aSrc,
     return;
   }
   gGpu.glBlitFramebuffer(0, 0, mW, mH, 0, 0, mW, mH, kGlColorBit, kGlNearest);
-  // CEF reuses its buffer as soon as we return; Gecko may read ours at once.
-  gGpu.glFinish();
+  // CEF reuses its buffer as soon as we return, and Gecko may read ours at
+  // once: either Gecko gets a fence for the copy, or we wait for it here.
+  int fence = BlitFence();
+  if (fence < 0) gGpu.glFinish();
 
   slot->busy = true;
   mNextSlot = (index + 1) % mSlots.size();
@@ -786,7 +828,12 @@ void DmabufLayer::Paint(const DmabufSource& aSrc,
   AppendDamage(msg, f, mPending);
   mPending.Clear();
   ++mFramesSent;
-  msg.Send();
+  if (fence >= 0) {
+    ++mFencesSent;
+    msg.Send({fence});
+  } else {
+    msg.Send();
+  }
 }
 
 bool DmabufLayer::Ack(uint32_t aGeneration, uint32_t aSlot) {

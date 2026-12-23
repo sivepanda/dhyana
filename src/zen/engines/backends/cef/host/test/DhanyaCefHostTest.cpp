@@ -7,7 +7,7 @@
 // PNG, sends input and checks the events that come back.
 //
 //   dhanya-cef-host-test --host=<dist/bin/engines/blink/dhanya-cef-host>
-//                        [--out=<dir>] [--shared] [--offline] [--verbose]
+//                        [--out=<dir>] [--shared] [--fences] [--offline] [--verbose]
 //
 // Exit code 0 when every check passed. Only uses DhanyaHostIpc.h, like
 // libxul would.
@@ -227,6 +227,7 @@ struct ViewState {
   int imeRanges = 0;
   DmabufSlot slots[3];
   int dmabufReadbacks = 0;
+  int fences = 0, fencesSignaled = 0, framesWithoutFence = 0;
 };
 
 struct ContextMenu {
@@ -694,6 +695,15 @@ class Client {
         dhanya_read_struct(&r, &f, sizeof f);
         if (f.layer > 1) break;
         ++v.frames[f.layer];
+        if (fdv.size() == 1) {
+          // A sync_file fence for the GPU copy: wait before reading the slot.
+          ++v.fences;
+          pollfd pf{fdv[0], POLLIN, 0};
+          if (poll(&pf, 1, 1000) == 1 && (pf.revents & POLLIN)) ++v.fencesSignaled;
+        } else {
+          if (!fdv.empty()) Check(false, "FrameDmabuf carries 0 or 1 fds (got %zu)", fdv.size());
+          ++v.framesWithoutFence;
+        }
         if (f.layer == 0 && f.slot < 3 && v.slots[f.slot].map &&
             v.slots[f.slot].generation == f.generation) {
           // Read the slot back. Only a linear buffer is a plain image; a
@@ -995,16 +1005,17 @@ class PageServer {
 
 int main(int argc, char* argv[]) {
   std::string host;
-  bool shared = false, offline = false;
+  bool shared = false, offline = false, fences = false;
   for (int i = 1; i < argc; ++i) {
     if (!strncmp(argv[i], "--host=", 7)) host = argv[i] + 7;
     else if (!strncmp(argv[i], "--out=", 6)) gOut = argv[i] + 6;
     else if (!strcmp(argv[i], "--shared")) shared = true;
+    else if (!strcmp(argv[i], "--fences")) fences = true;
     else if (!strcmp(argv[i], "--offline")) offline = true;
     else if (!strcmp(argv[i], "--verbose")) gVerbose = true;
   }
   if (host.empty()) {
-    fprintf(stderr, "usage: %s --host=<dhanya-cef-host> [--out=dir] [--shared] "
+    fprintf(stderr, "usage: %s --host=<dhanya-cef-host> [--out=dir] [--shared] [--fences] "
                     "[--offline] [--verbose]\n", argv[0]);
     return 2;
   }
@@ -1039,6 +1050,7 @@ int main(int argc, char* argv[]) {
   c.Send(DHANYA_MSG_HELLO, 0, [&](DhanyaWriter& w) {
     dhanya_write_struct(&w, &hello);
     dhanya_write_cstr(&w, "dhanya-cef-host-test");
+    if (fences) dhanya_write_u32(&w, DHANYA_GECKO_FRAME_FENCES);
   });
   CHECK_AFTER(c.WaitFor([&] { return c.mHello; }, 30, "HelloReply"),
         "HelloReply after %.0f ms", (Now() - t0) * 1000);
@@ -1075,6 +1087,15 @@ int main(int argc, char* argv[]) {
           c.View(V).dmabufW, c.View(V).dmabufH);
     Check(c.View(V).dmabufReadbacks > 0, "dmabuf slots map and read back (%d)",
           c.View(V).dmabufReadbacks);
+    if (fences) {
+      Check(c.View(V).fences > 0 && c.View(V).framesWithoutFence == 0,
+            "with DHANYA_GECKO_FRAME_FENCES every FrameDmabuf has a fence (%d, %d without)",
+            c.View(V).fences, c.View(V).framesWithoutFence);
+      Check(c.View(V).fencesSignaled == c.View(V).fences, "fences signal (%d of %d)",
+            c.View(V).fencesSignaled, c.View(V).fences);
+    } else {
+      Check(c.View(V).fences == 0, "no fences unless Gecko asks (%d)", c.View(V).fences);
+    }
     if (c.View(V).dmabufModifier == 0) {
       DumpFrame(c, V, "example-dmabuf.png");
     } else {

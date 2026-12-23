@@ -14,12 +14,17 @@
 #include "mozilla/dom/CanvasRenderingContextHelper.h"
 #include "mozilla/dom/Document.h"
 #include "mozilla/dom/Element.h"
+#include "TimeUnits.h"
+#include "ImageContainer.h"
+#include "VideoFrameContainer.h"
 #include "mozilla/dom/HTMLCanvasElement.h"
+#include "mozilla/dom/HTMLVideoElement.h"
 #include "mozilla/dom/ImageBitmap.h"
 #include "mozilla/dom/ImageBitmapRenderingContext.h"
 #include "mozilla/dom/Promise.h"
 #include "mozilla/dom/ScriptSettings.h"
 #include "mozilla/gfx/2D.h"
+#include "nsAtom.h"
 #include "nsGkAtoms.h"
 #include "nsPrintfCString.h"
 #include "xpcpublic.h"
@@ -31,10 +36,30 @@ using mozilla::dom::AutoJSAPI;
 using mozilla::dom::CanvasContextType;
 using mozilla::dom::Element;
 using mozilla::dom::HTMLCanvasElement;
+using mozilla::dom::HTMLVideoElement;
 using mozilla::dom::ImageBitmap;
 using mozilla::dom::ImageBitmapRenderingContext;
 using mozilla::dom::Promise;
 using Kind = cefhost::InMessage::Kind;
+
+static bool DefineString(JSContext* aCx, JS::Handle<JSObject*> aObj,
+                         const char* aName, const nsAString& aValue) {
+  JS::Rooted<JS::Value> v(aCx);
+  return xpc::NonVoidStringToJsval(aCx, aValue, &v) &&
+         JS_DefineProperty(aCx, aObj, aName, v, JSPROP_ENUMERATE);
+}
+
+static bool DefineString(JSContext* aCx, JS::Handle<JSObject*> aObj,
+                         const char* aName, const nsACString& aValue) {
+  return DefineString(aCx, aObj, aName, NS_ConvertUTF8toUTF16(aValue));
+}
+
+static bool DefineValue(JSContext* aCx, JS::Handle<JSObject*> aObj,
+                        const char* aName, JS::Value aValue) {
+  JS::Rooted<JS::Value> v(aCx, aValue);
+  return JS_DefineProperty(aCx, aObj, aName, v, JSPROP_ENUMERATE);
+}
+
 
 static mozilla::LazyLogModule gViewLog("ZenCefHost");
 #define VIEW_LOG(...) MOZ_LOG(gViewLog, mozilla::LogLevel::Debug, (__VA_ARGS__))
@@ -46,6 +71,7 @@ NS_IMPL_CYCLE_COLLECTION_TRAVERSE_BEGIN(CefView)
   for (auto& canvas : tmp->mCanvas) {
     ImplCycleCollectionTraverse(cb, canvas, "mCanvas", 0);
   }
+  NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mVideo)
 NS_IMPL_CYCLE_COLLECTION_TRAVERSE_END
 
 NS_IMPL_CYCLE_COLLECTION_UNLINK_BEGIN(CefView)
@@ -53,6 +79,7 @@ NS_IMPL_CYCLE_COLLECTION_UNLINK_BEGIN(CefView)
   for (auto& canvas : tmp->mCanvas) {
     canvas = nullptr;
   }
+  NS_IMPL_CYCLE_COLLECTION_UNLINK(mVideo)
 NS_IMPL_CYCLE_COLLECTION_UNLINK_END
 
 NS_IMPL_CYCLE_COLLECTING_ADDREF(CefView)
@@ -79,14 +106,177 @@ CefView::~CefView() {
 }
 
 void CefView::InitState(double aWidth, double aHeight, double aDpr,
-                        bool aActive) {
+                        bool aActive, bool aWantsShared, uint32_t aFrameRate) {
   mWidth = aWidth;
   mHeight = aHeight;
   mDpr = aDpr;
   mActive = aActive;
+  mWantsShared = aWantsShared;
+  mFrameRate = aFrameRate;
+}
+
+void CefView::SendActive() {
   // CreateView has no "active" field: the host creates the browser hidden
   // and waits for SET_ACTIVE.
-  Send(cefhost::SetActive(mId, aActive));
+  Send(cefhost::SetActive(mId, mActive));
+  ArmFirstFrameTimer();
+}
+
+// The dmabuf path
+// ---------------
+
+// A shown view's first dmabuf frame must come within this time of its
+// browser existing (VIEW_CREATED: the host may still be starting CEF before
+// that), or the path is taken as broken (HOST_PROTOCOL.md: EGL can fail to import CEF's
+// buffers, and then no frames come at all).
+static constexpr uint32_t kFirstFrameTimeoutMs = 3000;
+// How often retired slots are checked for release, while any are waiting.
+static constexpr uint32_t kReleasePollMs = 4;
+
+void CefView::ArmFirstFrameTimer() {
+  if (!mWantsShared || !mCreated || !mActive || mFrameCount || !Alive()) {
+    if (mFirstFrameTimer) {
+      mFirstFrameTimer->Cancel();
+    }
+    return;
+  }
+  if (!mFirstFrameTimer) {
+    mFirstFrameTimer = NS_NewTimer();
+  }
+  if (mFirstFrameTimer) {
+    mFirstFrameTimer->InitWithNamedFuncCallback(
+        [](nsITimer*, void* aClosure) {
+          RefPtr<CefView> self = static_cast<CefView*>(aClosure);
+          if (self->Alive() && self->mWantsShared && !self->mFrameCount) {
+            self->mBackend->SharedFramesFailed(self, "no first frame");
+          }
+        },
+        this, kFirstFrameTimeoutMs, nsITimer::TYPE_ONE_SHOT,
+        "CefView::FirstFrame"_ns);
+  }
+}
+
+void CefView::CancelTimers() {
+  if (mFirstFrameTimer) {
+    mFirstFrameTimer->Cancel();
+  }
+  if (mReleaseTimer) {
+    mReleaseTimer->Cancel();
+  }
+}
+
+void CefView::RetireDmabuf(uint32_t aLayer) {
+  uint32_t held = mRetiredDmabufs.Length();
+  for (auto& shown : mShownDmabuf) {
+    held += shown ? 1 : 0;
+  }
+  mStats.mMaxHeld = std::max(mStats.mMaxHeld, held);
+  if (mShownDmabuf[aLayer]) {
+    DmabufSlot slot = mShownDmabuf[aLayer].extract();
+    slot.mRetired = mozilla::TimeStamp::Now();
+    mRetiredDmabufs.AppendElement(std::move(slot));
+  }
+}
+
+void CefView::AckReleasedDmabufs() {
+  for (size_t i = mRetiredDmabufs.Length(); i-- > 0;) {
+    DmabufSlot& retired = mRetiredDmabufs[i];
+    // A slot goes back to the host only once nothing uses it: WebRender keeps
+    // a replaced frame for the frames still in flight on the GPU (~3 frames),
+    // which the ring's size allows for. Acking earlier would let the host
+    // overwrite a buffer the GPU may still be reading.
+    const double age =
+        (mozilla::TimeStamp::Now() - retired.mRetired).ToMilliseconds();
+    const bool released = retired.mRing->IsReleased(retired.mSlot);
+    if (released) {
+      mStats.mRelease.Add(age);
+    }
+    if (released) {
+      Send(cefhost::FrameAck(mId, retired.mLayer, retired.mRing->Generation(),
+                             retired.mSlot));
+      mRetiredDmabufs.RemoveElementAt(i);
+    }
+  }
+  CheckDmabufStall();
+  if (mRetiredDmabufs.IsEmpty() || !Alive()) {
+    return;
+  }
+  if (!mReleaseTimer) {
+    mReleaseTimer = NS_NewTimer();
+  }
+  if (mReleaseTimer) {
+    mReleaseTimer->InitWithNamedFuncCallback(
+        [](nsITimer*, void* aClosure) {
+          RefPtr<CefView> self = static_cast<CefView*>(aClosure);
+          self->AckReleasedDmabufs();
+        },
+        this, kReleasePollMs, nsITimer::TYPE_ONE_SHOT,
+        "CefView::ReleaseDmabufs"_ns);
+  }
+}
+
+void CefView::CheckDmabufStall() {
+  const DmabufSlot* shown = mShownDmabuf[cefhost::kLayerMain].ptrOr(nullptr);
+  uint32_t held = shown ? 1 : 0;
+  for (const auto& retired : mRetiredDmabufs) {
+    if (shown && retired.mRing == shown->mRing) {
+      ++held;
+    }
+  }
+  if (!shown || !mActive || held < shown->mRing->RingSize()) {
+    mAllHeldSince = mozilla::TimeStamp();
+    return;
+  }
+  auto now = mozilla::TimeStamp::Now();
+  if (mAllHeldSince.IsNull()) {
+    mAllHeldSince = now;
+    return;
+  }
+  // Normally a replaced frame is released within a few frames. A window
+  // that isn't being composited (minimized, on another workspace) holds them
+  // until it is again, which is fine. If it lasts, let go of what Gecko
+  // holds itself so the compositor can release the slots; never fall back
+  // to CPU frames for it, which would reload the page.
+  if ((now - mAllHeldSince).ToMilliseconds() < 1000 ||
+      (!mLastStallRecovery.IsNull() &&
+       (now - mLastStallRecovery).ToMilliseconds() < 2000)) {
+    return;
+  }
+  if (!mStats.mStallRecoveries) {
+    VIEW_LOG("view %u: all %u dmabuf slots held for %.0f ms; dropping "
+             "Gecko's references to them",
+             mId, held, (now - mAllHeldSince).ToMilliseconds());
+  }
+  ++mStats.mStallRecoveries;
+  mLastStallRecovery = now;
+  mWithheldForTesting.Clear();
+  if (auto* video = HTMLVideoElement::FromNodeOrNull(mVideo)) {
+    if (mozilla::VideoFrameContainer* c = video->GetVideoFrameContainer()) {
+      c->ClearImagesInHost(mozilla::layers::ClearImagesType::All);
+    }
+  }
+}
+
+void CefView::RestartWithoutSharedFrames() {
+  if (!Alive() || !mWantsShared) {
+    return;
+  }
+  CancelContextMenu();
+  CancelTimers();
+  Send(cefhost::CloseView(mId));
+  // The old browser's slots die with it; nothing to ack.
+  mRetiredDmabufs.Clear();
+  for (uint32_t layer = 0; layer < cefhost::kLayerCount; ++layer) {
+    mShownDmabuf[layer].reset();
+    mLastImage[layer] = nullptr;
+  }
+  mWantsShared = false;
+  mCreated = false;
+  mId = mBackend->RekeyView(this);
+  nsCString url = mURL.IsEmpty() ? mInitialURL : mURL;
+  mBackend->SendCreateView(this, url, false, mFrameRate);
+  SendActive();
+  VIEW_LOG("view %u: restarted on the shm path at %s", mId, url.get());
 }
 
 void CefView::Send(cefhost::OutMessage&& aMsg) {
@@ -211,6 +401,7 @@ CefView::SetActive(bool aActive) {
   if (aActive != mActive) {
     mActive = aActive;
     Send(cefhost::SetActive(mId, aActive));
+    ArmFirstFrameTimer();
   }
   return NS_OK;
 }
@@ -247,6 +438,9 @@ CefView::SendMouse(const nsACString& aType, double aX, double aY,
   auto msg = cefhost::Mouse(mId, aType, aX, aY, aButton, aModifiers,
                             aClickCount);
   NS_ENSURE_TRUE(msg, NS_ERROR_INVALID_ARG);
+  if (!aType.EqualsLiteral("mousemove")) {
+    NoteInput();
+  }
   if (aType.EqualsLiteral("mousedown")) {
     // A press in the page means the menu is gone. Its own answer can still
     // be a tick away, and CEF ignores clicks while a menu is pending.
@@ -260,6 +454,7 @@ NS_IMETHODIMP
 CefView::SendWheel(double aX, double aY, double aDeltaX, double aDeltaY,
                    uint32_t aDeltaMode, uint32_t aModifiers) {
   ENSURE_ALIVE();
+  NoteInput();
   Send(cefhost::Wheel(mId, aX, aY, aDeltaX, aDeltaY, aDeltaMode, aModifiers));
   return NS_OK;
 }
@@ -273,6 +468,7 @@ CefView::SendKey(const nsACString& aType, const nsAString& aKey,
                           aModifiers, aRepeat);
   NS_ENSURE_TRUE(msg, NS_ERROR_INVALID_ARG);
   if (aType.EqualsLiteral("keydown")) {
+    NoteInput();
     CancelContextMenu();  // as for mousedown
   }
   Send(std::move(*msg));
@@ -316,8 +512,17 @@ CefView::Close() {
     return NS_OK;
   }
   CancelContextMenu();
+  CancelTimers();
   Send(cefhost::CloseView(mId));
   mClosed = true;
+  mRetiredDmabufs.Clear();
+  mWithheldForTesting.Clear();
+  for (auto& shown : mShownDmabuf) {
+    shown.reset();
+  }
+  for (auto& image : mLastImage) {
+    image = nullptr;
+  }
   mDelegate = nullptr;
   DetachSurface();
   for (auto& frame : mLastFrame) {
@@ -345,14 +550,18 @@ CefView::SetDelegate(nsIZenEngineViewDelegate* aDelegate) {
 // -------------------
 
 NS_IMETHODIMP
-CefView::AttachSurface(Element* aMain, Element* aPopup) {
+CefView::AttachSurface(Element* aMain, Element* aPopup, Element* aVideo) {
   NS_ENSURE_TRUE(!mClosed, NS_ERROR_NOT_AVAILABLE);
   NS_ENSURE_TRUE(HTMLCanvasElement::FromNodeOrNull(aMain),
                  NS_ERROR_INVALID_ARG);
   NS_ENSURE_TRUE(!aPopup || HTMLCanvasElement::FromNodeOrNull(aPopup),
                  NS_ERROR_INVALID_ARG);
+  NS_ENSURE_TRUE(!aVideo || HTMLVideoElement::FromNodeOrNull(aVideo),
+                 NS_ERROR_INVALID_ARG);
+  SetVideoShown(false);
   mCanvas[cefhost::kLayerMain] = aMain;
   mCanvas[cefhost::kLayerPopup] = aPopup;
+  mVideo = aVideo;
   UpdatePopupCanvas();
   for (uint32_t layer = 0; layer < cefhost::kLayerCount; ++layer) {
     Draw(layer);
@@ -362,15 +571,76 @@ CefView::AttachSurface(Element* aMain, Element* aPopup) {
 
 NS_IMETHODIMP
 CefView::DetachSurface() {
+  SetVideoShown(false);
   for (auto& canvas : mCanvas) {
     canvas = nullptr;
   }
+  mVideo = nullptr;
   return NS_OK;
 }
 
 NS_IMETHODIMP
 CefView::GetFrameCount(uint32_t* aCount) {
   *aCount = mFrameCount;
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefView::GetFrameStats(JSContext* aCx, JS::MutableHandle<JS::Value> aOut) {
+  JS::Rooted<JSObject*> obj(aCx, JS_NewPlainObject(aCx));
+  JS::Rooted<JSObject*> latency(
+      aCx, JS::NewArrayObject(aCx, mStats.mLatency.Length()));
+  NS_ENSURE_TRUE(obj && latency, NS_ERROR_OUT_OF_MEMORY);
+  JS::Rooted<JS::Value> v(aCx);
+  for (uint32_t i = 0; i < mStats.mLatency.Length(); ++i) {
+    v.setNumber(mStats.mLatency[i]);
+    NS_ENSURE_TRUE(JS_DefineElement(aCx, latency, i, v, JSPROP_ENUMERATE),
+                   NS_ERROR_FAILURE);
+  }
+  auto stat = [&](const char* aName, const Stat& aStat) {
+    JS::Rooted<JSObject*> s(aCx, JS_NewPlainObject(aCx));
+    return s &&
+           DefineValue(aCx, s, "avg",
+                       JS::NumberValue(aStat.mCount
+                                           ? aStat.mSum / aStat.mCount
+                                           : 0)) &&
+           DefineValue(aCx, s, "max", JS::NumberValue(aStat.mMax)) &&
+           DefineValue(aCx, obj, aName, JS::ObjectValue(*s));
+  };
+  bool ok = DefineValue(aCx, obj, "frames", JS::NumberValue(mStats.mFrames)) &&
+            DefineValue(aCx, obj, "dmabufFrames",
+                        JS::NumberValue(mStats.mDmabufFrames)) &&
+            DefineValue(aCx, obj, "forcedAcks",
+                        JS::NumberValue(mStats.mForcedAcks)) &&
+            DefineValue(aCx, obj, "maxSlotsHeld",
+                        JS::NumberValue(mStats.mMaxHeld)) &&
+            DefineValue(aCx, obj, "stallRecoveries",
+                        JS::NumberValue(mStats.mStallRecoveries)) &&
+            stat("releaseMs", mStats.mRelease) &&
+            DefineValue(aCx, obj, "sharedFrames", JS::BooleanValue(mWantsShared)) &&
+            DefineValue(aCx, obj, "superseded",
+                        JS::NumberValue(mStats.mSuperseded)) &&
+            stat("copyMs", mStats.mCopy) && stat("deliverMs", mStats.mDeliver) &&
+            stat("presentMs", mStats.mPresent) &&
+            DefineValue(aCx, obj, "latencyMs", JS::ObjectValue(*latency));
+  NS_ENSURE_TRUE(ok, NS_ERROR_FAILURE);
+  aOut.setObject(*obj);
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefView::WithholdFrameReleasesForTesting(bool aWithhold) {
+  mWithholdForTesting = aWithhold;
+  if (!aWithhold) {
+    mWithheldForTesting.Clear();
+  }
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefView::ResetFrameStats() {
+  mStats = FrameStats();
+  mInputSent = mozilla::TimeStamp();
   return NS_OK;
 }
 
@@ -408,10 +678,67 @@ void CefView::CancelContextMenu() {
   mMenuRequest.reset();
 }
 
+bool CefView::ShowInVideo(mozilla::layers::Image* aImage) {
+  auto* video = HTMLVideoElement::FromNodeOrNull(mVideo);
+  if (!video) {
+    return false;
+  }
+  mozilla::VideoFrameContainer* container = video->GetVideoFrameContainer();
+  if (!container) {
+    return false;
+  }
+  // As a decoder would: the async container hands the frame to the
+  // compositor through ImageBridge, and later frames repaint without the
+  // main thread.
+  container->SetCurrentFrame(aImage->GetSize(), aImage,
+                             mozilla::TimeStamp::Now(),
+                             mozilla::media::TimeUnit::Zero(),
+                             mozilla::media::TimeUnit::Zero());
+  container->Invalidate();
+  SetVideoShown(true);
+  return true;
+}
+
+void CefView::SetVideoShown(bool aShown) {
+  if (aShown == mVideoShown || !mVideo) {
+    mVideoShown = aShown && mVideo;
+    return;
+  }
+  mVideoShown = aShown;
+  if (Element* parent = mVideo->GetParentElement()) {
+    RefPtr<nsAtom> attr = NS_Atomize(u"gpu-frames"_ns);
+    mozilla::IgnoredErrorResult rv;
+    if (aShown) {
+      parent->SetAttr(attr, u""_ns, rv);
+    } else {
+      parent->UnsetAttr(attr, rv);
+    }
+  }
+  if (!aShown) {
+    if (auto* video = HTMLVideoElement::FromNode(mVideo)) {
+      if (mozilla::VideoFrameContainer* c = video->GetVideoFrameContainer()) {
+        // Let go of the last dmabuf so its slot can be acked.
+        c->ClearImagesInHost(mozilla::layers::ClearImagesType::All);
+        if (auto* images = c->GetImageContainer()) {
+          images->SetCurrentImages({});
+        }
+      }
+    }
+  }
+}
+
 bool CefView::Draw(uint32_t aLayer) {
+  if (aLayer == cefhost::kLayerMain && mLastImage[aLayer] &&
+      ShowInVideo(mLastImage[aLayer])) {
+    return true;
+  }
+  if (aLayer == cefhost::kLayerMain && !mLastImage[aLayer]) {
+    SetVideoShown(false);
+  }
   auto* canvas = HTMLCanvasElement::FromNodeOrNull(mCanvas[aLayer]);
   RefPtr<mozilla::gfx::SourceSurface> surface = mLastFrame[aLayer];
-  if (!canvas || !surface ||
+  RefPtr<mozilla::layers::Image> image = mLastImage[aLayer];
+  if (!canvas || (!surface && !image) ||
       canvas->GetCurrentContextType() != CanvasContextType::ImageBitmap) {
     return false;
   }
@@ -422,6 +749,15 @@ bool CefView::Draw(uint32_t aLayer) {
     return false;
   }
   ErrorResult rv;
+  if (image) {
+    // The compositor samples the dmabuf itself (patched bitmaprenderer).
+    context->SetImageForZen(image, rv);
+    if (rv.Failed()) {
+      rv.SuppressException();
+      return false;
+    }
+    return true;
+  }
   RefPtr<ImageBitmap> bitmap =
       ImageBitmap::CreateFromSourceSurface(global, surface, rv);
   if (rv.Failed() || !bitmap) {
@@ -442,15 +778,69 @@ void CefView::PresentFrame(uint32_t aLayer, CefFrame&& aFrame) {
   if (mClosed || aLayer >= cefhost::kLayerCount) {
     return;
   }
-  mLastFrame[aLayer] = std::move(aFrame.mSurface);
   mozilla::TimeStamp start = mozilla::TimeStamp::Now();
+  RetireDmabuf(aLayer);
+  if (aFrame.mDmabuf) {
+    RefPtr<mozilla::layers::Image> image = aFrame.mDmabuf->ImageFor(
+        uint32_t(aFrame.mDmabufSlot), std::move(aFrame.mFence));
+    if (!image) {
+      Send(cefhost::FrameAck(mId, aLayer, aFrame.mDmabuf->Generation(),
+                             uint32_t(aFrame.mDmabufSlot)));
+      AckReleasedDmabufs();
+      mBackend->SharedFramesFailed(this, "can't import the buffers");
+      return;
+    }
+    if (mWithholdForTesting) {
+      mWithheldForTesting.AppendElement(image);
+    }
+    mShownDmabuf[aLayer] =
+        mozilla::Some(DmabufSlot{aFrame.mDmabuf,
+                                 uint32_t(aFrame.mDmabufSlot), aLayer});
+    mLastImage[aLayer] = std::move(image);
+    mLastFrame[aLayer] = nullptr;
+    if (aLayer == cefhost::kLayerMain) {
+      ++mStats.mDmabufFrames;
+    }
+  } else {
+    // CPU frames of the page go through the video's async ImageContainer
+    // too: a canvas update repaints the whole browser window on the main
+    // thread each frame (about 2x the main-thread CPU on a laptop, and fewer
+    // frames at 144 Hz). DHANYA_CEF_SHM_IN_CANVAS=1 goes back to the canvas.
+    static const bool sShmInCanvas = !!getenv("DHANYA_CEF_SHM_IN_CANVAS");
+    if (!sShmInCanvas && aLayer == cefhost::kLayerMain && mVideo) {
+      RefPtr<mozilla::gfx::SourceSurface> surface = aFrame.mSurface;
+      mLastImage[aLayer] =
+          new mozilla::layers::SourceSurfaceImage(surface->GetSize(), surface);
+    } else {
+      mLastImage[aLayer] = nullptr;
+    }
+    mLastFrame[aLayer] = std::move(aFrame.mSurface);
+  }
   bool drawn = Draw(aLayer);
-  VIEW_LOG("view %u: presented layer %u in %.2f ms", mId, aLayer,
-           (mozilla::TimeStamp::Now() - start).ToMilliseconds());
+  AckReleasedDmabufs();
+  mozilla::TimeStamp end = mozilla::TimeStamp::Now();
+  double presentMs = (end - start).ToMilliseconds();
+  VIEW_LOG("view %u: presented layer %u in %.2f ms", mId, aLayer, presentMs);
   if (aLayer != cefhost::kLayerMain) {
     return;
   }
   ++mFrameCount;
+  if (mFirstFrameTimer) {
+    mFirstFrameTimer->Cancel();
+  }
+  ++mStats.mFrames;
+  mStats.mSuperseded += aFrame.mSuperseded;
+  mStats.mCopy.Add(aFrame.mCopyMs);
+  if (!aFrame.mReceived.IsNull()) {
+    mStats.mDeliver.Add((start - aFrame.mReceived).ToMilliseconds());
+  }
+  mStats.mPresent.Add(presentMs);
+  if (!mInputSent.IsNull()) {
+    if (mStats.mLatency.Length() < 10000) {
+      mStats.mLatency.AppendElement((end - mInputSent).ToMilliseconds());
+    }
+    mInputSent = mozilla::TimeStamp();
+  }
   if (!mFirstPaint && drawn) {
     mFirstPaint = true;
     if (nsCOMPtr<nsIZenEngineViewDelegate> d = mDelegate) {
@@ -565,6 +955,10 @@ void CefView::HandleMessage(cefhost::InMessage& aMsg) {
     case Kind::NewWindowRequest:
       HandleNewWindowRequest(aMsg);
       break;
+    case Kind::ViewCreated:
+      mCreated = true;
+      ArmFirstFrameTimer();
+      break;
     case Kind::ContextMenu:
       HandleContextMenu(aMsg);
       break;
@@ -584,6 +978,7 @@ void CefView::HandleMessage(cefhost::InMessage& aMsg) {
     case Kind::ViewClosed:
       // The host already dropped the browser; nothing to send back.
       mMenuRequest.reset();
+      CancelTimers();
       mDead = true;
       if (nsCOMPtr<nsIZenEngineLifecycleDelegate> life = do_QueryInterface(d)) {
         life->OnCloseRequested();
@@ -603,10 +998,13 @@ void CefView::HandleMessage(cefhost::InMessage& aMsg) {
     case Kind::PopupHide:
       mPopupShown = false;
       mLastFrame[cefhost::kLayerPopup] = nullptr;
+      mLastImage[cefhost::kLayerPopup] = nullptr;
+      RetireDmabuf(cefhost::kLayerPopup);
+      AckReleasedDmabufs();
       UpdatePopupCanvas();
       break;
     default:
-      // ViewCreated, ImeRange: nothing for M1.
+      // ImeRange: not used yet.
       break;
   }
 }
@@ -643,24 +1041,6 @@ void CefView::HandleNewWindowRequest(const cefhost::InMessage& aMsg) {
   JS::Rooted<JS::Value> reqVal(cx, JS::ObjectValue(*req));
   RefPtr<Promise> result;
   (void)d->OnNewWindowRequest(reqVal, cx, getter_AddRefs(result));
-}
-
-static bool DefineString(JSContext* aCx, JS::Handle<JSObject*> aObj,
-                         const char* aName, const nsAString& aValue) {
-  JS::Rooted<JS::Value> v(aCx);
-  return xpc::NonVoidStringToJsval(aCx, aValue, &v) &&
-         JS_DefineProperty(aCx, aObj, aName, v, JSPROP_ENUMERATE);
-}
-
-static bool DefineString(JSContext* aCx, JS::Handle<JSObject*> aObj,
-                         const char* aName, const nsACString& aValue) {
-  return DefineString(aCx, aObj, aName, NS_ConvertUTF8toUTF16(aValue));
-}
-
-static bool DefineValue(JSContext* aCx, JS::Handle<JSObject*> aObj,
-                        const char* aName, JS::Value aValue) {
-  JS::Rooted<JS::Value> v(aCx, aValue);
-  return JS_DefineProperty(aCx, aObj, aName, v, JSPROP_ENUMERATE);
 }
 
 void CefView::HandleContextMenu(const cefhost::InMessage& aMsg) {
@@ -734,6 +1114,7 @@ void CefView::OnCrashed(const nsACString& aReason) {
   VIEW_LOG("view %u crashed: %s", mId, PromiseFlatCString(aReason).get());
   // A renderer crash leaves the host running: free the browser there.
   CancelContextMenu();
+  CancelTimers();
   Send(cefhost::CloseView(mId));
   mDead = true;
   nsCOMPtr<nsIZenEngineViewDelegate> d = mDelegate;

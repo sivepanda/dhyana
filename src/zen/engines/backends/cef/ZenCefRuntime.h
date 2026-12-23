@@ -38,6 +38,16 @@ class ZenCefRuntime final {
 
   // Whether the host can deliver dmabuf frames (OzonePlatform() == "x11").
   static bool SupportsSharedTexture();
+
+  // The frame rate CEF renders a view at: aDisplayHz (the refresh rate of
+  // the view's screen) if known, else the primary screen's, else 60.
+  // DHANYA_CEF_FRAME_RATE overrides it. Clamped to 30..240.
+  static uint32_t FrameRate(double aDisplayHz);
+
+  // Where GPU (dmabuf) frames are known to work, for their default: Gecko on
+  // Wayland, a Mesa driver, and a single DRM render node (so Gecko and CEF
+  // can't end up on different GPUs). Otherwise sets aWhyNot.
+  static bool IsTestedForSharedTextures(const char** aWhyNot);
 };
 
 }  // namespace mozilla::zen

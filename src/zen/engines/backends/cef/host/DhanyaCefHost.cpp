@@ -171,8 +171,14 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
   if (aHeader.type == DHANYA_MSG_HELLO) {
     auto hello = ReadStruct<DhanyaHello>(r);
     std::string app = ReadStr(r);
-    Log(1, "hello from Gecko pid %u (%s), protocol %u", hello.geckoPid,
-        app.c_str(), hello.protocolVersion);
+    // Optional, after the string (older Geckos don't send it).
+    uint32_t geckoFlags = 0;
+    if (!r.error && r.len - r.pos >= sizeof geckoFlags) {
+      dhanya_read_bytes(&r, &geckoFlags, sizeof geckoFlags);
+    }
+    gConfig.geckoFlags = geckoFlags;
+    Log(1, "hello from Gecko pid %u (%s), protocol %u, flags %#x", hello.geckoPid,
+        app.c_str(), hello.protocolVersion, geckoFlags);
     char chromium[64];
     snprintf(chromium, sizeof chromium, "%d.%d.%d.%d", CHROME_VERSION_MAJOR,
              CHROME_VERSION_MINOR, CHROME_VERSION_BUILD, CHROME_VERSION_PATCH);

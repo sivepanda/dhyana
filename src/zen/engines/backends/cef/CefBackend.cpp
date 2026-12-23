@@ -12,10 +12,12 @@
 #include "js/PropertyAndElement.h"
 #include "jsapi.h"
 #include "mozilla/Logging.h"
+#include "mozilla/Preferences.h"
 #include "mozilla/Services.h"
 #include "mozilla/dom/Promise.h"
 #include "mozilla/zen/ZenCefRuntime.h"
 #include "nsIObserverService.h"
+#include "nsIPrefBranch.h"
 #include "nsJSUtils.h"
 #include "nsXULAppAPI.h"
 #include "xpcpublic.h"
@@ -152,6 +154,7 @@ struct ViewOptions {
   double mWidth = 0;
   double mHeight = 0;
   double mDpr = 1;
+  double mFrameRate = 0;  // the display's refresh rate, Hz; 0: unknown
   bool mActive = false;
 
   bool Read(JSContext* aCx, JS::Handle<JS::Value> aOpts) {
@@ -180,7 +183,7 @@ struct ViewOptions {
       return true;
     };
     if (!number("width", mWidth) || !number("height", mHeight) ||
-        !number("devicePixelRatio", mDpr)) {
+        !number("devicePixelRatio", mDpr) || !number("frameRate", mFrameRate)) {
       return false;
     }
     if (!JS_GetProperty(aCx, obj, "active", &v)) {
@@ -223,12 +226,16 @@ CefBackend::CreateView(nsIZenEngineContext* aContext,
   uint32_t id = mNextViewId++;
   RefPtr<CefView> view = new CefView(this, id, ctx, opts.mURL);
   mViews.InsertOrUpdate(id, view.get());
-  // 0xFFFFFFFF: white until the page paints, as in Chromium.
-  Send(cefhost::CreateView(id, userContextId, isPrivate, opts.mURL,
-                           opts.mWidth, opts.mHeight, opts.mDpr,
-                           /* aWantsShared */ false, 0xFFFFFFFFu,
-                           /* aFrameRate */ 0));
-  view->InitState(opts.mWidth, opts.mHeight, opts.mDpr, opts.mActive);
+  const uint32_t frameRate = ZenCefRuntime::FrameRate(opts.mFrameRate);
+  const char* whyNot = "";
+  const bool shared = WantsSharedFrames(&whyNot);
+  BACKEND_LOG("view %u: %g fps display, rendering at %u fps, %s frames%s%s",
+              id, opts.mFrameRate, frameRate, shared ? "dmabuf" : "shm",
+              *whyNot ? ": " : "", whyNot);
+  view->InitState(opts.mWidth, opts.mHeight, opts.mDpr, opts.mActive, shared,
+                  frameRate);
+  SendCreateView(view, opts.mURL, shared, frameRate);
+  view->SendActive();
   view.forget(aView);
   return NS_OK;
 }
@@ -298,6 +305,109 @@ void CefBackend::Send(cefhost::OutMessage&& aMsg) {
   }
 }
 
+bool CefBackend::WantsSharedFrames(const char** aWhyNot) const {
+  auto no = [&](const char* aWhy) {
+    if (aWhyNot) {
+      *aWhyNot = aWhy;
+    }
+    return false;
+  };
+  if (mSharedBroken) {
+    return no("it failed earlier this session");
+  }
+  if (getenv("DHANYA_CEF_DISABLE_SHARED")) {
+    return no("DHANYA_CEF_DISABLE_SHARED");
+  }
+  // zen.engines.blink.gpu-frames: 0 never, 1 always (where it can work),
+  // 2 (default) only where it was tested. A bool pref still works.
+  // DHANYA_CEF_DMABUF=1 is the same as 1.
+  static constexpr const char* kPref = "zen.engines.blink.gpu-frames";
+  int32_t mode = 2;
+  switch (mozilla::Preferences::GetType(kPref)) {
+    case nsIPrefBranch::PREF_BOOL:
+      mode = mozilla::Preferences::GetBool(kPref) ? 1 : 0;
+      break;
+    case nsIPrefBranch::PREF_INT:
+      mode = mozilla::Preferences::GetInt(kPref, 2);
+      break;
+    default:
+      break;
+  }
+  if (getenv("DHANYA_CEF_DMABUF")) {
+    mode = 1;
+  }
+  if (mode == 0) {
+    return no("zen.engines.blink.gpu-frames is 0");
+  }
+  // Tests: ask even where it can't work (the host then sends shm).
+  if (getenv("DHANYA_CEF_FORCE_SHARED_REQUEST")) {
+    return true;
+  }
+  if (!mHostShared) {
+    return no("the host has no shared textures");
+  }
+  if (!ZenCefRuntime::SupportsSharedTexture()) {
+    return no("headless or no DISPLAY (CEF needs x11 ozone for them)");
+  }
+  if (!CefDmabufRing::CanImport()) {
+    return no("Gecko's dmabuf support is off (about:support, DMABUF)");
+  }
+  const char* untested = nullptr;
+  if (mode != 1 && !ZenCefRuntime::IsTestedForSharedTextures(&untested)) {
+    return no(untested);
+  }
+  return true;
+}
+
+NS_IMETHODIMP
+CefBackend::FailSharedFramesForTesting(nsISupports* aView) {
+  nsCOMPtr<nsISupports> target = do_QueryInterface(aView);
+  for (CefView* view : mViews.Values()) {
+    nsCOMPtr<nsISupports> candidate =
+        do_QueryInterface(static_cast<nsIZenEngineView*>(view));
+    if (candidate == target) {
+      SharedFramesFailed(view, "test");
+      return NS_OK;
+    }
+  }
+  return NS_ERROR_INVALID_ARG;
+}
+
+void CefBackend::SendCreateView(CefView* aView, const nsACString& aURL,
+                                bool aWantsShared, uint32_t aFrameRate) {
+  uint32_t userContextId = 0;
+  bool isPrivate = false;
+  if (nsCOMPtr<nsIZenEngineContext> ctx = aView->Context()) {
+    ctx->GetUserContextId(&userContextId);
+    ctx->GetIsPrivate(&isPrivate);
+  }
+  // 0xFFFFFFFF: white until the page paints, as in Chromium.
+  Send(cefhost::CreateView(aView->Id(), userContextId, isPrivate, aURL,
+                           aView->Width(), aView->Height(), aView->Dpr(),
+                           aWantsShared, 0xFFFFFFFFu, aFrameRate));
+}
+
+uint32_t CefBackend::RekeyView(CefView* aView) {
+  const uint32_t old = aView->Id();
+  if (mViews.Get(old) == aView) {
+    mViews.Remove(old);
+  }
+  if (mHost) {
+    mHost->ForgetView(old);
+  }
+  const uint32_t id = mNextViewId++;
+  mViews.InsertOrUpdate(id, aView);
+  return id;
+}
+
+void CefBackend::SharedFramesFailed(CefView* aView, const char* aWhy) {
+  BACKEND_LOG("view %u: dmabuf frames don't work (%s); using shm from now on",
+              aView->Id(), aWhy);
+  mSharedBroken = true;
+  RefPtr<CefView> view = aView;
+  view->RestartWithoutSharedFrames();
+}
+
 void CefBackend::ViewClosed(CefView* aView) {
   if (mViews.Get(aView->Id()) == aView) {
     mViews.Remove(aView->Id());
@@ -321,6 +431,7 @@ void CefBackend::OnHostMessage(CefHost* aHost, cefhost::InMessage& aMsg) {
         return;
       }
       mHostReady = true;
+      mHostShared = aMsg.mSharedTextureSupported;
       if (!aMsg.mCefVersion.IsEmpty()) {
         mCefVersion = aMsg.mCefVersion;
       }

@@ -48,7 +48,7 @@ this file in the same commit as both sides.
 
 | type | body |
 |---|---|
-| `Hello` | protocol version, app version, Gecko pid |
+| `Hello` | protocol version, app version, Gecko pid, then (after the string) Gecko flags: `FRAME_FENCES` |
 | `CreateView` | viewId, contextId (`ctx-<n>`, or private), initial URL, cssW, cssH, dpr, `wantsShared` (dmabuf), background RGBA, frame rate |
 | `CloseView` | viewId |
 | `LoadURI` / `GoBack` / `GoForward` / `Stop` | url or none |
@@ -121,19 +121,30 @@ There are two layers per view: `main` (layer 0) and `popup` (layer 1), the
 
 **dmabuf path (M2; only when `sharedTextureSupported` and `wantsShared`):**
 
-1. **Setup.** For each view and layer the host allocates a ring of 3 GBM/dmabuf
-   buffers with the same format and size as CEF's frames. It sends all 3 fds once,
-   in `FrameDmabuf{layer, generation, w, h, fourcc, modifier, planes[{stride,offset}], ring=3}`.
+1. **Setup.** For each view and layer the host allocates a ring of 6 GBM/dmabuf
+   buffers with the same format and size as CEF's frames. It sends their fds once,
+   in `FrameDmabuf{layer, generation, w, h, fourcc, modifier, planes[{stride,offset}], ring=6}`. (6: WebRender keeps a replaced frame ~3 frames for the GPU.)
 2. **Painting.** In `OnAcceleratedPaint`, the host copies CEF's texture into a
    free ring slot with a GPU blit before returning. CEF's buffer is only valid
    during the callback. It then sends `FrameDmabuf{layer, generation, slot, dirty}`.
    The slots' fds come in one `FrameDmabufSetup` per slot (a slot can have up
    to 4 planes, so all 3 don't always fit one message).
+   **Fences.** If Gecko's `Hello` set `FRAME_FENCES`, the host doesn't wait for
+   the blit (no `glFinish`). It creates an `EGL_ANDROID_native_fence_sync`
+   fence after the blit and sends its sync_file fd with `FrameDmabuf`. Gecko
+   passes the fence on to whatever reads the slot, either the compositor's GL
+   or the native layer commit, and never blocks on it itself. With no fence
+   (an older Gecko, or EGL without the extension), the host does `glFinish`
+   first, as before.
 3. **Ack and backpressure.** `FrameAck{slot}` and backpressure work the same as
    on the CPU path, except that with no free slot the frame is dropped and the
    host asks CEF to repaint once a slot is acked.
-4. **Gecko side.** Each slot is imported once as a `DMABufSurface` and shown as a
-   WebRender external image.
+4. **Gecko side.** Each slot is imported once as a `DMABufSurface`. It is shown
+   as a WebRender external image through a `<video>` element's ImageContainer,
+   the way decoded video is shown. With WebRender's native compositor (a
+   Wayland subsurface per compositor surface), the page gets a layer of its own,
+   which the system compositor can composite or scan out directly. A slot is
+   acked once its cross-process ref count shows nothing uses it.
 
 ## New windows
 
