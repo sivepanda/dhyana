@@ -1,3 +1,22 @@
+diff --git a/include/internal/cef_types.h b/include/internal/cef_types.h
+index 83fa672..adc4a19 100644
+--- a/include/internal/cef_types.h
++++ b/include/internal/cef_types.h
+@@ -95,6 +95,14 @@ typedef uint32_t cef_color_t;
+ extern "C" {
+ #endif
+ 
++#if CEF_API_ADDED(CEF_EXPERIMENTAL)
++///
++/// Defined when renderers of off-the-record contexts protect against
++/// fingerprinting, given the private-window-noise switch.
++///
++#define CEF_HAS_PRIVATE_FINGERPRINTING 1
++#endif
++
+ ///
+ /// Log severity levels.
+ ///
 diff --git a/patch/patch.cfg b/patch/patch.cfg
 index bf9fbb4..1b4b34d 100644
 --- a/patch/patch.cfg

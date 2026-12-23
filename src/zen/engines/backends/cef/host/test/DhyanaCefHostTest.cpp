@@ -1756,6 +1756,26 @@ void TestVerdicts() {
         "trackers: the oldest answers go first");
 }
 
+bool StartWithPolicy(Client& c, const std::string& aHost, const std::string& aRoot,
+                     const char* aOzone, const std::string& aPolicy) {
+  DhyanaHello hello{DHYANA_HOST_PROTOCOL_VERSION, uint32_t(getpid())};
+  if (!Check(c.Spawn(aHost, aRoot, aOzone), "spawn host with a policy")) return false;
+  c.Send(DHYANA_MSG_HELLO, 0, [&](DhyanaWriter& w) {
+    dhyana_write_struct(&w, &hello);
+    dhyana_write_cstr(&w, "policy-test");
+    dhyana_write_u32(&w, DHYANA_GECKO_SENDS_POLICY);
+  });
+  c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0, aPolicy);
+  return c.WaitFor([&] { return c.mHello; }, 30, "HelloReply (policy)");
+}
+
+void StopHost(Client& c) {
+  c.Send(DHYANA_MSG_SHUTDOWN, 0);
+  double took = 0;
+  if (WaitExit(c.Pid(), 8, &took) < 0) kill(c.Pid(), SIGKILL);
+  c.CloseSocket();
+}
+
 void TestTrackers(const std::string& aHost, const std::string& aRoot,
                   const char* aOzone) {
   TestVerdicts();
@@ -1782,22 +1802,9 @@ void TestTrackers(const std::string& aHost, const std::string& aRoot,
     return;
   }
   auto start = [&](Client& c, const std::string& aRootDir, const std::string& aPolicy) {
-    DhyanaHello hello{DHYANA_HOST_PROTOCOL_VERSION, uint32_t(getpid())};
-    if (!Check(c.Spawn(aHost, aRootDir, aOzone), "trackers: spawn host")) return false;
-    c.Send(DHYANA_MSG_HELLO, 0, [&](DhyanaWriter& w) {
-      dhyana_write_struct(&w, &hello);
-      dhyana_write_cstr(&w, "trackers-test");
-      dhyana_write_u32(&w, DHYANA_GECKO_SENDS_POLICY);
-    });
-    c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0, aPolicy);
-    return c.WaitFor([&] { return c.mHello; }, 30, "HelloReply (trackers)");
+    return StartWithPolicy(c, aHost, aRootDir, aOzone, aPolicy);
   };
-  auto stop = [&](Client& c) {
-    c.Send(DHYANA_MSG_SHUTDOWN, 0);
-    double took = 0;
-    if (WaitExit(c.Pid(), 8, &took) < 0) kill(c.Pid(), SIGKILL);
-    c.CloseSocket();
-  };
+  auto stop = StopHost;
   // Views 1-3: normal, container 3, private.
   auto load = [&](Client& c, uint32_t aView, const std::string& aUrl, const char* aTitle,
                   double aTimeout = 30) {
@@ -1932,12 +1939,203 @@ void TestTrackers(const std::string& aHost, const std::string& aRoot,
         "trackers: stopping the host lets nothing go");
 }
 
+// Reads back what it drew in every way there is. The title has, in order:
+// bytes changed in 2D, the largest change, whether a second read is the same,
+// bytes changed in a one-color canvas, in WebGL (-1: no WebGL), in a worker;
+// processors in the page and the worker; hashes of toDataURL and toBlob.
+const char kReadBackPage[] = R"js(<!DOCTYPE html><title></title><script>
+const common = `
+  const W = 64, H = 64;
+  function expected() {
+    const out = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++)
+      out.set([(x >> 3) * 30, (y >> 3) * 30, 90, 255], (y * W + x) * 4);
+    return out;
+  }
+  function draw(ctx) {
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      ctx.fillStyle = "rgb(" + x * 30 + "," + y * 30 + ",90)";
+      ctx.fillRect(x * 8, y * 8, 8, 8);
+    }
+  }
+  function changes(a, b) {
+    let n = 0, max = 0;
+    for (let i = 0; i < a.length; i++) if (a[i] != b[i]) {
+      n++; max = Math.max(max, i % 4 == 3 ? 999 : Math.abs(a[i] - b[i]));
+    }
+    return [n, max];
+  }`;
+(0, eval)(common + ";Object.assign(self, {W, H, expected, draw, changes})");
+function hash(bytes) {
+  let h = 5381;
+  for (const b of bytes) h = (h * 33 + b) >>> 0;
+  return h;
+}
+function webgl() {
+  const gl = new OffscreenCanvas(W, H).getContext("webgl", {antialias: false});
+  if (!gl) return -1;
+  gl.enable(gl.SCISSOR_TEST);
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    gl.scissor(x * 8, y * 8, 8, 8);
+    gl.clearColor(x * 30 / 255, y * 30 / 255, 90 / 255, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+  const got = new Uint8Array(W * H * 4);
+  gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, got);
+  return changes(got, expected())[0];
+}
+function worker() {
+  const code = common + `
+    const ctx = new OffscreenCanvas(W, H).getContext("2d");
+    draw(ctx);
+    postMessage([changes(ctx.getImageData(0, 0, W, H).data, expected())[0],
+                 navigator.hardwareConcurrency]);`;
+  return new Promise(resolve => {
+    new Worker(URL.createObjectURL(new Blob([code]))).onmessage = e => resolve(e.data);
+  });
+}
+(async () => {
+  const canvas = document.createElement("canvas");
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "rgb(10,20,30)";
+  ctx.fillRect(0, 0, W, H);
+  const plain = ctx.getImageData(0, 0, W, H).data;
+  const one = changes(plain, plain.map((_, i) => [10, 20, 30, 255][i % 4]))[0];
+  draw(ctx);
+  const first = ctx.getImageData(0, 0, W, H).data;
+  const again = changes(first, ctx.getImageData(0, 0, W, H).data)[0] == 0 ? 1 : 0;
+  const url = hash(new TextEncoder().encode(canvas.toDataURL()));
+  const blob = await new Promise(resolve => canvas.toBlob(resolve));
+  const blobHash = hash(new Uint8Array(await blob.arrayBuffer()));
+  const [inWorker, processors] = await worker();
+  document.title = ["read", ...changes(first, expected()), again, one, webgl(), inWorker,
+                    navigator.hardwareConcurrency, processors, url, blobHash].join(" ");
+})().catch(e => { document.title = "read failed: " + e; });
+</script>)js";
+
+// Asks for the loosest policy, then shows what another site was told.
+const char kReferrerPage[] = R"(<!DOCTYPE html><meta name=referrer content=unsafe-url>
+<title></title><script>
+const other = `http://other.localhost:${location.port}`;
+const load = src => new Promise(resolve => {
+  const image = new Image();
+  image.onload = image.onerror = resolve;
+  image.src = src;
+});
+Promise.all([load("/r/same"), load(other + "/r/other"),
+             load("/to/other/r/redirected")]).then(() => {
+  location.href = other + "/r/landed.html";
+});
+</script>)";
+
+struct ReadBack {
+  int changed = -1, most = 0, again = 0, oneColor = -1, webgl = -1, worker = -1;
+  int processors = 0, workerProcessors = 0;
+  unsigned url = 0, blob = 0;
+};
+
+void TestFingerprinting(const std::string& aHost, const std::string& aRoot,
+                        const char* aOzone) {
+  PageServer pages;
+  if (!Check(pages.Start({{"/read.html", kReadBackPage},
+                          {"/ref.html?secret", kReferrerPage},
+                          {"/r/same", ""},
+                          {"/r/other", ""},
+                          {"/r/redirected", ""},
+                          {"/r/landed.html",
+                           "<script>document.title = 'from ' + document.referrer</script>"}}),
+             "fingerprinting: page server")) {
+    return;
+  }
+  uint32_t nextView = 0;
+  auto read = [&](Client& c, const char* aSite, bool aPrivate) {
+    ReadBack r;
+    uint32_t view = ++nextView;
+    c.CreateView(view, pages.Url(aSite, "/read.html"), 400, 300, 1.0, 0,
+                 aPrivate ? DHYANA_CONTEXT_PRIVATE : 0, false);
+    c.WaitFor([&] { return Contains(c.View(view).title, "read "); }, 30, "read back");
+    const std::string& title = c.View(view).title;
+    int got = sscanf(title.c_str(), "read %d %d %d %d %d %d %d %d %u %u", &r.changed, &r.most,
+                     &r.again, &r.oneColor, &r.webgl, &r.worker, &r.processors,
+                     &r.workerProcessors, &r.url, &r.blob);
+    Check(got == 10, "fingerprinting (%s, %s): %s", aSite, aPrivate ? "private" : "normal",
+          title.c_str());
+    return r;
+  };
+  const std::string policy = "proxy.mode=direct\ndoh.mode=off\n";
+  const int processors = int(sysconf(_SC_NPROCESSORS_ONLN));
+  Client c;
+  if (!StartWithPolicy(c, aHost, aRoot, aOzone, policy)) return;
+
+  ReadBack normal = read(c, "one", false);
+  Check(normal.changed == 0 && normal.worker == 0 && normal.webgl <= 0 && normal.oneColor == 0,
+        "fingerprinting: a normal tab reads what it drew");
+  Check(normal.processors == processors, "fingerprinting: a normal tab sees %d processors",
+        normal.processors);
+
+  ReadBack one = read(c, "one", true);
+  if (one.changed == 0 && one.processors == processors && one.url == normal.url &&
+      !getenv("DHYANA_TEST_PATCHED_CEF")) {
+    Say("CEF without the private fingerprinting patch; the rest is skipped");
+    StopHost(c);
+    return;
+  }
+  Check(one.changed > 0 && one.changed <= 255 && one.most <= 3,
+        "fingerprinting: private getImageData has a little noise (%d bytes, by %d at most)",
+        one.changed, one.most);
+  Check(one.again == 1, "fingerprinting: reading twice gives the same");
+  Check(one.oneColor == 0, "fingerprinting: one color stays exact");
+  Check(one.worker > 0, "fingerprinting: noise in workers");
+  if (normal.webgl < 0) {
+    Say("no WebGL here; its noise isn't tested");
+  } else {
+    Check(one.webgl > 0, "fingerprinting: noise in WebGL readPixels");
+  }
+  Check(one.url != normal.url && one.blob != normal.blob,
+        "fingerprinting: noise in toDataURL and toBlob");
+  const int tier = processors >= 8 ? 8 : 4;
+  Check(one.processors == tier && one.workerProcessors == tier,
+        "fingerprinting: %d processors in a private page, %d in its worker", one.processors,
+        one.workerProcessors);
+  ReadBack same = read(c, "one", true);
+  Check(same.url == one.url, "fingerprinting: the same site gets the same noise again");
+  ReadBack two = read(c, "two", true);
+  Check(two.url != one.url, "fingerprinting: another site gets other noise");
+
+  // Referrers, in normal tabs too.
+  for (bool isPrivate : {false, true}) {
+    const char* name = isPrivate ? "private" : "normal";
+    uint32_t view = ++nextView;
+    c.CreateView(view, pages.Url("one", "/ref.html?secret"), 400, 300, 1.0, 0,
+                 isPrivate ? DHYANA_CONTEXT_PRIVATE : 0, false);
+    std::string origin = pages.Url("one", "/");
+    c.WaitFor([&] { return Contains(c.View(view).title, "from "); }, 30, "referrers");
+    Check(c.View(view).title == "from " + origin, "referrer (%s): a link tells %s", name,
+          c.View(view).title.c_str());
+    for (const char* path : {"/r/same", "/r/other", "/r/redirected"}) {
+      std::vector<std::string> all = pages.Requests(path);
+      std::string want = "Referer: " + origin;
+      want += strcmp(path, "/r/same") == 0 ? "ref.html?secret\r\n" : "\r\n";
+      Check(!all.empty() && Contains(all.back(), want.c_str()), "referrer (%s): %s", name, path);
+    }
+  }
+  StopHost(c);
+
+  Client later;
+  if (!StartWithPolicy(later, aHost, aRoot, aOzone, policy)) return;
+  ReadBack next = read(later, "one", true);
+  Check(next.url != one.url, "fingerprinting: the next session gets other noise");
+  StopHost(later);
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
   std::string host;
   bool shared = false, offline = false, fences = false;
   bool codecsOnly = false, onlyAx = false, onlyTrackers = false;
+  bool onlyFingerprinting = false;
   std::string mediaDir;  // Firefox's dom/media/test
   for (int i = 1; i < argc; ++i) {
     if (!strncmp(argv[i], "--host=", 7)) host = argv[i] + 7;
@@ -1949,11 +2147,12 @@ int main(int argc, char* argv[]) {
     else if (!strcmp(argv[i], "--offline")) offline = true;
     else if (!strcmp(argv[i], "--accessibility")) onlyAx = true;
     else if (!strcmp(argv[i], "--trackers")) onlyTrackers = true;
+    else if (!strcmp(argv[i], "--fingerprinting")) onlyFingerprinting = true;
     else if (!strcmp(argv[i], "--verbose")) gVerbose = true;
   }
   if (host.empty()) {
     fprintf(stderr, "usage: %s --host=<dhyana-cef-host> [--out=dir] [--shared] [--fences] "
-                    "[--offline] [--accessibility] [--trackers] [--verbose]\n", argv[0]);
+                    "[--offline] [--accessibility] [--trackers] [--fingerprinting] [--verbose]\n", argv[0]);
     return 2;
   }
   signal(SIGPIPE, SIG_IGN);
@@ -1966,8 +2165,9 @@ int main(int argc, char* argv[]) {
   Say("host %s, root %s, ozone %s%s", host.c_str(), root.c_str(), ozone,
       shared ? ", wants shared textures" : "");
 
-  if (onlyTrackers) {
-    TestTrackers(host, root, ozone);
+  if (onlyTrackers || onlyFingerprinting) {
+    if (onlyTrackers) TestTrackers(host, root, ozone);
+    if (onlyFingerprinting) TestFingerprinting(host, root, ozone);
     printf("\n%d/%d checks passed\n", gChecks - gFailures, gChecks);
     return gFailures ? 1 : 0;
   }
@@ -2994,6 +3194,7 @@ int main(int argc, char* argv[]) {
   }
   // 12c. Trackers, in a host of their own.
   TestTrackers(host, root + "-trackers", ozone);
+  TestFingerprinting(host, root + "-fingerprinting", ozone);
 
   // 13. EOF: Gecko going away takes the host with it.
   {
