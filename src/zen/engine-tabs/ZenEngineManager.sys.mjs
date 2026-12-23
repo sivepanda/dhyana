@@ -283,6 +283,15 @@ class nsZenEngineManager {
     this.#cancelShutdown(engineId);
   }
 
+  /**
+   * Keeps an engine running without a view (downloads of closed tabs).
+   * Undo it with releaseView().
+   */
+  holdEngine(engineId) {
+    this.#cancelShutdown(engineId);
+    this.#liveViews.set(engineId, this.liveViewCount(engineId) + 1);
+  }
+
   /** Called when a view is closed; starts the idle shutdown timer. */
   releaseView(engineId) {
     let count = Math.max(0, (this.#liveViews.get(engineId) || 0) - 1);

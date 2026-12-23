@@ -216,6 +216,46 @@ TEST(ZenCefHost, EncodesGeckoMessages)
   (void)buf;
 }
 
+TEST(ZenCefHost, UIMessagesInPieces)
+{
+  // Longer than one datagram, with a 3-byte character on every boundary.
+  nsCString json("{\"type\":\"x\",\"text\":\"");
+  for (int i = 0; i < 50000; ++i) {
+    json.AppendLiteral("\xe2\x82\xac");
+  }
+  json.AppendLiteral("\"}");
+  auto pieces = cefhost::UICommand(9, json);
+  EXPECT_EQ(pieces.Length(), 3u);
+  nsCString joined;
+  for (size_t i = 0; i < pieces.Length(); ++i) {
+    DhanyaReader r;
+    DhanyaMsgHeader h;
+    ASSERT_TRUE(dhanya_reader_init(&r, pieces[i].mData.Elements(),
+                                   pieces[i].mData.Length(), &h));
+    EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_UI_COMMAND));
+    EXPECT_EQ(h.viewId, 9u);
+    DhanyaUI ui;
+    dhanya_read_struct(&r, &ui, sizeof ui);
+    EXPECT_EQ(ui.flags, i + 1 < pieces.Length() ? DHANYA_UI_MORE : 0u);
+    const char* s;
+    uint32_t n;
+    dhanya_read_str(&r, &s, &n);
+    EXPECT_FALSE(r.error);
+    EXPECT_NE(uint8_t(s[0]) & 0xC0, 0x80) << "cut inside a character";
+    joined.Append(s, n);
+  }
+  EXPECT_TRUE(joined == json);
+
+  HostMessage ev(DHANYA_MSG_UI_EVENT, 9);
+  ev.Struct(DhanyaUI{DHANYA_UI_MORE}).Str("{\"type\":");
+  ev.mLen = dhanya_writer_finish(&ev.mW, 1);
+  cefhost::InMessage in;
+  ASSERT_TRUE(cefhost::Decode(ev.mBuf, ev.mLen, {}, in));
+  EXPECT_EQ(in.mKind, cefhost::InMessage::Kind::UIEvent);
+  EXPECT_TRUE(in.mFlag);
+  EXPECT_TRUE(in.mUIText.EqualsLiteral("{\"type\":"));
+}
+
 TEST(ZenCefHost, DecodesHostMessages)
 {
   HostMessage hist(DHANYA_MSG_HISTORY, 3);

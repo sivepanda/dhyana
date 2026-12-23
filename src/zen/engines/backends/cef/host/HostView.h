@@ -14,6 +14,9 @@
 #include "DhanyaHostProtocol.h"
 #include "HostDevices.h"
 #include "HostFrames.h"
+#include "HostDownloads.h"
+#include "HostDrag.h"
+#include "HostUI.h"
 #include "include/cef_client.h"
 #include "include/cef_request_context.h"
 
@@ -37,12 +40,11 @@ class HostView final : public CefClient,
                        public CefDisplayHandler,
                        public CefRequestHandler,
                        public CefContextMenuHandler,
-                       public CefDialogHandler,
-                       public CefJSDialogHandler,
                        public CefPermissionHandler {
  public:
   // aViewId 0: a new window waiting for Gecko's NEW_WINDOW_REPLY.
   HostView(uint32_t aViewId, const ViewParams& aParams);
+  ~HostView() override { mUI->Detach(); }
 
   // Messages from Gecko.
   bool Create(const std::string& aUrl, CefRefPtr<CefRequestContext> aContext);
@@ -77,6 +79,10 @@ class HostView final : public CefClient,
 
   uint32_t Id() const { return mViewId; }
   bool HasBrowser() const { return !!mBrowser; }
+  // Gecko knows this view and hasn't closed it.
+  bool Live() const { return mViewId != 0 && !mCloseRequested; }
+  HostUI* UI() const { return mUI.get(); }
+  DownloadOrigin DownloadsFrom() const;
   CefRefPtr<CefBrowser> Browser() const { return mBrowser; }
   CefRefPtr<CefRequestContext> Context() const { return mContext; }
 
@@ -89,8 +95,12 @@ class HostView final : public CefClient,
   CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override {
     return this;
   }
-  CefRefPtr<CefDialogHandler> GetDialogHandler() override { return this; }
-  CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
+  CefRefPtr<CefDialogHandler> GetDialogHandler() override { return mUI; }
+  CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return mUI; }
+  CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return mUI; }
+  CefRefPtr<CefFindHandler> GetFindHandler() override { return mUI; }
+  CefRefPtr<CefPrintHandler> GetPrintHandler() override { return mUI; }
+  CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return mUI; }
   CefRefPtr<CefPermissionHandler> GetPermissionHandler() override {
     return this;
   }
@@ -111,6 +121,18 @@ class HostView final : public CefClient,
   void OnImeCompositionRangeChanged(CefRefPtr<CefBrowser>,
                                     const CefRange& aRange,
                                     const RectList& aBounds) override;
+  void OnVirtualKeyboardRequested(CefRefPtr<CefBrowser>,
+                                  TextInputMode aMode) override {
+    mUI->TextInput(aMode != CEF_TEXT_INPUT_MODE_NONE);
+  }
+  bool StartDragging(CefRefPtr<CefBrowser>, CefRefPtr<CefDragData> aData,
+                     DragOperationsMask aOps, int, int) override {
+    mButtons = 0;  // the drag gets the mouseup
+    return StartDrag(this, aData, aOps);
+  }
+  void UpdateDragCursor(CefRefPtr<CefBrowser>, DragOperation aOp) override {
+    mUI->DragCursor(aOp);
+  }
 
   // CefLifeSpanHandler
   bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int aPopupId,
@@ -123,6 +145,7 @@ class HostView final : public CefClient,
                      bool* aNoJavascriptAccess) override;
   void OnBeforePopupAborted(CefRefPtr<CefBrowser>, int aPopupId) override;
   void OnAfterCreated(CefRefPtr<CefBrowser> aBrowser) override;
+  bool DoClose(CefRefPtr<CefBrowser>) override { return mUI->OnDoClose(); }
   void OnBeforeClose(CefRefPtr<CefBrowser> aBrowser) override;
 
   // CefLoadHandler
@@ -146,6 +169,42 @@ class HostView final : public CefClient,
                         const CefString& aMessage, const CefString& aSource,
                         int aLine) override;
 
+  void OnMediaAccessChange(CefRefPtr<CefBrowser>, bool aVideo,
+                           bool aAudio) override {
+    mUI->MediaAccessChanged(aVideo, aAudio);
+  }
+
+  bool OnTooltip(CefRefPtr<CefBrowser>, CefString& aText) override {
+    mUI->Tooltip(aText);
+    return true;
+  }
+  void OnTextSelectionChanged(CefRefPtr<CefBrowser>, const CefString& aText,
+                              const CefRange&) override {
+    mUI->SelectionChanged(aText);
+  }
+
+  void OnFullscreenModeChange(CefRefPtr<CefBrowser>, bool aOn) override {
+    mUI->FullscreenChanged(aOn);
+  }
+
+  // CefPermissionHandler: answered by HostUI.
+  bool OnRequestMediaAccessPermission(
+      CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, const CefString& aOrigin,
+      uint32_t aPermissions,
+      CefRefPtr<CefMediaAccessCallback> aCallback) override {
+    return mUI->AskMediaAccess(aOrigin, aPermissions, aCallback);
+  }
+  bool OnShowPermissionPrompt(
+      CefRefPtr<CefBrowser>, uint64_t aPromptId, const CefString& aOrigin,
+      uint32_t aPermissions,
+      CefRefPtr<CefPermissionPromptCallback> aCallback) override {
+    return mUI->AskPermission(aPromptId, aOrigin, aPermissions, aCallback);
+  }
+  void OnDismissPermissionPrompt(CefRefPtr<CefBrowser>, uint64_t aPromptId,
+                                 cef_permission_request_result_t) override {
+    mUI->PermissionPromptGone(aPromptId);
+  }
+
   // CefRequestHandler
   bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame,
                       CefRefPtr<CefRequest> aRequest, bool aUserGesture,
@@ -168,28 +227,13 @@ class HostView final : public CefClient,
                       CefRefPtr<CefMenuModel>,
                       CefRefPtr<CefRunContextMenuCallback> aCallback) override;
 
-  // CefDialogHandler / CefJSDialogHandler: placeholders until the M5 dialog
-  // delegate exists. Never let CEF try to open native windows.
-  bool OnFileDialog(CefRefPtr<CefBrowser>, FileDialogMode, const CefString&,
-                    const CefString&, const std::vector<CefString>&,
-                    const std::vector<CefString>&,
-                    const std::vector<CefString>&,
-                    CefRefPtr<CefFileDialogCallback> aCallback) override;
-  bool OnJSDialog(CefRefPtr<CefBrowser>, const CefString&, JSDialogType aType,
-                  const CefString&, const CefString&,
-                  CefRefPtr<CefJSDialogCallback> aCallback,
-                  bool& aSuppress) override;
 #if defined(CEF_HAS_DEVICE_CHOOSER)
-  // CefPermissionHandler: Gecko draws the device picker (HostDevices.h).
-  // Other permission requests keep CEF's defaults.
+  // Gecko draws the device picker (HostDevices.h).
   bool OnShowDeviceChooser(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
                            cef_device_chooser_type_t aType,
                            const CefString& aOrigin,
                            CefRefPtr<CefDeviceChooser> aChooser) override;
 #endif
-
-  bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser>, const CefString&, bool,
-                            CefRefPtr<CefJSDialogCallback> aCallback) override;
 
  private:
   void SendHistory();
@@ -198,7 +242,6 @@ class HostView final : public CefClient,
   uint32_t CefModifiers(uint32_t aDom) const;
   int DeviceW() const;
   int DeviceH() const;
-  bool Live() const { return mViewId != 0 && !mCloseRequested; }
   // Drops an unanswered context menu; tells Gecko when aNotify.
   void CancelContextMenu(bool aNotify, const char* aWhy);
   // A new tab for aUrl with no opener (ctrl-click, view-source).
@@ -215,6 +258,7 @@ class HostView final : public CefClient,
  private:
 
   uint32_t mViewId;
+  CefRefPtr<HostUI> mUI;  // dialogs, downloads, permissions, find, ...
   ViewParams mParams;
   CefRefPtr<CefBrowser> mBrowser;
   CefRefPtr<CefRequestContext> mContext;
@@ -278,6 +322,15 @@ CefRefPtr<CefRequestContext> RequestContextFor(uint32_t aId, bool aPrivate);
 void WhenReady(CefRefPtr<CefRequestContext> aContext,
                std::function<void()> aThen);
 void ApplyPolicyToAllContexts();
+// Which of Gecko's containers a request context is.
+bool FindContext(CefRefPtr<CefRequestContext> aContext, uint32_t& aId,
+                 bool& aPrivate);
+// What Gecko's permission store says about a site, for every context of that
+// kind, now or later (cef_content_setting_types_t and _values_t).
+void SetSiteSetting(bool aPrivate, const std::string& aUrl, int aType,
+                    int aValue);
+// Closes a browser whose view is gone and which only finished downloads.
+void CloseIfLingering(int aBrowserId);
 void HandleNewWindowReply(uint32_t aOpenerId, const DhanyaNewWindowReply& aReply);
 
 }  // namespace dhanya

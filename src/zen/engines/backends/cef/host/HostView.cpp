@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include <map>
+#include <tuple>
 
 #include "HostCommon.h"
 #include "HostKeys.h"
@@ -24,6 +25,8 @@ namespace dhanya {
 namespace {
 
 std::map<uint32_t, CefRefPtr<HostView>> gViews;
+// Closed views whose browser is still downloading, by browser id.
+std::map<int, CefRefPtr<HostView>> gLingering;
 // Browsers created or being created and not yet closed.
 size_t gLiveBrowsers = 0;
 bool gShuttingDown = false;
@@ -66,6 +69,15 @@ class ContextReady final : public CefRequestContextHandler {
   IMPLEMENT_REFCOUNTING(ContextReady);
 };
 
+// Site settings from Gecko, by (private, origin, type).
+std::map<std::tuple<bool, std::string, int>, int> gSiteSettings;
+
+void ApplySiteSetting(CefRefPtr<CefRequestContext> aContext,
+                      const std::string& aUrl, int aType, int aValue) {
+  aContext->SetContentSetting(aUrl, aUrl, cef_content_setting_types_t(aType),
+                              cef_content_setting_values_t(aValue));
+}
+
 CefRefPtr<CefRequestContext> GetContext(uint32_t aId, bool aPrivate) {
   auto key = std::make_pair(aId, aPrivate);
   auto it = gContexts.find(key);
@@ -89,6 +101,12 @@ CefRefPtr<CefRequestContext> GetContext(uint32_t aId, bool aPrivate) {
   if (ctx) {
     gNotReady[ctx.get()];
     ready->mContext = ctx;
+    WhenReady(ctx, [ctx, aPrivate] {
+      for (auto& [site, value] : gSiteSettings) {
+        auto& [forPrivate, url, type] = site;
+        if (forPrivate == aPrivate) ApplySiteSetting(ctx, url, type, value);
+      }
+    });
   }
   return ctx;
 }
@@ -237,6 +255,11 @@ void CloseAllViews() {
   std::map<uint32_t, CefRefPtr<HostView>> views;
   views.swap(gViews);
   for (auto& [id, view] : views) view->Close();
+  std::map<int, CefRefPtr<HostView>> lingering;
+  lingering.swap(gLingering);
+  for (auto& [id, view] : lingering) {
+    if (view->Browser()) view->Browser()->GetHost()->CloseBrowser(true);
+  }
   std::map<uint32_t, PendingRequest> requests;
   requests.swap(gRequests);
   for (auto& [id, req] : requests) {
@@ -273,6 +296,38 @@ void ApplyPolicyToAllContexts() {
     if (!gNotReady.count(ctx.get())) ok = ApplyPolicy(ctx, key.second) && ok;
   }
   if (!ok) BeginShutdown("Chromium refused Zen's privacy settings");
+}
+
+bool FindContext(CefRefPtr<CefRequestContext> aContext, uint32_t& aId,
+                 bool& aPrivate) {
+  for (auto& [key, ctx] : gContexts) {
+    if (aContext && ctx->IsSame(aContext)) {
+      aId = key.first;
+      aPrivate = key.second;
+      return true;
+    }
+  }
+  return false;
+}
+
+void SetSiteSetting(bool aPrivate, const std::string& aUrl, int aType,
+                    int aValue) {
+  gSiteSettings[{aPrivate, aUrl, aType}] = aValue;
+  for (auto& [key, ctx] : gContexts) {
+    // The others get it when they are ready.
+    if (key.second == aPrivate && !gNotReady.count(ctx.get())) {
+      ApplySiteSetting(ctx, aUrl, aType, aValue);
+    }
+  }
+}
+
+void CloseIfLingering(int aBrowserId) {
+  auto it = gLingering.find(aBrowserId);
+  if (it == gLingering.end() || HasActiveDownloads(aBrowserId)) return;
+  CefRefPtr<HostView> view = it->second;
+  gLingering.erase(it);
+  Log(1, "browser %d: downloads finished, closing", aBrowserId);
+  if (view->Browser()) view->Browser()->GetHost()->CloseBrowser(true);
 }
 
 void HandleNewWindowReply(uint32_t aOpenerId,
@@ -321,6 +376,7 @@ void HandleNewWindowReply(uint32_t aOpenerId,
 
 HostView::HostView(uint32_t aViewId, const ViewParams& aParams)
     : mViewId(aViewId),
+      mUI(new HostUI(this)),
       mParams(aParams),
       mShm{{aViewId, DHANYA_LAYER_MAIN}, {aViewId, DHANYA_LAYER_POPUP}},
       mDmabuf{{aViewId, DHANYA_LAYER_MAIN}, {aViewId, DHANYA_LAYER_POPUP}} {
@@ -480,14 +536,32 @@ void HostView::Close() {
   }
   CancelContextMenu(false, "closed");
   mChooser.Drop(false, "closed");
+  mUI->Drop(false, "closed");
+  if (mViewId) ForgetUICommands(mViewId);
   mCloseRequested = true;
   for (int i = 0; i < 2; ++i) {
     mShm[i].Release();
     mDmabuf[i].Release();
   }
-  if (mBrowser) {
-    mBrowser->GetHost()->CloseBrowser(true);
+  if (!mBrowser) return;
+  int browserId = mBrowser->GetIdentifier();
+  if (!gShuttingDown && HasActiveDownloads(browserId)) {
+    // CEF reports nothing on downloads whose browser is gone, so it stays,
+    // hidden, muted and without the page, until they finish.
+    Log(1, "view %u closed, browser %d keeps downloading", mViewId, browserId);
+    gLingering[browserId] = this;
+    mBrowser->GetHost()->WasHidden(true);
+    mBrowser->GetHost()->SetAudioMuted(true);
+    mBrowser->GetMainFrame()->LoadURL("about:blank");
+    return;
   }
+  mBrowser->GetHost()->CloseBrowser(true);
+}
+
+DownloadOrigin HostView::DownloadsFrom() const {
+  bool blank = mLastUrl.empty() || mLastUrl == "about:blank";
+  return DownloadOrigin{Live() ? mViewId : 0, mParams.contextId,
+                        mParams.isPrivate, blank, mLastUrl};
 }
 
 int HostView::DeviceW() const {
@@ -502,12 +576,15 @@ void HostView::LoadURL(const std::string& aUrl) {
     mPendingLoad = aUrl;
     return;
   }
+  mUI->Navigating();
   mBrowser->GetMainFrame()->LoadURL(aUrl);
 }
 void HostView::GoBack() {
+  mUI->Navigating();
   if (mBrowser) mBrowser->GoBack();
 }
 void HostView::GoForward() {
+  mUI->Navigating();
   if (mBrowser) mBrowser->GoForward();
 }
 void HostView::Stop() {
@@ -515,6 +592,7 @@ void HostView::Stop() {
 }
 void HostView::Reload(bool aBypassCache) {
   if (!mBrowser) return;
+  mUI->Navigating();
   if (aBypassCache) {
     mBrowser->ReloadIgnoreCache();
   } else {
@@ -672,6 +750,7 @@ void HostView::Wheel(const DhanyaWheel& aWheel) {
   int dx = int(lround(-aWheel.deltaX * sx));
   int dy = int(lround(-aWheel.deltaY * sy));
   if (!dx && !dy) return;
+  if (dy && (e.modifiers & EVENTFLAG_CONTROL_DOWN)) mUI->CheckWheelZoom(dy > 0);
   mBrowser->GetHost()->SendMouseWheelEvent(e, dx, dy);
 }
 
@@ -736,6 +815,11 @@ void HostView::Key(const DhanyaKey& aKey, const std::string& aKeyName,
 
   switch (aKey.type) {
     case DHANYA_KEY_DOWN:
+      if ((mods & (EVENTFLAG_CONTROL_DOWN | EVENTFLAG_ALT_DOWN |
+                   EVENTFLAG_COMMAND_DOWN)) ||
+          (vk >= 0x70 && vk <= 0x7B) || vk == 0x1B) {  // F1-F12, Escape
+        mUI->ShortcutSent(vk, mods, aKeyName, aCode);
+      }
       send(KEYEVENT_RAWKEYDOWN, textFits);
       if (!text.empty()) {
         if (textFits) {
@@ -887,6 +971,7 @@ void HostView::OnImeCompositionRangeChanged(CefRefPtr<CefBrowser>,
   m.from = aRange.from;
   m.to = aRange.to;
   Msg(DHANYA_MSG_IME_RANGE, mViewId).Struct(m).Send();
+  mUI->ImeRange(x0, y0, x1 - x0, y1 - y0);
 }
 
 // --- CefLifeSpanHandler
@@ -994,6 +1079,11 @@ void HostView::OnBeforeClose(CefRefPtr<CefBrowser>) {
   }
   CancelContextMenu(!mCloseRequested, "browser closed");
   mChooser.Drop(!mCloseRequested, "browser closed");
+  mUI->Drop(!mCloseRequested, "browser closed");
+  if (mBrowser) {
+    gLingering.erase(mBrowser->GetIdentifier());
+    ForgetDownloads(mBrowser->GetIdentifier());
+  }
   mBrowser = nullptr;
   if (gLiveBrowsers) --gLiveBrowsers;
   if (mPendingRequestId) {
@@ -1043,6 +1133,7 @@ void HostView::OnAddressChange(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame
   if (!aFrame->IsMain()) return;
   bool sameDocument = !mCrossDocPending;
   mCrossDocPending = false;
+  if (!sameDocument) mUI->Drop(true, "navigation");
   std::string url = aUrl.ToString();
   if (!Live()) return;
   SendSecurityState(mViewId, mBrowser, mLastSecurity);
@@ -1179,6 +1270,7 @@ void HostView::OnRenderProcessTerminated(CefRefPtr<CefBrowser>,
   Log(0, "view %u: renderer gone (status %d, code %d)", mViewId, int(aStatus),
       aCode);
   CancelContextMenu(true, "renderer gone");
+  mUI->Drop(true, "renderer gone");
   CloseDevTools();
   if (!Live()) return;
   Msg(DHANYA_MSG_RENDERER_GONE, mViewId)
@@ -1376,31 +1468,6 @@ void HostView::ContextMenuCommand(const DhanyaContextMenuCommand& aCmd,
       Log(0, "view %u: unknown context menu command %u", mViewId, aCmd.command);
       break;
   }
-}
-
-bool HostView::OnFileDialog(CefRefPtr<CefBrowser>, FileDialogMode,
-                            const CefString&, const CefString&,
-                            const std::vector<CefString>&,
-                            const std::vector<CefString>&,
-                            const std::vector<CefString>&,
-                            CefRefPtr<CefFileDialogCallback> aCallback) {
-  aCallback->Cancel();
-  return true;
-}
-
-bool HostView::OnJSDialog(CefRefPtr<CefBrowser>, const CefString&,
-                          JSDialogType aType, const CefString&,
-                          const CefString&,
-                          CefRefPtr<CefJSDialogCallback> aCallback, bool&) {
-  // alert() is acknowledged; confirm() and prompt() are refused.
-  aCallback->Continue(aType == JSDIALOGTYPE_ALERT, CefString());
-  return true;
-}
-
-bool HostView::OnBeforeUnloadDialog(CefRefPtr<CefBrowser>, const CefString&,
-                                    bool, CefRefPtr<CefJSDialogCallback> aCallback) {
-  aCallback->Continue(true, CefString());
-  return true;
 }
 
 // --- History

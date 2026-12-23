@@ -306,6 +306,88 @@ Blink tabs may not be less private than Zen's own. Gecko decides
   clears storage of origins it can name. `patches/cef-clear-site-data.diff`
   lifts that.
 
+## Browser UI
+
+Dialogs, file pickers, downloads, permissions, fullscreen, find, print, zoom,
+tooltips and drag. One message each way: `UiCommand` (Gecko → host, 96) and
+`UiEvent` (host → Gecko, 0x160). The body is `{flags}` and one string, a piece
+of a UTF-8 JSON object with a `"type"`. Flag `MORE` (1) says that the text
+goes on in the next message of the same type and view. The whole object is at
+most 16 MiB. viewId 0 is the process itself (downloads outlive their view).
+
+- **Capabilities.** The host sets `DHANYA_CAP_UI` (bit 6) in `HelloReply`.
+  Gecko sets `DHANYA_GECKO_UI` in `Hello`'s flags; without it the host sends
+  no events and refuses the page's requests itself.
+- **Requests.** An event with an `id` is a request, and the page waits for it.
+  Gecko answers once with `reply {id, ok, …}`; later answers are ignored.
+  Anything that goes wrong in Gecko answers `ok: false`.
+- **Dropped requests.** When the page navigates, crashes or closes, the host
+  refuses what is unanswered and sends `requestClosed {id}`, so Gecko hides
+  its UI.
+- **No UI.** Gecko answers a view that has nobody to show UI (DevTools) with
+  `refuseAll`.
+- **In Gecko.** C++ passes the JSON on unread (`nsIZenEngineUIChannel`).
+  `ZenEngineUI.sys.mjs` sends each type to its feature module.
+
+| event (host → Gecko) | body |
+|---|---|
+| `requestClosed` | id |
+| `jsDialog` (request) | kind (`alert`, `confirm`, `prompt`), url (the frame's), text, value. Reply: value (`prompt`) |
+| `beforeUnload` (request) | isReload, closing (during a `closeCheck`). Reply `ok`: leave |
+| `closeChecked` | checkId, permit |
+| `fileDialog` (request) | mode (`open`, `openMultiple`, `openFolder`, `save`), title, name, accept [{type, extensions (`.a;.b`), description}]. Reply: paths |
+| `mediaAccess` (request) | url, camera, microphone, screen, screenAudio. `ok` grants all of them |
+| `permission` (request) | url, types (`cef_permission_request_types_t` bits) |
+| `fullscreen` | on: an element went fullscreen, or stopped. Gecko refuses with `exitFullscreen` |
+| `tooltip` | text; empty: hide it |
+| `findResult` | findId, total, current (1-based, 0: none yet), final |
+| `selection` | text, at most 1000 characters. Answers `getSelection` |
+| `wheelZoom` | in. The page let Ctrl+wheel through; the host undid Chromium's own zoom |
+| `printRequest` | the page called `window.print()`. Gecko asks for a PDF and prints that |
+| `pageSaved` | saveId, ok |
+| `keyUnhandled` | key, code. A Ctrl, Alt, Meta or function key, or Escape, that the page didn't use: Gecko runs its shortcut |
+| `textInput` | on. A text field got or lost the focus; Gecko turns its IME on or off |
+| `imeRange` | x, y, width, height (CSS px in the view) of the text being composed |
+| `dragStart` | dragId, ops, text?, html?, url?, title?, fileName? (an image, see `dragFile`), image? (PNG, base64), imageX, imageY. Gecko runs the drag and ends it with `dragEnd` |
+| `dragCursor` | op: what dropping here would do (0 none, 1 copy, 2 link, 16 move) |
+| `mediaState` | video, audio: what the page is capturing |
+| `downloadStart` | downloadId, url, name, mimeType, total, pageUrl, userContextId, isPrivate, blank (the view was only opened for it), token (from `downloadUrl`). On the view, or on view 0 when it is gone |
+| `downloadState` (view 0) | downloadId, state (`active`, `paused`, `interrupted`, `complete`, `canceled`, `gone`), received, total, reason (`cef_download_interrupt_reason_t`) |
+| `notificationShow` (view 0) | key, name (the same name replaces), userContextId, isPrivate, origin, pageUrl, title, text, icon (`data:`), actions [title], silent, requireInteraction. Only with our CEF patch |
+| `notificationHide` (view 0) | key. The page closed it |
+| `features` (view 0) | notifications, windowlessDialogs (folder uploads, permission to write files, prompts without a display): what this host's CEF can do. Answers the command of that name |
+
+| command (Gecko → host) | body |
+|---|---|
+| `reply` | id, ok, and what the request's row says |
+| `refuseAll` | |
+| `closeCheck` | checkId, prompt. May the tab close? Runs the page's `beforeunload`; without `prompt` a page that would ask counts as "no". Answered by `closeChecked`; the view stays open |
+| `siteSettings` (view 0) | settings [{url, setting (`cef_content_setting_types_t`), value (`cef_content_setting_values_t`), isPrivate}]. Chromium's copy of Gecko's permissions |
+| `exitFullscreen` | |
+| `find` | findId, text, forward, matchCase, again. Always marks all matches |
+| `stopFind` | keepSelection: the active match becomes the selection |
+| `getSelection` | |
+| `dragEnter` | x, y, ops, shift, ctrl, alt, and dragId (a drag that a Blink page started) or text?, html?, url?, title?, files? (paths) |
+| `dragOver`, `drop` | x, y, ops, shift, ctrl, alt |
+| `dragLeave` | |
+| `dragFile` | dragId, path: write the dragged image there |
+| `dragEnd` | dragId, x, y, op |
+| `savePage` | saveId, path, format (`pdf`, `html`), background, paperWidth, paperHeight (inches). Answered by `pageSaved` |
+| `setGeolocation` | latitude, longitude, accuracy; none of them: no position; clear: no override |
+| `downloadAccept` (view 0) | downloadId, path. The transfer waits for this |
+| `downloadPause`, `downloadResume`, `downloadCancel` (view 0) | downloadId |
+| `notificationClick` (view 0) | key, action (index; none: the notification itself) |
+| `notificationClosed` (view 0) | key, byUser |
+| `features` (view 0) | |
+| `downloadUrl` | url, token. Downloads it with the view's cookies |
+
+Gecko's permission store decides. Chromium remembers its own answers too, so
+Gecko sends `siteSettings` when the host starts and whenever a permission
+changes; the host applies them to each context, also ones created later.
+
+Closing a view doesn't stop its downloads: the host keeps the browser, hidden
+and on `about:blank`, until they finish.
+
 ## Other host policy
 
 - `file://` navigations are refused (spec, Security).

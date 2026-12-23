@@ -136,3 +136,15 @@ zen-engine-blink-blocked-menu-cookies =
 zen-engine-blink-blocked-clearing = Blink is clearing its data. Try again in a moment.
 zen-engine-blink-blocked-menu-clearing =
     .label = Blink (clearing its data)
+
+## Permission prompts of Blink tabs, for what Firefox has no text of its own.
+## Variables:
+##   $host - the site
+
+zen-engine-permission-clipboard = Allow { $host } to read what you copied?
+zen-engine-permission-files = Allow { $host } to change the files you open with it?
+zen-engine-permission-local-network = Allow { $host } to connect to devices on your local network?
+zen-engine-permission-loopback-network = Allow { $host } to connect to other apps and services on this device?
+zen-engine-permission-midi = Allow { $host } to control and reprogram your MIDI devices?
+zen-engine-permission-storage = Allow { $host } to use its cookies and site data here?
+zen-engine-permission-screen-warning = This shares your entire screen. Only share it with sites you trust.

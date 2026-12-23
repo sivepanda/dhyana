@@ -89,6 +89,7 @@ NS_INTERFACE_MAP_BEGIN_CYCLE_COLLECTION(CefView)
   NS_INTERFACE_MAP_ENTRY(nsIZenEngineView)
   NS_INTERFACE_MAP_ENTRY(nsIZenEngineIME)
   NS_INTERFACE_MAP_ENTRY(nsIZenEngineSurface)
+  NS_INTERFACE_MAP_ENTRY(nsIZenEngineUIChannel)
   NS_INTERFACE_MAP_ENTRY_AMBIGUOUS(nsISupports, nsIZenEngineView)
 NS_INTERFACE_MAP_END
 
@@ -731,6 +732,44 @@ CefView::GetDevToolsSupported(bool* aSupported) {
   return NS_OK;
 }
 
+// nsIZenEngineUIChannel
+
+NS_IMETHODIMP
+CefView::GetUiSupported(bool* aSupported) {
+  *aSupported = mBackend && mBackend->MayHaveCapability(cefhost::kCapUI);
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefView::SendUIMessage(const nsACString& aJSON) {
+  ENSURE_ALIVE();
+  NS_ENSURE_TRUE(mBackend->MayHaveCapability(cefhost::kCapUI),
+                 NS_ERROR_NOT_AVAILABLE);
+  NS_ENSURE_TRUE(aJSON.Length() <= cefhost::kMaxUIText, NS_ERROR_INVALID_ARG);
+  for (auto& msg : cefhost::UICommand(mId, aJSON)) {
+    Send(std::move(msg));
+  }
+  return NS_OK;
+}
+
+void CefView::HandleUIEvent(const cefhost::InMessage& aMsg) {
+  if (mUIText.Length() + aMsg.mUIText.Length() > cefhost::kMaxUIText) {
+    mUIText.Truncate();
+    return;
+  }
+  mUIText.Append(aMsg.mUIText);
+  if (aMsg.mFlag) {
+    return;
+  }
+  nsCString json = std::move(mUIText);
+  mUIText.Truncate();
+  if (nsCOMPtr<nsIZenEngineUIDelegate> ui = do_QueryInterface(mDelegate)) {
+    ui->OnUIMessage(json);
+  } else {
+    SendUIMessage("{\"type\":\"refuseAll\"}"_ns);
+  }
+}
+
 void CefView::CancelContextMenu() {
   if (mMenuRequest && Alive()) {
     VIEW_LOG("view %u: context menu %u -> cancel", mId, *mMenuRequest);
@@ -1036,6 +1075,9 @@ void CefView::HandleMessage(cefhost::InMessage& aMsg) {
           menu->OnContextMenuClosed(aMsg.mRequestId);
         }
       }
+      break;
+    case Kind::UIEvent:
+      HandleUIEvent(aMsg);
       break;
     case Kind::RendererGone:
       OnCrashed(aMsg.mReason);

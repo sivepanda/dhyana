@@ -88,6 +88,10 @@ mozilla::Maybe<OutMessage> ContextMenuCommand(uint32_t aViewId,
 OutMessage DeviceChooserReply(uint32_t aViewId, uint32_t aRequestId,
                               uint32_t aAction, uint32_t aOptionId);
 
+/** Browser UI: aJSON (one object with a "type") for a view, or for the host
+ * process (0). Long text takes several messages; send them in order. */
+nsTArray<OutMessage> UICommand(uint32_t aViewId, const nsACString& aJSON);
+
 constexpr uint32_t kLayerMain = 0;
 constexpr uint32_t kLayerPopup = 1;
 constexpr uint32_t kLayerCount = 2;
@@ -136,6 +140,7 @@ struct InMessage {
     ContextMenuClosed,
     DeviceChooser,
     Privacy,
+    UIEvent,
   };
 
   Kind mKind = Kind::Unknown;
@@ -225,6 +230,9 @@ struct InMessage {
   uint32_t mPrivacyType = 0;  // DHANYA_MSG_*
   uint32_t mPrivacyValue = 0;
 
+  // UIEvent: a piece of a JSON object; mFlag: more follows.
+  nsCString mUIText;
+
   // PopupRect, ImeRange (caret), ContextMenu (point)
   double mX = 0, mY = 0, mRectWidth = 0, mRectHeight = 0;
 };
@@ -249,6 +257,10 @@ constexpr uint32_t kCapExternalBeginFrame = 1u << 0;  // BEGIN_FRAME
 constexpr uint32_t kCapSetFrameRate = 1u << 1;        // SET_FRAME_RATE
 constexpr uint32_t kCapDevTools = 1u << 4;  // DHANYA_CAP_DEVTOOLS
 constexpr uint32_t kCapDeviceChooser = 1u << 5;  // DHANYA_CAP_DEVICE_CHOOSER
+constexpr uint32_t kCapUI = 1u << 6;        // DHANYA_CAP_UI
+
+/** Longest browser UI object either side takes, in bytes. */
+constexpr size_t kMaxUIText = 16 * 1024 * 1024;
 
 }  // namespace zen::cefhost
 

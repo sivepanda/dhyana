@@ -47,6 +47,21 @@ async function setupBlink() {
   });
 }
 
+/**
+ * Whether Chromium asks for permissions here. Without the CEF patch
+ * cef-windowless-dialogs it refuses them all in a headless browser. Needs an
+ * open Blink tab.
+ */
+async function blinkAsksForPermissions() {
+  let { isHeadless } = Cc["@mozilla.org/gfx/info;1"].getService(Ci.nsIGfxInfo);
+  let { windowlessDialogs } = await gZenEngineUI.features();
+  if (isHeadless && !windowlessDialogs) {
+    info("SKIPPED: this CEF never asks in a headless browser");
+    return false;
+  }
+  return true;
+}
+
 /** Waits for the page's URL (and title, if given) in the engine tab. */
 async function waitForPage(browser, url, title) {
   await TestUtils.waitForCondition(
@@ -160,6 +175,89 @@ async function removeTab(tab) {
   let closed = BrowserTestUtils.waitForEvent(tab, "TabClose");
   gBrowser.removeTab(tab);
   await closed;
+}
+
+// Browser UI (blink_ui.html): the page runs the action its #hash names when it
+// is clicked, or at once for "#now:action", and puts the result in its title.
+// ---------
+
+const BLINK_UI = BLINK_BASE + "blink_ui.html";
+
+/** Loads blink_ui.html for an action, without running it yet. */
+async function loadAction(browser, action) {
+  let url = `${BLINK_UI}?${Math.random()}#${encodeURIComponent(action)}`;
+  browser.loadURI(url);
+  await waitForPage(browser, url, action.startsWith("now:") ? undefined : "ready");
+}
+
+function clickPage(browser, x = 20, y = 20) {
+  EventUtils.synthesizeMouse(placeholderOf(browser), x, y, {}, window);
+}
+
+/** Loads the page for an action and clicks it, a user gesture for the page. */
+async function runAction(browser, action) {
+  await loadAction(browser, action);
+  clickPage(browser);
+}
+
+async function waitForTitle(browser, title, what = `the page says “${title}”`) {
+  await TestUtils.waitForCondition(
+    () =>
+      title instanceof RegExp
+        ? title.test(browser.contentTitle)
+        : browser.contentTitle === title,
+    what,
+    100,
+    150
+  ).catch(e => {
+    info(`Last title: ${browser.contentTitle}`);
+    throw e;
+  });
+}
+
+/** Waits for the tab's modal dialog; returns its document. */
+async function waitForTabDialog(browser) {
+  let doc;
+  await TestUtils.waitForCondition(
+    () => {
+      let manager = gBrowser.getTabDialogBox(browser).getContentDialogManager();
+      let dialog = manager._dialogs.find(d => !d._isClosing);
+      doc = dialog?._frame?.contentDocument;
+      return doc?.getElementById("commonDialog") && dialog._openedURL
+        ? doc.defaultView.Dialog?.args
+        : false;
+    },
+    "A dialog opened in the tab",
+    100,
+    150
+  );
+  // The accept button is held back for a moment against accidental clicks.
+  await TestUtils.waitForCondition(
+    () => !doc.getElementById("commonDialog").getButton("accept").disabled,
+    "The dialog takes input"
+  );
+  return doc;
+}
+
+function hasTabDialog(browser) {
+  return gBrowser
+    .getTabDialogBox(browser)
+    .getContentDialogManager()
+    ._dialogs.some(d => !d._isClosing);
+}
+
+async function answerTabDialog(browser, accept = true) {
+  let doc = await waitForTabDialog(browser);
+  let dialog = doc.getElementById("commonDialog");
+  if (accept) {
+    dialog.acceptDialog();
+  } else {
+    dialog.cancelDialog();
+  }
+  await TestUtils.waitForCondition(
+    () => !doc.defaultView || doc.defaultView.closed || !hasTabDialog(browser),
+    "The dialog closed"
+  ).catch(() => {});
 }
 
 // Measuring (browser_blink_perf.js, browser_gecko_scroll_perf.js)

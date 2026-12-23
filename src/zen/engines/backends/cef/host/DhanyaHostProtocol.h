@@ -109,6 +109,9 @@ typedef enum DhanyaMsgType {
   DHANYA_MSG_CLEAR_DATA_DONE = 0x211,    /* value: DHANYA_CLEAR_* */
   DHANYA_MSG_SECURITY_STATE = 0x212,     /* value: DHANYA_SECURITY_* */
 
+  /* Gecko -> host, browser UI (96-143) */
+  DHANYA_MSG_UI_COMMAND = 96,
+
   /* host -> Gecko */
   DHANYA_MSG_HELLO_REPLY = 0x100,
   DHANYA_MSG_VIEW_CREATED = 0x101,
@@ -139,7 +142,10 @@ typedef enum DhanyaMsgType {
   /* host -> Gecko, device pickers (0x150-0x15F) */
   DHANYA_MSG_DEVICE_CHOOSER_SHOW = 0x150,
   DHANYA_MSG_DEVICE_CHOOSER_UPDATE = 0x151,
-  DHANYA_MSG_DEVICE_CHOOSER_CLOSE = 0x152
+  DHANYA_MSG_DEVICE_CHOOSER_CLOSE = 0x152,
+
+  /* host -> Gecko, browser UI (0x160-0x18F) */
+  DHANYA_MSG_UI_EVENT = 0x160
 } DhanyaMsgType;
 
 /* nsIZenEngineView constants. */
@@ -200,6 +206,10 @@ typedef struct DhanyaPrivacy {
 #define DHANYA_CLEAR_DONE 1u
 /* Stock CEF: only the storage of hosts with cookies could be cleared. */
 #define DHANYA_CLEAR_PARTIAL 2u
+
+/* geckoFlags: Gecko answers UI_EVENT requests. Without it the host refuses
+ * dialogs, pickers, downloads and permissions itself and sends none. */
+#define DHANYA_GECKO_UI (1u << 6)
 
 #define DHANYA_CONTEXT_PRIVATE 1u /* DhanyaCreateView.contextFlags */
 
@@ -429,6 +439,7 @@ typedef struct DhanyaHelloReply {
 #define DHANYA_CAP_DEVTOOLS (1u << 4) /* SHOW_DEVTOOLS, CLOSE_DEVTOOLS */
 #define DHANYA_CAP_DEVICE_CHOOSER (1u << 5) /* DEVICE_CHOOSER_* */
 #define DHANYA_CAP_PRIVACY (1u << 16) /* messages 0x200-0x21F */
+#define DHANYA_CAP_UI (1u << 6)       /* UI_COMMAND, UI_EVENT */
 
 /* VIEW_CREATED: no body. */
 
@@ -763,6 +774,21 @@ typedef struct DhanyaDeviceChooserReply {
   uint32_t action; /* DHANYA_DC_REPLY_* */
   uint32_t optionId;
 } DhanyaDeviceChooserReply;
+
+/*
+ * UI_COMMAND (Gecko -> host) and UI_EVENT (host -> Gecko): browser UI around
+ * the page (dialogs, pickers, downloads, permissions, find, print, ...).
+ * viewId 0: the process itself (downloads). One string: a piece of a UTF-8
+ * JSON object with a "type"; the types are in HOST_PROTOCOL.md, "Browser
+ * UI". With DHANYA_UI_MORE the text goes on in the next message of the same
+ * type and viewId. Pieces end on a character boundary.
+ */
+typedef struct DhanyaUI {
+  uint32_t flags; /* DHANYA_UI_* */
+} DhanyaUI;
+#define DHANYA_UI_MORE 1u
+#define DHANYA_UI_MAX_PIECE 60000u             /* bytes of text per message */
+#define DHANYA_UI_MAX_TEXT (16u * 1024 * 1024) /* bytes of a whole object */
 
 #pragma pack(pop)
 

@@ -192,7 +192,7 @@ async function search(browser, menu) {
  * Gecko's view-source of the page (engine tabs don't show view-source:).
  * Gecko fetches the page again, with its own cookies.
  */
-function viewSource(browser, menu) {
+export function viewSource(browser, menu) {
   let url = checkedURL(browser, menu.frameURL || menu.pageURL, menu);
   let win = browser.documentGlobal;
   if (!url || !/^(https?|ftp):/i.test(url) || !win.gBrowser) {

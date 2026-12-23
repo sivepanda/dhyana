@@ -4,14 +4,29 @@
 
 EXTRA_JS_MODULES.zen.enginetabs += [
     "ZenEngineBrowser.mjs",
+    "ZenEngineCommands.sys.mjs",
     "ZenEngineContextMenu.sys.mjs",
     "ZenEngineData.sys.mjs",
     "ZenEngineDeviceChooser.sys.mjs",
     "ZenEngineDevTools.sys.mjs",
+    "ZenEngineDialogs.sys.mjs",
+    "ZenEngineDownloads.sys.mjs",
+    "ZenEngineDrag.sys.mjs",
+    "ZenEngineFilePicker.sys.mjs",
+    "ZenEngineFinder.sys.mjs",
+    "ZenEngineFullscreen.sys.mjs",
     "ZenEngineHistory.sys.mjs",
+    "ZenEngineIME.sys.mjs",
+    "ZenEngineKeys.sys.mjs",
     "ZenEngineManager.sys.mjs",
+    "ZenEngineNotifications.sys.mjs",
+    "ZenEnginePermissions.sys.mjs",
+    "ZenEnginePrint.sys.mjs",
+    "ZenEnginePrintChild.sys.mjs",
     "ZenEnginePrivacy.sys.mjs",
     "ZenEngineRouter.sys.mjs",
+    "ZenEngineTooltip.sys.mjs",
+    "ZenEngineUI.sys.mjs",
 ]
 
 # Shipped next to the modules, so no jar include outside this folder is needed.

@@ -13,6 +13,7 @@
 #include "nsITimer.h"
 #include "nsIZenEngineContext.h"
 #include "nsIZenEngineSurface.h"
+#include "nsIZenEngineUI.h"
 #include "nsIZenEngineView.h"
 #include "nsIZenEngineViewDelegate.h"
 #include "nsString.h"
@@ -43,13 +44,15 @@ class CefBackend;
  */
 class CefView final : public nsIZenEngineView,
                       public nsIZenEngineIME,
-                      public nsIZenEngineSurface {
+                      public nsIZenEngineSurface,
+                      public nsIZenEngineUIChannel {
  public:
   NS_DECL_CYCLE_COLLECTING_ISUPPORTS
   NS_DECL_CYCLE_COLLECTION_CLASS_AMBIGUOUS(CefView, nsIZenEngineView)
   NS_DECL_NSIZENENGINEVIEW
   NS_DECL_NSIZENENGINEIME
   NS_DECL_NSIZENENGINESURFACE
+  NS_DECL_NSIZENENGINEUICHANNEL
 
   CefView(CefBackend* aBackend, uint32_t aId, nsIZenEngineContext* aContext,
           const nsACString& aInitialURL);
@@ -87,6 +90,7 @@ class CefView final : public nsIZenEngineView,
   void UpdatePopupCanvas();
   void HandleNewWindowRequest(const cefhost::InMessage& aMsg);
   void HandleContextMenu(const cefhost::InMessage& aMsg);
+  void HandleUIEvent(const cefhost::InMessage& aMsg);
   /** The layer's shown dmabuf slot (if any) waits for the compositor to let
    * go of it, then goes back to the host. */
   void RetireDmabuf(uint32_t aLayer);
@@ -164,6 +168,8 @@ class CefView final : public nsIZenEngineView,
   /** The context menu request not answered yet. The host keeps one per
    * view; a newer request replaces (and cancels) the older. */
   mozilla::Maybe<uint32_t> mMenuRequest;
+  /** The pieces of a browser UI message so far. */
+  nsCString mUIText;
 
   /** The device chooser not answered yet (one per view). */
   mozilla::Maybe<uint32_t> mChooserRequest;

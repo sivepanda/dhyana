@@ -17,6 +17,21 @@ zen-engine-browser {
   user-select: none;
 }
 
+/* Holds Gecko's IME at the page's caret (ZenEngineIME.sys.mjs). */
+.zen-engine-ime {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1em;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  resize: none;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .zen-engine-placeholder-engine {
   font-size: 1.4em;
   font-weight: 600;
@@ -103,4 +118,13 @@ zen-engine-browser[zen-devtools-dock="right"] > .zen-engine-devtools-splitter {
 .zen-engine-devtools-bar > button:hover,
 .zen-engine-devtools-bar > button[selected] {
   background: color-mix(in srgb, CanvasText 12%, transparent);
+}
+
+/* dhanya: options Chromium's find doesn't have (ZenEngineFinder). */
+findbar[zen-engine-find] {
+  & .findbar-highlight,
+  & .findbar-match-diacritics,
+  & .findbar-entire-word {
+    display: none;
+  }
 }

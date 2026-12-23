@@ -1,0 +1,36 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "nsISupports.idl"
+
+/**
+ * @brief Browser UI around an engine's page: dialogs, file pickers,
+ * downloads, permissions, fullscreen, find, print, zoom, tooltips, drag.
+ *
+ * One channel for all of them: JSON objects with a "type", listed in
+ * backends/cef/HOST_PROTOCOL.md ("Browser UI"). ZenEngineUI.sys.mjs sends
+ * and receives them; C++ passes them on unread.
+ *
+ * A view implements it for its page. The engine backend implements it for
+ * what outlives a page (downloads); its messages arrive as the observer
+ * notification "zen-engine-ui-message" (data: the JSON), and
+ * "zen-engine-host-gone" says that the engine process went away.
+ */
+[scriptable, builtinclass, uuid(6d0c1f7e-3b52-4a86-9e41-c8a5f2d7b093)]
+interface nsIZenEngineUIChannel : nsISupports {
+  /** @brief False once the engine said that it lacks the channel. */
+  readonly attribute boolean uiSupported;
+
+  /** @throws NS_ERROR_NOT_AVAILABLE if the engine is gone or lacks it. */
+  void sendUIMessage(in AUTF8String json);
+};
+
+/**
+ * @brief Optional delegate extension: gets a view's UI messages. When the
+ * delegate lacks it, the engine is told to refuse the page's requests.
+ */
+[scriptable, uuid(b91e4c30-7f28-4d6b-8a15-2e7d9c0f6a84)]
+interface nsIZenEngineUIDelegate : nsISupports {
+  void onUIMessage(in AUTF8String json);
+};

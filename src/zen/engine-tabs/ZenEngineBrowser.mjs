@@ -35,12 +35,16 @@ const DEVICE_CHOOSER_MODULE =
 // dhanya: Chrome DevTools dock, loaded on first use.
 const DEVTOOLS_MODULE =
   "resource:///modules/zen/enginetabs/ZenEngineDevTools.sys.mjs";
+// dhanya: dialogs, downloads, permissions, find, … loaded on first use.
+const UI_MODULE = "resource:///modules/zen/enginetabs/ZenEngineUI.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   gZenEnginePrivacy: "resource:///modules/zen/enginetabs/ZenEnginePrivacy.sys.mjs",
+  gZenEngineDrag: "resource:///modules/zen/enginetabs/ZenEngineDrag.sys.mjs", // dhanya
+  gZenEngineKeys: "resource:///modules/zen/enginetabs/ZenEngineKeys.sys.mjs", // dhanya
   gZenEngineRouter: "resource:///modules/zen/enginetabs/ZenEngineRouter.sys.mjs",
   ZenEngineHistory: "resource:///modules/zen/enginetabs/ZenEngineHistory.sys.mjs", // dhanya
 });
@@ -73,6 +77,8 @@ const TOP_LEVEL_LOAD =
 // Schemes an engine may load. Everything else (file:, chrome:, about: pages
 // other than about:blank, …) stays out of engine tabs.
 const ENGINE_SCHEMES = new Set(["http", "https", "data", "blob"]);
+
+let lastBrowserId = 0; // dhanya: see browserId
 
 const BLANK_URI = Services.io.newURI("about:blank");
 
@@ -170,12 +176,13 @@ class ZenEngineViewDelegate {
   #browser;
 
   QueryInterface = ChromeUtils.generateQI(
-    // dhanya: lifecycle, context menu and device chooser delegates
+    // dhanya: lifecycle, context menu, device chooser and browser UI delegates
     interfaceList(
       "nsIZenEngineViewDelegate",
       "nsIZenEngineLifecycleDelegate",
       "nsIZenEngineContextMenuDelegate",
-      "nsIZenEngineDeviceChooserDelegate"
+      "nsIZenEngineDeviceChooserDelegate",
+      "nsIZenEngineUIDelegate"
     )
   );
 
@@ -207,6 +214,7 @@ class ZenEngineViewDelegate {
       "onDeviceChooser", // dhanya
       "onDeviceChooserUpdate", // dhanya
       "onDeviceChooserClosed", // dhanya
+      "onUIMessage", // dhanya
     ]) {
       this.prototype[name] = function (...args) {
         let browser = this.#browser;
@@ -281,6 +289,8 @@ class nsZenEngineBrowser extends MozXULElement {
   // dhanya: restored or unloaded: no view until the tab is shown.
   #deferred = false;
   #devToolsUsed = false; // dhanya
+  #uiUsed = false; // dhanya
+  #userInteracted = false; // dhanya: since the page loaded
   static #devToolsKeyWindows = new WeakSet(); // dhanya
 
   // Remote-browser code checks frameLoader.remoteTab; null reads as "no
@@ -405,6 +415,10 @@ class nsZenEngineBrowser extends MozXULElement {
         },
       });
       this.#viewEngine = engine;
+      // dhanya: downloads can come without a view.
+      ChromeUtils.importESModule(UI_MODULE).gZenEngineUI.start(
+        this.documentGlobal
+      );
     } catch (e) {
       console.error(`<zen-engine-browser>: no view for "${engine}"`, e);
       this.#errorText = `${gZenEngineManager.displayName(engine)} isn't available.`;
@@ -494,6 +508,7 @@ class nsZenEngineBrowser extends MozXULElement {
       return;
     }
     this.#history.freeze(); // dhanya: keep the history for the reload
+    this.#closeUI("crashed"); // dhanya
     this.#view = null;
     this.#delegate?.detach();
     this.#delegate = null;
@@ -579,6 +594,54 @@ class nsZenEngineBrowser extends MozXULElement {
         .deviceChooserReply(requestId, action, optionId);
     } catch (e) {
       console.error("deviceChooserReply", e);
+    }
+  }
+
+  // dhanya: nsIZenEngineUIDelegate. ZenEngineUI handles the message.
+  onUIMessage(json) {
+    this.#uiUsed = true;
+    ChromeUtils.importESModule(UI_MODULE).gZenEngineUI.receive(this, json);
+  }
+
+  /** dhanya: what the find bar talks to (see findbar-js.patch). */
+  #finder = null;
+  get finder() {
+    return (this.#finder ??= new (ChromeUtils.importESModule(
+      "resource:///modules/zen/enginetabs/ZenEngineFinder.sys.mjs"
+    ).ZenEngineFinder)(this));
+  }
+
+  /** dhanya: whether the engine has the browser UI channel. */
+  get uiSupported() {
+    return (
+      !!Ci.nsIZenEngineUIChannel &&
+      this.#view instanceof Ci.nsIZenEngineUIChannel &&
+      this.#view.uiSupported
+    );
+  }
+
+  /** dhanya: sends {type, ...body} to the engine; false if it can't. */
+  sendUIMessage(type, body = {}) {
+    if (!this.uiSupported) {
+      return false;
+    }
+    try {
+      this.#view.sendUIMessage(JSON.stringify({ ...body, type }));
+      return true;
+    } catch (e) {
+      console.error(`sendUIMessage(${type})`, e);
+      return false;
+    }
+  }
+
+  // dhanya: takes down the UI that belongs to the page or the view.
+  #closeUI(reason) {
+    if (reason === "closed" && this.#browserId) {
+      // Gecko does this when a tab's browsing context goes away.
+      Services.perms.removeAllForBrowser(this.#browserId);
+    }
+    if (this.#uiUsed) {
+      ChromeUtils.importESModule(UI_MODULE).gZenEngineUI.viewGone(this, reason);
     }
   }
 
@@ -785,11 +848,19 @@ class nsZenEngineBrowser extends MozXULElement {
       "wheel",
       "keydown",
       "keyup",
-      "focus",
-      "blur",
+      // dhanya
+      "mouseleave",
+      "dragenter",
+      "dragover",
+      "dragleave",
+      "drop",
+      "dragend",
     ]) {
       target.addEventListener(type, this.#inputHandler);
     }
+    // dhanya: capturing, for the IME field inside.
+    target.addEventListener("focus", this.#inputHandler, true);
+    target.addEventListener("blur", this.#inputHandler, true);
   }
 
   /** nsIZenEngineView.MODIFIER_* bits for a DOM event. */
@@ -822,6 +893,10 @@ class nsZenEngineBrowser extends MozXULElement {
 
   // Keys the browser keeps for itself, even while an engine tab is focused.
   #isBrowserShortcut(event) {
+    // dhanya: the page goes first when the engine returns what it didn't use.
+    if (this.uiSupported) {
+      return lazy.gZenEngineKeys.isReserved(event);
+    }
     let accel =
       AppConstants.platform === "macosx" ? event.metaKey : event.ctrlKey;
     if (accel || event.altKey || event.metaKey) {
@@ -845,9 +920,16 @@ class nsZenEngineBrowser extends MozXULElement {
       case "mouseup":
       case "mousemove": {
         if (event.type === "mousedown") {
-          event.currentTarget.focus();
+          this.#userInteracted = true; // dhanya
+          this.lastInteraction = ChromeUtils.now(); // dhanya
+          this.focus();
+          if (event.button === 0) {
+            // dhanya: selecting text goes on past the edge of the page.
+            this.#content.setCaptureAlways(true);
+          }
         }
         this.#trackButtons(event); // dhanya
+        this.lastMouseScreenPoint = [event.screenX, event.screenY]; // dhanya
         let button =
           event.type === "mousemove" && !event.buttons
             ? Ci.nsIZenEngineView.BUTTON_NONE
@@ -877,11 +959,62 @@ class nsZenEngineBrowser extends MozXULElement {
         );
         event.preventDefault();
         break;
+      case "mouseleave": // dhanya
+        this.#call(
+          "sendMouse",
+          "mouseleave",
+          ...this.#point(event),
+          Ci.nsIZenEngineView.BUTTON_NONE,
+          this.#modifiers(event),
+          0
+        );
+        break;
+      case "dragenter": // dhanya
+      case "dragover":
+      case "dragleave":
+      case "drop":
+      case "dragend":
+        if (this.uiSupported) {
+          lazy.gZenEngineDrag.onEvent(this, event, this.#point(event));
+        }
+        break;
       case "keydown":
       case "keyup": {
-        if (event.defaultPrevented || this.#isBrowserShortcut(event)) {
+        // dhanya: the IME has it, or the page has seen it (keyUnhandled).
+        if (
+          this.replayingKey ||
+          (this.imeTarget &&
+            (event.isComposing ||
+              event.keyCode === event.DOM_VK_PROCESSKEY ||
+              event.key === "Dead"))
+        ) {
           return;
         }
+        let modifierKey = ["Control", "Shift", "Alt", "Meta", "AltGraph"] // dhanya
+          .includes(event.key);
+        let shortcut = // dhanya
+          !modifierKey &&
+          (event.ctrlKey ||
+            event.altKey ||
+            event.metaKey ||
+            /^(F\d+|Escape)$/.test(event.key));
+        if (
+          event.defaultPrevented ||
+          (modifierKey && !this.uiSupported && event.key !== "Shift") ||
+          (shortcut && this.#isBrowserShortcut(event))
+        ) {
+          return;
+        }
+        if (
+          shortcut &&
+          event.type === "keydown" &&
+          this.uiSupported &&
+          !this.#isEditingKey(event)
+        ) {
+          lazy.gZenEngineKeys.sent(this, event); // dhanya
+        }
+        this.#userInteracted = true; // dhanya
+        this.lastInteraction = ChromeUtils.now(); // dhanya
         // Printable keys carry their text on keydown; there is no separate
         // keypress.
         let text =
@@ -903,22 +1036,50 @@ class nsZenEngineBrowser extends MozXULElement {
         );
         // Keep keys we forwarded from also reaching chrome (Space would
         // scroll nothing, Backspace would navigate back, …).
-        if (event.type === "keydown") {
+        // Alt alone still opens Firefox's menu bar.
+        if (event.type === "keydown" && !modifierKey) {
           event.preventDefault();
         }
         break;
       }
       case "focus":
-        this.#call("setFocus", true);
-        break;
       case "blur":
-        this.#call("setFocus", false);
+        // dhanya: not when it moves between the page and its IME field.
+        if (!this.#content.contains(event.relatedTarget)) {
+          this.#call("setFocus", event.type === "focus");
+        }
         break;
     }
   }
 
+  // dhanya: editing the page; Gecko's own command would act on its UI.
+  #isEditingKey(event) {
+    return (
+      !event.altKey &&
+      !event.shiftKey &&
+      ["a", "c", "v", "x", "z", "y"].includes(event.key.toLowerCase())
+    );
+  }
+
+  /** dhanya: the page drags something. Returns where the button went down, in
+   * the window's CSS pixels, or null if it is up again. The engine has ended
+   * its own press. */
+  startEngineDrag() {
+    if (!this.#buttonsDown.delete(0)) {
+      return null;
+    }
+    let rect = this.#content.getBoundingClientRect();
+    return [this.#lastPoint[0] + rect.left, this.#lastPoint[1] + rect.top];
+  }
+
+  /** dhanya: ZenEngineIME's field, while the page has a text field focused. */
+  imeTarget = null;
+  /** dhanya: ZenEngineKeys is giving a key back to Gecko. */
+  replayingKey = false;
+
   focus() {
-    let target = this.querySelector(".zen-engine-placeholder");
+    let target =
+      this.imeTarget || this.querySelector(".zen-engine-placeholder");
     if (target) {
       target.focus();
     } else {
@@ -1020,6 +1181,11 @@ class nsZenEngineBrowser extends MozXULElement {
     this.#currentURI = uri;
     this.#principalCache = null;
     if (!isSameDocument) {
+      this.#userInteracted = false; // dhanya
+      this.lastInteraction = -Infinity; // dhanya
+      if (this.#uiUsed) {
+        ChromeUtils.importESModule(UI_MODULE).gZenEngineUI.navigated(this);
+      }
       this.#documentURI = uri;
       this.#title = "";
     }
@@ -1482,11 +1648,20 @@ class nsZenEngineBrowser extends MozXULElement {
   }
 
   // Browser ids name a top-level browsing context, and engine tabs have
-  // none. 0 means "no id": callers that look a browser up by id (the URL
-  // bar's parent controller) then fall back to the selected browser.
+  // none. dhanya: this id names no context, so callers that look one up (the
+  // URL bar's parent controller) fall back to the selected browser. It is
+  // what a tab's temporary permissions are stored under (SitePermissions).
+  // Real ids count up from process ids; these count down from the top.
+  #browserId = 0;
   get browserId() {
-    return 0;
+    return (this.#browserId ||= Number.MAX_SAFE_INTEGER - lastBrowserId++);
   }
+
+  /** dhanya: for tooltips; CSS px. */
+  lastMouseScreenPoint = [0, 0];
+
+  /** dhanya: when the user last clicked or typed in the page. */
+  lastInteraction = -Infinity;
 
   get isRemoteBrowser() {
     return true;
@@ -1524,8 +1699,11 @@ class nsZenEngineBrowser extends MozXULElement {
     return 0;
   }
 
+  // dhanya: the engine doesn't say whether the page listens to beforeunload.
+  // It can only stop a close after the user has interacted with it, so ask
+  // the page then, and close other tabs at once.
   get hasBeforeUnload() {
-    return false;
+    return this.#userInteracted && !this.mDestroyed && this.uiSupported;
   }
 
   get hasFirstPaint() {
@@ -1575,9 +1753,36 @@ class nsZenEngineBrowser extends MozXULElement {
     return this.#zoom;
   }
 
+  // dhanya: FullZoom keeps the level per site and calls this for each
+  // document; ZoomUI listens to the event.
   set fullZoom(level) {
+    // ZoomManager resets the one of the two it doesn't use to 1.
+    if (this.documentGlobal.ZoomManager.useFullZoom) {
+      this.#setZoom(level);
+    }
+  }
+
+  #setZoom(level) {
+    let changed = level !== this.#zoom;
     this.#zoom = level;
     this.#call("setZoom", level);
+    if (changed) {
+      this.dispatchEvent(
+        new this.documentGlobal.Event("FullZoomChange", { bubbles: true })
+      );
+    }
+  }
+
+  /** dhanya: FullZoom reads the site's level once this is set. */
+  get mInitialized() {
+    return !this.mDestroyed;
+  }
+
+  /** dhanya: an nsILoadContext, for content preferences (zoom). */
+  get loadContext() {
+    return this.isPrivate
+      ? Cu.createPrivateLoadContext()
+      : Cu.createLoadContext();
   }
 
   get textZoom() {
@@ -1585,7 +1790,10 @@ class nsZenEngineBrowser extends MozXULElement {
   }
 
   set textZoom(level) {
-    this.fullZoom = level;
+    // dhanya: engines have no text-only zoom; this zooms the page.
+    if (!this.documentGlobal.ZoomManager.useFullZoom) {
+      this.#setZoom(level);
+    }
   }
 
   get audioMuted() {
@@ -1629,12 +1837,31 @@ class nsZenEngineBrowser extends MozXULElement {
     return this.documentGlobal.gBrowser;
   }
 
-  permitUnload() {
-    return { permitUnload: true };
+  // dhanya: runs the page's beforeunload. Like <browser>, permitUnload()
+  // may show "Leave page?" and spins the event loop until it is answered;
+  // asyncPermitUnload("dontUnload") only finds out whether it would.
+  permitUnload(action = "prompt") {
+    let result = null;
+    this.asyncPermitUnload(action).then(
+      r => (result = r),
+      () => (result = { permitUnload: true })
+    );
+    Services.tm.spinEventLoopUntilOrQuit(
+      "zen-engine-browser.mjs:permitUnload",
+      () => result || this.documentGlobal.closed
+    );
+    return result || { permitUnload: true };
   }
 
-  async asyncPermitUnload() {
-    return { permitUnload: true };
+  async asyncPermitUnload(action = "prompt") {
+    if (!this.hasBeforeUnload || action === "unload") {
+      return { permitUnload: true };
+    }
+    this.#uiUsed = true;
+    let { gZenEngineUI } = ChromeUtils.importESModule(UI_MODULE);
+    return {
+      permitUnload: await gZenEngineUI.checkUnload(this, action === "prompt"),
+    };
   }
 
   getContentBlockingEvents() {
@@ -1655,6 +1882,7 @@ class nsZenEngineBrowser extends MozXULElement {
     }
     this.mDestroyed = true;
     this.closeDevTools(); // dhanya
+    this.#closeUI("closed"); // dhanya
     this.#webProgress.removeAllProgressListeners();
     this.#resizeObserver?.disconnect();
     this.#tabObserver?.disconnect();

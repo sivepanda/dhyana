@@ -80,7 +80,7 @@ CefContext::ClearData(uint32_t aFlags, const nsACString& aOrigin,
 // ----------
 
 NS_IMPL_ISUPPORTS(CefBackend, nsIZenEngineBackend, nsIZenCefBackendTesting,
-                  nsIZenCefPrivacy, nsIObserver)
+                  nsIZenCefPrivacy, nsIZenEngineUIChannel, nsIObserver)
 
 CefBackend::CefBackend() = default;
 
@@ -493,6 +493,8 @@ void CefBackend::OnHostMessage(CefHost* aHost, cefhost::InMessage& aMsg) {
       BACKEND_LOG("host %d ready: CEF %s, shared textures %d",
                   int(aHost->Pid()), mCefVersion.get(),
                   int(aMsg.mSharedTextureSupported));
+    } else if (aMsg.mKind == Kind::UIEvent) {
+      HandleUIEvent(aMsg);
     }
     return;
   }
@@ -534,6 +536,45 @@ void CefBackend::OnHostGone(CefHost* aHost) {
   // Dead views stay registered until closed; they no longer talk to a host.
   for (auto& view : views) {
     view->OnCrashed("host-exited"_ns);
+  }
+  mUIText.Truncate();
+  if (nsCOMPtr<nsIObserverService> obs = mozilla::services::GetObserverService()) {
+    obs->NotifyObservers(nullptr, "zen-engine-host-gone", nullptr);
+  }
+}
+
+// nsIZenEngineUIChannel, for what belongs to no view
+
+NS_IMETHODIMP
+CefBackend::GetUiSupported(bool* aSupported) {
+  *aSupported = MayHaveCapability(cefhost::kCapUI);
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefBackend::SendUIMessage(const nsACString& aJSON) {
+  NS_ENSURE_TRUE(mHost && MayHaveCapability(cefhost::kCapUI),
+                 NS_ERROR_NOT_AVAILABLE);
+  NS_ENSURE_TRUE(aJSON.Length() <= cefhost::kMaxUIText, NS_ERROR_INVALID_ARG);
+  for (auto& msg : cefhost::UICommand(0, aJSON)) {
+    Send(std::move(msg));
+  }
+  return NS_OK;
+}
+
+void CefBackend::HandleUIEvent(const cefhost::InMessage& aMsg) {
+  if (mUIText.Length() + aMsg.mUIText.Length() > cefhost::kMaxUIText) {
+    mUIText.Truncate();
+    return;
+  }
+  mUIText.Append(aMsg.mUIText);
+  if (aMsg.mFlag) {
+    return;
+  }
+  NS_ConvertUTF8toUTF16 json(mUIText);
+  mUIText.Truncate();
+  if (nsCOMPtr<nsIObserverService> obs = mozilla::services::GetObserverService()) {
+    obs->NotifyObservers(nullptr, "zen-engine-ui-message", json.get());
   }
 }
 

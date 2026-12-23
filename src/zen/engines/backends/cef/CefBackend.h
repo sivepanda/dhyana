@@ -12,6 +12,7 @@
 #include "nsIZenEngineBackend.h"
 #include "nsIZenEngineContext.h"
 #include "nsIZenEngineSurface.h"
+#include "nsIZenEngineUI.h"
 #include "nsString.h"
 #include "nsTHashMap.h"
 
@@ -60,12 +61,14 @@ class CefContext final : public nsIZenEngineContext {
 class CefBackend final : public nsIZenEngineBackend,
                          public nsIZenCefBackendTesting,
                          public nsIZenCefPrivacy,
+                         public nsIZenEngineUIChannel,
                          public nsIObserver {
  public:
   NS_DECL_ISUPPORTS
   NS_DECL_NSIZENENGINEBACKEND
   NS_DECL_NSIZENCEFBACKENDTESTING
   NS_DECL_NSIZENCEFPRIVACY
+  NS_DECL_NSIZENENGINEUICHANNEL
   NS_DECL_NSIOBSERVER
 
   CefBackend();
@@ -115,6 +118,7 @@ class CefBackend final : public nsIZenEngineBackend,
   nsresult EnsureHost();
   void StopHost();
   void AddShutdownObserver();
+  void HandleUIEvent(const cefhost::InMessage& aMsg);
 
   nsString mProfileDir;
   /** Zen's privacy settings; void until set, and then no host starts. */
@@ -128,6 +132,8 @@ class CefBackend final : public nsIZenEngineBackend,
   /** The dmabuf path failed once this session. */
   bool mSharedBroken = false;
   uint32_t mCapabilities = 0;
+  /** The pieces of a process-level browser UI message so far. */
+  nsCString mUIText;
   bool mObserving = false;
   nsCString mCefVersion;
   uint32_t mNextViewId = 1;

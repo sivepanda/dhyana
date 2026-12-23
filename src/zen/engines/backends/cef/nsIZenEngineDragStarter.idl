@@ -1,0 +1,33 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "nsISupports.idl"
+
+interface nsIPrincipal;
+
+webidl DataTransfer;
+webidl Element;
+
+/**
+ * @brief Starts a drag for an engine's page. nsIDragService can't be called
+ * from script, and Gecko's own dragstart is over by the time that the page
+ * has decided what to drag.
+ */
+[scriptable, builtinclass, uuid(0e7c2a94-6b1d-4f58-a3c6-91d4e8b57f20)]
+interface nsIZenEngineDragStarter : nsISupports {
+  /**
+   * @param source Gets the drag's events, such as dragend.
+   * @param principal The page's: what drop targets may do with the data.
+   * @param actions nsIDragService.DRAGDROP_ACTION_* the page allows.
+   * @param image Drawn under the pointer, or null for none.
+   * @param imageX,imageY The pointer's place in the image.
+   * @param x,y Where the drag starts, in the window's CSS pixels.
+   * @throws NS_ERROR_NOT_AVAILABLE while another drag is running.
+   */
+  [can_run_script]
+  void startDrag(in Element source, in nsIPrincipal principal,
+                 in DataTransfer data, in unsigned long actions,
+                 in Element image, in long imageX, in long imageY,
+                 in float x, in float y);
+};

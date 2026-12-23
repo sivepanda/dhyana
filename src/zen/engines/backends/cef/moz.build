@@ -26,7 +26,9 @@ DIRS += [
 
 XPIDL_SOURCES += [
     "nsIZenCefPrivacy.idl",
+    "nsIZenEngineDragStarter.idl",
     "nsIZenEngineSurface.idl",
+    "nsIZenEngineUI.idl",
 ]
 
 XPIDL_MODULE = "zen_engines_cef"
@@ -37,6 +39,7 @@ EXPORTS.mozilla += [
 
 EXPORTS.mozilla.zen += [
     "ZenCefRuntime.h",
+    "ZenEngineDragStarter.h",
 ]
 
 SOURCES += [
@@ -50,6 +53,7 @@ SOURCES += [
     "CefView.cpp",
     "CefVsync.cpp",
     "ZenCefRuntime.cpp",
+    "ZenEngineDragStarter.cpp",
 ]
 
 XPCOM_MANIFESTS += [

@@ -37,6 +37,8 @@
 #include "HostFrames.h"
 #include "HostPolicy.h"
 #include "HostPrivacy.h"
+#include "HostUI.h"
+#include "HostNotifications.h"
 #include "HostView.h"
 #include "include/cef_app.h"
 #include "include/cef_browser_process_handler.h"
@@ -190,7 +192,8 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
                            uint32_t(gConfig.sharedTextureSupported),
                            uint32_t(getpid())};
     uint32_t capabilities =
-        DHANYA_CAP_EXTERNAL_BEGIN_FRAME | DHANYA_CAP_SET_FRAME_RATE | DHANYA_CAP_PRIVACY;
+        DHANYA_CAP_EXTERNAL_BEGIN_FRAME | DHANYA_CAP_SET_FRAME_RATE | DHANYA_CAP_PRIVACY |
+        DHANYA_CAP_UI;
 #if defined(CEF_HAS_OSR_DEVTOOLS)
     // Stock CEF opens DevTools in a window of its own (cef-osr-devtools.diff).
     capabilities |= DHANYA_CAP_DEVTOOLS;
@@ -243,6 +246,12 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
   if (aHeader.type == DHANYA_MSG_NEW_WINDOW_REPLY) {
     auto reply = ReadStruct<DhanyaNewWindowReply>(r);
     if (!r.error) HandleNewWindowReply(id, reply);
+    return;
+  }
+  if (aHeader.type == DHANYA_MSG_UI_COMMAND) {
+    auto ui = ReadStruct<DhanyaUI>(r);
+    std::string text = ReadStr(r);
+    if (!r.error) OnUICommandPiece(id, ui.flags, text);
     return;
   }
 
@@ -431,6 +440,14 @@ class HostApp final : public CefApp, public CefBrowserProcessHandler {
       CefRawPtr<CefPreferenceRegistrar> aRegistrar) override {
     RegisterPrivacyDefaults(aType, aRegistrar);
   }
+
+#ifdef CEF_HAS_NOTIFICATION_HANDLER
+  CefRefPtr<CefNotificationHandler> GetNotificationHandler() override {
+    // Asked once, while the first profile loads: before Gecko's hello, so
+    // its flags aren't known yet. SendUI checks them.
+    return CreateNotificationHandler();
+  }
+#endif
 
   void OnBeforeCommandLineProcessing(
       const CefString& aProcessType,

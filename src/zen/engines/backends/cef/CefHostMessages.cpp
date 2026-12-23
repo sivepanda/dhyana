@@ -151,6 +151,8 @@ static_assert(kCapExternalBeginFrame == DHANYA_CAP_EXTERNAL_BEGIN_FRAME);
 static_assert(kCapSetFrameRate == DHANYA_CAP_SET_FRAME_RATE);
 static_assert(kCapDeviceChooser == DHANYA_CAP_DEVICE_CHOOSER);
 static_assert(kPrivacyPolicy == DHANYA_MSG_PRIVACY_POLICY);
+static_assert(kCapUI == DHANYA_CAP_UI);
+static_assert(kMaxUIText == DHANYA_UI_MAX_TEXT);
 
 bool IsSupportedShmFormat(uint32_t aFormat) {
   return aFormat == DHANYA_FORMAT_BGRA8;
@@ -160,7 +162,7 @@ OutMessage Hello(uint32_t aGeckoPid, const nsACString& aAppVersion,
                  bool aSendsPolicy) {
   DhanyaHello body{DHANYA_HOST_PROTOCOL_VERSION, aGeckoPid};
   // Flags go after the string: older hosts ignore what follows it.
-  const uint32_t geckoFlags = DHANYA_GECKO_FRAME_FENCES |
+  const uint32_t geckoFlags = DHANYA_GECKO_FRAME_FENCES | DHANYA_GECKO_UI |
                               (aSendsPolicy ? DHANYA_GECKO_SENDS_POLICY : 0);
   return Writer(DHANYA_MSG_HELLO, 0)
       .Struct(body)
@@ -355,6 +357,26 @@ OutMessage ShowDevTools(uint32_t aViewId, uint32_t aDevToolsViewId,
 
 OutMessage CloseDevTools(uint32_t aViewId) {
   return Empty(DHANYA_MSG_CLOSE_DEVTOOLS, aViewId);
+}
+
+nsTArray<OutMessage> UICommand(uint32_t aViewId, const nsACString& aJSON) {
+  nsTArray<OutMessage> out;
+  const uint32_t length = aJSON.Length();
+  uint32_t pos = 0;
+  do {
+    uint32_t end = std::min(length, pos + DHANYA_UI_MAX_PIECE);
+    // End on a character boundary.
+    while (end < length && end > pos && (uint8_t(aJSON.CharAt(end)) & 0xC0) == 0x80) {
+      --end;
+    }
+    DhanyaUI body{end < length ? DHANYA_UI_MORE : 0u};
+    out.AppendElement(Writer(DHANYA_MSG_UI_COMMAND, aViewId)
+                          .Struct(body)
+                          .Str(Substring(aJSON, pos, end - pos))
+                          .Finish());
+    pos = end;
+  } while (pos < length);
+  return out;
 }
 
 OutMessage Shutdown() { return Empty(DHANYA_MSG_SHUTDOWN, 0); }
@@ -557,6 +579,11 @@ bool Decode(const uint8_t* aData, size_t aLength,
       r.Str(aOut.mURL);
       break;
     }
+    case DHANYA_MSG_UI_EVENT:
+      aOut.mKind = Kind::UIEvent;
+      aOut.mFlag = r.Struct<DhanyaUI>().flags & DHANYA_UI_MORE;
+      r.Str(aOut.mUIText);
+      break;
     case DHANYA_MSG_RENDERER_GONE: {
       aOut.mKind = Kind::RendererGone;
       auto b = r.Struct<DhanyaRendererGone>();
