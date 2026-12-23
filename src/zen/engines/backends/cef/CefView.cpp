@@ -779,6 +779,23 @@ void CefView::HandleUIEvent(const cefhost::InMessage& aMsg) {
   }
 }
 
+NS_IMETHODIMP
+CefView::SendAutofillCommand(const nsACString& aFrameId,
+                             const nsACString& aDocumentId,
+                             const nsACString& aOrigin,
+                             const nsACString& aJson) {
+  ENSURE_ALIVE();
+  // Never before the host said it knows this message: aJson may hold a
+  // password.
+  NS_ENSURE_TRUE(mBackend->HasCapability(cefhost::kCapAutofill),
+                 NS_ERROR_NOT_AVAILABLE);
+  auto msg =
+      cefhost::AutofillCommand(mId, aFrameId, aDocumentId, aOrigin, aJson);
+  NS_ENSURE_TRUE(msg, NS_ERROR_INVALID_ARG);
+  Send(std::move(*msg));
+  return NS_OK;
+}
+
 void CefView::CancelContextMenu() {
   if (mMenuRequest && Alive()) {
     VIEW_LOG("view %u: context menu %u -> cancel", mId, *mMenuRequest);
@@ -1114,6 +1131,15 @@ void CefView::HandleMessage(cefhost::InMessage& aMsg) {
       if (nsCOMPtr<nsIZenEngineMediaDelegate> media = do_QueryInterface(d)) {
         media->OnPictureInPictureChange(aMsg.mFlag, aMsg.mPlaying, aMsg.mWidth,
                                         aMsg.mHeight);
+      }
+      break;
+    case Kind::AutofillEvent:
+      if (nsCOMPtr<nsIZenEngineAutofillDelegate> autofill =
+              do_QueryInterface(d)) {
+        (void)autofill->OnAutofillEvent(
+            aMsg.mAutofillKind, aMsg.mFrameId, aMsg.mDocumentId, aMsg.mOrigin,
+            aMsg.mAncestorOrigins, aMsg.mX, aMsg.mY, aMsg.mRectWidth,
+            aMsg.mRectHeight, aMsg.mJson);
       }
       break;
     case Kind::RendererGone:

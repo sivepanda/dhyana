@@ -160,6 +160,7 @@ static_assert(kCapMediaSession == DHANYA_CAP_MEDIA_SESSION);
 static_assert(kCapPip == DHANYA_CAP_PIP);
 static_assert(kLayerPip == DHANYA_LAYER_PIP &&
               kLayerArtwork == DHANYA_LAYER_ARTWORK);
+static_assert(kCapAutofill == DHANYA_CAP_AUTOFILL);
 
 bool IsSupportedShmFormat(uint32_t aFormat) {
   return aFormat == DHANYA_FORMAT_BGRA8;
@@ -422,6 +423,24 @@ OutMessage PipClose(uint32_t aViewId, bool aPause) {
 
 OutMessage Shutdown() { return Empty(DHANYA_MSG_SHUTDOWN, 0); }
 
+Maybe<OutMessage> AutofillCommand(uint32_t aViewId, const nsACString& aFrameId,
+                                  const nsACString& aDocumentId,
+                                  const nsACString& aOrigin,
+                                  const nsACString& aJson) {
+  if (aFrameId.Length() > DHANYA_AUTOFILL_MAX_ID ||
+      aDocumentId.Length() > DHANYA_AUTOFILL_MAX_ID ||
+      aOrigin.Length() > DHANYA_AUTOFILL_MAX_ORIGIN ||
+      aJson.Length() > DHANYA_AUTOFILL_MAX_JSON) {
+    return Nothing();
+  }
+  return Some(Writer(DHANYA_MSG_AUTOFILL_COMMAND, aViewId)
+                  .Str(aFrameId)
+                  .Str(aDocumentId)
+                  .Str(aOrigin)
+                  .Str(aJson)
+                  .Finish());
+}
+
 Maybe<OutMessage> ContextMenuCommand(uint32_t aViewId, uint32_t aRequestId,
                                      const nsACString& aCommand,
                                      const nsACString& aArg) {
@@ -664,6 +683,21 @@ bool Decode(const uint8_t* aData, size_t aLength,
       aOut.mPlaying = b.playing;
       aOut.mWidth = b.videoWidth;
       aOut.mHeight = b.videoHeight;
+      break;
+    }
+    case DHANYA_MSG_AUTOFILL_EVENT: {
+      aOut.mKind = Kind::AutofillEvent;
+      auto b = r.Struct<DhanyaAutofillEvent>();
+      aOut.mAutofillKind = b.kind;
+      aOut.mX = b.x;
+      aOut.mY = b.y;
+      aOut.mRectWidth = b.width;
+      aOut.mRectHeight = b.height;
+      r.Str(aOut.mFrameId);
+      r.Str(aOut.mDocumentId);
+      r.Str(aOut.mOrigin);
+      r.Str(aOut.mAncestorOrigins);
+      r.Str(aOut.mJson);
       break;
     }
     case DHANYA_MSG_RENDERER_GONE: {

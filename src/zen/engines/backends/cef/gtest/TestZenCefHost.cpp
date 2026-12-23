@@ -378,6 +378,55 @@ TEST(ZenCefHost, PrivacyCodec)
   EXPECT_STREQ(in.mURL.get(), "https://a.test/");
 }
 
+TEST(ZenCefHost, AutofillCodec)
+{
+  HostMessage ev(DHANYA_MSG_AUTOFILL_EVENT, 4);
+  DhanyaAutofillEvent b{};
+  b.x = 10;
+  b.y = 20.5;
+  b.width = 200;
+  b.height = 24;
+  b.kind = DHANYA_AUTOFILL_FOCUS;
+  ev.Struct(b)
+      .Str("frame")
+      .Str("doc")
+      .Str("https://a.example")
+      .Str("https://b.example\nhttps://c.example")
+      .Str("{\"field\":1}");
+  uint32_t len = dhanya_writer_finish(&ev.mW, 1);
+  cefhost::InMessage msg;
+  ASSERT_TRUE(cefhost::Decode(ev.mBuf, len, {}, msg));
+  EXPECT_EQ(msg.mKind, cefhost::InMessage::Kind::AutofillEvent);
+  EXPECT_EQ(msg.mAutofillKind, 2u);
+  EXPECT_EQ(msg.mY, 20.5);
+  EXPECT_EQ(msg.mRectWidth, 200);
+  EXPECT_EQ(msg.mFrameId, "frame"_ns);
+  EXPECT_EQ(msg.mDocumentId, "doc"_ns);
+  EXPECT_EQ(msg.mOrigin, "https://a.example"_ns);
+  EXPECT_EQ(msg.mAncestorOrigins, "https://b.example\nhttps://c.example"_ns);
+  EXPECT_EQ(msg.mJson, "{\"field\":1}"_ns);
+
+  auto out = cefhost::AutofillCommand(4, "frame"_ns, "doc"_ns,
+                                      "https://a.example"_ns, "{}"_ns);
+  ASSERT_TRUE(out);
+  DhanyaReader r;
+  DhanyaMsgHeader h;
+  ASSERT_TRUE(dhanya_reader_init(&r, out->mData.Elements(),
+                                 out->mData.Length(), &h));
+  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_AUTOFILL_COMMAND));
+  for (const char* want : {"frame", "doc", "https://a.example", "{}"}) {
+    const char* s;
+    uint32_t n;
+    dhanya_read_str(&r, &s, &n);
+    EXPECT_FALSE(r.error);
+    EXPECT_EQ(nsDependentCSubstring(s, n), nsDependentCString(want));
+  }
+
+  nsCString big;
+  big.SetLength(DHANYA_AUTOFILL_MAX_JSON + 1);
+  EXPECT_FALSE(cefhost::AutofillCommand(4, "f"_ns, "d"_ns, "o"_ns, big));
+}
+
 TEST(ZenCefHost, ContextMenuCodec)
 {
   HostMessage cm(DHANYA_MSG_CONTEXT_MENU, 4);

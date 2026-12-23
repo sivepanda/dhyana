@@ -1,0 +1,15 @@
+diff --git a/toolkit/components/passwordmgr/LoginManagerParent.sys.mjs b/toolkit/components/passwordmgr/LoginManagerParent.sys.mjs
+index 1f85379f28f9380a5554b02dadbb53a8f5d5b91e..920f41c93fee99c32c173922dc4fe26a250525f6 100644
+--- a/toolkit/components/passwordmgr/LoginManagerParent.sys.mjs
++++ b/toolkit/components/passwordmgr/LoginManagerParent.sys.mjs
+@@ -1068,7 +1068,9 @@ export class LoginManagerParent extends JSWindowActorParent {
+       return;
+     }
+ 
+-    let browsingContext = BrowsingContext.get(browsingContextId);
++    // dhanya: engine tabs have no BrowsingContext (ZenEngineAutofillForms).
++    let browsingContext =
++      this.zenFrameContext ?? BrowsingContext.get(browsingContextId);
+     let framePrincipalOrigin =
+       browsingContext.currentWindowGlobal.documentPrincipal.origin;
+ 

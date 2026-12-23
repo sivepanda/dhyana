@@ -118,6 +118,9 @@ typedef enum DhanyaMsgType {
   DHANYA_MSG_PIP_SIZE = 162,
   DHANYA_MSG_PIP_COMMAND = 163,
 
+  /* Gecko -> host, passwords and autofill (144-159) */
+  DHANYA_MSG_AUTOFILL_COMMAND = 144,
+
   /* host -> Gecko */
   DHANYA_MSG_HELLO_REPLY = 0x100,
   DHANYA_MSG_VIEW_CREATED = 0x101,
@@ -156,7 +159,10 @@ typedef enum DhanyaMsgType {
   /* host -> Gecko, media (0x1A0-0x1BF) */
   DHANYA_MSG_EME_BLOCKED = 0x1A0,
   DHANYA_MSG_MEDIA_SESSION = 0x1A1,
-  DHANYA_MSG_PIP_STATE = 0x1A2
+  DHANYA_MSG_PIP_STATE = 0x1A2,
+
+  /* host -> Gecko, passwords and autofill (0x190-0x19F) */
+  DHANYA_MSG_AUTOFILL_EVENT = 0x190
 } DhanyaMsgType;
 
 /* nsIZenEngineView constants. */
@@ -511,6 +517,7 @@ typedef struct DhanyaHelloReply {
 #define DHANYA_CAP_UI (1u << 6)       /* UI_COMMAND, UI_EVENT */
 #define DHANYA_CAP_MEDIA_SESSION (1u << 11) /* AUDIO, MEDIA_* */
 #define DHANYA_CAP_PIP (1u << 12)           /* PIP_*, DHANYA_LAYER_PIP */
+#define DHANYA_CAP_AUTOFILL (1u << 10) /* AUTOFILL_COMMAND, AUTOFILL_EVENT */
 
 /* VIEW_CREATED: no body. */
 
@@ -910,6 +917,51 @@ typedef struct DhanyaPipState {
   uint32_t videoHeight;
 } DhanyaPipState;
 
+/* ------------------------------------------------------------------ */
+/* Passwords and autofill. HOST_PROTOCOL.md, "Passwords and autofill".   */
+/* ------------------------------------------------------------------ */
+
+/* Caps on the strings below, in bytes. Longer ones drop the message. */
+#define DHANYA_AUTOFILL_MAX_JSON 49152u
+#define DHANYA_AUTOFILL_MAX_ID 128u
+#define DHANYA_AUTOFILL_MAX_ORIGIN 1024u
+#define DHANYA_AUTOFILL_MAX_ANCESTORS 32u
+
+/* DhanyaAutofillEvent.kind */
+typedef enum DhanyaAutofillKind {
+  DHANYA_AUTOFILL_FORMS = 1,  /* the document's forms; no values */
+  DHANYA_AUTOFILL_FOCUS = 2,  /* a field got focus or was clicked */
+  DHANYA_AUTOFILL_BLUR = 3,   /* it lost focus, or the page scrolled */
+  DHANYA_AUTOFILL_INPUT = 4,  /* the user typed; never a password's text */
+  DHANYA_AUTOFILL_SUBMIT = 5, /* values of a submitted form */
+  DHANYA_AUTOFILL_EDITED = 6  /* a filled generated password was edited */
+} DhanyaAutofillKind;
+
+/*
+ * AUTOFILL_EVENT. Strings: frameId, documentId, origin, ancestorOrigins,
+ * json.
+ * - frameId, origin and ancestorOrigins (parent first, top last, separated
+ *   by '\n'; empty for the main frame) are the browser process's own. An
+ *   opaque origin is "null".
+ * - documentId and json come from the renderer: untrusted.
+ * - x/y/width/height: the field, CSS px relative to the view (FOCUS, INPUT).
+ * The host drops SUBMIT and EDITED for private contexts.
+ */
+typedef struct DhanyaAutofillEvent {
+  double x;
+  double y;
+  double width;
+  double height;
+  uint32_t kind; /* DhanyaAutofillKind */
+} DhanyaAutofillEvent;
+
+/*
+ * AUTOFILL_COMMAND: no struct. Strings: frameId, documentId, origin, json.
+ * The host delivers json to the frame only if the frame's document still has
+ * that origin (which can't be "null"); the renderer only if documentId is
+ * still its document. Otherwise it is dropped without an answer.
+ */
+
 #pragma pack(pop)
 
 #ifdef __cplusplus
@@ -938,6 +990,7 @@ DHANYA_STATIC_ASSERT(sizeof(DhanyaDeviceChooserReply) == 12, "DeviceChooserReply
 DHANYA_STATIC_ASSERT(sizeof(DhanyaShowDevTools) == 52, "ShowDevTools");
 DHANYA_STATIC_ASSERT(sizeof(DhanyaMediaAction) == 12, "MediaAction");
 DHANYA_STATIC_ASSERT(sizeof(DhanyaMediaSession) == 36, "MediaSession");
+DHANYA_STATIC_ASSERT(sizeof(DhanyaAutofillEvent) == 36, "AutofillEvent");
 #undef DHANYA_STATIC_ASSERT
 
 #endif /* DhanyaHostProtocol_h */

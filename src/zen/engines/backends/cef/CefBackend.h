@@ -103,6 +103,10 @@ class CefBackend final : public nsIZenEngineBackend,
    * sends the message. */
   already_AddRefed<CefView> CreateDevToolsView(nsIZenEngineContext* aContext);
   CefHost* Host() const { return mHost; }
+  /** The host said it can. False before it answered. */
+  bool HasCapability(uint32_t aCap) const {
+    return mHostReady && (mCapabilities & aCap);
+  }
   /** False only once the host answered Hello without the bit. */
   bool MayHaveCapability(uint32_t aCap) const {
     return !mHostReady || (mCapabilities & aCap);

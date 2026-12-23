@@ -33,6 +33,7 @@
 #include <mutex>
 #include <thread>
 
+#include "HostAutofill.h"
 #include "HostCommon.h"
 #include "HostMedia.h"
 #include "HostFrames.h"
@@ -207,6 +208,7 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
 #ifdef CEF_HAS_OSR_PICTURE_IN_PICTURE
     capabilities |= DHANYA_CAP_PIP;
 #endif
+    capabilities |= AutofillCapability();
     Msg(DHANYA_MSG_HELLO_REPLY, 0)
         .Struct(reply)
         .Str(CEF_VERSION)
@@ -374,6 +376,12 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
     case DHANYA_MSG_PIP_COMMAND: {
       auto c = ReadStruct<DhanyaPipCommand>(r);
       if (!r.error) view->PipCommand(c);
+      break;
+    }
+    case DHANYA_MSG_AUTOFILL_COMMAND: {
+      std::string frame = ReadStr(r), document = ReadStr(r),
+                  origin = ReadStr(r), json = ReadStr(r);
+      if (!r.error) SendAutofillCommand(*view, frame, document, origin, json);
       break;
     }
     case DHANYA_MSG_CONTEXT_MENU_COMMAND: {

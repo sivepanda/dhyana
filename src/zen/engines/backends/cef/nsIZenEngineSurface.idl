@@ -113,6 +113,49 @@ interface nsIZenEngineSurface : nsISupports {
    * throws NS_ERROR_NOT_IMPLEMENTED. True before the engine has said.
    */
   readonly attribute boolean devToolsSupported;
+
+  /**
+   * @brief Tells the autofill script of one document something: whether to
+   * report submitted values, or what to fill into which fields. It reaches
+   * the page only if the frame still shows that document.
+   * @param frameId, documentId, origin as nsIZenEngineAutofillDelegate got
+   * them. The engine compares the origin with the frame's current one.
+   * @param json the command (HOST_PROTOCOL.md, "Passwords and autofill").
+   * @throws NS_ERROR_NOT_AVAILABLE if the engine has no autofill.
+   */
+  void sendAutofillCommand(in ACString frameId, in ACString documentId,
+                           in ACString origin, in AUTF8String json);
+};
+
+/**
+ * @brief Optional delegate extension: what the autofill script in the page's
+ * frames reports (ZenEngineAutofill.sys.mjs handles it).
+ */
+[scriptable, uuid(5d0c9b7e-2f64-4a18-9c35-e1b7a6420d9f)]
+interface nsIZenEngineAutofillDelegate : nsISupports {
+  const unsigned long FORMS = 1;
+  const unsigned long FOCUS = 2;
+  const unsigned long BLUR = 3;
+  const unsigned long INPUT = 4;
+  const unsigned long SUBMIT = 5;
+  const unsigned long EDITED = 6;
+
+  /**
+   * @param frameId, documentId which document of which frame.
+   * @param origin the frame's origin, from the engine's browser process.
+   * @param ancestorOrigins the origins of the frames around it, separated by
+   * newlines, parent first; empty for the main frame. Also from the browser
+   * process.
+   * @param x, y, width, height the field, CSS px relative to the element
+   * (FOCUS and INPUT).
+   * @param json written in the page's renderer process: treat it as coming
+   * from the page. May hold what the user typed: never log it.
+   */
+  void onAutofillEvent(in unsigned long kind, in ACString frameId,
+                       in ACString documentId, in ACString origin,
+                       in ACString ancestorOrigins, in double x, in double y,
+                       in double width, in double height,
+                       in AUTF8String json);
 };
 
 /**

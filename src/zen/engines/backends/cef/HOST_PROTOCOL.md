@@ -66,6 +66,7 @@ this file in the same commit as both sides.
 | `FrameAck` | ring index or shm generation, released by the compositor |
 | `NewWindowReply` | requestId, allow, plus the new viewId to adopt (0 means open in the same tab). See New windows. |
 | `ContextMenuCommand` | requestId, command (or cancel), string arg. See Context menus. |
+| `AutofillCommand` | frameId, documentId, origin, json. See Passwords and autofill. |
 | `ShowDevTools` | on the inspected view: devtoolsViewId, cssW, cssH, dpr, inspect point (or none), wantsShared, frame rate. See DevTools. |
 | `CloseDevTools` | on the inspected view |
 | `Shutdown` | — |
@@ -98,6 +99,7 @@ constants, exactly as the IDL has them.
 | `ImeRange` | composition caret rect, for the IME candidate window |
 | `ContextMenu` | requestId, x, y, type/media/edit flags, link/src/page/frame URLs, title text, selection, spelling. See Context menus. |
 | `ContextMenuClosed` | requestId: the host dropped an unanswered menu; Gecko hides it |
+| `AutofillEvent` | x, y, width, height, kind, then frameId, documentId, origin, ancestorOrigins, json. See Passwords and autofill. |
 
 Every delegate callback in `nsIZenEngineViewDelegate` maps 1:1 onto one of
 these messages. `onFirstPaint` fires on the first frame message for a view.
@@ -463,6 +465,44 @@ says it can show the window with `DHANYA_GECKO_PIP` in `Hello`; otherwise
   than Firefox's. There is no document picture-in-picture, and no seek bar,
   subtitles or fullscreen in the window. Firefox's hover toggle on videos isn't
   there; the context menu item is.
+
+## Passwords and autofill
+
+Capability bit 10, `DHANYA_CAP_AUTOFILL`. The host sets it only when built
+against a CEF with `patches/cef-frame-isolated-world.diff`; without it there is
+no autofill in Blink tabs, and nothing else changes.
+
+A script (`helper/AutofillContent.js`) runs in an isolated world of every
+http(s) frame. It shares the page's DOM but none of its JavaScript objects. It
+talks to the host through CEF process messages, and the host to Gecko.
+
+`AutofillEvent` kinds, with their JSON:
+
+| kind | json |
+|---|---|
+| `Forms` | the document's forms and fields, pruned, with labels. No typed values, and only whether a password field is filled. |
+| `Focus` | `{field, empty, text, click}`; the rect is the field's, in view CSS px |
+| `Blur` | `{field, reason}`: focus left, or the page scrolled |
+| `Input` | `{field, empty, text}`; `text` is always empty for password fields |
+| `Submit` | `{form, reason, values: {field: {v, m}}}`: only after `capture` |
+| `Edited` | a generated password was edited; as `Submit`, only after `capture` |
+
+`AutofillCommand` JSON: `{op: "capture", on}` lets a document report submitted
+values. `{op: "fill", fields: [{i, v, p, e}], auto, isGenerated}` fills fields
+(`p`: only if it is, or has been, a password field, as Firefox; `e`: only if empty; `auto`: no click was
+involved, so only empty, untouched, masked fields).
+
+- **Origins:** `origin` and `ancestorOrigins` (parent first, top last) come
+  from the host's browser process. The renderer sends its own origin too, only
+  as a check: if it differs, the message belongs to a document that is being
+  replaced, and is dropped. Frames with an opaque origin send nothing.
+- **Commands are bound** to frameId, documentId and origin. The host compares
+  the origin with the frame's current one, and the script compares the document
+  id, so a fill can't land in the next page.
+- **Private views:** the host drops `Submit` and `Edited`.
+- **JSON is the page's word.** A compromised renderer can write anything
+  there. Gecko never takes an origin from it.
+- **Never log** the JSON, on either side.
 
 ## Other host policy
 

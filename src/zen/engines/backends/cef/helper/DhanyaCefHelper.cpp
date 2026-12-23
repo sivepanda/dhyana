@@ -8,12 +8,65 @@
 
 #include <unistd.h>
 
+#include <vector>
+
+#include "AutofillRenderer.h"
 #include "HelperMedia.h"
 #include "include/cef_app.h"
+#include "include/cef_render_process_handler.h"
+
+namespace {
+
+// CEF takes one app per process: passes what renderers hear on to both parts.
+class HelperApp final : public CefApp, public CefRenderProcessHandler {
+ public:
+  HelperApp() {
+    Add(dhanya::CreateMediaApp());
+    Add(dhanya::CreateAutofillApp());  // null without our CEF patch
+  }
+
+  CefRefPtr<CefRenderProcessHandler> GetRenderProcessHandler() override {
+    return this;
+  }
+
+  void OnContextCreated(CefRefPtr<CefBrowser> aBrowser,
+                        CefRefPtr<CefFrame> aFrame,
+                        CefRefPtr<CefV8Context> aContext) override {
+    for (auto& part : mParts) part->OnContextCreated(aBrowser, aFrame, aContext);
+  }
+
+  void OnContextReleased(CefRefPtr<CefBrowser> aBrowser,
+                         CefRefPtr<CefFrame> aFrame,
+                         CefRefPtr<CefV8Context> aContext) override {
+    for (auto& part : mParts) part->OnContextReleased(aBrowser, aFrame, aContext);
+  }
+
+  bool OnProcessMessageReceived(CefRefPtr<CefBrowser> aBrowser,
+                                CefRefPtr<CefFrame> aFrame,
+                                CefProcessId aSource,
+                                CefRefPtr<CefProcessMessage> aMessage) override {
+    for (auto& part : mParts) {
+      if (part->OnProcessMessageReceived(aBrowser, aFrame, aSource, aMessage)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+ private:
+  void Add(CefRefPtr<CefApp> aPart) {
+    if (aPart) mParts.push_back(aPart->GetRenderProcessHandler());
+  }
+
+  std::vector<CefRefPtr<CefRenderProcessHandler>> mParts;
+  IMPLEMENT_REFCOUNTING(HelperApp);
+};
+
+}  // namespace
 
 int main(int argc, char* argv[]) {
   CefMainArgs mainArgs(argc, argv);
-  int exitCode = CefExecuteProcess(mainArgs, dhanya::NewHelperApp(), nullptr);
+  int exitCode = CefExecuteProcess(mainArgs, new HelperApp(), nullptr);
   // -1 means this was not started as a CEF subprocess (no --type switch).
   // _exit, not return: running static destructors after CefExecuteProcess
   // tripped the stack protector in the spike (tools/engine-spikes/cef).

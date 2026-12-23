@@ -10,6 +10,7 @@
 #include <map>
 #include <tuple>
 
+#include "HostAutofill.h"
 #include "HostCommon.h"
 #include "HostKeys.h"
 #include "HostPolicy.h"
@@ -524,6 +525,16 @@ void HostView::Adopt(uint32_t aViewId) {
   }
   mLastHistory.clear();
   SendHistory();
+  RescanAutofill(*this);
+}
+
+bool HostView::OnProcessMessageReceived(CefRefPtr<CefBrowser>,
+                                        CefRefPtr<CefFrame> aFrame,
+                                        CefProcessId aSource,
+                                        CefRefPtr<CefProcessMessage> aMessage) {
+  if (HandleAutofillMessage(*this, aFrame, aSource, aMessage)) return true;
+  if (!Live() || mInspectedId) return false;
+  return HandleMediaProcessMessage(mViewId, aFrame, aMessage);
 }
 
 void HostView::Close() {
@@ -1484,14 +1495,6 @@ void HostView::ContextMenuCommand(const DhanyaContextMenuCommand& aCmd,
       Log(0, "view %u: unknown context menu command %u", mViewId, aCmd.command);
       break;
   }
-}
-
-bool HostView::OnProcessMessageReceived(CefRefPtr<CefBrowser>,
-                                        CefRefPtr<CefFrame> aFrame,
-                                        CefProcessId,
-                                        CefRefPtr<CefProcessMessage> aMessage) {
-  if (!Live() || mInspectedId) return false;
-  return HandleMediaProcessMessage(mViewId, aFrame, aMessage);
 }
 
 // --- History

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// The helper's CefApp. In renderers it watches
+// The renderer half of protected media: watches
 // navigator.requestMediaKeySystemAccess, so Gecko hears when a page can't
 // have the DRM it asked for and can open the page in a Gecko tab.
 
@@ -13,7 +13,7 @@
 
 namespace dhanya {
 
-CefRefPtr<CefApp> NewHelperApp();
+CefRefPtr<CefApp> CreateMediaApp();
 
 }  // namespace dhanya
 

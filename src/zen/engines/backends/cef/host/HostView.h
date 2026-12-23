@@ -84,6 +84,7 @@ class HostView final : public CefClient,
   void OnArtwork(const std::string& aUrl, CefRefPtr<CefImage> aImage);
 
   uint32_t Id() const { return mViewId; }
+  bool IsPrivate() const { return mParams.isPrivate; }
   bool HasBrowser() const { return !!mBrowser; }
   // Gecko knows this view and hasn't closed it.
   bool Live() const { return mViewId != 0 && !mCloseRequested; }
@@ -111,8 +112,9 @@ class HostView final : public CefClient,
     return this;
   }
 
-  bool OnProcessMessageReceived(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame,
-                                CefProcessId,
+  bool OnProcessMessageReceived(CefRefPtr<CefBrowser>,
+                                CefRefPtr<CefFrame> aFrame,
+                                CefProcessId aSource,
                                 CefRefPtr<CefProcessMessage> aMessage) override;
 
   // CefRenderHandler

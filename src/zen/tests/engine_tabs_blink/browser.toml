@@ -28,6 +28,8 @@ prefs = [
 
 ["browser_blink_tab.js"]
 
+["browser_blink_autofill.js"]
+
 ["browser_blink_clear_data.js"]
 
 ["browser_blink_context_menu.js"]

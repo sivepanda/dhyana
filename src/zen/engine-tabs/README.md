@@ -9,6 +9,7 @@ WebKit or the test mock instead of Gecko. The engines themselves are in
 | `ZenEngineBrowser.mjs` | `<zen-engine-browser engine="…">`, the stand-in for `<browser>`. Loaded into a window the first time that window gets an engine tab. |
 | `ZenEngineManager.sys.mjs` | Engine availability, lazy start and idle shutdown, data folders `<profile>/engines/<id>/ctx-<n>/` (in memory for private windows). |
 | `ZenEngineRouter.sys.mjs` | Per-site rules in `<profile>/zen-engine-routing.json`, switching a tab's engine in place, and the tab context menu items. |
+| `ZenEngineAutofill.sys.mjs`, `ZenEngineAutofillForms.sys.mjs` | Saved logins, generated passwords, addresses and cards in Blink tabs, on top of Firefox's own code. Loaded with the first form a Blink page reports. |
 | `zen-engine-tabs.css` | Engine badge on tabs and placeholder styling. Optional. |
 
 ## Cost when unused
@@ -28,6 +29,7 @@ All small, in existing patches:
   - `browsingContext?.` in `TabProgressListener.onStateChange`;
   - `reloadWithFlags` sends engine tabs straight to the engine.
 - `browser/components/tabbrowser/content/tab-context-menu.js`: one call to `gZenEngineRouter.updateTabContextMenu()`.
+- `toolkit/components/passwordmgr/LoginManagerParent.sys.mjs`: `showDoorhanger` takes the frame from `zenFrameContext` if the actor has one.
 - `browser/components/urlbar/content/UrlbarInputBase.mjs`: `browsingContext?.` in `#isOpenedPageInBlankTargetLoading`.
 
 ## How an engine tab is made

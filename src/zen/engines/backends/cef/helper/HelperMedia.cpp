@@ -95,14 +95,16 @@ class RequestHook final : public CefV8Handler {
   IMPLEMENT_REFCOUNTING(RequestHook);
 };
 
-class HelperApp final : public CefApp, public CefRenderProcessHandler {
+class MediaApp final : public CefApp, public CefRenderProcessHandler {
  public:
   CefRefPtr<CefRenderProcessHandler> GetRenderProcessHandler() override {
     return this;
   }
 
-  void OnContextCreated(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+  void OnContextCreated(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame,
                         CefRefPtr<CefV8Context> aContext) override {
+    // Also called for isolated worlds (autofill's); pages can't use those.
+    if (!aContext->IsSame(aFrame->GetV8Context())) return;
     CefRefPtr<CefV8Value> global = aContext->GetGlobal();
     CefRefPtr<CefV8Value> proto = Prototype(global, "Navigator");
     if (!proto) return;
@@ -141,11 +143,11 @@ class HelperApp final : public CefApp, public CefRenderProcessHandler {
   }
 
   std::list<std::pair<CefRefPtr<CefV8Context>, CefRefPtr<RequestHook>>> mHooks;
-  IMPLEMENT_REFCOUNTING(HelperApp);
+  IMPLEMENT_REFCOUNTING(MediaApp);
 };
 
 }  // namespace
 
-CefRefPtr<CefApp> NewHelperApp() { return new HelperApp(); }
+CefRefPtr<CefApp> CreateMediaApp() { return new MediaApp(); }
 
 }  // namespace dhanya

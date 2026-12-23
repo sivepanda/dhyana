@@ -3,6 +3,8 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 EXTRA_JS_MODULES.zen.enginetabs += [
+    "ZenEngineAutofill.sys.mjs",
+    "ZenEngineAutofillForms.sys.mjs",
     "ZenEngineBrowser.mjs",
     "ZenEngineCommands.sys.mjs",
     "ZenEngineContextMenu.sys.mjs",

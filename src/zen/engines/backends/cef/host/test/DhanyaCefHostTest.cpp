@@ -251,6 +251,12 @@ struct ContextMenu {
   std::vector<std::string> suggestions;
 };
 
+struct AutofillEvent {
+  uint32_t viewId;
+  DhanyaAutofillEvent e;
+  std::string frameId, documentId, origin, ancestors, json;
+};
+
 struct NewWindow {
   uint32_t opener;
   uint32_t requestId;
@@ -443,6 +449,23 @@ class Client {
   std::vector<uint32_t> mMenusClosed;
   std::vector<Chooser> mChoosers;
   std::vector<std::string> mEmeBlocked;  // "<system> main|frame <url>"
+  std::vector<AutofillEvent> mAutofill;
+
+  const AutofillEvent* LastAutofill(uint32_t aView, uint32_t aKind) const {
+    for (auto it = mAutofill.rbegin(); it != mAutofill.rend(); ++it) {
+      if (it->viewId == aView && it->e.kind == aKind) return &*it;
+    }
+    return nullptr;
+  }
+
+  void AutofillCommand(uint32_t aView, const AutofillEvent& aTo,
+                       const std::string& aJson) {
+    Send(DHANYA_MSG_AUTOFILL_COMMAND, aView, [&](DhanyaWriter& w) {
+      for (const std::string* s : {&aTo.frameId, &aTo.documentId, &aTo.origin, &aJson}) {
+        dhanya_write_str(&w, s->data(), uint32_t(s->size()));
+      }
+    });
+  }
   bool mHello = false;
   bool mShared = false;
   std::string mCefVersion;
@@ -683,6 +706,20 @@ class Client {
         for (Chooser& dc : mChoosers) {
           if (dc.m.requestId == cl.requestId) dc.closed = true;
         }
+        break;
+      }
+      case DHANYA_MSG_AUTOFILL_EVENT: {
+        AutofillEvent ev{h.viewId, {}, {}, {}, {}, {}, {}};
+        dhanya_read_struct(&r, &ev.e, sizeof ev.e);
+        ev.frameId = Str(r);
+        ev.documentId = Str(r);
+        ev.origin = Str(r);
+        ev.ancestors = Str(r);
+        ev.json = Str(r);
+        if (r.error) Check(false, "well-formed AutofillEvent");
+        if (gVerbose) Say("view %u autofill event %u from %s", h.viewId, ev.e.kind,
+                          ev.origin.c_str());
+        mAutofill.push_back(std::move(ev));
         break;
       }
       case DHANYA_MSG_NEW_WINDOW_REQUEST: {
@@ -1179,6 +1216,99 @@ class PageServer {
   std::map<std::string, std::string> mPages;
 };
 
+// Reports in its title what the page itself can see.
+const char kLoginPage[] = R"(<!DOCTYPE html><title>login</title>
+<style>input{position:absolute;left:10px;width:200px;height:30px}</style>
+<form action="/target.html" onsubmit="event.preventDefault();document.title='submitted'">
+<input name=user autocomplete=username style="top:10px">
+<input name=pass type=password style="top:60px">
+<button style="position:absolute;top:120px">Go</button></form>
+<script>
+const before = Object.getOwnPropertyNames(window).length;
+Object.defineProperty(Object.prototype, "op", {set(v) { document.title = "leak"; }});
+JSON.parse = () => { document.title = "leak"; };
+setInterval(() => {
+  if (document.title == "leak" || document.title == "submitted") return;
+  const [u, p] = document.querySelectorAll("input");
+  const extra = Object.getOwnPropertyNames(window).length - before;
+  document.title = "u=" + u.value + " p=" + p.value + " extra=" + extra;
+}, 50);
+</script>)";
+
+// Made-up credentials only.
+void TestAutofill(Client& c, const PageServer& aPages) {
+  if (!(c.mCaps & DHANYA_CAP_AUTOFILL)) {
+    Say("host has no autofill (CEF without the isolated world patch); skipped");
+    return;
+  }
+  for (bool isPrivate : {false, true}) {
+    const uint32_t V = isPrivate ? 41 : 40;
+    const char* name = isPrivate ? "private" : "normal";
+    c.CreateView(V, aPages.Url("/login.html"), 600, 400, 1.0, isPrivate ? 9 : 0,
+                 isPrivate ? DHANYA_CONTEXT_PRIVATE : 0, false);
+    bool got = c.WaitFor(
+        [&] { return c.LastAutofill(V, DHANYA_AUTOFILL_FORMS) != nullptr; }, 20, "forms");
+    Check(got, "autofill (%s): the form is reported", name);
+    if (!got) return;
+    c.WaitFor([&] { return c.View(V).title == "u= p= extra=0"; }, 10, "login page");
+    Check(c.View(V).title == "u= p= extra=0",
+          "autofill (%s): the page sees no trace of the script (\"%s\")", name,
+          c.View(V).title.c_str());
+    AutofillEvent forms = *c.LastAutofill(V, DHANYA_AUTOFILL_FORMS);
+    std::string origin = aPages.Url("");
+    Check(forms.origin == origin && forms.ancestors.empty(),
+          "autofill (%s): origin %s, no ancestors", name, forms.origin.c_str());
+    c.AutofillCommand(V, forms, R"({"op":"capture","on":true})");
+
+    c.SendStruct(DHANYA_MSG_SET_FOCUS, V, DhanyaBool{1});
+    c.Drain(0.5);
+    c.Click(V, 50, 25);
+    c.Drain(0.3);
+    c.Type(V, "bob");
+    c.Click(V, 50, 75);
+    c.Drain(0.3);
+    c.Type(V, "zq9");
+    c.WaitFor([&] { return Contains(c.View(V).title, "u=bob p=zq9"); }, 10, "typing");
+    c.Drain(0.5);
+    const AutofillEvent* focus = c.LastAutofill(V, DHANYA_AUTOFILL_FOCUS);
+    Check(focus && focus->e.y == 60 && focus->e.height >= 30,
+          "autofill (%s): focus carries the field's rect", name);
+    bool leaked = false;
+    for (const AutofillEvent& e : c.mAutofill) {
+      leaked |= e.viewId == V && Contains(e.json, "zq9");
+    }
+    Check(!leaked, "autofill (%s): a typed password isn't reported", name);
+
+    // Field ids: the form is 1, its fields 2 and 3.
+    const char* fill = R"({"op":"fill","fields":[{"i":2,"v":"eve"},{"i":3,"v":"made-up","p":1}]})";
+    AutofillEvent wrong = forms;
+    wrong.origin = "http://example.com";
+    c.AutofillCommand(V, wrong, fill);
+    wrong = forms;
+    wrong.documentId = std::string(32, '0');
+    c.AutofillCommand(V, wrong, fill);
+    c.Drain(0.7);
+    Check(Contains(c.View(V).title, "u=bob p=zq9"),
+          "autofill (%s): a fill for another origin or document does nothing", name);
+    c.AutofillCommand(V, forms, fill);
+    c.WaitFor([&] { return Contains(c.View(V).title, "u=eve p=made-up"); }, 10, "fill");
+    Check(Contains(c.View(V).title, "u=eve p=made-up"), "autofill (%s): fill (\"%s\")",
+          name, c.View(V).title.c_str());
+
+    c.Press(V, "Enter", 13);
+    c.WaitFor([&] { return c.View(V).title == "submitted"; }, 10, "submit");
+    c.Drain(0.5);
+    const AutofillEvent* submit = c.LastAutofill(V, DHANYA_AUTOFILL_SUBMIT);
+    if (isPrivate) {
+      Check(!submit, "autofill (private): submitted values never reach Gecko");
+    } else {
+      Check(submit && Contains(submit->json, "made-up"),
+            "autofill: submitted values are reported");
+    }
+    c.Send(DHANYA_MSG_CLOSE_VIEW, V);
+  }
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -1234,6 +1364,7 @@ int main(int argc, char* argv[]) {
                  {"/cookie.html", kCookiePage},
                  {"/eme.html", kEmePage},
                  {"/devices.html", kDevicesPage},
+                 {"/login.html", kLoginPage},
                  {"/menu.html", kMenuPage},
                  {"/target.html", kTargetPage},
                  {"/favicon.ico", ""}});
@@ -2165,6 +2296,9 @@ int main(int argc, char* argv[]) {
             "Reload brings the page back after the crash");
     }
   }
+
+  // 11b. Passwords and autofill.
+  TestAutofill(c, pages);
 
   // 12. Shutdown.
   {

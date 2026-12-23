@@ -144,6 +144,13 @@ struct MediaState {
   nsTArray<Artwork> mArtwork;
 };
 
+/** Nothing if a string is over the protocol's limits. */
+mozilla::Maybe<OutMessage> AutofillCommand(uint32_t aViewId,
+                                           const nsACString& aFrameId,
+                                           const nsACString& aDocumentId,
+                                           const nsACString& aOrigin,
+                                           const nsACString& aJson);
+
 struct HistoryItem {
   nsCString mURL;
   nsString mTitle;
@@ -184,6 +191,7 @@ struct InMessage {
     EmeBlocked,
     MediaSession,
     PipState,
+    AutofillEvent,
   };
 
   Kind mKind = Kind::Unknown;
@@ -282,6 +290,15 @@ struct InMessage {
   nsCString mUIText;
 
   // PopupRect, ImeRange (caret), ContextMenu (point)
+  // AutofillEvent. mJson may hold what the user typed: never log it.
+  uint32_t mAutofillKind = 0;  // nsIZenEngineAutofillDelegate's constants
+  nsCString mFrameId;
+  nsCString mDocumentId;
+  nsCString mOrigin;
+  nsCString mAncestorOrigins;
+  nsCString mJson;
+
+  // PopupRect, ImeRange (caret), ContextMenu (point), AutofillEvent (field)
   double mX = 0, mY = 0, mRectWidth = 0, mRectHeight = 0;
 };
 
@@ -311,6 +328,7 @@ constexpr uint32_t kCapUI = 1u << 6;        // DHANYA_CAP_UI
 constexpr size_t kMaxUIText = 16 * 1024 * 1024;
 constexpr uint32_t kCapMediaSession = 1u << 11;  // DHANYA_CAP_MEDIA_SESSION
 constexpr uint32_t kCapPip = 1u << 12;           // DHANYA_CAP_PIP
+constexpr uint32_t kCapAutofill = 1u << 10;  // DHANYA_CAP_AUTOFILL
 
 }  // namespace zen::cefhost
 

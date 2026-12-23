@@ -8,9 +8,17 @@
 Program("dhanya-cef-helper")
 
 SOURCES += [
+    "AutofillRenderer.cpp",
     "DhanyaCefHelper.cpp",
     "HelperMedia.cpp",
 ]
+
+# The page script of passwords and autofill, as a string constant.
+GeneratedFile(
+    "AutofillContentScript.h",
+    script="embed_script.py",
+    inputs=["AutofillContent.js"],
+)
 
 cef_dir = CONFIG["ZEN_CEF_DIR"]
 

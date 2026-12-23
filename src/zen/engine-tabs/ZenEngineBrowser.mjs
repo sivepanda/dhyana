@@ -38,6 +38,10 @@ const DEVTOOLS_MODULE =
 // dhanya: dialogs, downloads, permissions, find, … loaded on first use.
 const UI_MODULE = "resource:///modules/zen/enginetabs/ZenEngineUI.sys.mjs";
 
+// dhanya: passwords and autofill, loaded with the first form.
+const AUTOFILL_MODULE =
+  "resource:///modules/zen/enginetabs/ZenEngineAutofill.sys.mjs";
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
@@ -185,7 +189,8 @@ class ZenEngineViewDelegate {
       "nsIZenEngineContextMenuDelegate",
       "nsIZenEngineDeviceChooserDelegate",
       "nsIZenEngineUIDelegate",
-      "nsIZenEngineMediaDelegate"
+      "nsIZenEngineMediaDelegate",
+      "nsIZenEngineAutofillDelegate"
     )
   );
 
@@ -222,6 +227,7 @@ class ZenEngineViewDelegate {
       "onMediaControllerActivated", // dhanya
       "onMediaFocusRequested", // dhanya
       "onPictureInPictureChange", // dhanya
+      "onAutofillEvent", // dhanya
     ]) {
       this.prototype[name] = function (...args) {
         let browser = this.#browser;
@@ -298,6 +304,8 @@ class nsZenEngineBrowser extends MozXULElement {
   #devToolsUsed = false; // dhanya
   #uiUsed = false; // dhanya
   #userInteracted = false; // dhanya: since the page loaded
+  #autofill = null; // dhanya
+  #lastUserInput = -Infinity; // dhanya
   static #devToolsKeyWindows = new WeakSet(); // dhanya
 
   // Remote-browser code checks frameLoader.remoteTab; null reads as "no
@@ -524,6 +532,7 @@ class nsZenEngineBrowser extends MozXULElement {
     } catch (e) {}
     gZenEngineManager.releaseView(this.#viewEngine);
     this.#crashed = true;
+    this.#dropAutofill(); // dhanya
     this.#firstPaint = false;
     this.#lastSize = null;
     if (this.#loading) {
@@ -724,6 +733,53 @@ class nsZenEngineBrowser extends MozXULElement {
 
   /** dhanya: text was typed into the current page (it would be lost). */
   userTypedInPage = false;
+
+  // dhanya: nsIZenEngineAutofillDelegate, passwords and autofill.
+  onAutofillEvent(...args) {
+    if (!this.mDestroyed) {
+      this.#autofill ??= new (ChromeUtils.importESModule(
+        AUTOFILL_MODULE
+      ).ZenEngineAutofill)(this);
+      this.#autofill.onEvent(...args);
+    }
+  }
+
+  #dropAutofill() {
+    this.#autofill?.destroy();
+    this.#autofill = null;
+  }
+
+  /** When the user last clicked or typed in the page (ChromeUtils.now()). */
+  get lastUserInputTime() {
+    return this.#lastUserInput;
+  }
+
+  noteUserInput() {
+    this.#lastUserInput = ChromeUtils.now();
+  }
+
+  /** The page's box in the window, CSS px. */
+  get contentRect() {
+    return this.#content.getBoundingClientRect();
+  }
+
+  // As <browser>: AutoCompleteParent uses these.
+  get autoCompletePopup() {
+    return this.ownerDocument.getElementById("PopupAutoComplete");
+  }
+
+  constrainPopup(popup) {
+    let win = this.documentGlobal;
+    let { left, top, width, height } = this.getBoundingClientRect();
+    popup.setConstraintRect(
+      new win.DOMRect(
+        left + win.mozInnerScreenX,
+        top + win.mozInnerScreenY,
+        width,
+        height
+      )
+    );
+  }
 
   // dhanya: the refresh rate of the screen the window is on (Hz; 0 unknown).
   #screenRefreshRate() {
@@ -1002,6 +1058,7 @@ class nsZenEngineBrowser extends MozXULElement {
         if (event.type === "mousedown") {
           this.#userInteracted = true; // dhanya
           this.lastInteraction = ChromeUtils.now(); // dhanya
+          this.noteUserInput(); // dhanya
           this.focus();
           if (event.button === 0) {
             // dhanya: selecting text goes on past the edge of the page.
@@ -1083,6 +1140,12 @@ class nsZenEngineBrowser extends MozXULElement {
           (modifierKey && !this.uiSupported && event.key !== "Shift") ||
           (shortcut && this.#isBrowserShortcut(event))
         ) {
+          return;
+        }
+        // dhanya: the autofill popup takes arrows, Enter, Escape.
+        this.noteUserInput();
+        if (this.#autofill?.handleKey(event)) {
+          event.preventDefault();
           return;
         }
         if (
@@ -1267,6 +1330,7 @@ class nsZenEngineBrowser extends MozXULElement {
       if (this.#uiUsed) {
         ChromeUtils.importESModule(UI_MODULE).gZenEngineUI.navigated(this);
       }
+      this.#autofill?.closePopup(); // dhanya
       this.#documentURI = uri;
       this.#title = "";
       this.userTypedInPage = false; // dhanya
@@ -1809,6 +1873,9 @@ class nsZenEngineBrowser extends MozXULElement {
       return;
     }
     this.#active = active;
+    if (!active) {
+      this.#autofill?.closePopup(); // dhanya
+    }
     this.#call("setActive", active);
     if (active) {
       this.#observeTab();
@@ -1976,6 +2043,7 @@ class nsZenEngineBrowser extends MozXULElement {
     if (this.#inPip) {
       lazy.gZenEnginePip.close(this);
     }
+    this.#dropAutofill(); // dhanya
     this.#webProgress.removeAllProgressListeners();
     this.#resizeObserver?.disconnect();
     this.#tabObserver?.disconnect();
