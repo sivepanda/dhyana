@@ -101,7 +101,13 @@
     },
     selecting: () => {
       document.body.innerHTML = "<p style='font: 20px monospace; margin: 40px'>abcdefghij</p>";
-      document.addEventListener("selectionchange", () => say(`selected ${getSelection()}`));
+      // The click that ran this clears the selection, which is reported later.
+      document.addEventListener("selectionchange", () => {
+        let text = String(getSelection());
+        if (text) {
+          say(`selected ${text}`);
+        }
+      });
       return "selecting";
     },
     dropzone: () => {

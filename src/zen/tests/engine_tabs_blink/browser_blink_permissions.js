@@ -9,9 +9,6 @@
 const { SitePermissions } = ChromeUtils.importESModule(
   "resource:///modules/SitePermissions.sys.mjs"
 );
-const { gZenEngineUI } = ChromeUtils.importESModule(
-  "resource:///modules/zen/enginetabs/ZenEngineUI.sys.mjs"
-);
 
 const PRINCIPAL = Services.scriptSecurityManager.createContentPrincipal(
   Services.io.newURI(BLINK_UI),
@@ -43,7 +40,8 @@ add_setup(async function () {
 async function waitForPrompt(id) {
   await TestUtils.waitForCondition(
     () =>
-      PopupNotifications.isPanelOpen &&
+      // Not "showing": clicks don't count before the panel is open.
+      PopupNotifications.panel.state === "open" &&
       PopupNotifications.getNotification(id, gBrowser.selectedBrowser),
     `The ${id} prompt opened`,
     100,

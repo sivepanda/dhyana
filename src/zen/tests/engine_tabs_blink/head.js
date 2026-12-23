@@ -7,6 +7,7 @@ ChromeUtils.defineESModuleGetters(this, {
   gZenEngineRouter: "resource:///modules/zen/enginetabs/ZenEngineRouter.sys.mjs",
   gZenEngineManager:
     "resource:///modules/zen/enginetabs/ZenEngineManager.sys.mjs",
+  gZenEngineUI: "resource:///modules/zen/enginetabs/ZenEngineUI.sys.mjs",
 });
 
 // CEF doesn't go through the mochitest proxy, so mochi.test and example.com

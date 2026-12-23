@@ -9,9 +9,6 @@
 const { MockRegistrar } = ChromeUtils.importESModule(
   "resource://testing-common/MockRegistrar.sys.mjs"
 );
-const { gZenEngineUI } = ChromeUtils.importESModule(
-  "resource:///modules/zen/enginetabs/ZenEngineUI.sys.mjs"
-);
 
 const shown = [];
 const closed = [];

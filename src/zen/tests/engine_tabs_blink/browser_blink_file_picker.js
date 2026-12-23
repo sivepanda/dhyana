@@ -7,6 +7,9 @@
 // nsIFilePicker (ZenEngineFilePicker).
 
 const { MockFilePicker } = SpecialPowers;
+const { FileUtils } = ChromeUtils.importESModule(
+  "resource://gre/modules/FileUtils.sys.mjs"
+);
 
 let dir;
 

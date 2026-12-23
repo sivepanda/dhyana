@@ -6,6 +6,9 @@
 // Shortcuts and focus in a Blink tab (ZenEngineKeys).
 
 const { MockFilePicker } = SpecialPowers;
+const { ZenKeyboardShortcuts } = ChromeUtils.importESModule(
+  "resource:///modules/zen/kbs/ZenKeyboardShortcuts.sys.mjs"
+);
 
 add_setup(async function () {
   await setupBlink();
@@ -29,6 +32,20 @@ add_task(async function test_shortcuts() {
   );
   await runAction(browser, "keys");
   await waitForTitle(browser, "listening");
+
+  // Zen keeps Ctrl+L from websites unless the user gives it to them.
+  EventUtils.synthesizeKey("l", { accelKey: true }, window);
+  Assert.equal(commands.length, 1, "Zen's Ctrl+L runs at once");
+  await TestUtils.waitForCondition(() => gURLBar.focused, "Ctrl+L");
+  commands.length = 0;
+  ZenKeyboardShortcuts.setConflict("focusURLBar", "website");
+  registerCleanupFunction(() =>
+    ZenKeyboardShortcuts.setConflict("focusURLBar", "zen")
+  );
+  gURLBar.view.close();
+  browser.focus();
+  Assert.ok(!gURLBar.focused, "Back in the page");
+  Assert.equal(browser.contentTitle, "listening", "The page didn't see it");
 
   // The page doesn't use it: Gecko's shortcut runs, once.
   EventUtils.synthesizeKey("l", { accelKey: true }, window);

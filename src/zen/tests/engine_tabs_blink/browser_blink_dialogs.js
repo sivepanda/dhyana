@@ -55,6 +55,10 @@ add_task(async function test_dialog_spam() {
   if (!blinkAvailable()) {
     return;
   }
+  // Test profiles set it to 0, which turns the offer off (as in Gecko tabs).
+  await SpecialPowers.pushPrefEnv({
+    set: [["dom.successive_dialog_time_limit", 3]],
+  });
   let tab = await openBlinkTab(BLINK_UI);
   let browser = tab.linkedBrowser;
   await runAction(browser, "spam");
@@ -84,6 +88,7 @@ add_task(async function test_dialog_spam() {
   await TestUtils.waitForCondition(() => !hasTabDialog(browser), "Dialog gone");
   await waitForPage(browser, BLINK_PAGE_1);
   await removeTab(tab);
+  await SpecialPowers.popPrefEnv();
 });
 
 add_task(async function test_beforeunload() {
