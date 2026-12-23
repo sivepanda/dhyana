@@ -4,6 +4,8 @@
 
 #include "CefHost.h"
 
+#include "CefFrameChecks.h"
+
 #include <signal.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
@@ -238,11 +240,8 @@ void CefHost::OnChannelMessage(const uint8_t* aData, size_t aLength,
 }
 
 void CefHost::HandleShmSetup(cefhost::InMessage& aMsg) {
-  const uint64_t minHalf = uint64_t(aMsg.mStride) * aMsg.mHeight;
-  if (!cefhost::IsSupportedShmFormat(aMsg.mFormat) || !aMsg.mWidth ||
-      !aMsg.mHeight || aMsg.mStride < aMsg.mWidth * 4 ||
-      aMsg.mHalfSize < minHalf || aMsg.mHalfSize > (uint64_t(1) << 31)) {
-    HOST_LOG("bad shm setup for view %u", aMsg.mViewId);
+  if (const char* why = cefhost::CheckShmSetup(aMsg, aMsg.mFds[0].get())) {
+    HOST_LOG("bad shm setup for view %u: %s", aMsg.mViewId, why);
     return;
   }
   RefPtr<ShmMapping> map = new ShmMapping();
@@ -447,14 +446,22 @@ void CefHost::HandleShm(cefhost::InMessage& aMsg) {
 }
 
 void CefHost::HandleDmabufSetup(cefhost::InMessage& aMsg) {
-  if (aMsg.mLayer >= cefhost::kLayerCount || !aMsg.mWidth || !aMsg.mHeight ||
-      !aMsg.mRingSize || aMsg.mRingSize > CefDmabufRing::kMaxSlots) {
-    HOST_LOG("bad dmabuf setup for view %u", aMsg.mViewId);
+  if (const char* why =
+          cefhost::CheckDmabufSetup(aMsg, CefDmabufRing::kMaxSlots)) {
+    HOST_LOG("bad dmabuf setup for view %u: %s", aMsg.mViewId, why);
     return;
   }
   MutexAutoLock lock(mFrameLock);
   const uint64_t key = ShmKey(aMsg.mViewId, aMsg.mLayer);
   RefPtr<CefDmabufRing> ring = mDmabuf.Get(key);
+  if (ring && ring->Generation() == aMsg.mGeneration &&
+      !ring->Matches(aMsg.mRingSize, aMsg.mWidth, aMsg.mHeight,
+                     aMsg.mFormat, aMsg.mModifier)) {
+    // All slots of a generation share one size and format.
+    HOST_LOG("dmabuf slot %u of view %u doesn't match its ring", aMsg.mIndex,
+             aMsg.mViewId);
+    return;
+  }
   if (!ring || ring->Generation() != aMsg.mGeneration) {
     ring = new CefDmabufRing(aMsg.mGeneration, aMsg.mRingSize, aMsg.mWidth,
                              aMsg.mHeight, aMsg.mFormat, aMsg.mModifier);

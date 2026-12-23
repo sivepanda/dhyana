@@ -46,6 +46,11 @@ class CefDmabufRing final {
   uint32_t RingSize() const { return mRingSize; }
   uint32_t Width() const { return mWidth; }
   uint32_t Height() const { return mHeight; }
+  bool Matches(uint32_t aRingSize, uint32_t aWidth, uint32_t aHeight,
+               uint32_t aFourcc, uint64_t aModifier) const {
+    return aRingSize == mRingSize && aWidth == mWidth && aHeight == mHeight &&
+           aFourcc == mFourcc && aModifier == mModifier;
+  }
 
   /** Stores a slot's buffers. Any thread. */
   bool SetSlot(uint32_t aSlot, nsTArray<mozilla::UniqueFileHandle>&& aFds,

@@ -13,6 +13,9 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
+#include <fcntl.h>
+
+#include "CefFrameChecks.h"
 #include "CefHost.h"
 #include "CefHostChannel.h"
 #include "CefHostMessages.h"
@@ -35,8 +38,27 @@ using namespace zen;
 namespace {
 
 // The build sysroot's glibc predates memfd_create().
-int MemfdCreate(const char* aName) {
-  return int(syscall(__NR_memfd_create, aName, MFD_CLOEXEC));
+int MemfdCreate(const char* aName, unsigned aFlags = MFD_CLOEXEC) {
+  return int(syscall(__NR_memfd_create, aName, aFlags));
+}
+
+#ifndef F_ADD_SEALS
+#  define F_ADD_SEALS (1024 + 9)
+#  define F_SEAL_SEAL 0x0001
+#  define F_SEAL_SHRINK 0x0002
+#  define F_SEAL_GROW 0x0004
+#endif
+
+/** A memfd of aSize bytes, sealed as the host seals its frame memfds. */
+int SealedMemfd(const char* aName, size_t aSize, bool aSeal = true) {
+  int fd = MemfdCreate(aName, MFD_CLOEXEC | MFD_ALLOW_SEALING);
+  if (fd < 0 || ftruncate(fd, off_t(aSize)) != 0) {
+    return -1;
+  }
+  if (aSeal) {
+    fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL);
+  }
+  return fd;
 }
 
 struct SocketPair {
@@ -480,6 +502,106 @@ TEST(ZenCefHost, ChannelNeverBlocksAndCoalesces)
   EXPECT_EQ(listener.Closed(), 0) << "Close() itself reports nothing";
 }
 
+TEST(ZenCefHost, FrameSetupChecks)
+{
+  using cefhost::CheckDmabufSetup;
+  using cefhost::CheckShmSetup;
+  using cefhost::InMessage;
+
+  // shm: a 4x2 BGRA frame, stride 16, halves of 32 bytes.
+  auto shm = [] {
+    InMessage m;
+    m.mLayer = 0;
+    m.mWidth = 4;
+    m.mHeight = 2;
+    m.mStride = 16;
+    m.mFormat = DHANYA_FORMAT_BGRA8;
+    m.mHalfSize = 32;
+    return m;
+  };
+  int good = SealedMemfd("ok", 64);
+  ASSERT_GE(good, 0);
+  EXPECT_EQ(CheckShmSetup(shm(), good), nullptr);
+
+  int shortFd = SealedMemfd("short", 63);
+  EXPECT_STREQ(CheckShmSetup(shm(), shortFd), "memfd shorter than its halves");
+  // Short and unsealed: refused for the seal, which is checked first.
+  int shortUnsealed = SealedMemfd("short-unsealed", 63, /* aSeal */ false);
+  EXPECT_STREQ(CheckShmSetup(shm(), shortUnsealed),
+               "memfd not sealed against shrinking");
+  close(shortUnsealed);
+  int unsealed = SealedMemfd("unsealed", 64, /* aSeal */ false);
+  EXPECT_STREQ(CheckShmSetup(shm(), unsealed),
+               "memfd not sealed against shrinking");
+  int p[2];
+  ASSERT_EQ(pipe(p), 0);
+  EXPECT_STREQ(CheckShmSetup(shm(), p[0]), "not a file");
+  EXPECT_STREQ(CheckShmSetup(shm(), -1), "not a file");
+
+  auto m = shm();
+  m.mWidth = 0xFFFFFFFFu;  // width * 4 would overflow 32 bits
+  EXPECT_STREQ(CheckShmSetup(m, good), "bad size");
+  m = shm();
+  m.mStride = 12;  // shorter than a row
+  EXPECT_STREQ(CheckShmSetup(m, good), "bad stride");
+  m = shm();
+  m.mHalfSize = 31;  // shorter than stride * height
+  EXPECT_STREQ(CheckShmSetup(m, good), "bad half size");
+  m = shm();
+  m.mHalfSize = uint64_t(1) << 40;  // * 2 must not be trusted
+  EXPECT_STREQ(CheckShmSetup(m, good), "bad half size");
+  m = shm();
+  m.mFormat = 0x99;
+  EXPECT_STREQ(CheckShmSetup(m, good), "unsupported format");
+  m = shm();
+  m.mLayer = 7;
+  EXPECT_STREQ(CheckShmSetup(m, good), "bad layer");
+
+  // dmabuf: a 4x2 AR24 frame in one plane of 32 bytes (a memfd stands in
+  // for the dmabuf: lseek gives its size the same way).
+  auto dmabuf = [](size_t aBufSize, uint32_t aStride, uint32_t aOffset) {
+    InMessage d;
+    d.mLayer = 0;
+    d.mIndex = 1;
+    d.mRingSize = 6;
+    d.mWidth = 4;
+    d.mHeight = 2;
+    d.mFormat = 0x34325241;  // AR24
+    d.mPlanes.AppendElement(cefhost::DmabufPlane{aStride, aOffset});
+    d.mFds.AppendElement(mozilla::UniqueFileHandle(SealedMemfd("buf", aBufSize)));
+    return d;
+  };
+  EXPECT_EQ(CheckDmabufSetup(dmabuf(32, 16, 0), 8), nullptr);
+  EXPECT_STREQ(CheckDmabufSetup(dmabuf(31, 16, 0), 8),
+               "plane outside its buffer");
+  EXPECT_STREQ(CheckDmabufSetup(dmabuf(64, 16, 33), 8),
+               "plane outside its buffer");
+  EXPECT_STREQ(CheckDmabufSetup(dmabuf(64, 12, 0), 8), "bad stride");
+  EXPECT_STREQ(CheckDmabufSetup(dmabuf(64, 0, 0), 8), "bad stride");
+  auto d = dmabuf(32, 16, 0);
+  d.mFormat = 0x30335241;  // AR30: not a format CEF paints in
+  EXPECT_STREQ(CheckDmabufSetup(d, 8), "unsupported fourcc");
+  d = dmabuf(32, 16, 0);
+  d.mRingSize = 9;
+  EXPECT_STREQ(CheckDmabufSetup(d, 8), "bad ring size or slot");
+  d = dmabuf(32, 16, 0);
+  d.mIndex = 6;
+  EXPECT_STREQ(CheckDmabufSetup(d, 8), "bad ring size or slot");
+  d = dmabuf(32, 16, 0);
+  d.mHeight = cefhost::kMaxFrameSide + 1;
+  EXPECT_STREQ(CheckDmabufSetup(d, 8), "bad size");
+  d = dmabuf(32, 16, 0);
+  d.mFds.Clear();
+  EXPECT_STREQ(CheckDmabufSetup(d, 8), "bad plane count");
+  d = dmabuf(32, 16, 0);
+  d.mFds[0] = mozilla::UniqueFileHandle(dup(p[0]));  // a pipe has no size
+  EXPECT_STREQ(CheckDmabufSetup(d, 8), "plane fd has no size");
+
+  for (int fd : {good, shortFd, unsealed, p[0], p[1]}) {
+    close(fd);
+  }
+}
+
 TEST(ZenCefHost, ShmFramesAreCopiedAndAcked)
 {
   SocketPair pair;
@@ -497,9 +619,8 @@ TEST(ZenCefHost, ShmFramesAreCopiedAndAcked)
 
   // A 4x2 frame, stride 20 (padded), two halves.
   const uint32_t w = 4, hgt = 2, stride = 20, half = stride * hgt;
-  int memfd = MemfdCreate("dhanya-frame");
+  int memfd = SealedMemfd("dhanya-frame", half * 2);
   ASSERT_GE(memfd, 0);
-  ASSERT_EQ(ftruncate(memfd, half * 2), 0);
   auto* map = static_cast<uint8_t*>(
       mmap(nullptr, half * 2, PROT_READ | PROT_WRITE, MAP_SHARED, memfd, 0));
   ASSERT_NE(map, MAP_FAILED);
