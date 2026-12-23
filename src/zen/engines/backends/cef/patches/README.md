@@ -20,6 +20,7 @@ They end in `.diff`, not `.patch`: `npm run import` applies every
 | `cef-osr-picture-in-picture.diff` | `CEF_HAS_OSR_PICTURE_IN_PICTURE` | video picture-in-picture for windowless browsers |
 | `cef-notifications.diff` | `CEF_HAS_NOTIFICATION_HANDLER` | `CefNotificationHandler`, from `CefBrowserProcessHandler::GetNotificationHandler`: the client shows web notifications |
 | `cef-optional-widevine.diff` | none | lets `enable_widevine=false` build; CEF insists on true |
+| `cef-request-checks.diff` | `CEF_HAS_REQUEST_CHECKS` | `CefRequest::GetTopFrameOrigin` and `CefRequestContextHandler::OnBeforeConnection` for WebSocket and WebTransport (tracker blocking) |
 | `cef-windowless-dialogs.diff` | `CEF_HAS_WINDOWLESS_DIALOGS` | windowless browsers ask the client instead of crashing on Chromium's dialogs |
 
 The host checks the defines, so it also builds against stock CEF, without
@@ -96,6 +97,28 @@ from `IsPictureInPictureSupported`.
 
 **Limits.** Frames are CPU bitmaps (BGRA), at the size of the client's window.
 Document picture-in-picture is not covered.
+
+## cef-request-checks.diff, for upstream
+
+**Problem.** A client that filters requests by top-level site can't see that
+site: `GetFirstPartyForCookies()` is empty inside cross-site frames, and service
+workers have no frame to ask. WebSocket and WebTransport connections never reach
+the client at all.
+
+**Change.**
+- `CefRequest::GetTopFrameOrigin` returns the top-level origin from Chromium's
+  `net::IsolationInfo`, for frames, workers and navigations.
+- `CefRequestContextHandler::OnBeforeConnection` can allow, block or delay a
+  WebSocket or WebTransport connection. It is called on the IO thread. Dropping
+  the callback blocks, unlike in `OnBeforeResourceLoad`.
+- `patch/patches/content_worker_websocket.patch` adds an optional function for
+  WebSockets from shared and service workers, in the style of
+  `SetCreatePermissionPromptFunction`. Chromium's own hooks get only a frame,
+  which these don't have.
+
+**Limits.** The top-level origin is empty for WebTransport from shared and
+service workers, and wherever Chromium gives none, such as some downloads. For
+workers of a cross-site frame it may be the top-level site, not the full origin.
 
 ## cef-optional-widevine.diff
 

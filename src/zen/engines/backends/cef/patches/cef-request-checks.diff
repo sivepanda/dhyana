@@ -1,0 +1,939 @@
+diff --git a/BUILD.gn b/BUILD.gn
+index 4d5ed330a..7fb036678 100644
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -701,6 +701,8 @@ source_set("libcef_static") {
+     "libcef/browser/net/throttle_handler.h",
+     "libcef/browser/net_service/browser_urlrequest_impl.cc",
+     "libcef/browser/net_service/browser_urlrequest_impl.h",
++    "libcef/browser/net_service/connection_check.cc",
++    "libcef/browser/net_service/connection_check.h",
+     "libcef/browser/net_service/cookie_helper.cc",
+     "libcef/browser/net_service/cookie_helper.h",
+     "libcef/browser/net_service/cookie_manager_impl.cc",
+diff --git a/include/cef_request.h b/include/cef_request.h
+index 73610d98e..b644d7aaa 100644
+--- a/include/cef_request.h
++++ b/include/cef_request.h
+@@ -212,6 +212,21 @@ class CefRequest : public virtual CefBaseRefCounted {
+   /*--cef(default_retval=TT_EXPLICIT)--*/
+   virtual TransitionType GetTransitionType() = 0;
+ 
++#if CEF_API_ADDED(CEF_EXPERIMENTAL)
++  ///
++  /// Returns the origin (scheme + domain) of the top-level page that this
++  /// request belongs to, also inside cross-site frames. For a main frame
++  /// navigation this is the origin of the requested URL. For workers
++  /// of a cross-site frame it may be only the site (scheme + registrable
++  /// domain) of the top-level page. Returns an empty string if
++  /// unknown or if the origin is opaque. Only available in the browser process,
++  /// and only for the requests passed to CefResourceRequestHandler,
++  /// CefCookieAccessFilter and GetResourceRequestHandler methods.
++  ///
++  /*--cef(added=experimental)--*/
++  virtual CefString GetTopFrameOrigin() = 0;
++#endif
++
+   ///
+   /// Returns the globally unique identifier for this request or 0 if not
+   /// specified. Can be used by CefResourceRequestHandler implementations in the
+diff --git a/include/cef_request_context_handler.h b/include/cef_request_context_handler.h
+index 4f0241baf..860eda90b 100644
+--- a/include/cef_request_context_handler.h
++++ b/include/cef_request_context_handler.h
+@@ -40,6 +40,7 @@
+ 
+ #include "include/cef_base.h"
+ #include "include/cef_browser.h"
++#include "include/cef_callback.h"
+ #include "include/cef_frame.h"
+ #include "include/cef_preference.h"
+ #include "include/cef_request.h"
+@@ -93,6 +94,35 @@ class CefRequestContextHandler : public virtual CefBaseRefCounted {
+       bool& disable_default_handling) {
+     return nullptr;
+   }
++
++#if CEF_API_ADDED(CEF_EXPERIMENTAL)
++  ///
++  /// Called on the browser process IO thread before a WebSocket or WebTransport
++  /// connection is opened. CefResourceRequestHandler is not called for these.
++  /// The |browser| and |frame| values represent the source of the connection,
++  /// and may be NULL, for example for shared and service workers. |url| is the
++  /// URL to connect to: ws or wss for WebSocket, https for WebTransport.
++  /// |top_frame_origin| is the origin of the top-level page, as for
++  /// CefRequest::GetTopFrameOrigin. It is empty if unknown, which is always the
++  /// case for WebTransport from shared and service workers. Return RV_CONTINUE
++  /// to connect immediately. Return RV_CONTINUE_ASYNC and call CefCallback
++  /// methods at a later time to connect or fail asynchronously. If |callback|
++  /// is released without being called the connection fails. Return RV_CANCEL to
++  /// fail immediately. The page sees an ordinary connection error. For
++  /// connections without an associated frame or process handler, an arbitrary
++  /// non-NULL handler from the contexts sharing the same storage will be used.
++  ///
++  /*--cef(added=experimental,optional_param=browser,optional_param=frame,
++          optional_param=top_frame_origin,default_retval=RV_CONTINUE)--*/
++  virtual cef_return_value_t OnBeforeConnection(
++      CefRefPtr<CefBrowser> browser,
++      CefRefPtr<CefFrame> frame,
++      const CefString& url,
++      const CefString& top_frame_origin,
++      CefRefPtr<CefCallback> callback) {
++    return RV_CONTINUE;
++  }
++#endif
+ };
+ 
+ #endif  // CEF_INCLUDE_CEF_REQUEST_CONTEXT_HANDLER_H_
+diff --git a/include/internal/cef_types.h b/include/internal/cef_types.h
+index 83fa672ec..36223d145 100644
+--- a/include/internal/cef_types.h
++++ b/include/internal/cef_types.h
+@@ -4212,6 +4212,14 @@ typedef struct _cef_task_info_t {
+   int is_gpu_memory_inflated;
+ } cef_task_info_t;
+ 
++#if CEF_API_ADDED(CEF_EXPERIMENTAL)
++///
++/// Defined when CefRequest::GetTopFrameOrigin and
++/// CefRequestContextHandler::OnBeforeConnection exist.
++///
++#define CEF_HAS_REQUEST_CHECKS 1
++#endif
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/libcef/browser/chrome/chrome_content_browser_client_cef.cc b/libcef/browser/chrome/chrome_content_browser_client_cef.cc
+index f98b76b4a..9b5068a5d 100644
+--- a/libcef/browser/chrome/chrome_content_browser_client_cef.cc
++++ b/libcef/browser/chrome/chrome_content_browser_client_cef.cc
+@@ -18,6 +18,7 @@
+ #include "cef/libcef/browser/chrome/chrome_browser_main_extra_parts_cef.h"
+ #include "cef/libcef/browser/context.h"
+ #include "cef/libcef/browser/net/throttle_handler.h"
++#include "cef/libcef/browser/net_service/connection_check.h"
+ #include "cef/libcef/browser/net_service/cookie_manager_impl.h"
+ #include "cef/libcef/browser/net_service/login_delegate.h"
+ #include "cef/libcef/browser/net_service/proxy_url_loader_factory.h"
+@@ -43,8 +44,12 @@
+ #include "content/public/browser/render_widget_host_view.h"
+ #include "content/public/browser/weak_document_ptr.h"
+ #include "content/public/common/content_switches.h"
++#include "net/base/net_errors.h"
+ #include "net/ssl/ssl_cert_request_info.h"
+ #include "net/ssl/ssl_private_key.h"
++#include "net/third_party/quiche/src/quiche/quic/core/quic_error_codes.h"
++#include "services/network/public/mojom/web_transport.mojom.h"
++#include "services/network/public/mojom/websocket.mojom.h"
+ #include "third_party/blink/public/common/web_preferences/web_preferences.h"
+ #include "third_party/blink/public/mojom/loader/resource_load_info.mojom-shared.h"
+ 
+@@ -222,6 +227,7 @@ ChromeContentBrowserClientCef::CreateBrowserMainParts(
+   browser_main_parts_ = browser_main_parts.get();
+   static_cast<ChromeBrowserMainParts*>(main_parts.get())
+       ->AddParts(std::move(browser_main_parts));
++  net_service::RegisterWorkerWebSocketFunction();
+   return main_parts;
+ }
+ 
+@@ -566,7 +572,8 @@ void ChromeContentBrowserClientCef::WillCreateURLLoaderFactory(
+   auto request_handler = net_service::CreateInterceptedRequestHandler(
+       browser_context, frame, render_process_id,
+       type == URLLoaderFactoryType::kNavigation,
+-      type == URLLoaderFactoryType::kDownload, request_initiator);
++      type == URLLoaderFactoryType::kDownload, request_initiator,
++      isolation_info);
+ 
+   net_service::ProxyURLLoaderFactory::CreateProxy(
+       browser_context, factory_builder, header_client,
+@@ -625,7 +632,7 @@ bool ChromeContentBrowserClientCef::HandleExternalProtocol(
+ 
+   // HandleExternalProtocolHelper may be called if nothing handles the request.
+   auto request_handler = net_service::CreateInterceptedRequestHandler(
+-      web_contents_getter, frame_tree_node_id, request,
++      web_contents_getter, frame_tree_node_id, request, isolation_info,
+       base::BindRepeating(HandleExternalProtocolHelper, base::Unretained(this),
+                           web_contents_getter, frame_tree_node_id,
+                           base::Passed(navigation_data->Clone()),
+@@ -638,6 +645,133 @@ bool ChromeContentBrowserClientCef::HandleExternalProtocol(
+   return true;
+ }
+ 
++bool ChromeContentBrowserClientCef::WillInterceptWebSocket(
++    content::RenderFrameHost* frame) {
++  // Shared and service workers have no frame. They are handled by
++  // net_service::RegisterWorkerWebSocketFunction.
++  if (frame &&
++      CefBrowserContext::FromBrowserContext(frame->GetBrowserContext())) {
++    return true;
++  }
++  return ChromeContentBrowserClient::WillInterceptWebSocket(frame);
++}
++
++void ChromeContentBrowserClientCef::CreateWebSocket(
++    content::RenderFrameHost* frame,
++    WebSocketFactory factory,
++    const GURL& url,
++    const net::SiteForCookies& site_for_cookies,
++    const std::optional<std::string>& user_agent,
++    mojo::PendingRemote<network::mojom::WebSocketHandshakeClient>
++        handshake_client,
++    WebSocketOptions options) {
++  if (!frame ||
++      !CefBrowserContext::FromBrowserContext(frame->GetBrowserContext())) {
++    ChromeContentBrowserClient::CreateWebSocket(
++        frame, std::move(factory), url, site_for_cookies, user_agent,
++        std::move(handshake_client), std::move(options));
++    return;
++  }
++
++  net_service::CheckConnection(
++      frame->GetProcess(), frame, url,
++      frame->GetOutermostMainFrame()->GetLastCommittedOrigin(),
++      base::BindOnce(&ChromeContentBrowserClientCef::ContinueCreateWebSocket,
++                     base::Unretained(this), frame->GetWeakDocumentPtr(),
++                     std::move(factory), url, site_for_cookies, user_agent,
++                     std::move(handshake_client), std::move(options)));
++}
++
++void ChromeContentBrowserClientCef::ContinueCreateWebSocket(
++    content::WeakDocumentPtr document,
++    WebSocketFactory factory,
++    const GURL& url,
++    const net::SiteForCookies& site_for_cookies,
++    const std::optional<std::string>& user_agent,
++    mojo::PendingRemote<network::mojom::WebSocketHandshakeClient>
++        handshake_client,
++    WebSocketOptions options,
++    bool allow) {
++  if (!allow) {
++    net_service::BlockWebSocket(std::move(handshake_client));
++    return;
++  }
++
++  auto* frame = document.AsRenderFrameHostIfValid();
++  if (!frame) {
++    // The document has gone away while waiting.
++    return;
++  }
++
++  if (ChromeContentBrowserClient::WillInterceptWebSocket(frame)) {
++    // An extension wants to see the connection.
++    ChromeContentBrowserClient::CreateWebSocket(
++        frame, std::move(factory), url, site_for_cookies, user_agent,
++        std::move(handshake_client), std::move(options));
++    return;
++  }
++
++  net_service::ConnectWebSocket(std::move(factory), url, user_agent,
++                                std::move(handshake_client),
++                                std::move(options));
++}
++
++void ChromeContentBrowserClientCef::WillCreateWebTransport(
++    int process_id,
++    int frame_routing_id,
++    const GURL& url,
++    const url::Origin& initiator_origin,
++    mojo::PendingRemote<network::mojom::WebTransportHandshakeClient>
++        handshake_client,
++    WillCreateWebTransportCallback callback) {
++  auto* process = content::RenderProcessHost::FromID(process_id);
++  if (!process ||
++      !CefBrowserContext::FromBrowserContext(process->GetBrowserContext())) {
++    ChromeContentBrowserClient::WillCreateWebTransport(
++        process_id, frame_routing_id, url, initiator_origin,
++        std::move(handshake_client), std::move(callback));
++    return;
++  }
++
++  // Shared and service workers have no frame, and their top-level page is not
++  // known here.
++  auto* frame = content::RenderFrameHost::FromID(process_id, frame_routing_id);
++  std::optional<url::Origin> top_frame_origin;
++  if (frame) {
++    top_frame_origin = frame->GetOutermostMainFrame()->GetLastCommittedOrigin();
++  }
++
++  net_service::CheckConnection(
++      process, frame, url, top_frame_origin,
++      base::BindOnce(&ChromeContentBrowserClientCef::ContinueCreateWebTransport,
++                     base::Unretained(this), process_id, frame_routing_id, url,
++                     initiator_origin, std::move(handshake_client),
++                     std::move(callback)));
++}
++
++void ChromeContentBrowserClientCef::ContinueCreateWebTransport(
++    int process_id,
++    int frame_routing_id,
++    const GURL& url,
++    const url::Origin& initiator_origin,
++    mojo::PendingRemote<network::mojom::WebTransportHandshakeClient>
++        handshake_client,
++    WillCreateWebTransportCallback callback,
++    bool allow) {
++  if (!allow) {
++    std::move(callback).Run(
++        std::move(handshake_client),
++        network::mojom::WebTransportError::New(
++            net::ERR_BLOCKED_BY_CLIENT, quic::QUIC_INTERNAL_ERROR,
++            "Blocked by the client", /*safe_to_report_details=*/false));
++    return;
++  }
++
++  ChromeContentBrowserClient::WillCreateWebTransport(
++      process_id, frame_routing_id, url, initiator_origin,
++      std::move(handshake_client), std::move(callback));
++}
++
+ void ChromeContentBrowserClientCef::CreateThrottlesForNavigation(
+     content::NavigationThrottleRegistry& registry) {
+   ChromeContentBrowserClient::CreateThrottlesForNavigation(registry);
+diff --git a/libcef/browser/chrome/chrome_content_browser_client_cef.h b/libcef/browser/chrome/chrome_content_browser_client_cef.h
+index adc603a11..117d74e66 100644
+--- a/libcef/browser/chrome/chrome_content_browser_client_cef.h
++++ b/libcef/browser/chrome/chrome_content_browser_client_cef.h
+@@ -11,6 +11,7 @@
+ #include "base/memory/raw_ptr.h"
+ #include "cef/libcef/browser/request_context_impl.h"
+ #include "chrome/browser/chrome_content_browser_client.h"
++#include "content/public/browser/weak_document_ptr.h"
+ #include "content/public/browser/web_contents_view_delegate.h"
+ 
+ class ChromeBrowserMainExtraPartsCef;
+@@ -119,6 +120,24 @@ class ChromeContentBrowserClientCef : public ChromeContentBrowserClient {
+       const net::IsolationInfo& isolation_info,
+       mojo::PendingRemote<network::mojom::URLLoaderFactory>* out_factory)
+       override;
++  bool WillInterceptWebSocket(content::RenderFrameHost* frame) override;
++  void CreateWebSocket(
++      content::RenderFrameHost* frame,
++      WebSocketFactory factory,
++      const GURL& url,
++      const net::SiteForCookies& site_for_cookies,
++      const std::optional<std::string>& user_agent,
++      mojo::PendingRemote<network::mojom::WebSocketHandshakeClient>
++          handshake_client,
++      WebSocketOptions options) override;
++  void WillCreateWebTransport(
++      int process_id,
++      int frame_routing_id,
++      const GURL& url,
++      const url::Origin& initiator_origin,
++      mojo::PendingRemote<network::mojom::WebTransportHandshakeClient>
++          handshake_client,
++      WillCreateWebTransportCallback callback) override;
+   void CreateThrottlesForNavigation(
+       content::NavigationThrottleRegistry& registry) override;
+   bool ConfigureNetworkContextParams(
+@@ -159,6 +178,27 @@ class ChromeContentBrowserClientCef : public ChromeContentBrowserClient {
+   scoped_refptr<base::SingleThreadTaskRunner> user_blocking_task_runner() const;
+ 
+  private:
++  // Called with the result of net_service::CheckConnection.
++  void ContinueCreateWebSocket(
++      content::WeakDocumentPtr document,
++      WebSocketFactory factory,
++      const GURL& url,
++      const net::SiteForCookies& site_for_cookies,
++      const std::optional<std::string>& user_agent,
++      mojo::PendingRemote<network::mojom::WebSocketHandshakeClient>
++          handshake_client,
++      WebSocketOptions options,
++      bool allow);
++  void ContinueCreateWebTransport(
++      int process_id,
++      int frame_routing_id,
++      const GURL& url,
++      const url::Origin& initiator_origin,
++      mojo::PendingRemote<network::mojom::WebTransportHandshakeClient>
++          handshake_client,
++      WillCreateWebTransportCallback callback,
++      bool allow);
++
+   static std::unique_ptr<content::WebContentsViewDelegate>
+   CreateWebContentsViewDelegate(content::WebContents* web_contents);
+ 
+diff --git a/libcef/browser/net_service/connection_check.cc b/libcef/browser/net_service/connection_check.cc
+new file mode 100644
+index 000000000..ca1bfed65
+--- /dev/null
++++ b/libcef/browser/net_service/connection_check.cc
+@@ -0,0 +1,208 @@
++// Copyright (c) 2026 The Chromium Embedded Framework Authors. All rights
++// reserved. Use of this source code is governed by a BSD-style license that
++// can be found in the LICENSE file.
++
++#include "cef/libcef/browser/net_service/connection_check.h"
++
++#include <utility>
++#include <vector>
++
++#include "base/functional/bind.h"
++#include "base/synchronization/lock.h"
++#include "cef/include/cef_request_context_handler.h"
++#include "cef/libcef/browser/browser_context.h"
++#include "cef/libcef/browser/browser_host_base.h"
++#include "cef/libcef/browser/iothread_state.h"
++#include "cef/libcef/browser/thread_util.h"
++#include "cef/libcef/common/frame_util.h"
++#include "content/browser/websockets/websocket_connector_impl.h"
++#include "content/public/browser/render_frame_host.h"
++#include "content/public/browser/render_process_host.h"
++#include "ipc/constants.mojom.h"
++#include "mojo/public/cpp/bindings/remote.h"
++#include "net/base/isolation_info.h"
++#include "net/base/net_errors.h"
++#include "net/http/http_request_headers.h"
++#include "services/network/public/mojom/websocket.mojom.h"
++#include "url/gurl.h"
++
++namespace net_service {
++
++namespace {
++
++using ResultCallback = base::OnceCallback<void(bool /* allow */)>;
++
++// Unlike for resource requests, dropping the callback blocks. Methods may be
++// called on any thread.
++class ConnectionCallback : public CefCallback {
++ public:
++  explicit ConnectionCallback(ResultCallback callback)
++      : callback_(std::move(callback)) {}
++
++  ConnectionCallback(const ConnectionCallback&) = delete;
++  ConnectionCallback& operator=(const ConnectionCallback&) = delete;
++
++  ~ConnectionCallback() override { Finish(false); }
++
++  void Continue() override { Finish(true); }
++  void Cancel() override { Finish(false); }
++
++ private:
++  void Finish(bool allow) {
++    ResultCallback callback;
++    {
++      base::AutoLock lock_scope(lock_);
++      callback = std::move(callback_);
++    }
++    if (!callback.is_null()) {
++      CEF_POST_TASK(CEF_UIT, base::BindOnce(std::move(callback), allow));
++    }
++  }
++
++  base::Lock lock_;
++  ResultCallback callback_;
++
++  IMPLEMENT_REFCOUNTING(ConnectionCallback);
++};
++
++void CheckConnectionOnIOThread(
++    scoped_refptr<CefIOThreadState> iothread_state,
++    CefRefPtr<CefBrowserHostBase> browser,
++    CefRefPtr<CefFrame> frame,
++    const content::GlobalRenderFrameHostId& global_id,
++    const std::string& url,
++    const std::string& top_frame_origin,
++    CefRefPtr<ConnectionCallback> callback) {
++  CEF_REQUIRE_IOT();
++
++  // Match the logic in InterceptedRequestHandlerWrapper::GetHandler.
++  CefRefPtr<CefRequestContextHandler> handler =
++      iothread_state->GetHandler(global_id, /*require_frame_match=*/false);
++  if (!handler && !browser && frame_util::IsValidChildId(global_id.child_id) &&
++      global_id.frame_routing_id == IPC::mojom::kRoutingIdNone) {
++    handler = iothread_state->GetWorkerRequestContextHandler();
++  }
++
++  cef_return_value_t result = RV_CONTINUE;
++  if (handler) {
++    result = handler->OnBeforeConnection(browser.get(), frame, url,
++                                         top_frame_origin, callback.get());
++  }
++
++  if (result == RV_CONTINUE) {
++    callback->Continue();
++  } else if (result != RV_CONTINUE_ASYNC) {
++    callback->Cancel();
++  }
++}
++
++void CreateWorkerWebSocket(
++    content::RenderProcessHost* process,
++    const net::IsolationInfo& isolation_info,
++    content::ContentBrowserClient::WebSocketFactory factory,
++    const GURL& url,
++    const std::optional<std::string>& user_agent,
++    mojo::PendingRemote<network::mojom::WebSocketHandshakeClient>
++        handshake_client,
++    content::ContentBrowserClient::WebSocketOptions options) {
++  if (!CefBrowserContext::FromBrowserContext(process->GetBrowserContext())) {
++    ConnectWebSocket(std::move(factory), url, user_agent,
++                     std::move(handshake_client), std::move(options));
++    return;
++  }
++
++  CheckConnection(
++      process, /*frame=*/nullptr, url, isolation_info.top_frame_origin(),
++      base::BindOnce(
++          [](content::ContentBrowserClient::WebSocketFactory factory,
++             const GURL& url, const std::optional<std::string>& user_agent,
++             mojo::PendingRemote<network::mojom::WebSocketHandshakeClient>
++                 handshake_client,
++             content::ContentBrowserClient::WebSocketOptions options,
++             bool allow) {
++            if (allow) {
++              ConnectWebSocket(std::move(factory), url, user_agent,
++                               std::move(handshake_client), std::move(options));
++            } else {
++              BlockWebSocket(std::move(handshake_client));
++            }
++          },
++          std::move(factory), url, user_agent, std::move(handshake_client),
++          std::move(options)));
++}
++
++}  // namespace
++
++void CheckConnection(content::RenderProcessHost* process,
++                     content::RenderFrameHost* frame,
++                     const GURL& url,
++                     const std::optional<url::Origin>& top_frame_origin,
++                     base::OnceCallback<void(bool /* allow */)> callback) {
++  CEF_REQUIRE_UIT();
++
++  auto* browser_context =
++      CefBrowserContext::FromBrowserContext(process->GetBrowserContext());
++  CHECK(browser_context);
++
++  // Match the logic in CreateInterceptedRequestHandler. Default to handlers for
++  // the same process if |frame| doesn't have an associated CefBrowserHost.
++  CefRefPtr<CefBrowserHostBase> browser;
++  CefRefPtr<CefFrame> cef_frame;
++  content::GlobalRenderFrameHostId global_id(process->GetID(),
++                                             IPC::mojom::kRoutingIdNone);
++  if (frame) {
++    browser = CefBrowserHostBase::GetBrowserForHost(frame);
++    if (browser) {
++      // May return nullptr for excluded views.
++      cef_frame = browser->GetFrameForHost(frame);
++      if (!cef_frame) {
++        cef_frame = browser->GetMainFrame();
++      }
++      global_id = frame->GetGlobalId();
++    }
++  }
++
++  std::string origin;
++  if (top_frame_origin && !top_frame_origin->opaque()) {
++    origin = top_frame_origin->Serialize();
++  }
++
++  CEF_POST_TASK(CEF_IOT, base::BindOnce(
++                             &CheckConnectionOnIOThread,
++                             browser_context->iothread_state(), browser,
++                             cef_frame, global_id, url.spec(), origin,
++                             CefRefPtr<ConnectionCallback>(
++                                 new ConnectionCallback(std::move(callback)))));
++}
++
++void ConnectWebSocket(
++    content::ContentBrowserClient::WebSocketFactory factory,
++    const GURL& url,
++    const std::optional<std::string>& user_agent,
++    mojo::PendingRemote<network::mojom::WebSocketHandshakeClient>
++        handshake_client,
++    content::ContentBrowserClient::WebSocketOptions options) {
++  // |factory| adds the DevTools headers.
++  std::vector<network::mojom::HttpHeaderPtr> headers;
++  if (user_agent) {
++    headers.push_back(network::mojom::HttpHeader::New(
++        net::HttpRequestHeaders::kUserAgent, *user_agent));
++  }
++  std::move(factory).Run(url, std::move(headers), std::move(handshake_client),
++                         mojo::NullRemote(), std::move(options.header_client));
++}
++
++void BlockWebSocket(
++    mojo::PendingRemote<network::mojom::WebSocketHandshakeClient>
++        handshake_client) {
++  mojo::Remote<network::mojom::WebSocketHandshakeClient> remote(
++      std::move(handshake_client));
++  remote->OnFailure("", net::ERR_BLOCKED_BY_CLIENT, -1);
++}
++
++void RegisterWorkerWebSocketFunction() {
++  content::WebSocketConnectorImpl::SetWorkerWebSocketFunction(
++      &CreateWorkerWebSocket);
++}
++
++}  // namespace net_service
+diff --git a/libcef/browser/net_service/connection_check.h b/libcef/browser/net_service/connection_check.h
+new file mode 100644
+index 000000000..25b374a1d
+--- /dev/null
++++ b/libcef/browser/net_service/connection_check.h
+@@ -0,0 +1,55 @@
++// Copyright (c) 2026 The Chromium Embedded Framework Authors. All rights
++// reserved. Use of this source code is governed by a BSD-style license that
++// can be found in the LICENSE file.
++
++#ifndef CEF_LIBCEF_BROWSER_NET_SERVICE_CONNECTION_CHECK_H_
++#define CEF_LIBCEF_BROWSER_NET_SERVICE_CONNECTION_CHECK_H_
++
++#include <optional>
++#include <string>
++
++#include "base/functional/callback_forward.h"
++#include "content/public/browser/content_browser_client.h"
++#include "url/origin.h"
++
++class GURL;
++
++namespace content {
++class RenderFrameHost;
++class RenderProcessHost;
++}  // namespace content
++
++namespace net_service {
++
++// Asks CefRequestContextHandler::OnBeforeConnection whether |process| may open
++// a WebSocket or WebTransport connection to |url|. |frame| is nullptr for
++// shared and service workers. |process| must belong to a CEF profile. Called on
++// the UI thread. |callback| will be executed asynchronously on the UI thread,
++// with false if the client drops the request.
++void CheckConnection(content::RenderProcessHost* process,
++                     content::RenderFrameHost* frame,
++                     const GURL& url,
++                     const std::optional<url::Origin>& top_frame_origin,
++                     base::OnceCallback<void(bool /* allow */)> callback);
++
++// Connect like WebSocketConnectorImpl::Connect does without an interceptor.
++void ConnectWebSocket(
++    content::ContentBrowserClient::WebSocketFactory factory,
++    const GURL& url,
++    const std::optional<std::string>& user_agent,
++    mojo::PendingRemote<network::mojom::WebSocketHandshakeClient>
++        handshake_client,
++    content::ContentBrowserClient::WebSocketOptions options);
++
++// Fail the connection with ERR_BLOCKED_BY_CLIENT.
++void BlockWebSocket(
++    mojo::PendingRemote<network::mojom::WebSocketHandshakeClient>
++        handshake_client);
++
++// Check WebSocket connections from shared and service workers, for which
++// ContentBrowserClient::CreateWebSocket is not called.
++void RegisterWorkerWebSocketFunction();
++
++}  // namespace net_service
++
++#endif  // CEF_LIBCEF_BROWSER_NET_SERVICE_CONNECTION_CHECK_H_
+diff --git a/libcef/browser/net_service/resource_request_handler_wrapper.cc b/libcef/browser/net_service/resource_request_handler_wrapper.cc
+index efabfd257..d372519ac 100644
+--- a/libcef/browser/net_service/resource_request_handler_wrapper.cc
++++ b/libcef/browser/net_service/resource_request_handler_wrapper.cc
+@@ -5,6 +5,7 @@
+ #include "cef/libcef/browser/net_service/resource_request_handler_wrapper.h"
+ 
+ #include <memory>
++#include <optional>
+ 
+ #include "base/memory/raw_ptr.h"
+ #include "cef/libcef/browser/browser_host_base.h"
+@@ -34,6 +35,7 @@
+ #include "content/public/browser/render_view_host.h"
+ #include "content/public/browser/web_contents.h"
+ #include "ipc/constants.mojom.h"
++#include "net/base/isolation_info.h"
+ #include "net/base/load_flags.h"
+ #include "net/http/http_status_code.h"
+ #include "services/network/public/cpp/originating_process_id.h"
+@@ -257,6 +259,7 @@ class InterceptedRequestHandlerWrapper : public InterceptedRequestHandler {
+                     bool is_navigation,
+                     bool is_download,
+                     const url::Origin& request_initiator,
++                    const net::IsolationInfo& isolation_info,
+                     const base::RepeatingClosure& unhandled_request_callback) {
+       CEF_REQUIRE_UIT();
+ 
+@@ -284,6 +287,7 @@ class InterceptedRequestHandlerWrapper : public InterceptedRequestHandler {
+       is_navigation_ = is_navigation;
+       is_download_ = is_download;
+       request_initiator_ = request_initiator.Serialize();
++      top_frame_origin_ = isolation_info.top_frame_origin();
+       unhandled_request_callback_ = unhandled_request_callback;
+ 
+       // Default values for standard headers.
+@@ -324,6 +328,7 @@ class InterceptedRequestHandlerWrapper : public InterceptedRequestHandler {
+     bool is_navigation_ = true;
+     bool is_download_ = false;
+     CefString request_initiator_;
++    std::optional<url::Origin> top_frame_origin_;
+     base::RepeatingClosure unhandled_request_callback_;
+ 
+     // Default values for standard headers.
+@@ -1342,12 +1347,18 @@ class InterceptedRequestHandlerWrapper : public InterceptedRequestHandler {
+     }
+   }
+ 
+-  static CefRefPtr<CefRequestImpl> MakeRequest(
+-      const network::ResourceRequest* request,
+-      int64_t request_id,
+-      bool read_only) {
++  CefRefPtr<CefRequestImpl> MakeRequest(const network::ResourceRequest* request,
++                                        int64_t request_id,
++                                        bool read_only) const {
+     CefRefPtr<CefRequestImpl> requestPtr = new CefRequestImpl();
+     requestPtr->Set(request, request_id);
++    // Navigations carry their own value, which ProxyURLLoaderFactory updates on
++    // redirects. The factory's value is empty for them.
++    requestPtr->SetTopFrameOrigin(
++        request->trusted_params &&
++                !request->trusted_params->isolation_info.IsEmpty()
++            ? request->trusted_params->isolation_info.top_frame_origin()
++            : init_state_->top_frame_origin_);
+     if (read_only) {
+       requestPtr->SetReadOnly(true);
+     } else {
+@@ -1383,7 +1394,8 @@ std::unique_ptr<InterceptedRequestHandler> CreateInterceptedRequestHandler(
+     int render_process_id,
+     bool is_navigation,
+     bool is_download,
+-    const url::Origin& request_initiator) {
++    const url::Origin& request_initiator,
++    const net::IsolationInfo& isolation_info) {
+   CEF_REQUIRE_UIT();
+   CHECK(browser_context);
+ 
+@@ -1412,7 +1424,7 @@ std::unique_ptr<InterceptedRequestHandler> CreateInterceptedRequestHandler(
+       std::make_unique<InterceptedRequestHandlerWrapper::InitState>();
+   init_state->Initialize(browser_context, browserPtr, framePtr, global_id,
+                          is_navigation, is_download, request_initiator,
+-                         base::RepeatingClosure());
++                         isolation_info, base::RepeatingClosure());
+ 
+   auto wrapper = std::make_unique<InterceptedRequestHandlerWrapper>();
+   wrapper->init_helper()->MaybeSetInitialized(std::move(init_state));
+@@ -1424,6 +1436,7 @@ std::unique_ptr<InterceptedRequestHandler> CreateInterceptedRequestHandler(
+     content::WebContents::Getter web_contents_getter,
+     content::FrameTreeNodeId frame_tree_node_id,
+     const network::ResourceRequest& request,
++    const net::IsolationInfo& isolation_info,
+     const base::RepeatingClosure& unhandled_request_callback) {
+   CEF_REQUIRE_UIT();
+ 
+@@ -1493,7 +1506,7 @@ std::unique_ptr<InterceptedRequestHandler> CreateInterceptedRequestHandler(
+       std::make_unique<InterceptedRequestHandlerWrapper::InitState>();
+   init_state->Initialize(browser_context, browserPtr, framePtr, global_id,
+                          is_navigation, is_download, request_initiator,
+-                         unhandled_request_callback);
++                         isolation_info, unhandled_request_callback);
+ 
+   auto wrapper = std::make_unique<InterceptedRequestHandlerWrapper>();
+   wrapper->init_helper()->MaybeSetInitialized(std::move(init_state));
+diff --git a/libcef/browser/net_service/resource_request_handler_wrapper.h b/libcef/browser/net_service/resource_request_handler_wrapper.h
+index 9ae90f21b..3ee053295 100644
+--- a/libcef/browser/net_service/resource_request_handler_wrapper.h
++++ b/libcef/browser/net_service/resource_request_handler_wrapper.h
+@@ -13,6 +13,10 @@ class BrowserContext;
+ class RenderFrameHost;
+ }  // namespace content
+ 
++namespace net {
++class IsolationInfo;
++}
++
+ namespace network {
+ struct ResourceRequest;
+ }
+@@ -34,7 +38,8 @@ std::unique_ptr<InterceptedRequestHandler> CreateInterceptedRequestHandler(
+     int render_process_id,
+     bool is_navigation,
+     bool is_download,
+-    const url::Origin& request_initiator);
++    const url::Origin& request_initiator,
++    const net::IsolationInfo& isolation_info);
+ 
+ // Create an InterceptedRequestHandler that will delegate to a
+ // CefResourceRequestHandler. The resulting object should be passed to
+@@ -44,6 +49,7 @@ std::unique_ptr<InterceptedRequestHandler> CreateInterceptedRequestHandler(
+     content::WebContents::Getter web_contents_getter,
+     content::FrameTreeNodeId frame_tree_node_id,
+     const network::ResourceRequest& request,
++    const net::IsolationInfo& isolation_info,
+     const base::RepeatingClosure& unhandled_request_callback);
+ 
+ }  // namespace net_service
+diff --git a/libcef/common/request_impl.cc b/libcef/common/request_impl.cc
+index 640010fa7..1292a8696 100644
+--- a/libcef/common/request_impl.cc
++++ b/libcef/common/request_impl.cc
+@@ -389,6 +389,18 @@ uint64_t CefRequestImpl::GetIdentifier() {
+   return identifier_;
+ }
+ 
++CefString CefRequestImpl::GetTopFrameOrigin() {
++  base::AutoLock lock_scope(lock_);
++  return top_frame_origin_;
++}
++
++void CefRequestImpl::SetTopFrameOrigin(
++    const std::optional<url::Origin>& origin) {
++  base::AutoLock lock_scope(lock_);
++  top_frame_origin_ =
++      origin && !origin->opaque() ? origin->Serialize() : std::string();
++}
++
+ void CefRequestImpl::Set(const network::ResourceRequest* request,
+                          uint64_t identifier) {
+   base::AutoLock lock_scope(lock_);
+@@ -876,6 +888,7 @@ void CefRequestImpl::Reset() {
+   resource_type_ = RT_SUB_RESOURCE;
+   transition_type_ = TT_EXPLICIT;
+   identifier_ = 0U;
++  top_frame_origin_.clear();
+   flags_ = UR_FLAG_NONE;
+   site_for_cookies_ = net::SiteForCookies();
+ 
+diff --git a/libcef/common/request_impl.h b/libcef/common/request_impl.h
+index 007e75ace..db914770e 100644
+--- a/libcef/common/request_impl.h
++++ b/libcef/common/request_impl.h
+@@ -9,6 +9,8 @@
+ #include <stdint.h>
+ 
+ #include <memory>
++#include <optional>
++#include <string>
+ 
+ #include "base/synchronization/lock.h"
+ #include "cef/include/cef_request.h"
+@@ -16,6 +18,7 @@
+ #include "net/cookies/site_for_cookies.h"
+ #include "services/network/public/mojom/referrer_policy.mojom-shared.h"
+ #include "url/gurl.h"
++#include "url/origin.h"
+ 
+ namespace blink {
+ class WebURLRequest;
+@@ -80,6 +83,10 @@ class CefRequestImpl : public CefRequest {
+   ResourceType GetResourceType() override;
+   TransitionType GetTransitionType() override;
+   uint64_t GetIdentifier() override;
++  CefString GetTopFrameOrigin() override;
++
++  // Does not depend on the read-only state, because clients can't change it.
++  void SetTopFrameOrigin(const std::optional<url::Origin>& origin);
+ 
+   // Populate this object from the ResourceRequest object.
+   void Set(const network::ResourceRequest* request, uint64_t identifier);
+@@ -145,6 +152,7 @@ class CefRequestImpl : public CefRequest {
+   ResourceType resource_type_;
+   TransitionType transition_type_;
+   uint64_t identifier_;
++  std::string top_frame_origin_;
+ 
+   // The below members are used by CefURLRequest.
+   int flags_;
+diff --git a/patch/patch.cfg b/patch/patch.cfg
+index bf9fbb424..07c07f820 100644
+--- a/patch/patch.cfg
++++ b/patch/patch.cfg
+@@ -819,6 +819,12 @@ patches = [
+     # Add |first| parameter to NavigationThrottleRegistry::AddThrottle.
+     'name': 'content_throttle_registry'
+   },
++  {
++    # Let CEF check WebSocket connections from shared and service workers, for
++    # which ContentBrowserClient gets no frame. For
++    # CefRequestContextHandler::OnBeforeConnection.
++    'name': 'content_worker_websocket',
++  },
+   {
+     # Apply DEPS changes for source tarball support.
+     # https://github.com/chromiumembedded/cef/issues/3944
+diff --git a/patch/patches/content_worker_websocket.patch b/patch/patches/content_worker_websocket.patch
+new file mode 100644
+index 000000000..ff77da7a1
+--- /dev/null
++++ b/patch/patches/content_worker_websocket.patch
+@@ -0,0 +1,77 @@
++diff --git content/browser/websockets/websocket_connector_impl.cc content/browser/websockets/websocket_connector_impl.cc
++index eaf7d1e..19dac71 100644
++--- content/browser/websockets/websocket_connector_impl.cc
+++++ content/browser/websockets/websocket_connector_impl.cc
++@@ -66,7 +66,10 @@ constexpr net::NetworkTrafficAnnotationTag kTrafficAnnotation =
++           policy_exception_justification:
++             "Not implemented. WebSocket is a core web platform API."
++         })");
++-}
+++
+++WebSocketConnectorImpl::WorkerWebSocketFunctionPtr g_worker_web_socket_ptr =
+++    nullptr;
+++}  // namespace
++ 
++ WebSocketConnectorImpl::WebSocketConnectorImpl(
++     const content::GlobalRenderFrameHostId& frame_id,
++@@ -90,6 +93,12 @@ WebSocketConnectorImpl::WebSocketConnectorImpl(
++ 
++ WebSocketConnectorImpl::~WebSocketConnectorImpl() = default;
++ 
+++// static
+++void WebSocketConnectorImpl::SetWorkerWebSocketFunction(
+++    WorkerWebSocketFunctionPtr ptr) {
+++  g_worker_web_socket_ptr = ptr;
+++}
+++
++ void WebSocketConnectorImpl::Connect(
++     const GURL& url,
++     const std::vector<std::string>& requested_protocols,
++@@ -150,6 +159,13 @@ void WebSocketConnectorImpl::Connect(
++     return;
++   }
++ 
+++  if (!frame && g_worker_web_socket_ptr) {
+++    g_worker_web_socket_ptr(process, isolation_info_, std::move(factory), url,
+++                            user_agent, std::move(handshake_client),
+++                            std::move(options));
+++    return;
+++  }
+++
++   net::HttpRequestHeaders headers;
++   if (user_agent) {
++     headers.SetHeader(net::HttpRequestHeaders::kUserAgent, *user_agent);
++diff --git content/browser/websockets/websocket_connector_impl.h content/browser/websockets/websocket_connector_impl.h
++index 96bd51a..3e4ec88 100644
++--- content/browser/websockets/websocket_connector_impl.h
+++++ content/browser/websockets/websocket_connector_impl.h
++@@ -27,6 +27,8 @@ class GURL;
++ 
++ namespace content {
++ 
+++class RenderProcessHost;
+++
++ class WebSocketConnectorImpl final : public blink::mojom::WebSocketConnector {
++  public:
++   using WebSocketFactory = ContentBrowserClient::WebSocketFactory;
++@@ -48,6 +50,20 @@ class WebSocketConnectorImpl final : public blink::mojom::WebSocketConnector {
++       std::optional<base::UnguessableToken> devtools_worker_token);
++   ~WebSocketConnectorImpl() override;
++ 
+++  // Takes over connections from shared and service workers, which have no frame
+++  // for ContentBrowserClient::WillInterceptWebSocket. The other arguments are
+++  // the same as for ContentBrowserClient::CreateWebSocket.
+++  using WorkerWebSocketFunctionPtr =
+++      void (*)(RenderProcessHost* process,
+++               const net::IsolationInfo& isolation_info,
+++               WebSocketFactory factory,
+++               const GURL& url,
+++               const std::optional<std::string>& user_agent,
+++               mojo::PendingRemote<network::mojom::WebSocketHandshakeClient>
+++                   handshake_client,
+++               ContentBrowserClient::WebSocketOptions options);
+++  static void SetWorkerWebSocketFunction(WorkerWebSocketFunctionPtr ptr);
+++
++   // WebSocketConnector implementation
++   void Connect(
++       const GURL& url,
