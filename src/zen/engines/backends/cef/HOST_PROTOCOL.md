@@ -190,6 +190,36 @@ requestId, with the chosen command or `cancel`.
   that leaves playback alone (`CefAudioHandler` diverts the audio stream to
   the embedder), so the host doesn't send it yet.
 
+## Extending the protocol (several sessions at once)
+
+Several features are being added in parallel. To keep merges trivial, each one
+takes message ids only from its own range and doesn't bump
+`DHANYA_HOST_PROTOCOL_VERSION`. Instead, it advertises support with one bit in
+`HELLO_REPLY` (add a `uint32_t capabilities` field there if it doesn't exist
+yet; the first session to need it adds it as `DHANYA_CAP_*`). Each feature gets
+the capability bit listed in the table. Gecko checks the bit before it sends
+anything in that range.
+
+| feature (owner) | Gecko → host ids | host → Gecko ids | capability bit |
+|---|---|---|---|
+| core: frames, input, vsync, gestures (`cef-gecko`) | 1–63 | 0x100–0x13F | 0–3 |
+| DevTools (`cef-host`) | 64–79 | 0x140–0x14F | 4 |
+| device pickers (`cef-devices`) | 80–95 | 0x150–0x15F | 5 |
+| browser UI: dialogs, files, downloads, permissions, fullscreen, find, print, zoom, tooltips (`cef-browser-ui`) | 96–143 | 0x160–0x18F | 6–9 |
+| passwords and autofill (`cef-autofill`) | 144–159 | 0x190–0x19F | 10 |
+| media: DRM, media session, PiP (`cef-media`) | 160–191 | 0x1A0–0x1BF | 11–12 |
+| accessibility (`cef-a11y`) | 192–207 | 0x1C0–0x1CF | 13 |
+| extensions (`cef-extensions`) | 208–239 | 0x1D0–0x1EF | 14 |
+| session restore and unloading (`engine-tabs`) | 240–255 | 0x1F0–0x1FF | 15 |
+| privacy and security (`cef-privacy`) | 0x200–0x20F | 0x210–0x21F | 16 |
+
+The rules:
+- Fields may only be appended to existing structs. The header already says
+  readers ignore extra bytes.
+- When two features need the same new field, the one that merges first adds it,
+  and the other adapts on merge.
+- Document each new message under its own `##` section in this file.
+
 ## Lifetime and failure
 
 - If the host exits or the socket hits EOF, Gecko marks every Blink view dead and
