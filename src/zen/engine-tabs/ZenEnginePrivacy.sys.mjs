@@ -532,8 +532,7 @@ class nsZenEnginePrivacy {
     const COOKIES = "network.cookie.cookieBehavior";
     const HTTPS = "dom.security.https_only_mode";
     const GPC = "privacy.globalprivacycontrol";
-    let gpcWorks = bool(`${GPC}.functionality.enabled`);
-    let gpc = gpcWorks && bool(`${GPC}.enabled`);
+    let gpc = bool(`${GPC}.enabled`);
     let flag = value => (value ? 1 : 0);
     lines.push(
       `cookies=${cookiePolicy(int(COOKIES))}`,
@@ -541,7 +540,7 @@ class nsZenEnginePrivacy {
       `https-only=${flag(bool(HTTPS))}`,
       `https-only.private=${flag(bool(HTTPS) || bool(`${HTTPS}_pbm`))}`,
       `gpc=${flag(gpc)}`,
-      `gpc.private=${flag(gpc || (gpcWorks && bool(`${GPC}.pbmode.enabled`)))}`,
+      `gpc.private=${flag(gpc || bool(`${GPC}.pbmode.enabled`))}`,
       `dnt=${flag(bool("privacy.donottrackheader.enabled"))}`,
       `webrtc=${webrtcPolicy(proxy, false)}`,
       `webrtc.private=${webrtcPolicy(proxy, true)}`,

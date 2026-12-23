@@ -108,7 +108,6 @@ add_task(async function test_other_settings() {
       ["network.cookie.cookieBehavior.pbmode", 0],
       ["dom.security.https_only_mode", false],
       ["dom.security.https_only_mode_pbm", true],
-      ["privacy.globalprivacycontrol.functionality.enabled", true],
       ["privacy.globalprivacycontrol.enabled", true],
       ["browser.safebrowsing.malware.enabled", false],
       ["browser.safebrowsing.phishing.enabled", true],
