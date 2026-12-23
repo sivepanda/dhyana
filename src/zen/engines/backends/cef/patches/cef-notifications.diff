@@ -1,0 +1,629 @@
+diff --git a/BUILD.gn b/BUILD.gn
+index 4d5ed330a..d6d3e81c2 100644
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -696,6 +696,8 @@ source_set("libcef_static") {
+     "libcef/browser/native/native_widget_delegate.h",
+     "libcef/browser/navigation_entry_impl.cc",
+     "libcef/browser/navigation_entry_impl.h",
++    "libcef/browser/notification_bridge.cc",
++    "libcef/browser/notification_bridge.h",
+     "libcef/browser/net/crlset_file_util_impl.cc",
+     "libcef/browser/net/throttle_handler.cc",
+     "libcef/browser/net/throttle_handler.h",
+diff --git a/include/cef_browser_process_handler.h b/include/cef_browser_process_handler.h
+index 94cf0d65c..7f30016c4 100644
+--- a/include/cef_browser_process_handler.h
++++ b/include/cef_browser_process_handler.h
+@@ -41,6 +41,7 @@
+ #include "include/cef_base.h"
+ #include "include/cef_client.h"
+ #include "include/cef_command_line.h"
++#include "include/cef_notification_handler.h"
+ #include "include/cef_preference.h"
+ #include "include/cef_request_context_handler.h"
+ #include "include/cef_values.h"
+@@ -169,6 +170,19 @@ class CefBrowserProcessHandler : public virtual CefBaseRefCounted {
+   GetDefaultRequestContextHandler() {
+     return nullptr;
+   }
++
++#if CEF_API_ADDED(CEF_EXPERIMENTAL)
++  ///
++  /// Return the handler that shows notifications (the JavaScript Notification
++  /// API and ServiceWorkerRegistration.showNotification) for all browsers. If
++  /// null is returned the platform's notification service is used. Called once,
++  /// before the first notification.
++  ///
++  /*--cef(added=experimental)--*/
++  virtual CefRefPtr<CefNotificationHandler> GetNotificationHandler() {
++    return nullptr;
++  }
++#endif
+ };
+ 
+ #endif  // CEF_INCLUDE_CEF_BROWSER_PROCESS_HANDLER_H_
+diff --git a/include/cef_notification_handler.h b/include/cef_notification_handler.h
+new file mode 100644
+index 000000000..35b20fb28
+--- /dev/null
++++ b/include/cef_notification_handler.h
+@@ -0,0 +1,172 @@
++// Copyright (c) 2026 Marshall A. Greenblatt. All rights reserved.
++//
++// Redistribution and use in source and binary forms, with or without
++// modification, are permitted provided that the following conditions are
++// met:
++//
++//    * Redistributions of source code must retain the above copyright
++// notice, this list of conditions and the following disclaimer.
++//    * Redistributions in binary form must reproduce the above
++// copyright notice, this list of conditions and the following disclaimer
++// in the documentation and/or other materials provided with the
++// distribution.
++//    * Neither the name of Google Inc. nor the name Chromium Embedded
++// Framework nor the names of its contributors may be used to endorse
++// or promote products derived from this software without specific prior
++// written permission.
++//
++// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
++// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
++// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
++// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
++// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
++// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
++// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
++// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
++// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
++// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
++// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++//
++// ---------------------------------------------------------------------------
++//
++// The contents of this file must follow a specific format in order to
++// support the CEF translator tool. See the translator.README.txt file in the
++// tools directory for more information.
++//
++
++#ifndef CEF_INCLUDE_CEF_NOTIFICATION_HANDLER_H_
++#define CEF_INCLUDE_CEF_NOTIFICATION_HANDLER_H_
++#pragma once
++
++#include <vector>
++
++#include "include/cef_api_hash.h"
++#include "include/cef_base.h"
++#include "include/cef_image.h"
++#include "include/cef_request_context.h"
++
++#if CEF_API_ADDED(CEF_EXPERIMENTAL)
++
++// Defined when CefNotificationHandler exists.
++#define CEF_HAS_NOTIFICATION_HANDLER 1
++
++///
++/// Class representing a notification that a page or service worker asked to
++/// show. The methods of this class may only be called on the browser process UI
++/// thread.
++///
++/*--cef(source=library,added=experimental)--*/
++class CefNotification : public virtual CefBaseRefCounted {
++ public:
++  ///
++  /// Returns true until the notification is closed, by either side, or replaced
++  /// by one with the same ID. The other methods still return their values after
++  /// that, but Click and Close do nothing.
++  ///
++  /*--cef()--*/
++  virtual bool IsValid() = 0;
++
++  ///
++  /// Returns the ID. It is unique within a request context, and the same for a
++  /// notification that replaces an earlier one (the "tag" option).
++  ///
++  /*--cef()--*/
++  virtual CefString GetID() = 0;
++
++  ///
++  /// Returns the request context that the notification belongs to.
++  ///
++  /*--cef()--*/
++  virtual CefRefPtr<CefRequestContext> GetRequestContext() = 0;
++
++  ///
++  /// Returns the URL origin that asked for the notification.
++  ///
++  /*--cef()--*/
++  virtual CefString GetOrigin() = 0;
++
++  ///
++  /// Returns the URL of the document that created the notification. Empty if a
++  /// worker did.
++  ///
++  /*--cef()--*/
++  virtual CefString GetDocumentURL() = 0;
++
++  ///
++  /// Returns the title.
++  ///
++  /*--cef()--*/
++  virtual CefString GetTitle() = 0;
++
++  ///
++  /// Returns the body text.
++  ///
++  /*--cef()--*/
++  virtual CefString GetBody() = 0;
++
++  ///
++  /// Returns the icon, or null if there is none.
++  ///
++  /*--cef()--*/
++  virtual CefRefPtr<CefImage> GetIcon() = 0;
++
++  ///
++  /// Returns the titles of the action buttons.
++  ///
++  /*--cef()--*/
++  virtual void GetActions(std::vector<CefString>& actions) = 0;
++
++  ///
++  /// Returns true if no sound should be played.
++  ///
++  /*--cef()--*/
++  virtual bool IsSilent() = 0;
++
++  ///
++  /// Returns true if the notification should stay until the user acts on it.
++  ///
++  /*--cef()--*/
++  virtual bool RequiresInteraction() = 0;
++
++  ///
++  /// Call when the user clicked the notification. |action| is the index of the
++  /// action button, or -1 for the notification itself. This does not close it.
++  ///
++  /*--cef()--*/
++  virtual void Click(int action) = 0;
++
++  ///
++  /// Call when the notification is no longer shown. |by_user| is true if the
++  /// user dismissed it.
++  ///
++  /*--cef()--*/
++  virtual void Close(bool by_user) = 0;
++};
++
++///
++/// Implement this interface to show notifications. The methods of this class
++/// will be called on the browser process UI thread.
++///
++/*--cef(source=client,added=experimental)--*/
++class CefNotificationHandler : public virtual CefBaseRefCounted {
++ public:
++  ///
++  /// Called to show |notification|. It replaces a shown one with the same ID and
++  /// request context.
++  ///
++  /*--cef()--*/
++  virtual void OnShowNotification(CefRefPtr<CefNotification> notification) = 0;
++
++  ///
++  /// Called when the page, or the end of its request context, closed
++  /// |notification|. Not called after CefNotification::Close, or for one that
++  /// was replaced.
++  ///
++  /*--cef()--*/
++  virtual void OnCloseNotification(
++      CefRefPtr<CefNotification> notification) = 0;
++};
++
++#endif  // CEF_API_ADDED(CEF_EXPERIMENTAL)
++
++#endif  // CEF_INCLUDE_CEF_NOTIFICATION_HANDLER_H_
+diff --git a/libcef/browser/chrome/chrome_browser_main_extra_parts_cef.cc b/libcef/browser/chrome/chrome_browser_main_extra_parts_cef.cc
+index 7c96eb632..2b6555755 100644
+--- a/libcef/browser/chrome/chrome_browser_main_extra_parts_cef.cc
++++ b/libcef/browser/chrome/chrome_browser_main_extra_parts_cef.cc
+@@ -10,6 +10,7 @@
+ #include "cef/libcef/browser/chrome/chrome_startup_browser_creator.h"
+ #include "cef/libcef/browser/context.h"
+ #include "cef/libcef/browser/file_dialog_runner.h"
++#include "cef/libcef/browser/notification_bridge.h"
+ #include "cef/libcef/browser/permission_prompt.h"
+ #include "cef/libcef/common/app_manager.h"
+ #include "chrome/browser/profiles/profile.h"
+@@ -95,6 +96,9 @@ void ChromeBrowserMainExtraPartsCef::PreMainMessageLoopRun() {
+ }
+ 
+ void ChromeBrowserMainExtraPartsCef::ToolkitInitialized() {
++  // Loading the first profile creates the notification bridge.
++  notification_bridge::RegisterCreateCallback();
++
+   // Override the default Chrome client.
+   SetConstrainedWindowViewsClient(CreateAlloyConstrainedWindowViewsClient(
+       CreateChromeConstrainedWindowViewsClient()));
+diff --git a/libcef/browser/notification_bridge.cc b/libcef/browser/notification_bridge.cc
+new file mode 100644
+index 000000000..fa535310d
+--- /dev/null
++++ b/libcef/browser/notification_bridge.cc
+@@ -0,0 +1,276 @@
++// Copyright 2026 The Chromium Embedded Framework Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be found
++// in the LICENSE file.
++
++#include "cef/libcef/browser/notification_bridge.h"
++
++#include <map>
++#include <memory>
++#include <optional>
++#include <set>
++#include <string>
++#include <utility>
++#include <vector>
++
++#include "base/functional/callback_helpers.h"
++#include "base/memory/raw_ptr.h"
++#include "base/memory/weak_ptr.h"
++#include "cef/include/cef_app.h"
++#include "cef/include/cef_notification_handler.h"
++#include "cef/libcef/browser/browser_context.h"
++#include "cef/libcef/browser/image_impl.h"
++#include "cef/libcef/browser/request_context_impl.h"
++#include "cef/libcef/browser/thread_util.h"
++#include "cef/libcef/common/app_manager.h"
++#include "chrome/browser/notifications/notification_display_service_impl.h"
++#include "chrome/browser/notifications/notification_platform_bridge.h"
++#include "chrome/browser/profiles/profile.h"
++#include "ui/base/models/image_model.h"
++#include "ui/gfx/image/image.h"
++#include "ui/gfx/image/image_skia.h"
++#include "ui/message_center/public/cpp/notification.h"
++#include "url/gurl.h"
++#include "url/origin.h"
++
++namespace notification_bridge {
++
++namespace {
++
++class Bridge;
++
++class CefNotificationImpl : public CefNotification {
++ public:
++  CefNotificationImpl(base::WeakPtr<Bridge> bridge,
++                      Profile* profile,
++                      NotificationHandler::Type type,
++                      const message_center::Notification& notification,
++                      const NotificationCommon::Metadata* metadata)
++      : bridge_(std::move(bridge)),
++        profile_(profile),
++        type_(type),
++        id_(notification.id()),
++        origin_url_(notification.origin_url()),
++        title_(notification.title()),
++        body_(notification.message()),
++        silent_(notification.silent()),
++        requires_interaction_(notification.never_timeout()) {
++    if (auto* context = CefBrowserContext::FromProfile(profile)) {
++      request_context_ =
++          CefRequestContextImpl::GetOrCreateForBrowserContext(context, nullptr);
++    }
++    if (type == NotificationHandler::Type::WEB_NON_PERSISTENT && metadata) {
++      document_url_ =
++          NonPersistentNotificationMetadata::From(metadata)->document_url;
++    }
++    const ui::ImageModel icon = notification.icon();
++    if (!icon.IsEmpty() && icon.IsImage()) {
++      icon_ = new CefImageImpl(icon.GetImage().AsImageSkia());
++    }
++    for (const auto& button : notification.buttons()) {
++      actions_.push_back(button.title);
++    }
++  }
++
++  CefNotificationImpl(const CefNotificationImpl&) = delete;
++  CefNotificationImpl& operator=(const CefNotificationImpl&) = delete;
++
++  // Closed or replaced: the client's calls do nothing from now on.
++  void Detach() {
++    bridge_.reset();
++    profile_ = nullptr;
++  }
++
++  const GURL& origin_url() const { return origin_url_; }
++
++  bool IsValid() override {
++    CEF_REQUIRE_UIT_RETURN(false);
++    return !!bridge_;
++  }
++  CefString GetID() override { return id_; }
++  CefRefPtr<CefRequestContext> GetRequestContext() override {
++    return request_context_;
++  }
++  CefString GetOrigin() override {
++    return url::Origin::Create(origin_url_).Serialize();
++  }
++  CefString GetDocumentURL() override { return document_url_.spec(); }
++  CefString GetTitle() override { return title_; }
++  CefString GetBody() override { return body_; }
++  CefRefPtr<CefImage> GetIcon() override { return icon_; }
++  void GetActions(std::vector<CefString>& actions) override {
++    actions.assign(actions_.begin(), actions_.end());
++  }
++  bool IsSilent() override { return silent_; }
++  bool RequiresInteraction() override { return requires_interaction_; }
++  void Click(int action) override;
++  void Close(bool by_user) override;
++
++ private:
++  void Process(NotificationOperation operation,
++               Profile* profile,
++               const std::optional<int>& action,
++               const std::optional<bool>& by_user) {
++    NotificationDisplayServiceImpl::GetForProfile(profile)
++        ->ProcessNotificationOperation(operation, type_, origin_url_, id_,
++                                       action, /*reply=*/std::nullopt, by_user,
++                                       /*is_suspicious=*/std::nullopt,
++                                       base::DoNothing());
++  }
++
++  base::WeakPtr<Bridge> bridge_;
++  raw_ptr<Profile> profile_;
++  const NotificationHandler::Type type_;
++  const std::string id_;
++  const GURL origin_url_;
++  const std::u16string title_;
++  const std::u16string body_;
++  const bool silent_;
++  const bool requires_interaction_;
++  GURL document_url_;
++  CefRefPtr<CefRequestContext> request_context_;
++  CefRefPtr<CefImage> icon_;
++  std::vector<std::u16string> actions_;
++
++  IMPLEMENT_REFCOUNTING_DELETE_ON_UIT(CefNotificationImpl);
++};
++
++// Owned by BrowserProcessImpl.
++class Bridge : public NotificationPlatformBridge {
++ public:
++  explicit Bridge(CefRefPtr<CefNotificationHandler> handler)
++      : handler_(std::move(handler)) {}
++
++  Bridge(const Bridge&) = delete;
++  Bridge& operator=(const Bridge&) = delete;
++
++  ~Bridge() override {
++    for (auto& [key, notification] : shown_) {
++      notification->Detach();
++    }
++  }
++
++  // NotificationPlatformBridge methods:
++  void Display(NotificationHandler::Type type,
++               Profile* profile,
++               const message_center::Notification& notification,
++               std::unique_ptr<NotificationCommon::Metadata> metadata) override {
++    CefRefPtr<CefNotificationImpl> shown =
++        new CefNotificationImpl(weak_ptr_factory_.GetWeakPtr(), profile, type,
++                                notification, metadata.get());
++    auto& slot = shown_[{profile, notification.id()}];
++    if (slot) {
++      slot->Detach();
++    }
++    slot = shown;
++    handler_->OnShowNotification(shown.get());
++  }
++
++  void Close(Profile* profile, const std::string& id) override {
++    if (auto notification = Take(profile, id)) {
++      handler_->OnCloseNotification(notification.get());
++    }
++  }
++
++  void GetDisplayed(Profile* profile,
++                    GetDisplayedNotificationsCallback callback) const override {
++    GetIds(profile, nullptr, std::move(callback));
++  }
++
++  void GetDisplayedForOrigin(
++      Profile* profile,
++      const GURL& origin,
++      GetDisplayedNotificationsCallback callback) const override {
++    GetIds(profile, &origin, std::move(callback));
++  }
++
++  void SetReadyCallback(NotificationBridgeReadyCallback callback) override {
++    std::move(callback).Run(/*success=*/true);
++  }
++
++  void DisplayServiceShutDown(Profile* profile) override {
++    std::vector<std::string> ids;
++    for (const auto& [key, notification] : shown_) {
++      if (key.first == profile) {
++        ids.push_back(key.second);
++      }
++    }
++    for (const auto& id : ids) {
++      Close(profile, id);
++    }
++  }
++
++  // Forgets a notification. Returns nullptr if it isn't shown.
++  CefRefPtr<CefNotificationImpl> Take(Profile* profile, const std::string& id) {
++    auto it = shown_.find({profile, id});
++    if (it == shown_.end()) {
++      return nullptr;
++    }
++    CefRefPtr<CefNotificationImpl> notification = it->second;
++    shown_.erase(it);
++    notification->Detach();
++    return notification;
++  }
++
++ private:
++  void GetIds(Profile* profile,
++              const GURL* origin,
++              GetDisplayedNotificationsCallback callback) const {
++    std::set<std::string> ids;
++    for (const auto& [key, notification] : shown_) {
++      if (key.first == profile &&
++          (!origin ||
++           url::IsSameOriginWith(notification->origin_url(), *origin))) {
++        ids.insert(key.second);
++      }
++    }
++    // Callers expect an asynchronous answer, as from the platform's service.
++    CEF_POST_TASK(CEF_UIT, base::BindOnce(std::move(callback), std::move(ids),
++                                          /*supports_synchronization=*/true));
++  }
++
++  const CefRefPtr<CefNotificationHandler> handler_;
++  // The key is only compared, never dereferenced.
++  std::map<std::pair<void*, std::string>, CefRefPtr<CefNotificationImpl>>
++      shown_;
++  base::WeakPtrFactory<Bridge> weak_ptr_factory_{this};
++};
++
++void CefNotificationImpl::Click(int action) {
++  CEF_REQUIRE_UIT_RETURN_VOID();
++  if (!bridge_ || action >= static_cast<int>(actions_.size())) {
++    return;
++  }
++  Process(NotificationOperation::kClick, profile_,
++          action >= 0 ? std::optional<int>(action) : std::nullopt,
++          std::nullopt);
++}
++
++void CefNotificationImpl::Close(bool by_user) {
++  CEF_REQUIRE_UIT_RETURN_VOID();
++  if (!bridge_) {
++    return;
++  }
++  Profile* profile = profile_;
++  // Also detaches this object.
++  bridge_->Take(profile, id_);
++  Process(NotificationOperation::kClose, profile, std::nullopt, by_user);
++}
++
++std::unique_ptr<NotificationPlatformBridge> CreateBridge() {
++  if (auto app = CefAppManager::Get()->GetApplication()) {
++    if (auto process_handler = app->GetBrowserProcessHandler()) {
++      if (auto handler = process_handler->GetNotificationHandler()) {
++        return std::make_unique<Bridge>(handler);
++      }
++    }
++  }
++  return nullptr;
++}
++
++}  // namespace
++
++void RegisterCreateCallback() {
++  SetCreateNotificationPlatformBridgeFunction(&CreateBridge);
++}
++
++}  // namespace notification_bridge
+diff --git a/libcef/browser/notification_bridge.h b/libcef/browser/notification_bridge.h
+new file mode 100644
+index 000000000..cbde83507
+--- /dev/null
++++ b/libcef/browser/notification_bridge.h
+@@ -0,0 +1,16 @@
++// Copyright 2026 The Chromium Embedded Framework Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be found
++// in the LICENSE file.
++
++#ifndef CEF_LIBCEF_BROWSER_NOTIFICATION_BRIDGE_H_
++#define CEF_LIBCEF_BROWSER_NOTIFICATION_BRIDGE_H_
++#pragma once
++
++namespace notification_bridge {
++
++// Routes notifications to CefNotificationHandler, if the client has one.
++void RegisterCreateCallback();
++
++}  // namespace notification_bridge
++
++#endif  // CEF_LIBCEF_BROWSER_NOTIFICATION_BRIDGE_H_
+diff --git a/patch/patch.cfg b/patch/patch.cfg
+index bf9fbb424..a81d13f63 100644
+--- a/patch/patch.cfg
++++ b/patch/patch.cfg
+@@ -407,6 +407,10 @@ patches = [
+     # https://github.com/chromiumembedded/cef/issues/3609
+     'name': 'chrome_browser_startup',
+   },
++  {
++    # Allow the client to show notifications via CefNotificationHandler.
++    'name': 'chrome_browser_notifications',
++  },
+   {
+     # chrome: Support CEF incognito Profiles that allow Browser creation.
+     # chrome: Allow CEF to delay OffTheRecordProfileImpl initialization.
+diff --git a/patch/patches/chrome_browser_notifications.patch b/patch/patches/chrome_browser_notifications.patch
+new file mode 100644
+index 000000000..7c7ab5852
+--- /dev/null
++++ b/patch/patches/chrome_browser_notifications.patch
+@@ -0,0 +1,59 @@
++diff --git chrome/browser/browser_process_impl.cc chrome/browser/browser_process_impl.cc
++index 3c239c7..3082494 100644
++--- chrome/browser/browser_process_impl.cc
+++++ chrome/browser/browser_process_impl.cc
++@@ -1811,7 +1811,10 @@ void BrowserProcessImpl::CreateIconManager() {
++ 
++ void BrowserProcessImpl::CreateNotificationPlatformBridge() {
++   CHECK(!notification_bridge_, base::NotFatalUntil::M162);
++-  notification_bridge_ = NotificationPlatformBridge::Create();
+++  notification_bridge_ = MaybeCreateCustomNotificationPlatformBridge();
+++  if (!notification_bridge_) {
+++    notification_bridge_ = NotificationPlatformBridge::Create();
+++  }
++   created_notification_bridge_ = true;
++ }
++ 
++diff --git chrome/browser/notifications/notification_platform_bridge.cc chrome/browser/notifications/notification_platform_bridge.cc
++index 09d764d..8f4de18 100644
++--- chrome/browser/notifications/notification_platform_bridge.cc
+++++ chrome/browser/notifications/notification_platform_bridge.cc
++@@ -8,6 +8,20 @@
++ #include "base/files/file_path.h"
++ #include "chrome/browser/profiles/profile.h"
++ 
+++namespace {
+++CreateNotificationPlatformBridgeFunctionPtr g_create_bridge_ptr = nullptr;
+++}  // namespace
+++
+++void SetCreateNotificationPlatformBridgeFunction(
+++    CreateNotificationPlatformBridgeFunctionPtr ptr) {
+++  g_create_bridge_ptr = ptr;
+++}
+++
+++std::unique_ptr<NotificationPlatformBridge>
+++MaybeCreateCustomNotificationPlatformBridge() {
+++  return g_create_bridge_ptr ? g_create_bridge_ptr() : nullptr;
+++}
+++
++ // static
++ std::string NotificationPlatformBridge::GetProfileId(Profile* profile) {
++   if (!profile)
++diff --git chrome/browser/notifications/notification_platform_bridge.h chrome/browser/notifications/notification_platform_bridge.h
++index 5646953..00fd30b 100644
++--- chrome/browser/notifications/notification_platform_bridge.h
+++++ chrome/browser/notifications/notification_platform_bridge.h
++@@ -86,4 +86,13 @@ class NotificationPlatformBridge {
++   NotificationPlatformBridge() = default;
++ };
++ 
+++// Creates the bridge to use instead of the platform's own, or returns nullptr
+++// to use that one.
+++using CreateNotificationPlatformBridgeFunctionPtr =
+++    std::unique_ptr<NotificationPlatformBridge> (*)();
+++void SetCreateNotificationPlatformBridgeFunction(
+++    CreateNotificationPlatformBridgeFunctionPtr);
+++std::unique_ptr<NotificationPlatformBridge>
+++MaybeCreateCustomNotificationPlatformBridge();
+++
++ #endif  // CHROME_BROWSER_NOTIFICATIONS_NOTIFICATION_PLATFORM_BRIDGE_H_

@@ -1,0 +1,31 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+EXTRA_JS_MODULES.zen.enginetabs += [
+    "ZenEngineBrowser.mjs",
+    "ZenEngineCommands.sys.mjs",
+    "ZenEngineContextMenu.sys.mjs",
+    "ZenEngineDevTools.sys.mjs",
+    "ZenEngineDialogs.sys.mjs",
+    "ZenEngineDownloads.sys.mjs",
+    "ZenEngineDrag.sys.mjs",
+    "ZenEngineFilePicker.sys.mjs",
+    "ZenEngineFinder.sys.mjs",
+    "ZenEngineFullscreen.sys.mjs",
+    "ZenEngineIME.sys.mjs",
+    "ZenEngineKeys.sys.mjs",
+    "ZenEngineManager.sys.mjs",
+    "ZenEngineNotifications.sys.mjs",
+    "ZenEnginePermissions.sys.mjs",
+    "ZenEnginePrint.sys.mjs",
+    "ZenEnginePrintChild.sys.mjs",
+    "ZenEngineRouter.sys.mjs",
+    "ZenEngineTooltip.sys.mjs",
+    "ZenEngineUI.sys.mjs",
+]
+
+# Shipped next to the modules, so no jar include outside this folder is needed.
+FINAL_TARGET_FILES.modules.zen.enginetabs += [
+    "zen-engine-tabs.css",
+]

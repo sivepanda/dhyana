@@ -1,0 +1,375 @@
+# dhanya-cef-host ↔ Gecko protocol (v1)
+
+CEF can't run in the Gecko parent process: libcef's allocator shim clashes with
+mozjemalloc (see `cef-build` notes). The spec also requires that a CEF
+browser-process crash never takes down Gecko. So CEF's browser process runs in
+its own executable, `dhanya-cef-host`, and Gecko talks to it over one socket.
+
+This file is the contract between the two halves. Change it only by editing
+this file in the same commit as both sides.
+
+## Processes
+
+- **Gecko parent** (`CefBackend` / `CefView` in libxul, `backends/cef/`) spawns
+  the host lazily on the first Blink tab: `engines/blink/dhanya-cef-host`, with
+  `--ipc-fd=<n>` (one end of a `socketpair(AF_UNIX, SOCK_SEQPACKET)`),
+  `--root-cache=<profile>/engines/blink`, `--ozone=x11|headless`, and
+  `--locale=<app locale>`.
+- **dhanya-cef-host** owns `CefInitialize`, the `CefApp` and `CefClient`, every
+  OSR browser, and CEF's own message loop (`CefRunMessageLoop`, or
+  `multi_threaded_message_loop` if that works better). It reads the socket on its
+  own thread and posts work to the CEF UI thread.
+  - The host must not link libxul, mozglue or mozjemalloc. Check with `ldd`.
+  - It uses glibc malloc. `dhanya-cef-helper` stays its `browser_subprocess_path`.
+- Gecko never blocks on the host. Every request is fire-and-forget, or answered
+  by a later message.
+
+## Framing
+
+- `SOCK_SEQPACKET`: one datagram is one message, up to 64 KiB.
+- Each message is a fixed header followed by a body:
+  ```c
+  struct DhanyaMsgHeader { uint32_t type; uint32_t viewId; uint32_t bodyLen; uint32_t seq; };
+  ```
+  Then come `bodyLen` bytes, a little-endian packed struct per type.
+- Strings are `uint32_t len` + UTF-8 bytes, with no NUL terminator.
+- File descriptors ride along with `SCM_RIGHTS`, up to 4 per message.
+- `viewId` 0 means the process itself, not a view.
+- Define the structs once, in `backends/cef/host/DhanyaHostProtocol.h`, which both
+  sides include. That file has plain C types and nothing from Mozilla or CEF.
+  It is the authoritative layout of every body below; this file only names the
+  fields. `host/DhanyaHostIpc.h` (header-only, no allocation) writes and reads
+  messages and does `sendmsg`/`recvmsg` with fds, for both sides.
+- Readers ignore trailing bytes they don't know, so a later version can append
+  fields to a body.
+- `DHANYA_HOST_PROTOCOL_VERSION = 1`. Features added since announce
+  themselves with `HELLO_REPLY` capability bits instead (see Extending the
+  protocol).
+
+## Messages: Gecko → host
+
+| type | body |
+|---|---|
+| `Hello` | protocol version, app version, Gecko pid, then (after the string) Gecko flags: `FRAME_FENCES` |
+| `CreateView` | viewId, contextId (`ctx-<n>`, or private), initial URL, cssW, cssH, dpr, `wantsShared` (dmabuf), background RGBA, frame rate |
+| `CloseView` | viewId |
+| `LoadURI` / `GoBack` / `GoForward` / `Stop` | url or none |
+| `Reload` | bypassCache |
+| `SetSize` | cssW, cssH, dpr |
+| `SetActive` | bool (inactive maps to `WasHidden(true)`) |
+| `SetFocus` | bool |
+| `SetZoom` / `SetMuted` | double / bool |
+| `Mouse` | type (down, up, move, leave), x, y, button, modifiers, clickCount |
+| `Wheel` | x, y, dX, dY, deltaMode, modifiers |
+| `Key` | type (down, up, press), key, code, keyCode, text, modifiers, repeat. A keydown with text also inserts it (the host sends Chromium RawKeyDown + Char), so no separate keypress is needed. |
+| `ImeSetComposition` / `ImeCommit` / `ImeCancel` | text, cursor |
+| `FrameAck` | ring index or shm generation, released by the compositor |
+| `NewWindowReply` | requestId, allow, plus the new viewId to adopt (0 means open in the same tab). See New windows. |
+| `ContextMenuCommand` | requestId, command (or cancel), string arg. See Context menus. |
+| `ShowDevTools` | on the inspected view: devtoolsViewId, cssW, cssH, dpr, inspect point (or none), wantsShared, frame rate. See DevTools. |
+| `CloseDevTools` | on the inspected view |
+| `Shutdown` | — |
+
+Coordinates and sizes are CSS pixels and modifiers use `nsIZenEngineView`'s
+constants, exactly as the IDL has them.
+
+## Messages: host → Gecko
+
+| type | body |
+|---|---|
+| `HelloReply` | protocol version, CEF version, Chromium version, `sharedTextureSupported`, host pid, then (after the strings) `capabilities` (`DHANYA_CAP_*`) |
+| `ViewCreated` | viewId |
+| `ViewClosed` | viewId: the page closed itself (`window.close()`); Gecko closes the tab |
+| `URLChanged` | url, isSameDocument |
+| `TitleChanged` | title |
+| `FaviconChanged` | list of urls |
+| `LoadingState` | loading, canGoBack, canGoForward |
+| `LoadProgress` | double |
+| `LoadError` | code, url, text |
+| `History` | index, entries `{url, title}` (sent after each commit and title change). If the list doesn't fit a message, a window around the current entry (`firstIndex`, `totalCount`). |
+| `Cursor` | CSS cursor name |
+| `Status` | text |
+| `Audio` | playing |
+| `NewWindowRequest` | requestId, url, disposition, user gesture |
+| `RendererGone` | status (killed, crashed or OOM). Gecko shows the tab-crashed page. |
+| `FrameShmSetup` / `FrameShm` | see Frames |
+| `FrameDmabufSetup` / `FrameDmabuf` | see Frames |
+| `PopupShow` / `PopupRect` / `PopupHide` | popup layer rect (CSS px) |
+| `ImeRange` | composition caret rect, for the IME candidate window |
+| `ContextMenu` | requestId, x, y, type/media/edit flags, link/src/page/frame URLs, title text, selection, spelling. See Context menus. |
+| `ContextMenuClosed` | requestId: the host dropped an unanswered menu; Gecko hides it |
+
+Every delegate callback in `nsIZenEngineViewDelegate` maps 1:1 onto one of
+these messages. `onFirstPaint` fires on the first frame message for a view.
+
+## Frames
+
+There are two layers per view: `main` (layer 0) and `popup` (layer 1), the
+`PET_POPUP` select dropdowns.
+
+**CPU path (M1; always available and the fallback):**
+
+1. **Setup.** For each view and layer the host creates a
+   `memfd_create("dhanya-frame")` sized to `stride * h * 2` (double-buffered).
+   It sends that fd once in `FrameShmSetup{layer, generation, w, h, stride, format=BGRA8, halfSize}`.
+   The memfd is sealed against shrinking, so Gecko can map it read-only safely.
+   On a resize, it creates a new memfd and bumps `generation`.
+2. **Painting.** In `OnPaint`, the host copies the dirty rects into the free half,
+   then sends `FrameShm{layer, generation, half, dirtyRects[]}` with no fd.
+   The half always holds a complete frame; the dirty rects (device px, at most
+   64, else their bounds) are what changed since the last frame Gecko got.
+3. **Ack.** Gecko uploads the frame and replies `FrameAck{layer, generation, half}`.
+4. **Backpressure.** The host never writes a half that hasn't been acked. If both
+   halves are busy, it keeps the newest frame in a private buffer and the
+   damage unioned, and sends that frame when an ack frees a half.
+
+**dmabuf path (M2; only when `sharedTextureSupported` and `wantsShared`):**
+
+1. **Setup.** For each view and layer the host allocates a ring of 6 GBM/dmabuf
+   buffers with the same format and size as CEF's frames. It sends their fds once,
+   in `FrameDmabuf{layer, generation, w, h, fourcc, modifier, planes[{stride,offset}], ring=6}`. (6: WebRender keeps a replaced frame ~3 frames for the GPU.)
+2. **Painting.** In `OnAcceleratedPaint`, the host copies CEF's texture into a
+   free ring slot with a GPU blit before returning. CEF's buffer is only valid
+   during the callback. It then sends `FrameDmabuf{layer, generation, slot, dirty}`.
+   The slots' fds come in one `FrameDmabufSetup` per slot (a slot can have up
+   to 4 planes, so all 3 don't always fit one message).
+   **Fences.** If Gecko's `Hello` set `FRAME_FENCES`, the host doesn't wait for
+   the blit (no `glFinish`). It creates an `EGL_ANDROID_native_fence_sync`
+   fence after the blit and sends its sync_file fd with `FrameDmabuf`. Gecko
+   passes the fence on to whatever reads the slot, either the compositor's GL
+   or the native layer commit, and never blocks on it itself. With no fence
+   (an older Gecko, or EGL without the extension), the host does `glFinish`
+   first, as before.
+3. **Ack and backpressure.** `FrameAck{slot}` and backpressure work the same as
+   on the CPU path, except that with no free slot the frame is dropped and the
+   host asks CEF to repaint once a slot is acked.
+4. **Gecko side.** Each slot is imported once as a `DMABufSurface`. It is shown
+   as a WebRender external image through a `<video>` element's ImageContainer,
+   the way decoded video is shown. With WebRender's native compositor (a
+   Wayland subsurface per compositor surface), the page gets a layer of its own,
+   which the system compositor can composite or scan out directly. A slot is
+   acked once its cross-process ref count shows nothing uses it.
+
+## New windows
+
+`OnBeforePopup` must answer synchronously, but Gecko answers asynchronously, and
+the spec wants `window.opener` to keep working. So the host lets CEF create the
+new window (windowless, hidden, same request context) and sends
+`NewWindowRequest`. Then, on `NewWindowReply`:
+
+- deny: the host closes the new window.
+- allow with `newViewId`: Gecko has made a tab. The host binds the new window
+  to that viewId and sends `ViewCreated(newViewId)`. It inherits the opener's
+  size and frame path until Gecko sends `SetSize`.
+- allow with 0: the host closes the new window and loads the URL in the
+  opener's view.
+
+## Context menus
+
+The host builds no native menu. On a context menu, it sends `ContextMenu`
+with what was clicked and keeps CEF's menu callback until Gecko answers. Gecko
+draws its own menu and answers `ContextMenuCommand` exactly once per
+requestId, with the chosen command or `cancel`.
+
+- **Commands the host runs:** back, forward, reload, stop; undo, redo, cut,
+  copy, paste, paste-as-plain-text, delete, select-all (in the frame the menu
+  was opened in); replace-misspelling (arg: the word) and add-to-dictionary.
+- **view-source:** the host sends `NewWindowRequest` for
+  `view-source:<frame or page url>` with disposition `new-foreground-tab`. On
+  allow it opens a fresh browser, as for a ctrl-click. (CEF's own
+  `ViewSource()` writes a temp file and opens a text editor, so it isn't used.)
+- **inspect:** does nothing on the host. Gecko answers `cancel` and sends
+  `ShowDevTools` with the menu's point instead (see DevTools).
+- **Gecko-side, answered with `cancel`:** open link in a new tab or window,
+  copy link, save link, copy and save image, and anything else that needs only
+  the URLs. CEF 158 has no clipboard or copy-image API, so the host cannot do
+  copy-link or copy-image. Gecko copies the link URL itself, and copies the
+  image from `srcUrl`.
+- **linkText isn't available.** CEF doesn't expose the link's text, only an
+  image's `title`/`alt` (`titleText`, usually empty). The `frame` type bit
+  means frameUrl is set; it is set in the main frame too.
+- **Cut strings:** strings are cut to the `DHANYA_CM_MAX_*` sizes, for
+  example a long selection or a `data:` image URL. The `truncated` bits say
+  which ones were cut.
+- **When the host drops a menu:** a pending menu is cancelled if the view
+  starts a cross-document navigation, is hidden (`SetActive(false)`), closes,
+  loses its renderer, or gets a newer menu. The host then sends
+  `ContextMenuClosed`. `SetFocus(false)` does not cancel, because Gecko's
+  popup takes focus.
+- **Stale and unknown commands:** a command for an unknown or closed
+  requestId is ignored. An unknown command id cancels the menu.
+
+## DevTools
+
+Chrome DevTools for a view is one more windowless view. Gecko picks its id,
+as for `CreateView`, and asks with `ShowDevTools` on the inspected view.
+Ids: Gecko → host 64 `ShowDevTools`, 65 `CloseDevTools`; no host → Gecko
+messages. The host advertises it with `DHANYA_CAP_DEVTOOLS` (bit 4) in
+`HelloReply`, and Gecko sends neither message without it. The bit needs a
+CEF built with the off-screen DevTools patch (`CEF_HAS_OSR_DEVTOOLS`): stock
+CEF ignores windowless info for DevTools and opens a window. A host without
+it answers any `ShowDevTools` with `ViewClosed(devtoolsViewId)`.
+- **Opening.** The host calls `CefBrowserHost::ShowDevTools` with windowless
+  `CefWindowInfo` and a client that is an ordinary host view for that id. It
+  answers `ViewCreated(devtoolsViewId)`. From then on, frames, input, IME,
+  cursor, title, popups and its own context menu all use the per-view
+  messages under that id.
+- **Already open.** A second `ShowDevTools` focuses the open DevTools and
+  inspects the new point, if there is one; its id and size are ignored.
+- **Closing.** It closes on `CloseDevTools`, on `CloseView(devtoolsViewId)`,
+  when the inspected view closes or loses its renderer, or when the frontend
+  closes itself. In every case except `CloseView`, the host sends
+  `ViewClosed(devtoolsViewId)`.
+- **Context.** DevTools uses the inspected view's request context. For a
+  private view that is the in-memory context, so DevTools settings and state
+  never reach disk.
+- **Remote debugging stays off.** The host still strips
+  `--remote-debugging-port`; DevTools runs over CEF's in-process frontend
+  channel only.
+- **No separate DevTools messages.** `DEVTOOLS_OPENED` and `DEVTOOLS_CLOSED`
+  aren't needed: `ViewCreated` and `ViewClosed` on the DevTools view say the
+  same, and Gecko-chosen ids can't collide with Gecko's own. The range keeps
+  0x140–0x14F for later.
+
+## Browser UI
+
+Dialogs, file pickers, downloads, permissions, fullscreen, find, print, zoom,
+tooltips and drag. One message each way: `UiCommand` (Gecko → host, 96) and
+`UiEvent` (host → Gecko, 0x160). The body is `{flags}` and one string, a piece
+of a UTF-8 JSON object with a `"type"`. Flag `MORE` (1) says that the text
+goes on in the next message of the same type and view. The whole object is at
+most 16 MiB. viewId 0 is the process itself (downloads outlive their view).
+
+- **Capabilities.** The host sets `DHANYA_CAP_UI` (bit 6) in `HelloReply`.
+  Gecko sets `DHANYA_GECKO_UI` in `Hello`'s flags; without it the host sends
+  no events and refuses the page's requests itself.
+- **Requests.** An event with an `id` is a request, and the page waits for it.
+  Gecko answers once with `reply {id, ok, …}`; later answers are ignored.
+  Anything that goes wrong in Gecko answers `ok: false`.
+- **Dropped requests.** When the page navigates, crashes or closes, the host
+  refuses what is unanswered and sends `requestClosed {id}`, so Gecko hides
+  its UI.
+- **No UI.** Gecko answers a view that has nobody to show UI (DevTools) with
+  `refuseAll`.
+- **In Gecko.** C++ passes the JSON on unread (`nsIZenEngineUIChannel`).
+  `ZenEngineUI.sys.mjs` sends each type to its feature module.
+
+| event (host → Gecko) | body |
+|---|---|
+| `requestClosed` | id |
+| `jsDialog` (request) | kind (`alert`, `confirm`, `prompt`), url (the frame's), text, value. Reply: value (`prompt`) |
+| `beforeUnload` (request) | isReload, closing (during a `closeCheck`). Reply `ok`: leave |
+| `closeChecked` | checkId, permit |
+| `fileDialog` (request) | mode (`open`, `openMultiple`, `openFolder`, `save`), title, name, accept [{type, extensions (`.a;.b`), description}]. Reply: paths |
+| `mediaAccess` (request) | url, camera, microphone, screen, screenAudio. `ok` grants all of them |
+| `permission` (request) | url, types (`cef_permission_request_types_t` bits) |
+| `fullscreen` | on: an element went fullscreen, or stopped. Gecko refuses with `exitFullscreen` |
+| `tooltip` | text; empty: hide it |
+| `findResult` | findId, total, current (1-based, 0: none yet), final |
+| `selection` | text, at most 1000 characters. Answers `getSelection` |
+| `wheelZoom` | in. The page let Ctrl+wheel through; the host undid Chromium's own zoom |
+| `printRequest` | the page called `window.print()`. Gecko asks for a PDF and prints that |
+| `pageSaved` | saveId, ok |
+| `keyUnhandled` | key, code. A Ctrl, Alt, Meta or function key, or Escape, that the page didn't use: Gecko runs its shortcut |
+| `textInput` | on. A text field got or lost the focus; Gecko turns its IME on or off |
+| `imeRange` | x, y, width, height (CSS px in the view) of the text being composed |
+| `dragStart` | dragId, ops, text?, html?, url?, title?, fileName? (an image, see `dragFile`), image? (PNG, base64), imageX, imageY. Gecko runs the drag and ends it with `dragEnd` |
+| `dragCursor` | op: what dropping here would do (0 none, 1 copy, 2 link, 16 move) |
+| `mediaState` | video, audio: what the page is capturing |
+| `downloadStart` | downloadId, url, name, mimeType, total, pageUrl, userContextId, isPrivate, blank (the view was only opened for it), token (from `downloadUrl`). On the view, or on view 0 when it is gone |
+| `downloadState` (view 0) | downloadId, state (`active`, `paused`, `interrupted`, `complete`, `canceled`, `gone`), received, total, reason (`cef_download_interrupt_reason_t`) |
+| `notificationShow` (view 0) | key, name (the same name replaces), userContextId, isPrivate, origin, pageUrl, title, text, icon (`data:`), actions [title], silent, requireInteraction. Only with our CEF patch |
+| `notificationHide` (view 0) | key. The page closed it |
+| `features` (view 0) | notifications, windowlessDialogs (folder uploads, permission to write files, prompts without a display): what this host's CEF can do. Answers the command of that name |
+
+| command (Gecko → host) | body |
+|---|---|
+| `reply` | id, ok, and what the request's row says |
+| `refuseAll` | |
+| `closeCheck` | checkId, prompt. May the tab close? Runs the page's `beforeunload`; without `prompt` a page that would ask counts as "no". Answered by `closeChecked`; the view stays open |
+| `siteSettings` (view 0) | settings [{url, setting (`cef_content_setting_types_t`), value (`cef_content_setting_values_t`), isPrivate}]. Chromium's copy of Gecko's permissions |
+| `exitFullscreen` | |
+| `find` | findId, text, forward, matchCase, again. Always marks all matches |
+| `stopFind` | keepSelection: the active match becomes the selection |
+| `getSelection` | |
+| `dragEnter` | x, y, ops, shift, ctrl, alt, and dragId (a drag that a Blink page started) or text?, html?, url?, title?, files? (paths) |
+| `dragOver`, `drop` | x, y, ops, shift, ctrl, alt |
+| `dragLeave` | |
+| `dragFile` | dragId, path: write the dragged image there |
+| `dragEnd` | dragId, x, y, op |
+| `savePage` | saveId, path, format (`pdf`, `html`), background, paperWidth, paperHeight (inches). Answered by `pageSaved` |
+| `setGeolocation` | latitude, longitude, accuracy; none of them: no position; clear: no override |
+| `downloadAccept` (view 0) | downloadId, path. The transfer waits for this |
+| `downloadPause`, `downloadResume`, `downloadCancel` (view 0) | downloadId |
+| `notificationClick` (view 0) | key, action (index; none: the notification itself) |
+| `notificationClosed` (view 0) | key, byUser |
+| `features` (view 0) | |
+| `downloadUrl` | url, token. Downloads it with the view's cookies |
+
+Gecko's permission store decides. Chromium remembers its own answers too, so
+Gecko sends `siteSettings` when the host starts and whenever a permission
+changes; the host applies them to each context, also ones created later.
+
+Closing a view doesn't stop its downloads: the host keeps the browser, hidden
+and on `about:blank`, until they finish.
+
+## Other host policy
+
+- `file://` navigations are refused (spec, Security).
+- The `Audio` message is defined but CEF 158 has no audible-state callback
+  that leaves playback alone (`CefAudioHandler` diverts the audio stream to
+  the embedder), so the host doesn't send it yet.
+
+## Extending the protocol (several sessions at once)
+
+Several features are being added in parallel. To keep merges trivial, each one
+takes message ids only from its own range and doesn't bump
+`DHANYA_HOST_PROTOCOL_VERSION`. Instead, it advertises support with one bit in
+`HELLO_REPLY` (add a `uint32_t capabilities` field there if it doesn't exist
+yet; the first session to need it adds it as `DHANYA_CAP_*`). Each feature gets
+the capability bit listed in the table. Gecko checks the bit before it sends
+anything in that range.
+
+| feature (owner) | Gecko → host ids | host → Gecko ids | capability bit |
+|---|---|---|---|
+| core: frames, input, vsync, gestures (`cef-gecko`) | 1–63 | 0x100–0x13F | 0–3 |
+| DevTools (`cef-host`) | 64–79 | 0x140–0x14F | 4 |
+| device pickers (`cef-devices`) | 80–95 | 0x150–0x15F | 5 |
+| browser UI: dialogs, files, downloads, permissions, fullscreen, find, print, zoom, tooltips (`cef-browser-ui`) | 96–143 | 0x160–0x18F | 6–9 |
+| passwords and autofill (`cef-autofill`) | 144–159 | 0x190–0x19F | 10 |
+| media: DRM, media session, PiP (`cef-media`) | 160–191 | 0x1A0–0x1BF | 11–12 |
+| accessibility (`cef-a11y`) | 192–207 | 0x1C0–0x1CF | 13 |
+| extensions (`cef-extensions`) | 208–239 | 0x1D0–0x1EF | 14 |
+| session restore and unloading (`engine-tabs`) | 240–255 | 0x1F0–0x1FF | 15 |
+| privacy and security (`cef-privacy`) | 0x200–0x20F | 0x210–0x21F | 16 |
+
+The rules:
+- Fields may only be appended to existing structs. The header already says
+  readers ignore extra bytes.
+- When two features need the same new field, the one that merges first adds it,
+  and the other adapts on merge.
+- Document each new message under its own `##` section in this file.
+
+## Lifetime and failure
+
+- If the host exits or the socket hits EOF, Gecko marks every Blink view dead and
+  shows the tab-crashed page on each Blink tab. Gecko itself keeps running. The
+  next Blink tab respawns the host.
+- The host exits on EOF from Gecko, so it never outlives Dhanya.
+- `Shutdown` → the host closes its browsers, calls `CefShutdown`, then `_exit(0)`.
+  Gecko waits 2 s, then `SIGKILL`s it.
+- When the last Blink view closes, Gecko sends `Shutdown` after the
+  `zen.engines.idle-shutdown-seconds` grace period (ZenEngineManager's idle
+  timer calls `nsIZenEngineBackend.shutdown()`; default 300 s, -1 = never).
+
+## Ownership
+
+- **Host session:** `backends/cef/host/` (the executable,
+  `DhanyaHostProtocol.h`), its moz.build and staging into `dist/bin/engines/blink/`,
+  plus the `package-manifest.in` lines.
+- **Gecko session:** `backends/cef/` C++ in libxul: `CefBackend`, `CefView` as a
+  proxy implementing `nsIZenEngineView`, spawn and death handling, frame receipt
+  and display in `<zen-engine-browser>`, and the `"blink"` backend registration.
+- `ZenCefRuntime` / `libdhanyacef.so` in-process loading becomes unused. The
+  Gecko session removes it, or keeps only `IsAvailable()`, `GetVersion()` and
+  `GetEngineDir()`.

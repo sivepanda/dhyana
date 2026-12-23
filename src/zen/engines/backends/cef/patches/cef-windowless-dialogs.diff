@@ -1,0 +1,301 @@
+diff --git a/include/cef_dialog_handler.h b/include/cef_dialog_handler.h
+index d922885bf..67f50b26c 100644
+--- a/include/cef_dialog_handler.h
++++ b/include/cef_dialog_handler.h
+@@ -41,6 +41,12 @@
+ #include "include/cef_base.h"
+ #include "include/cef_browser.h"
+ 
++#if CEF_API_ADDED(CEF_EXPERIMENTAL)
++// Defined when windowless browsers can upload folders and write to files that
++// a page opened. Without it they crash when Chromium wants to show a dialog.
++#define CEF_HAS_WINDOWLESS_DIALOGS 1
++#endif
++
+ ///
+ /// Callback interface for asynchronous continuation of file dialog requests.
+ ///
+diff --git a/libcef/browser/permission_prompt.cc b/libcef/browser/permission_prompt.cc
+index d82985743..dd706be23 100644
+--- a/libcef/browser/permission_prompt.cc
++++ b/libcef/browser/permission_prompt.cc
+@@ -8,9 +8,12 @@
+ #include "base/memory/weak_ptr.h"
+ #include "base/notreached.h"
+ #include "cef/libcef/browser/browser_host_base.h"
++#include "chrome/browser/ui/file_system_access/file_system_access_permission_dialog.h"
+ #include "chrome/browser/ui/permission_bubble/permission_prompt.h"
+ #include "components/permissions/permission_request.h"
+ #include "components/permissions/resolvers/permission_prompt_options.h"
++#include "mojo/public/cpp/bindings/callback_helpers.h"
++#include "url/origin.h"
+ 
+ namespace permission_prompt {
+ 
+@@ -330,10 +333,48 @@ std::unique_ptr<permissions::PermissionPrompt> CreatePermissionPromptImpl(
+   return nullptr;
+ }
+ 
++// File System Access requests of windowless browsers, which Chromium doesn't
++// send through PermissionRequestManager.
++void AskFileSystemAccessImpl(content::WebContents* web_contents,
++                             const url::Origin& origin,
++                             base::OnceCallback<void(bool)> callback) {
++  CEF_REQUIRE_UIT();
++
++  // Also run if the client drops its callback.
++  callback =
++      mojo::WrapCallbackWithDefaultInvokeIfNotRun(std::move(callback), false);
++
++  auto browser = CefBrowserHostBase::GetBrowserForContents(web_contents);
++  auto client = browser ? browser->GetClient() : nullptr;
++  auto handler = client ? client->GetPermissionHandler() : nullptr;
++  if (!handler) {
++    return;
++  }
++
++  const auto prompt_id = ++g_next_prompt_id;
++  auto delegate_callback = base::BindOnce(
++      [](base::OnceCallback<void(bool)> callback,
++         cef_permission_request_result_t result) {
++        std::move(callback).Run(result == CEF_PERMISSION_RESULT_ACCEPT);
++      },
++      std::move(callback));
++  CefRefPtr<CefPermissionPromptCallbackImpl> callbackImpl(
++      new CefPermissionPromptCallbackImpl(
++          base::BindOnce(&ExecuteResult, browser, prompt_id,
++                         std::move(delegate_callback))));
++  if (!handler->OnShowPermissionPrompt(
++          browser, prompt_id, origin.GetURL().spec(),
++          CEF_PERMISSION_TYPE_FILE_SYSTEM_ACCESS, callbackImpl.get())) {
++    // Not handled: refuse.
++    std::ignore = callbackImpl->Disconnect();
++  }
++}
++
+ }  // namespace
+ 
+ void RegisterCreateCallback() {
+   SetCreatePermissionPromptFunction(&CreatePermissionPromptImpl);
++  SetAskFileSystemAccessFunction(&AskFileSystemAccessImpl);
+ }
+ 
+ }  // namespace permission_prompt
+diff --git a/patch/patch.cfg b/patch/patch.cfg
+index bf9fbb424..c10391f15 100644
+--- a/patch/patch.cfg
++++ b/patch/patch.cfg
+@@ -325,6 +325,13 @@ patches = [
+     # patch carries the revert for branches pinned before that point.
+     'name': 'chrome_browser_dialogs_native',
+   },
++  {
++    # Windowless browsers: no Chromium dialogs, which crash without a parent
++    # window. File System Access asks via OnShowPermissionPrompt. Permission
++    # prompts also with the headless Ozone platform.
++    # After chrome_browser_dialogs_native.
++    'name': 'chrome_browser_windowless_dialogs',
++  },
+   {
+     # Fix usage of JavaScript tab modal dialogs with Alloy style browsers.
+     # Modifies the logic added in https://crrev.com/78ce55cbc0.
+diff --git a/patch/patches/chrome_browser_windowless_dialogs.patch b/patch/patches/chrome_browser_windowless_dialogs.patch
+new file mode 100644
+index 000000000..e0ae3ec7c
+--- /dev/null
++++ b/patch/patches/chrome_browser_windowless_dialogs.patch
+@@ -0,0 +1,194 @@
++diff --git chrome/browser/file_select_helper.cc chrome/browser/file_select_helper.cc
++index 0b9a7fa1cbd94d8c72a63962363701adec251daa..90ebef77d64692a3529e706997ab995e39b908cf 100644
++--- chrome/browser/file_select_helper.cc
+++++ chrome/browser/file_select_helper.cc
++@@ -337,7 +337,9 @@ void FileSelectHelper::OnListDone(int error) {
++   }
++ 
++   if (dialog_type_ == ui::SelectFileDialog::SELECT_UPLOAD_FOLDER) {
++-    if (run_from_cef_) {
+++    if (run_from_cef_ || !web_contents_->GetTopLevelNativeWindow()) {
+++      // Windowless browsers can't show the upload confirmation dialog: it
+++      // crashes without a parent. Their client confirms in OnFileDialog.
++       // Don't show the upload confirmation dialog when triggered via CEF
++       // (initially or recursively).
++       PerformContentAnalysisIfNeeded(std::move(chooser_files));
++diff --git chrome/browser/ui/file_system_access/file_system_access_dangerous_file_dialog.cc chrome/browser/ui/file_system_access/file_system_access_dangerous_file_dialog.cc
++index eb1d22142dedaf7e3cf78815cbd54270bbe489c7..7042b9322715e8ba99880d11bca6a609fe952a74 100644
++--- chrome/browser/ui/file_system_access/file_system_access_dangerous_file_dialog.cc
+++++ chrome/browser/ui/file_system_access/file_system_access_dangerous_file_dialog.cc
++@@ -8,6 +8,7 @@
++ #include "base/strings/utf_string_conversions.h"
++ #include "chrome/browser/profiles/profile.h"
++ #include "chrome/browser/ui/dialogs/browser_dialogs.h"
+++#include "chrome/browser/ui/file_system_access/file_system_access_permission_dialog.h"
++ #include "chrome/browser/ui/file_system_access/file_system_access_ui_helpers.h"
++ #include "chrome/grit/generated_resources.h"
++ #include "components/safe_browsing/content/common/file_type_policies.h"
++@@ -86,6 +87,23 @@ void ShowFileSystemAccessDangerousFileDialog(
++         void(content::FileSystemAccessPermissionContext::SensitiveEntryResult)>
++         callback,
++     content::WebContents* web_contents) {
+++  auto split_callback = base::SplitOnceCallback(std::move(callback));
+++  callback = std::move(split_callback.first);
+++  base::OnceCallback<void(bool)> windowless_callback = base::BindOnce(
+++      [](base::OnceCallback<void(
+++             content::FileSystemAccessPermissionContext::SensitiveEntryResult)>
+++             cb,
+++         bool allowed) {
+++        using Result =
+++            content::FileSystemAccessPermissionContext::SensitiveEntryResult;
+++        std::move(cb).Run(allowed ? Result::kAllowed : Result::kAbort);
+++      },
+++      std::move(split_callback.second));
+++  if (MaybeAskFileSystemAccessWindowless(web_contents, origin,
+++                                         windowless_callback)) {
+++    return;
+++  }
+++
++   chrome::ShowTabModal(
++       CreateFileSystemAccessDangerousFileDialog(web_contents, origin, path_info,
++                                                 std::move(callback)),
++diff --git chrome/browser/ui/file_system_access/file_system_access_permission_dialog.cc chrome/browser/ui/file_system_access/file_system_access_permission_dialog.cc
++index 8a48520721e3f8138bd15e3ddd7088408b9bf8fb..4383fc4f4e787eed20363380db71cedce209de3c 100644
++--- chrome/browser/ui/file_system_access/file_system_access_permission_dialog.cc
+++++ chrome/browser/ui/file_system_access/file_system_access_permission_dialog.cc
++@@ -175,10 +175,47 @@ std::unique_ptr<ui::DialogModel> CreateFileSystemAccessPermissionDialog(
++ 
++ }  // namespace
++ 
+++namespace {
+++AskFileSystemAccessFunctionPtr g_ask_file_system_access_ptr = nullptr;
+++}  // namespace
+++
+++void SetAskFileSystemAccessFunction(AskFileSystemAccessFunctionPtr ptr) {
+++  g_ask_file_system_access_ptr = ptr;
+++}
+++
+++bool MaybeAskFileSystemAccessWindowless(
+++    content::WebContents* web_contents,
+++    const url::Origin& origin,
+++    base::OnceCallback<void(bool /*allowed*/)>& callback) {
+++  if (!web_contents || web_contents->GetTopLevelNativeWindow()) {
+++    return false;
+++  }
+++  if (g_ask_file_system_access_ptr) {
+++    g_ask_file_system_access_ptr(web_contents, origin, std::move(callback));
+++  } else {
+++    std::move(callback).Run(false);
+++  }
+++  return true;
+++}
+++
++ void ShowFileSystemAccessPermissionDialog(
++     const RequestData& request,
++     base::OnceCallback<void(permissions::PermissionAction result)> callback,
++     content::WebContents* web_contents) {
+++  auto split_callback = base::SplitOnceCallback(std::move(callback));
+++  callback = std::move(split_callback.first);
+++  base::OnceCallback<void(bool)> windowless_callback = base::BindOnce(
+++      [](base::OnceCallback<void(permissions::PermissionAction result)> cb,
+++         bool allowed) {
+++        std::move(cb).Run(allowed ? permissions::PermissionAction::GRANTED
+++                                  : permissions::PermissionAction::DISMISSED);
+++      },
+++      std::move(split_callback.second));
+++  if (MaybeAskFileSystemAccessWindowless(web_contents, request.origin,
+++                                         windowless_callback)) {
+++    return;
+++  }
+++
++   chrome::ShowTabModal(CreateFileSystemAccessPermissionDialog(
++                            web_contents, request, std::move(callback)),
++                        web_contents);
++diff --git chrome/browser/ui/file_system_access/file_system_access_permission_dialog.h chrome/browser/ui/file_system_access/file_system_access_permission_dialog.h
++index b753327419ddbfaa4b3da76f7c69077c84974f2d..3feeb35e99203188e99cd4f111819ce5db6a0b9d 100644
++--- chrome/browser/ui/file_system_access/file_system_access_permission_dialog.h
+++++ chrome/browser/ui/file_system_access/file_system_access_permission_dialog.h
++@@ -19,6 +19,21 @@ namespace ui {
++ class DialogModel;
++ }  // namespace ui
++ 
+++// Asks the CEF client of a browser without a window, which can't show the
+++// dialogs. Always runs |callback|, with false if nobody can be asked.
+++using AskFileSystemAccessFunctionPtr =
+++    void (*)(content::WebContents* web_contents,
+++             const url::Origin& origin,
+++             base::OnceCallback<void(bool /*allowed*/)> callback);
+++void SetAskFileSystemAccessFunction(AskFileSystemAccessFunctionPtr ptr);
+++
+++// Returns false if |web_contents| has a window for the dialogs. Otherwise asks
+++// the client and runs |callback|.
+++bool MaybeAskFileSystemAccessWindowless(
+++    content::WebContents* web_contents,
+++    const url::Origin& origin,
+++    base::OnceCallback<void(bool /*allowed*/)>& callback);
+++
++ // Shows a dialog asking the user if they want to give write access to the file
++ // or directory identified by `request`. `callback` will be called with the
++ // users choice, either GRANTED or DISMISSED.
++diff --git chrome/browser/ui/file_system_access/file_system_access_restricted_directory_dialog.cc chrome/browser/ui/file_system_access/file_system_access_restricted_directory_dialog.cc
++index bc04ba971d7bd09cd5e507de4f9988d2eb341d82..857d48efb372b3a89f1e9bc1a04053c85c2bcf80 100644
++--- chrome/browser/ui/file_system_access/file_system_access_restricted_directory_dialog.cc
+++++ chrome/browser/ui/file_system_access/file_system_access_restricted_directory_dialog.cc
++@@ -83,6 +83,12 @@ void ShowFileSystemAccessRestrictedDirectoryDialog(
++     AccessTrigger access_trigger,
++     base::OnceCallback<void(SensitiveEntryResult)> callback,
++     content::WebContents* web_contents) {
+++  if (web_contents && !web_contents->GetTopLevelNativeWindow()) {
+++    // Windowless browsers can't show the dialog, which only explains.
+++    std::move(callback).Run(SensitiveEntryResult::kAbort);
+++    return;
+++  }
+++
++   chrome::ShowTabModal(CreateFileSystemAccessRestrictedDirectoryDialog(
++                            web_contents, origin, handle_type, access_trigger,
++                            std::move(callback)),
++diff --git chrome/browser/ui/views/file_system_access/file_system_access_restore_permission_bubble_view.cc chrome/browser/ui/views/file_system_access/file_system_access_restore_permission_bubble_view.cc
++index 82d05d434fc8bb145651b70b27d2baa927666dd9..8973c81dd7ecd606dc2d8e7551dec7f76ebb1692 100644
++--- chrome/browser/ui/views/file_system_access/file_system_access_restore_permission_bubble_view.cc
+++++ chrome/browser/ui/views/file_system_access/file_system_access_restore_permission_bubble_view.cc
++@@ -8,6 +8,7 @@
++ #include "chrome/browser/profiles/profile.h"
++ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
++ #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+++#include "chrome/browser/ui/file_system_access/file_system_access_permission_dialog.h"
++ #include "chrome/browser/ui/file_system_access/file_system_access_ui_helpers.h"
++ #include "chrome/browser/ui/views/bubble_anchor_util_views.h"
++ #include "chrome/browser/ui/views/file_system_access/file_system_access_scroll_panel.h"
++@@ -245,6 +246,19 @@ void ShowFileSystemAccessRestorePermissionDialog(
++     const FileSystemAccessPermissionRequestManager::RequestData& request,
++     base::OnceCallback<void(permissions::PermissionAction)> callback,
++     content::WebContents* web_contents) {
+++  if (web_contents && !web_contents->GetTopLevelNativeWindow()) {
+++    base::OnceCallback<void(bool)> windowless_callback = base::BindOnce(
+++        [](base::OnceCallback<void(permissions::PermissionAction)> cb,
+++           bool allowed) {
+++          std::move(cb).Run(allowed ? permissions::PermissionAction::GRANTED_ONCE
+++                                    : permissions::PermissionAction::DISMISSED);
+++        },
+++        std::move(callback));
+++    MaybeAskFileSystemAccessWindowless(web_contents, request.origin,
+++                                       windowless_callback);
+++    return;
+++  }
+++
++   FileSystemAccessRestorePermissionBubbleView::CreateAndShow(
++       request, std::move(callback), web_contents);
++ }
++diff --git components/permissions/permission_request_manager.cc components/permissions/permission_request_manager.cc
++index ddbb3fcf569d23599e2db680b44b019bfb23537c..978815e0f82ede9551a0825c95d973bd04bb23ec 100644
++--- components/permissions/permission_request_manager.cc
+++++ components/permissions/permission_request_manager.cc
++@@ -229,11 +229,6 @@ void PermissionRequestManager::AddRequest(
++     return;
++   }
++ 
++-  if (display::Screen::Get()->IsHeadless()) {
++-    request->PermissionDenied();
++-    return;
++-  }
++-
++   if (source_frame->IsInactiveAndDisallowActivation(
++           content::DisallowActivationReasonId::kPermissionAddRequest)) {
++     request->Cancelled();

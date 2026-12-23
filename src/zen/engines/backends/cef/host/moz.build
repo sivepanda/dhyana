@@ -1,0 +1,47 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+# dhanya-cef-host: CEF's browser process, outside Gecko (../HOST_PROTOCOL.md).
+# A plain Program like ../helper: it links libcef and glibc, never libxul,
+# mozglue or mozjemalloc (libcef's allocator shim needs glibc malloc).
+# EGL and GBM for the dmabuf path are dlopened at run time.
+
+Program("dhanya-cef-host")
+
+SOURCES += [
+    "DhanyaCefHost.cpp",
+    "HostDownloads.cpp",
+    "HostDrag.cpp",
+    "HostFrames.cpp",
+    "HostKeys.cpp",
+    "HostNotifications.cpp",
+    "HostUI.cpp",
+    "HostView.cpp",
+]
+
+# The wire format, for libxul's CefBackend: mozilla/zen/DhanyaHostProtocol.h.
+EXPORTS.mozilla.zen += [
+    "DhanyaHostIpc.h",
+    "DhanyaHostProtocol.h",
+]
+
+cef_dir = CONFIG["ZEN_CEF_DIR"]
+
+LOCAL_INCLUDES += ["%" + cef_dir]
+
+USE_LIBS += ["cef_dll_wrapper"]
+# rpath through OS_LIBS, as in ../helper/moz.build (bug 1041943).
+OS_LIBS += [
+    "cef",
+    "dl",
+    "pthread",
+    "-Wl,-rpath=\\$$ORIGIN",
+]
+LDFLAGS += ["-L" + cef_dir + "/Release"]
+
+FINAL_TARGET = "dist/bin/engines/blink"
+
+DisableStlWrapping()
+
+TEST_DIRS += ["test"]

@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>loading</title>
+<style>body { margin: 0; height: 100vh; }</style>
+<script>
+  "use strict";
+  // See "Browser UI" in head.js.
+  const say = text => (document.title = text);
+
+  const pick = opts =>
+    new Promise(resolve => {
+      let input = Object.assign(document.createElement("input"), { type: "file" }, opts);
+      input.onchange = () =>
+        resolve([...input.files].map(f => f.webkitRelativePath || f.name).join(",") || "none");
+      input.oncancel = () => resolve("canceled");
+      input.click();
+    });
+
+  const actions = {
+    alert: () => (alert("Hello <b>there</b>"), "alerted"),
+    confirm: () => `confirm ${confirm("Sure?")}`,
+    prompt: () => `prompt ${prompt("Name?", "Zoë")}`,
+    spam: () => {
+      for (let i = 0; i < 50; i++) {
+        alert(`spam ${i}`);
+      }
+      return "spam over";
+    },
+    beforeunload: () => {
+      addEventListener("beforeunload", e => e.preventDefault());
+      return "guarded";
+    },
+    file: () => pick({ accept: ".txt,image/png" }),
+    files: () => pick({ multiple: true }),
+    folder: () => pick({ webkitdirectory: true }),
+    openPicker: async () => {
+      let [handle] = await showOpenFilePicker();
+      return (await handle.getFile()).text();
+    },
+    writePicker: async () => {
+      let [handle] = await showOpenFilePicker();
+      let file = await handle.createWritable();
+      await file.write("from the page");
+      await file.close();
+      return "written";
+    },
+    savePicker: async () => {
+      let handle = await showSaveFilePicker({ suggestedName: "out.txt" });
+      return `save ${handle.name}`;
+    },
+    download: (query, target = "") => {
+      let a = document.createElement("a");
+      a.href = `blink_download.sjs?${query}`;
+      a.target = target;
+      a.rel = "opener";
+      document.body.append(a);
+      a.click();
+      return "clicked";
+    },
+    text: () => {
+      document.body.innerHTML = "<p>needle one</p><p>Needle two</p><p style='margin-top:300vh'>needle three</p>";
+      addEventListener("scroll", () => say("scrolled"));
+      return "text";
+    },
+    select: () => {
+      document.body.textContent = "select  me";
+      getSelection().selectAllChildren(document.body);
+      return "selected";
+    },
+    tooltip: () => {
+      document.body.title = "A tooltip";
+      return "titled";
+    },
+    zoom: () => {
+      let show = () => say(`zoom ${Math.round(devicePixelRatio * 100)}`);
+      addEventListener("resize", show);
+      show();
+    },
+    ctrlWheel: () => {
+      addEventListener("wheel", e => (e.preventDefault(), say(`wheel ${e.ctrlKey}`)), { passive: false });
+      return "listening";
+    },
+    print: () => {
+      document.body.textContent = "Printed page";
+      print();
+      return "print returned";
+    },
+    field: () => {
+      document.body.innerHTML = "<input style='width: 100vw; height: 90vh; border: 0'>";
+      document.body.firstChild.oninput = e => say(`value ${e.target.value}`);
+      return "field";
+    },
+    keys: () => {
+      addEventListener("keydown", e => {
+        if (e.key === "s") {
+          e.preventDefault();
+        }
+        say(`key ${e.key}`);
+      });
+      return "listening";
+    },
+    selecting: () => {
+      document.body.innerHTML = "<p style='font: 20px monospace; margin: 40px'>abcdefghij</p>";
+      document.addEventListener("selectionchange", () => say(`selected ${getSelection()}`));
+      return "selecting";
+    },
+    dropzone: () => {
+      addEventListener("dragover", e => e.preventDefault());
+      addEventListener("dragleave", () => say("left"));
+      addEventListener("drop", async e => {
+        e.preventDefault();
+        let [file] = e.dataTransfer.files;
+        let custom = e.dataTransfer.getData("text/custom");
+        say(`dropped ${file ? `${file.name}: ${await file.text()}` : custom || e.dataTransfer.getData("text/plain")}`);
+      });
+      return "dropzone";
+    },
+    draggable: () => {
+      document.body.innerHTML = "<div draggable='true' style='height: 50vh; background: #ccc'>drag me</div>";
+      let [box] = document.body.children;
+      box.ondragstart = e => {
+        e.dataTransfer.setData("text/plain", "from the page");
+        e.dataTransfer.setData("text/custom", "only for pages");
+      };
+      box.ondragend = e => say(`dragend ${e.dataTransfer.dropEffect}`);
+      return "draggable";
+    },
+    fullscreen: async () => {
+      document.addEventListener("fullscreenchange", () =>
+        say(`fullscreen ${!!document.fullscreenElement} ${innerWidth === screen.width}`)
+      );
+      addEventListener("keydown", e => e.preventDefault(), true);
+      await document.body.requestFullscreen();
+    },
+
+    // Permissions
+    geo: () =>
+      new Promise(resolve =>
+        navigator.geolocation.getCurrentPosition(
+          ({ coords }) => resolve(`geo ${coords.latitude} ${coords.longitude}`),
+          e => resolve(`geo error ${e.code}`)
+        )
+      ),
+    notify: async () => `notify ${await Notification.requestPermission()}`,
+    showNotification: async (requested = "") => {
+      let permission = requested || (await Notification.requestPermission());
+      let shown = new Notification("Hello", { body: `from the page`, tag: "t", icon: "data:image/svg+xml,<svg/>" });
+      window.shown = shown;
+      shown.onclick = () => say("notification clicked");
+      shown.onclose = () => say("notification closed");
+      shown.onerror = () => say("notification error");
+      return `showing ${permission}`;
+    },
+    notifyState: () => `notify is ${Notification.permission}`,
+    media: async kinds => {
+      let wants = { audio: kinds.includes("audio"), video: kinds.includes("video") };
+      let stream = await navigator.mediaDevices.getUserMedia(wants);
+      window.stream = stream;
+      return `media ${stream.getTracks().map(t => t.kind).sort().join("+")}`;
+    },
+    readClipboard: async () => `clipboard ${await navigator.clipboard.readText()}`,
+    blobDownload: () => {
+      let a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob(["from a blob"]));
+      a.download = "blob.txt";
+      a.click();
+      return "clicked";
+    },
+  };
+
+  async function run(action) {
+    let [name, ...args] = action.split(" ");
+    try {
+      let result = await actions[name](...args);
+      if (result !== undefined) {
+        say(result);
+      }
+    } catch (e) {
+      say(`${e.name}: ${e.message}`);
+    }
+  }
+
+  let action = decodeURIComponent(location.hash.slice(1));
+  addEventListener("load", () => {
+    say("ready");
+    if (action.startsWith("now:")) {
+      run(action.slice(4));
+    }
+  });
+  addEventListener("click", () => action.startsWith("now:") || run(action), { once: true });
+</script>

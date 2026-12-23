@@ -1,8 +1,17 @@
 diff --git a/toolkit/content/widgets/findbar.js b/toolkit/content/widgets/findbar.js
-index ff9bb99e4ca481feb97d060e34eae37846ba55cf..6517111456d85d975d5857a044c642bdc1294be4 100644
+index 0934995e0bc3b84022f287db809cfdb69d357024..f21bff056a1dc3a94b330c6e0c799312b9c32938 100644
 --- a/toolkit/content/widgets/findbar.js
 +++ b/toolkit/content/widgets/findbar.js
-@@ -1189,6 +1189,7 @@
+@@ -333,7 +333,7 @@
+ 
+     set browser(val) {
+       function setFindbarInActor(browser, findbar) {
+-        if (!browser.frameLoader) {
++        if (!browser.frameLoader || !browser.browsingContext) { // dhanya: engine tabs have no actors
+           return;
+         }
+ 
+@@ -1194,6 +1194,7 @@
       *   e.g. <command name="cmd_find" oncommand="gFindBar.onFindCommand();"/>
       */
      onFindCommand() {

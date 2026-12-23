@@ -1,0 +1,44 @@
+[      0.1] CEF 158.0.7+g8900448+chromium-158.0.8127.108 (Chromium 158.0.8127.108)
+[      0.1] XDG_SESSION_TYPE=wayland WAYLAND_DISPLAY=wayland-1 DISPLAY=:0 GDK_BACKEND=wayland
+[      0.1] options: url=http://localhost:8765/headers script=ua shared_texture=1 size=1024x768 fps=60 sandbox=on busy_ms=0
+[     24.5] GDK display backend: GdkWaylandDisplay
+[     50.0] GtkGLArea is on EGL: importing dmabufs into the window's context
+[     50.0] EGL vendor=Mesa Project version=1.5
+[     50.0] EGL ext: image_dma_buf_import=1 modifiers=1  GL renderer=Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2) version=4.6 (Core Profile) Mesa 26.2.6-arch3.1
+[     50.4] frame import mode: gtk-egl
+[     57.1] browser command line: build/Release/cef_spike --spike-out=out/ua-default --spike-url=http://localhost:8765/headers --spike-script=ua --spike-dump-frames=0 --ozone-platform=x11 --lang=en-US --log-file=out/ua-default/cef_debug.log --log-severity=warning --disable-signin-promo-on-avatar-pill-for-testing --disable-features=GlicActorUi,AutofillActorMode,LensOverlay,KillOnInvalidNavigationHeaders
+[    140.0] CEF context initialized
+[    151.3] browser created (id 1, runtime style alloy)
+[    398.7] address -> http://localhost:8765/headers
+[    399.8] title -> headers
+[    400.4] [console] HEADERS {  "Host": "localhost:8765",  "Connection": "keep-alive",  "sec-ch-ua": "\"Not.A/Brand\";v=\"24\", \"Chromium\";v=\"158\"",  "sec-ch-ua-mobile": "?0",  "sec-ch-ua-platform": "\"Linux\"",  "Upgrade-Insecure-Requests": "1",  "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",  "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",  "Accept-Language": "en-US,en;q=0.9",  "Sec-Fetch-Site": "none",  "Sec-Fetch-Mode": "navigate",  "Sec-Fetch-User": "?1",  "Sec-Fetch-Dest": "document",  "Accept-Encoding": "gzip, deflate, br, zstd" }
+[    403.9] OnLoadEnd main frame url=http://localhost:8765/headers status=200
+[    404.0] script 'ua' starting
+[    404.0] title -> headers
+[    431.0] OnAcceleratedPaint #1 type=VIEW dirty_rects=1 since_last=0.0ms
+[    431.0]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    431.1]   plane[0] fd=170 (/dmabuf:) stride=4096 offset=0 size=4755456
+[    431.1]   extra: coded_size=947x1161 visible_rect=0,0 947x1161 content_rect=0,0 947x1161 source_size=947x1161 capture_update_rect=0,0 947x1161 timestamp=0
+[    431.1] EGL importable modifiers for AR24 (6): 0x0000000000000000 0x0100000000000001 0x0100000000000002 0x0100000000000006 0x0100000000000007(ext-only) 0x0100000000000008
+[    431.1] CEF modifier 0x0100000000000001 is in the EGL list
+[    435.1]   import into EGL/GL: OK
+[    461.2] OnAcceleratedPaint #2 type=VIEW dirty_rects=1 since_last=30.2ms
+[    461.2]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    461.3]   plane[0] fd=170 (/dmabuf:) stride=4096 offset=0 size=4747264
+[    461.3]   extra: coded_size=943x1159 visible_rect=0,0 943x1159 content_rect=0,0 943x1159 source_size=943x1159 capture_update_rect=0,0 943x1159 timestamp=20658
+[    463.1]   import into EGL/GL: OK
+[    463.2] OnAcceleratedPaint #3 type=VIEW dirty_rects=1 since_last=2.0ms
+[    463.2]   plane_count=1 format=CEF_COLOR_TYPE_BGRA_8888 (-> DRM ARGB8888) modifier=0x0100000000000001
+[    463.3]   plane[0] fd=170 (/dmabuf:) stride=4096 offset=0 size=4747264
+[    463.3]   extra: coded_size=943x1159 visible_rect=0,0 943x1159 content_rect=0,0 943x1159 source_size=943x1159 capture_update_rect=0,0 943x1159 timestamp=47008
+[    463.7]   import into EGL/GL: OK
+[    905.8] [console] UAINFO {"userAgent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36","brands":[{"brand":"Not.A/Brand","version":"24"},{"brand":"Chromium","version":"158"}],"mobile":false,"platform":"Linux","high":{"architecture":"x86","bitness":"64","brands":[{"brand":"Not.A/Brand","version":"24"},{"brand":"Chromium","version":"158"}],"formFactors":["Desktop"],"fullVersionList":[{"brand":"Not.A/Brand","version":"24.0.0.0"},{"brand":"Chromium","version":"158.0.8127.108"}],"mobile":false,"model":"","platform":"Linux","platformVersion":"","uaFullVersion":"158.0.8127.108","wow64":false},"webdriver":false,"vendor":"Google Inc.","plugins":5,"pdfViewerEnabled":true,"chromeObj":"object","chromeKeys":["loadTimes","csi","app"]}
+[   2404.0] GTK toplevel windows in browser process at end: 1
+[   2406.6] browser closing
+[   2407.1] pump stats over 2.3 s: schedule requests main-thread=1 other-thread=154 (delay<=0: 155); runs explicit=153 fallback=53 reentrant-skips=0; CefDoMessageLoopWork calls=206 (90.9/s)
+[   2407.1] pump timer lateness (due->run)    n=153 mean=0.187 p50=0.012 p95=0.736 p99=6.976 max=8.874 ms
+[   2407.1] pump immediate req->run           n=153 mean=0.187 p50=0.012 p95=0.736 p99=6.976 max=8.874 ms
+[   2407.1] pump CefDoMessageLoopWork duration n=206 mean=0.538 p50=0.017 p95=1.687 p99=10.009 max=30.601 ms
+[   2407.1] pump total time inside CefDoMessageLoopWork: 110.7 ms (4.89% of wall)
+[   2407.1] frames: 3 imported/uploaded; copy time mean=2.035 p50=1.741 p95=3.937 max=3.937 ms (mode gtk-egl)
+[   2483.9] clean shutdown
