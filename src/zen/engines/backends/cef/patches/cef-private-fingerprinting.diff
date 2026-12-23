@@ -27,7 +27,7 @@ index bf9fbb4..1b4b34d 100644
    },
 +  {
 +    # Dhyana: canvas noise and a rounded navigator.hardwareConcurrency in
-+    # off-the-record renderers, as in Firefox's private windows.
++    # off-the-record renderers.
 +    'name': 'private_window_fingerprinting',
 +  },
    {
@@ -38,7 +38,7 @@ new file mode 100644
 index 0000000..caba779
 --- /dev/null
 +++ b/patch/patches/private_window_fingerprinting.patch
-@@ -0,0 +1,410 @@
+@@ -0,0 +1,411 @@
 +diff --git chrome/renderer/chrome_render_thread_observer.cc chrome/renderer/chrome_render_thread_observer.cc
 +index e8a78b8..979b07d 100644
 +--- chrome/renderer/chrome_render_thread_observer.cc
@@ -88,13 +88,14 @@ index 0000000..caba779
 + #include <compare>
 + #include <cstdint>
 + 
-+@@ -13,6 +14,11 @@
++@@ -13,6 +14,12 @@
 + 
 + namespace blink {
 + 
 ++// Set once, before any page runs, in the renderers of private windows. While
-++// it isn't 0, what pages read back from a canvas gets a little noise and
-++// navigator.hardwareConcurrency is 4 or 8, as in Firefox's private windows.
+++// it isn't 0, navigator.hardwareConcurrency is 4 or 8, as in Firefox's private
+++// windows, and what pages read back from a canvas gets a little noise. Firefox
+++// only does that in its stricter mode; by default it just marks exported PNGs.
 ++inline std::atomic<uint64_t> g_private_window_noise{0};
 ++
 + // A wrapper class for a uint64_t noise token.
