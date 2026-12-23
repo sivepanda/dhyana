@@ -125,11 +125,6 @@ class Reader {
   }
 
   bool Failed() const { return mR.error; }
-  /** The rest of the body, unread. */
-  void Rest(nsTArray<uint8_t>& aOut) {
-    aOut.AppendElements(mR.p + mR.pos, mR.len - mR.pos);
-    mR.pos = mR.len;
-  }
   uint32_t Remaining() const { return mR.len - mR.pos; }
 
  private:
