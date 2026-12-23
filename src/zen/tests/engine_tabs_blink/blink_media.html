@@ -39,8 +39,17 @@
   }
 
   const audio = tone();
-  audio.onplaying = () => say("playing");
-  audio.onpause = () => say("paused");
+  // A seek makes it "playing" again, which must not hide "seek:…".
+  let sought = false;
+  audio.onplaying = () => {
+    if (!sought) {
+      say("playing");
+    }
+  };
+  audio.onpause = () => {
+    sought = false;
+    say("paused");
+  };
   const session = navigator.mediaSession;
   session.metadata = new MediaMetadata({ title: "Tone", artist: "Dhyana" });
   session.setActionHandler("nexttrack", () => {
@@ -48,6 +57,7 @@
     say("next");
   });
   session.setActionHandler("seekto", d => {
+    sought = true;
     audio.currentTime = d.seekTime;
     say(`seek:${Math.round(d.seekTime)}`);
   });
