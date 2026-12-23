@@ -7,6 +7,7 @@
 
 #include "mozilla/UniquePtrExtensions.h"
 #include "nsCOMPtr.h"
+#include "nsIZenCefPrivacy.h"
 #include "nsIObserver.h"
 #include "nsIZenEngineBackend.h"
 #include "nsIZenEngineContext.h"
@@ -58,11 +59,13 @@ class CefContext final : public nsIZenEngineContext {
  */
 class CefBackend final : public nsIZenEngineBackend,
                          public nsIZenCefBackendTesting,
+                         public nsIZenCefPrivacy,
                          public nsIObserver {
  public:
   NS_DECL_ISUPPORTS
   NS_DECL_NSIZENENGINEBACKEND
   NS_DECL_NSIZENCEFBACKENDTESTING
+  NS_DECL_NSIZENCEFPRIVACY
   NS_DECL_NSIOBSERVER
 
   CefBackend();
@@ -114,6 +117,9 @@ class CefBackend final : public nsIZenEngineBackend,
   void AddShutdownObserver();
 
   nsString mProfileDir;
+  /** Zen's privacy settings; void until set, and then no host starts. */
+  nsCString mPrivacyPolicy = VoidCString();
+  nsCOMPtr<nsIZenCefPrivacyDelegate> mPrivacyDelegate;
   RefPtr<CefHost> mHost;
   bool mHostReady = false;
   RefPtr<CefVsync> mVsync;

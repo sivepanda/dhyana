@@ -62,6 +62,7 @@ CefHost::~CefHost() { MOZ_ASSERT(mTornDown || !mChannel); }
 
 already_AddRefed<CefHost> CefHost::Launch(CefBackend* aOwner,
                                           const nsACString& aRootCache,
+                                          const nsACString& aPrivacyPolicy,
                                           nsresult* aRv) {
   MOZ_ASSERT(NS_IsMainThread());
   *aRv = NS_ERROR_NOT_AVAILABLE;
@@ -116,7 +117,8 @@ already_AddRefed<CefHost> CefHost::Launch(CefBackend* aOwner,
           do_GetService("@mozilla.org/xre/app-info;1")) {
     info->GetVersion(appVersion);
   }
-  host->Send(cefhost::Hello(uint32_t(getpid()), appVersion));
+  host->Send(cefhost::Hello(uint32_t(getpid()), appVersion, true));
+  host->Send(cefhost::Privacy(cefhost::kPrivacyPolicy, 0, 0, aPrivacyPolicy));
   *aRv = NS_OK;
   return host.forget();
 }

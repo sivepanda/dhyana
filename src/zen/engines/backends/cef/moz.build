@@ -25,6 +25,7 @@ DIRS += [
 ]
 
 XPIDL_SOURCES += [
+    "nsIZenCefPrivacy.idl",
     "nsIZenEngineSurface.idl",
 ]
 

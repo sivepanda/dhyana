@@ -14,6 +14,8 @@ SOURCES += [
     "HostDevices.cpp",
     "HostFrames.cpp",
     "HostKeys.cpp",
+    "HostPolicy.cpp",
+    "HostPrivacy.cpp",
     "HostView.cpp",
 ]
 

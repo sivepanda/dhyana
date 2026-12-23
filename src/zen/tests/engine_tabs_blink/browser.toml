@@ -15,6 +15,7 @@ support-files = [
   "blink_long.html",
   "blink_anim.html",
   "blink_devices.html",
+  "blink_privacy.sjs",
 ]
 prefs = [
   "zen.engines.mock.enabled=true",
@@ -22,6 +23,8 @@ prefs = [
 ]
 
 ["browser_blink_tab.js"]
+
+["browser_blink_clear_data.js"]
 
 ["browser_blink_context_menu.js"]
 
@@ -32,6 +35,8 @@ prefs = [
 ["browser_blink_host_crash.js"]
 
 ["browser_blink_perf.js"]
+
+["browser_blink_privacy.js"]
 
 ["browser_gecko_scroll_perf.js"]
 

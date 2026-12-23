@@ -11,9 +11,12 @@
 
 #include "HostCommon.h"
 #include "HostKeys.h"
+#include "HostPolicy.h"
+#include "HostPrivacy.h"
 #include "include/cef_app.h"
 #include "include/cef_input_event_utils.h"
 #include "include/cef_navigation_entry.h"
+#include "include/cef_request_context_handler.h"
 #include "include/wrapper/cef_helpers.h"
 
 namespace dhanya {
@@ -39,14 +42,40 @@ struct PendingRequest {
 std::map<uint32_t, PendingRequest> gRequests;
 uint32_t gNextRequestId = 0;
 
+// What waits for a context that Chromium is still creating. Its settings can't
+// be set before that, and no page may load without them.
+std::map<CefRequestContext*, std::vector<std::function<void()>>> gNotReady;
+
+class ContextReady final : public CefRequestContextHandler {
+ public:
+  explicit ContextReady(bool aPrivate) : mPrivate(aPrivate) {}
+  void OnRequestContextInitialized(CefRefPtr<CefRequestContext>) override {
+    CefRefPtr<CefRequestContext> ctx = std::move(mContext);
+    if (!ApplyPolicy(ctx, mPrivate)) {
+      BeginShutdown("Chromium refused Zen's privacy settings");
+      return;
+    }
+    std::vector<std::function<void()>> waiting = std::move(gNotReady[ctx.get()]);
+    gNotReady.erase(ctx.get());
+    for (auto& then : waiting) then();
+  }
+  CefRefPtr<CefRequestContext> mContext;  // as GetContext returned it
+
+ private:
+  const bool mPrivate;
+  IMPLEMENT_REFCOUNTING(ContextReady);
+};
+
 CefRefPtr<CefRequestContext> GetContext(uint32_t aId, bool aPrivate) {
   auto key = std::make_pair(aId, aPrivate);
   auto it = gContexts.find(key);
   if (it != gContexts.end()) return it->second;
   CefRefPtr<CefRequestContext> ctx;
+  CefRefPtr<ContextReady> ready = new ContextReady(aPrivate);
   if (aId == 0 && !aPrivate) {
     // The global context's cache_path is <root>/ctx-0 (see main()).
-    ctx = CefRequestContext::GetGlobalContext();
+    ctx = CefRequestContext::CreateContext(
+        CefRequestContext::GetGlobalContext(), ready);
   } else {
     CefRequestContextSettings s;
     if (!aPrivate) {
@@ -54,9 +83,13 @@ CefRefPtr<CefRequestContext> GetContext(uint32_t aId, bool aPrivate) {
       CefString(&s.cache_path) = path;
     }
     // An empty cache_path keeps everything in memory.
-    ctx = CefRequestContext::CreateContext(s, nullptr);
+    ctx = CefRequestContext::CreateContext(s, ready);
   }
   gContexts[key] = ctx;
+  if (ctx) {
+    gNotReady[ctx.get()];
+    ready->mContext = ctx;
+  }
   return ctx;
 }
 
@@ -186,7 +219,9 @@ void CreateView(uint32_t aViewId, const ViewParams& aParams,
   }
   CefRefPtr<HostView> view = new HostView(aViewId, aParams);
   gViews[aViewId] = view;
-  view->Create(aUrl, GetContext(aParams.contextId, aParams.isPrivate));
+  CefRefPtr<CefRequestContext> context =
+      GetContext(aParams.contextId, aParams.isPrivate);
+  WhenReady(context, [view, aUrl, context] { view->Create(aUrl, context); });
 }
 
 void CloseView(uint32_t aViewId) {
@@ -211,6 +246,34 @@ void CloseAllViews() {
 }
 
 size_t LiveBrowserCount() { return gLiveBrowsers; }
+
+void CountBrowser(int aDelta) {
+  gLiveBrowsers += aDelta;
+  if (aDelta < 0) MaybeFinishShutdown();
+}
+
+CefRefPtr<CefRequestContext> RequestContextFor(uint32_t aId, bool aPrivate) {
+  return GetContext(aId, aPrivate);
+}
+
+void WhenReady(CefRefPtr<CefRequestContext> aContext,
+               std::function<void()> aThen) {
+  auto it = gNotReady.find(aContext.get());
+  if (it != gNotReady.end()) {
+    it->second.push_back(std::move(aThen));
+  } else {
+    aThen();
+  }
+}
+
+void ApplyPolicyToAllContexts() {
+  bool ok = ApplyPolicy(nullptr, false);
+  for (auto& [key, ctx] : gContexts) {
+    // The others get it when they are ready.
+    if (!gNotReady.count(ctx.get())) ok = ApplyPolicy(ctx, key.second) && ok;
+  }
+  if (!ok) BeginShutdown("Chromium refused Zen's privacy settings");
+}
 
 void HandleNewWindowReply(uint32_t aOpenerId,
                           const DhanyaNewWindowReply& aReply) {
@@ -268,6 +331,8 @@ namespace {
 void FillSettings(CefBrowserSettings& aSettings, const ViewParams& aParams) {
   uint32_t rate = aParams.frameRate ? aParams.frameRate : 60;
   aSettings.windowless_frame_rate = int(rate > 240 ? 240 : rate);
+  // Copying needs a click or key press, as in Firefox.
+  aSettings.javascript_access_clipboard = STATE_DISABLED;
   uint32_t c = aParams.backgroundRGBA;
   // 0xRRGGBBAA -> cef_color_t 0xAARRGGBB
   aSettings.background_color = (c >> 8) | ((c & 0xff) << 24);
@@ -956,6 +1021,7 @@ void HostView::OnLoadingStateChange(CefRefPtr<CefBrowser>, bool aLoading,
   DhanyaLoadingState s{uint32_t(aLoading), uint32_t(aCanGoBack),
                        uint32_t(aCanGoForward)};
   Msg(DHANYA_MSG_LOADING_STATE, mViewId).Struct(s).Send();
+  SendSecurityState(mViewId, mBrowser, mLastSecurity);
   SendHistory();
 }
 
@@ -979,6 +1045,7 @@ void HostView::OnAddressChange(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame
   mCrossDocPending = false;
   std::string url = aUrl.ToString();
   if (!Live()) return;
+  SendSecurityState(mViewId, mBrowser, mLastSecurity);
   if (url == mLastUrl && sameDocument) return;
   mLastUrl = url;
   // data: URLs can be long; Gecko only needs to show something sane.
@@ -1053,8 +1120,8 @@ bool HostView::OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame,
                               CefRefPtr<CefRequest> aRequest, bool, bool) {
   std::string url = aRequest->GetURL().ToString();
   // The spec's Security rules: no file:// in engine tabs (file pickers grant
-  // access to specific files later).
-  if (url.compare(0, 5, "file:") == 0) {
+  // access to specific files later), and none of Chromium's own pages.
+  if (!mInspectedId && IsForbiddenURL(url)) {
     Log(0, "view %u: refused %s", mViewId, url.substr(0, 200).c_str());
     return true;
   }
@@ -1062,7 +1129,15 @@ bool HostView::OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame,
     mCrossDocPending = true;
     CancelContextMenu(true, "navigation");
   }
+  if (!mParams.isPrivate) NoteVisit(url);
   return false;
+}
+
+CefRefPtr<CefResourceRequestHandler> HostView::GetResourceRequestHandler(
+    CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame, CefRefPtr<CefRequest>,
+    bool aIsNavigation, bool, const CefString&, bool&) {
+  if (!aIsNavigation) return nullptr;
+  return NavigationChecker(this, !aFrame || aFrame->IsMain());
 }
 
 bool HostView::OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,

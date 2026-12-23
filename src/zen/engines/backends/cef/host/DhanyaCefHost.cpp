@@ -15,7 +15,9 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <sys/file.h>
 #include <limits.h>
+#include <poll.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,6 +35,8 @@
 
 #include "HostCommon.h"
 #include "HostFrames.h"
+#include "HostPolicy.h"
+#include "HostPrivacy.h"
 #include "HostView.h"
 #include "include/cef_app.h"
 #include "include/cef_browser_process_handler.h"
@@ -185,7 +189,8 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
     DhanyaHelloReply reply{DHANYA_HOST_PROTOCOL_VERSION,
                            uint32_t(gConfig.sharedTextureSupported),
                            uint32_t(getpid())};
-    uint32_t capabilities = DHANYA_CAP_EXTERNAL_BEGIN_FRAME | DHANYA_CAP_SET_FRAME_RATE;
+    uint32_t capabilities =
+        DHANYA_CAP_EXTERNAL_BEGIN_FRAME | DHANYA_CAP_SET_FRAME_RATE | DHANYA_CAP_PRIVACY;
 #if defined(CEF_HAS_OSR_DEVTOOLS)
     // Stock CEF opens DevTools in a window of its own (cef-osr-devtools.diff).
     capabilities |= DHANYA_CAP_DEVTOOLS;
@@ -227,6 +232,12 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
   }
   if (aHeader.type == DHANYA_MSG_CLOSE_VIEW) {
     CloseView(id);
+    return;
+  }
+  if (aHeader.type >= 0x200 && aHeader.type <= 0x20F) {
+    auto body = ReadStruct<DhanyaPrivacy>(r);
+    std::string text = ReadStr(r);
+    if (!r.error) HandlePrivacyMessage(aHeader.type, body, text);
     return;
   }
   if (aHeader.type == DHANYA_MSG_NEW_WINDOW_REPLY) {
@@ -346,12 +357,79 @@ void HandleMessage(const DhanyaMsgHeader& aHeader, DhanyaReader& r) {
   }
 }
 
+// --- Startup
+
+// Reads HELLO, and PRIVACY_POLICY if HELLO announces it, before Chromium
+// starts: its background requests begin at once and must already go through
+// Zen's proxy. The messages are kept for HandleMessage. False: don't start.
+std::vector<CefRefPtr<CefTask>> gEarlyMessages;
+
+bool ReadStartupMessages() {
+  std::vector<uint8_t> buf(DHANYA_MAX_MESSAGE);
+  for (;;) {
+    struct pollfd p = {gSocket, POLLIN, 0};
+    if (poll(&p, 1, 10000) <= 0) {
+      Log(0, "no HELLO or privacy settings from Gecko");
+      return false;
+    }
+    int fds[DHANYA_MAX_FDS];
+    unsigned nfds = 0;
+    ssize_t n = dhanya_ipc_recv(gSocket, buf.data(), uint32_t(buf.size()), fds,
+                                &nfds);
+    if (n <= 0) return false;
+    DhanyaReader r;
+    DhanyaMsgHeader h;
+    bool more = true;
+    if (dhanya_reader_init(&r, buf.data(), uint32_t(n), &h)) {
+      if (h.type == DHANYA_MSG_HELLO) {
+        ReadStruct<DhanyaHello>(r);
+        ReadStr(r);
+        uint32_t flags = 0;
+        if (!r.error && r.len - r.pos >= sizeof flags) {
+          dhanya_read_bytes(&r, &flags, sizeof flags);
+        }
+        more = (flags & DHANYA_GECKO_SENDS_POLICY) != 0;
+      } else if (h.type == DHANYA_MSG_PRIVACY_POLICY) {
+        ReadStruct<DhanyaPrivacy>(r);
+        std::string text = ReadStr(r);
+        if (r.error) return false;
+        SetPolicy(text);
+        more = false;
+      }
+    }
+    gEarlyMessages.push_back(
+        new MessageTask(std::vector<uint8_t>(buf.begin(), buf.begin() + n),
+                        std::vector<int>(fds, fds + nfds)));
+    if (!more) return true;
+  }
+}
+
+// Two Chromiums can't share a profile. When Gecko restarts the host (a new
+// proxy, or a tab opened just after the idle shutdown), the old process may
+// need a moment; Gecko kills it after 2 s. The kernel drops the lock with it.
+void WaitForPreviousHost() {
+  std::string path = gConfig.rootCache + "/host.lock";
+  int fd = open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+  if (fd < 0) return;
+  for (int i = 0; i < 100 && flock(fd, LOCK_EX | LOCK_NB) != 0; ++i) {
+    if (i == 0) Log(1, "waiting for the previous host to exit");
+    usleep(50 * 1000);
+  }
+  // Stays open, and so locked, until this process ends.
+}
+
 // --- CefApp
 
 class HostApp final : public CefApp, public CefBrowserProcessHandler {
  public:
   CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override {
     return this;
+  }
+
+  void OnRegisterCustomPreferences(
+      cef_preferences_type_t aType,
+      CefRawPtr<CefPreferenceRegistrar> aRegistrar) override {
+    RegisterPrivacyDefaults(aType, aRegistrar);
   }
 
   void OnBeforeCommandLineProcessing(
@@ -364,6 +442,7 @@ class HostApp final : public CefApp, public CefBrowserProcessHandler {
       aCommandLine->RemoveSwitch(banned);
     }
     if (aProcessType.empty()) {
+      AppendPrivacySwitches(aCommandLine);
       // dmabufs only arrive with ozone x11 (tools/engine-spikes/cef/REPORT.md).
       aCommandLine->AppendSwitchWithValue("ozone-platform", gConfig.ozone);
       if (gConfig.ozone == "headless") {
@@ -516,6 +595,9 @@ int main(int argc, char* argv[]) {
   // thread; dmabufs only come with ozone x11.
   gConfig.sharedTextureSupported = gConfig.ozone == "x11" && GpuInit();
 
+  if (!ReadStartupMessages()) return 5;
+  WaitForPreviousHost();
+
   std::thread writer(WriterThread);
   writer.detach();
 
@@ -560,6 +642,9 @@ int main(int argc, char* argv[]) {
           .count(),
       gConfig.ozone.c_str(), gConfig.sharedTextureSupported ? "on" : "off");
 
+  if (!ApplyPolicy(nullptr, false)) _exit(5);
+  for (CefRefPtr<CefTask>& task : gEarlyMessages) CefPostTask(TID_UI, task);
+  gEarlyMessages.clear();
   std::thread reader(ReaderThread);
   reader.detach();
 

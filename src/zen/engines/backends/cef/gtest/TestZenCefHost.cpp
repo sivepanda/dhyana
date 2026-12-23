@@ -289,6 +289,53 @@ TEST(ZenCefHost, FrameFences)
   EXPECT_FALSE(frame(2, bad)) << "more than a fence is a protocol error";
 }
 
+TEST(ZenCefHost, PrivacyCodec)
+{
+  // HELLO announces the policy only when one follows: the host waits for it.
+  for (bool sends : {false, true}) {
+    auto hello = cefhost::Hello(42, "1.0"_ns, sends);
+    DhanyaReader r;
+    DhanyaMsgHeader h;
+    ASSERT_TRUE(dhanya_reader_init(&r, hello.mData.Elements(),
+                                   hello.mData.Length(), &h));
+    DhanyaHello hb;
+    dhanya_read_struct(&r, &hb, sizeof hb);
+    const char* s;
+    uint32_t n;
+    dhanya_read_str(&r, &s, &n);
+    uint32_t flags = 0;
+    dhanya_read_bytes(&r, &flags, sizeof flags);
+    EXPECT_FALSE(r.error);
+    EXPECT_EQ(!!(flags & DHANYA_GECKO_SENDS_POLICY), sends);
+  }
+
+  auto policy = cefhost::Privacy(cefhost::kPrivacyPolicy, 0, 0, "a=1\nb=2"_ns);
+  DhanyaReader r;
+  DhanyaMsgHeader h;
+  ASSERT_TRUE(dhanya_reader_init(&r, policy.mData.Elements(),
+                                 policy.mData.Length(), &h));
+  EXPECT_EQ(h.type, uint32_t(DHANYA_MSG_PRIVACY_POLICY));
+  DhanyaPrivacy body;
+  dhanya_read_struct(&r, &body, sizeof body);
+  const char* s;
+  uint32_t n;
+  dhanya_read_str(&r, &s, &n);
+  EXPECT_FALSE(r.error);
+  EXPECT_STREQ(nsCString(s, n).get(), "a=1\nb=2");
+
+  HostMessage check(DHANYA_MSG_CHECK_NAVIGATION, 7);
+  check.Struct(DhanyaPrivacy{9, 1}).Str("https://a.test/");
+  uint32_t len = dhanya_writer_finish(&check.mW, 1);
+  cefhost::InMessage in;
+  ASSERT_TRUE(cefhost::Decode(check.mBuf, len, {}, in));
+  EXPECT_EQ(in.mKind, cefhost::InMessage::Kind::Privacy);
+  EXPECT_EQ(in.mPrivacyType, uint32_t(DHANYA_MSG_CHECK_NAVIGATION));
+  EXPECT_EQ(in.mViewId, 7u);
+  EXPECT_EQ(in.mRequestId, 9u);
+  EXPECT_EQ(in.mPrivacyValue, 1u);
+  EXPECT_STREQ(in.mURL.get(), "https://a.test/");
+}
+
 TEST(ZenCefHost, ContextMenuCodec)
 {
   HostMessage cm(DHANYA_MSG_CONTEXT_MENU, 4);

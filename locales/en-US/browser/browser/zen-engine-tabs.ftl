@@ -108,3 +108,31 @@ zen-engine-devtools-dock-right =
     .tooltiptext = Dock to right
 zen-engine-devtools-close =
     .tooltiptext = Close DevTools
+
+## Why a page can’t open in Blink (ZenEnginePrivacy.blockReason)
+
+zen-engine-blink-blocked-toast = Opened in Gecko
+zen-engine-blink-blocked-private-window = Private windows use Gecko, because Blink can’t block trackers yet.
+zen-engine-blink-blocked-menu-private-window =
+    .label = Blink (private windows can’t use it yet)
+zen-engine-blink-blocked-trackers = Strict tracking protection needs Gecko, because Blink can’t block trackers yet.
+zen-engine-blink-blocked-menu-trackers =
+    .label = Blink (can’t block trackers yet)
+zen-engine-blink-blocked-proxy-extension = An extension controls your proxy, and Blink can’t follow it.
+zen-engine-blink-blocked-menu-proxy-extension =
+    .label = Blink (an extension controls your proxy)
+zen-engine-blink-blocked-proxy = Blink doesn’t support your proxy settings.
+zen-engine-blink-blocked-menu-proxy =
+    .label = Blink (doesn’t support your proxy settings)
+zen-engine-blink-blocked-fingerprinting = Fingerprinting resistance only works in Gecko.
+zen-engine-blink-blocked-menu-fingerprinting =
+    .label = Blink (no fingerprinting resistance)
+zen-engine-blink-blocked-javascript = JavaScript is turned off, and Blink can’t follow that setting.
+zen-engine-blink-blocked-menu-javascript =
+    .label = Blink (JavaScript is turned off)
+zen-engine-blink-blocked-cookies = All cookies are blocked, and Blink can’t follow that setting.
+zen-engine-blink-blocked-menu-cookies =
+    .label = Blink (all cookies are blocked)
+zen-engine-blink-blocked-clearing = Blink is clearing its data. Try again in a moment.
+zen-engine-blink-blocked-menu-clearing =
+    .label = Blink (clearing its data)

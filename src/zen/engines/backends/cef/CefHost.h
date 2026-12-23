@@ -57,9 +57,11 @@ class CefHost final : public CefHostChannel::Listener {
   /**
    * Starts the host. Main thread.
    * @param aRootCache <profile>/engines/blink
+   * @param aPrivacyPolicy sent right after HELLO; Chromium starts with it
    */
   static already_AddRefed<CefHost> Launch(CefBackend* aOwner,
                                           const nsACString& aRootCache,
+                                          const nsACString& aPrivacyPolicy,
                                           nsresult* aRv);
 
   /** Wraps an already connected socket, with no process (gtests). */

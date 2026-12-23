@@ -100,6 +100,15 @@ typedef enum DhanyaMsgType {
   /* Gecko -> host, device pickers (80-95) */
   DHANYA_MSG_DEVICE_CHOOSER_REPLY = 80,
 
+  /* Privacy (Gecko -> host 0x200-0x20F, host -> Gecko 0x210-0x21F).
+   * Every one is a DhanyaPrivacy and one string. */
+  DHANYA_MSG_PRIVACY_POLICY = 0x200,     /* "key=value" lines */
+  DHANYA_MSG_CLEAR_DATA = 0x201,         /* "key=value" lines */
+  DHANYA_MSG_NAVIGATION_VERDICT = 0x202, /* value: 1 allow, 0 block */
+  DHANYA_MSG_CHECK_NAVIGATION = 0x210,   /* value: 1 main frame; url */
+  DHANYA_MSG_CLEAR_DATA_DONE = 0x211,    /* value: DHANYA_CLEAR_* */
+  DHANYA_MSG_SECURITY_STATE = 0x212,     /* value: DHANYA_SECURITY_* */
+
   /* host -> Gecko */
   DHANYA_MSG_HELLO_REPLY = 0x100,
   DHANYA_MSG_VIEW_CREATED = 0x101,
@@ -173,6 +182,24 @@ typedef struct DhanyaHello {
 
 /* geckoFlags: Gecko takes a sync_file fence with FRAME_DMABUF. */
 #define DHANYA_GECKO_FRAME_FENCES 1u
+/* geckoFlags: PRIVACY_POLICY follows HELLO. The host starts Chromium only
+ * once it has read it. */
+#define DHANYA_GECKO_SENDS_POLICY 2u
+
+/* The privacy messages, see HOST_PROTOCOL.md "Privacy". */
+typedef struct DhanyaPrivacy {
+  uint32_t requestId; /* 0 where nothing is answered */
+  uint32_t value;
+} DhanyaPrivacy;
+
+#define DHANYA_SECURITY_HTTPS 1u
+#define DHANYA_SECURITY_CERT_ERROR 2u /* loaded past a certificate warning */
+#define DHANYA_SECURITY_MIXED 4u      /* some content came over http */
+
+#define DHANYA_CLEAR_FAILED 0u
+#define DHANYA_CLEAR_DONE 1u
+/* Stock CEF: only the storage of hosts with cookies could be cleared. */
+#define DHANYA_CLEAR_PARTIAL 2u
 
 #define DHANYA_CONTEXT_PRIVATE 1u /* DhanyaCreateView.contextFlags */
 
@@ -401,6 +428,7 @@ typedef struct DhanyaHelloReply {
 #define DHANYA_CAP_SET_FRAME_RATE (1u << 1)       /* SET_FRAME_RATE */
 #define DHANYA_CAP_DEVTOOLS (1u << 4) /* SHOW_DEVTOOLS, CLOSE_DEVTOOLS */
 #define DHANYA_CAP_DEVICE_CHOOSER (1u << 5) /* DEVICE_CHOOSER_* */
+#define DHANYA_CAP_PRIVACY (1u << 16) /* messages 0x200-0x21F */
 
 /* VIEW_CREATED: no body. */
 

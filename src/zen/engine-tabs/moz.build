@@ -5,10 +5,12 @@
 EXTRA_JS_MODULES.zen.enginetabs += [
     "ZenEngineBrowser.mjs",
     "ZenEngineContextMenu.sys.mjs",
+    "ZenEngineData.sys.mjs",
     "ZenEngineDeviceChooser.sys.mjs",
     "ZenEngineDevTools.sys.mjs",
     "ZenEngineHistory.sys.mjs",
     "ZenEngineManager.sys.mjs",
+    "ZenEnginePrivacy.sys.mjs",
     "ZenEngineRouter.sys.mjs",
 ]
 

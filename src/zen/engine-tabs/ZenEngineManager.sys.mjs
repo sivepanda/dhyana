@@ -21,6 +21,8 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
+  gZenEngineData: "resource:///modules/zen/enginetabs/ZenEngineData.sys.mjs",
+  gZenEnginePrivacy: "resource:///modules/zen/enginetabs/ZenEnginePrivacy.sys.mjs",
 });
 
 const ENGINE_SERVICE_CONTRACT = "@mozilla.org/zen/engine-service;1";
@@ -129,11 +131,28 @@ class nsZenEngineManager {
    * Whether tabs may use this engine right now. Gecko always can.
    *
    * @param {string} engineId
+   * @param {boolean} isPrivate for a private window
    */
-  isAvailable(engineId) {
-    if (engineId === GECKO) {
-      return true;
-    }
+  isAvailable(engineId, isPrivate = false) {
+    return (
+      engineId === GECKO ||
+      (this.#isReady(engineId) && !this.blockReason(engineId, isPrivate))
+    );
+  }
+
+  /**
+   * Why a working engine may not be used, or null. See ZenEnginePrivacy.
+   *
+   * @returns {string|null} the end of a Fluent id
+   */
+  blockReason(engineId, isPrivate = false) {
+    return engineId === "blink" && this.#isReady(engineId)
+      ? lazy.gZenEnginePrivacy.blockReason(isPrivate)
+      : null;
+  }
+
+  /** Whether the engine is built, turned on and working. */
+  #isReady(engineId) {
     if (!this.isKnown(engineId)) {
       return false;
     }
@@ -154,7 +173,11 @@ class nsZenEngineManager {
 
   /** Engines tabs may use right now, Gecko first. */
   get availableEngines() {
-    return KNOWN_ENGINES.filter(id => this.isAvailable(id));
+    return this.availableEnginesFor(false);
+  }
+
+  availableEnginesFor(isPrivate) {
+    return KNOWN_ENGINES.filter(id => this.isAvailable(id, isPrivate));
   }
 
   /** `<profile>/engines/<id>` */
@@ -196,6 +219,10 @@ class nsZenEngineManager {
     }
     if (!this.#initialized.has(engineId)) {
       this.#ensureDir(this.engineRootDir(engineId));
+      if (engineId === "blink") {
+        lazy.gZenEngineData.applyPending();
+        lazy.gZenEnginePrivacy.start(backend);
+      }
       // The backend keeps its data in <profileDir>/engines/<id>/.
       backend.init(PathUtils.profileDir);
       this.#initialized.add(engineId);
@@ -239,7 +266,7 @@ class nsZenEngineManager {
    * @returns {nsIZenEngineView}
    */
   createView(engineId, { userContextId = 0, isPrivate = false, viewOptions = {} } = {}) {
-    if (!this.isAvailable(engineId)) {
+    if (!this.isAvailable(engineId, isPrivate)) {
       throw new Error(`Engine "${engineId}" is not available`);
     }
     let ctx = this.getContext(engineId, userContextId, isPrivate);
@@ -247,6 +274,13 @@ class nsZenEngineManager {
     this.#cancelShutdown(engineId);
     this.#liveViews.set(engineId, (this.#liveViews.get(engineId) || 0) + 1);
     return view;
+  }
+
+  /** Starts Blink's host without a view, to clear its data. */
+  startHost(engineId) {
+    let backend = this.#ensureInitialized(engineId);
+    backend.QueryInterface(Ci.nsIZenCefPrivacy).startHost();
+    this.#cancelShutdown(engineId);
   }
 
   /** Called when a view is closed; starts the idle shutdown timer. */
@@ -291,12 +325,17 @@ class nsZenEngineManager {
     this.#shutdownTimers.set(engineId, timer);
   }
 
-  /** Shuts an engine down and forgets its contexts. */
+  /**
+   * Shuts an engine down and forgets its contexts.
+   *
+   * @returns {number} the pid of its process, which may take 2 s to go; or 0
+   */
   shutdown(engineId) {
     this.#cancelShutdown(engineId);
     if (!this.#initialized.has(engineId)) {
-      return;
+      return 0;
     }
+    let pid = 0;
     for (let key of [...this.#contexts.keys()]) {
       if (key.startsWith(`${engineId}:`)) {
         this.#contexts.delete(key);
@@ -304,10 +343,19 @@ class nsZenEngineManager {
     }
     this.#initialized.delete(engineId);
     try {
-      this.getBackend(engineId)?.shutdown();
+      let backend = this.getBackend(engineId);
+      if (engineId === "blink" && Ci.nsIZenCefBackendTesting) {
+        pid = backend.QueryInterface(Ci.nsIZenCefBackendTesting).hostPid;
+        lazy.gZenEnginePrivacy.stop();
+      }
+      backend?.shutdown();
     } catch (e) {
       console.error(e);
     }
+    if (pid) {
+      lazy.gZenEngineData.finishPending(pid).catch(console.error);
+    }
+    return pid;
   }
 
   /** For tests: drop cached service lookups, e.g. after flipping prefs. */

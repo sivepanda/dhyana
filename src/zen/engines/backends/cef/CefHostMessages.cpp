@@ -150,20 +150,29 @@ static_assert(kCapDevTools == DHANYA_CAP_DEVTOOLS);
 static_assert(kCapExternalBeginFrame == DHANYA_CAP_EXTERNAL_BEGIN_FRAME);
 static_assert(kCapSetFrameRate == DHANYA_CAP_SET_FRAME_RATE);
 static_assert(kCapDeviceChooser == DHANYA_CAP_DEVICE_CHOOSER);
+static_assert(kPrivacyPolicy == DHANYA_MSG_PRIVACY_POLICY);
 
 bool IsSupportedShmFormat(uint32_t aFormat) {
   return aFormat == DHANYA_FORMAT_BGRA8;
 }
 
-OutMessage Hello(uint32_t aGeckoPid, const nsACString& aAppVersion) {
+OutMessage Hello(uint32_t aGeckoPid, const nsACString& aAppVersion,
+                 bool aSendsPolicy) {
   DhanyaHello body{DHANYA_HOST_PROTOCOL_VERSION, aGeckoPid};
   // Flags go after the string: older hosts ignore what follows it.
-  const uint32_t geckoFlags = DHANYA_GECKO_FRAME_FENCES;
+  const uint32_t geckoFlags = DHANYA_GECKO_FRAME_FENCES |
+                              (aSendsPolicy ? DHANYA_GECKO_SENDS_POLICY : 0);
   return Writer(DHANYA_MSG_HELLO, 0)
       .Struct(body)
       .Str(aAppVersion)
       .Struct(geckoFlags)
       .Finish();
+}
+
+OutMessage Privacy(uint32_t aType, uint32_t aRequestId, uint32_t aValue,
+                   const nsACString& aText) {
+  DhanyaPrivacy body{aRequestId, aValue};
+  return Writer(aType, 0).Struct(body).Str(aText).Finish();
 }
 
 OutMessage CreateView(uint32_t aViewId, uint32_t aContextId, bool aPrivate,
@@ -537,6 +546,17 @@ bool Decode(const uint8_t* aData, size_t aLength,
       aOut.mKind = Kind::ContextMenuClosed;
       aOut.mRequestId = r.Struct<DhanyaContextMenuClosed>().requestId;
       break;
+    case DHANYA_MSG_CHECK_NAVIGATION:
+    case DHANYA_MSG_CLEAR_DATA_DONE:
+    case DHANYA_MSG_SECURITY_STATE: {
+      aOut.mKind = Kind::Privacy;
+      aOut.mPrivacyType = h.type;
+      auto b = r.Struct<DhanyaPrivacy>();
+      aOut.mRequestId = b.requestId;
+      aOut.mPrivacyValue = b.value;
+      r.Str(aOut.mURL);
+      break;
+    }
     case DHANYA_MSG_RENDERER_GONE: {
       aOut.mKind = Kind::RendererGone;
       auto b = r.Struct<DhanyaRendererGone>();

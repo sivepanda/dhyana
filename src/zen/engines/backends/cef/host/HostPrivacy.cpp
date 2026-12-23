@@ -1,0 +1,444 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "HostPrivacy.h"
+
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include <atomic>
+#include <map>
+#include <set>
+
+#include "HostPolicy.h"
+#include "HostView.h"
+#include "include/base/cef_callback.h"
+#include "include/cef_callback.h"
+#include "include/cef_cookie.h"
+#include "include/cef_devtools_message_observer.h"
+#include "include/cef_navigation_entry.h"
+#include "include/cef_parser.h"
+#include "include/cef_ssl_status.h"
+#include "include/cef_task.h"
+#include "include/wrapper/cef_closure_task.h"
+
+namespace dhanya {
+
+namespace {
+
+// --- Navigation checks
+
+// Unanswered checks, by request id. UI thread.
+std::map<uint32_t, CefRefPtr<CefCallback>> gChecks;
+uint32_t gNextCheck = 0;
+
+void AskGecko(CefRefPtr<HostView> aView, bool aMainFrame, std::string aUrl,
+              CefRefPtr<CefCallback> aCallback) {
+  if (!PolicyIs("check-navigations", "1")) {
+    aCallback->Continue();
+    return;
+  }
+  uint32_t id = ++gNextCheck;
+  DhanyaPrivacy body{id, uint32_t(aMainFrame)};
+  // A URL too long for a message is checked by what fits of it.
+  if (aUrl.size() > 32768) aUrl.resize(32768);
+  if (!Msg(DHANYA_MSG_CHECK_NAVIGATION, aView->Id())
+           .Struct(body)
+           .Str(aUrl)
+           .Send()) {
+    aCallback->Cancel();
+    return;
+  }
+  gChecks[id] = aCallback;
+}
+
+class Checker final : public CefResourceRequestHandler {
+ public:
+  Checker(CefRefPtr<HostView> aView, bool aMainFrame)
+      : mView(aView), mMainFrame(aMainFrame) {}
+
+  // Also called again for each redirect target.
+  ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                                   CefRefPtr<CefRequest> aRequest,
+                                   CefRefPtr<CefCallback> aCallback) override {
+    std::string url = aRequest->GetURL().ToString();
+    if (url.compare(0, 4, "http") != 0) return RV_CONTINUE;
+    CefPostTask(TID_UI, base::BindOnce(&AskGecko, mView, mMainFrame, url,
+                                       aCallback));
+    return RV_CONTINUE_ASYNC;
+  }
+
+ private:
+  CefRefPtr<HostView> mView;
+  bool mMainFrame;
+  IMPLEMENT_REFCOUNTING(Checker);
+};
+
+// --- Clearing data
+
+// Origins visited since the host started, with the last time (ms).
+std::map<std::string, double> gVisited;
+
+double NowMs() {
+  struct timespec t;
+  clock_gettime(CLOCK_REALTIME, &t);
+  return double(t.tv_sec) * 1000 + double(t.tv_nsec) / 1e6;
+}
+
+std::string HostOf(const std::string& aOrigin) {
+  CefURLParts parts;
+  return CefParseURL(aOrigin, parts) ? CefString(&parts.host).ToString() : "";
+}
+
+enum : uint32_t {
+  kCookies = 1,
+  kStorage = 2,
+  kCache = 4,
+  kAuth = 8,
+  kCertExceptions = 16,
+};
+
+uint32_t KindsFrom(const std::string& aList) {
+  uint32_t kinds = 0;
+  std::string list = "," + aList + ",";
+  auto has = [&](const char* aName) {
+    return list.find(std::string(",") + aName + ",") != std::string::npos;
+  };
+  if (has("cookies")) kinds |= kCookies;
+  if (has("storage")) kinds |= kStorage;
+  if (has("cache")) kinds |= kCache;
+  if (has("auth")) kinds |= kAuth;
+  if (has("certs")) kinds |= kCertExceptions;
+  return kinds;
+}
+
+// Clears one context. CEF has no API for site storage, so that part goes
+// through the DevTools protocol of a blank page made for the purpose.
+class ClearJob final : public CefClient,
+                       public CefLifeSpanHandler,
+                       public CefRenderHandler,
+                       public CefDevToolsMessageObserver {
+ public:
+  ClearJob(uint32_t aRequestId, const std::string& aText)
+      : mRequestId(aRequestId),
+        mKinds(KindsFrom(TextValue(aText, "kinds"))),
+        mSite(TextValue(aText, "site")),
+        mFrom(atof(TextValue(aText, "from").c_str())) {
+    mContext = RequestContextFor(
+        uint32_t(strtoul(TextValue(aText, "context").c_str(), nullptr, 10)),
+        TextValue(aText, "private") == "1");
+    if (!mSite.empty()) {
+      mHosts.insert(mSite);
+      mHosts.insert("www." + mSite);
+    }
+  }
+
+  void Start() {
+    if (!mContext) {
+      Done(false);
+      return;
+    }
+    CefRefPtr<ClearJob> self = this;
+    WhenReady(mContext, [self] { self->Clear(); });
+  }
+
+  void Clear() {
+    // CEF calls these callbacks without checking for null.
+    if (mKinds & kCache) mContext->ClearHttpCache(Step());
+    if (mKinds & kAuth) mContext->ClearHttpAuthCredentials(Step());
+    if (mKinds & kCertExceptions) mContext->ClearCertificateExceptions(Step());
+    if (mKinds & (kAuth | kCertExceptions)) {
+      mContext->CloseAllConnections(Step());
+    }
+    ++mSteps;  // for the rest, which ends in Done()
+    // The cookies also say which hosts of the site have been visited.
+    if (mKinds & (kCookies | kStorage)) {
+      CefRefPtr<CefCookieManager> cookies = mContext->GetCookieManager(nullptr);
+      if (!cookies || !cookies->VisitAllCookies(new Visitor(this))) {
+        Done(false);
+      }
+      return;
+    }
+    ClearStorage();
+  }
+
+  // CefClient
+  CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+  CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; }
+
+  // CefRenderHandler
+  void GetViewRect(CefRefPtr<CefBrowser>, CefRect& aRect) override {
+    aRect = CefRect(0, 0, 1, 1);
+  }
+  void OnPaint(CefRefPtr<CefBrowser>, PaintElementType, const RectList&,
+               const void*, int, int) override {}
+
+  // CefLifeSpanHandler
+  void OnAfterCreated(CefRefPtr<CefBrowser> aBrowser) override {
+    mBrowser = aBrowser;
+    mObserver = aBrowser->GetHost()->AddDevToolsMessageObserver(this);
+    // Not from here: a call can fail at once, and the browser can't be closed
+    // while CEF is still creating it.
+    CefPostTask(TID_UI, base::BindOnce(&ClearJob::ClearEverywhere, this));
+  }
+  void OnBeforeClose(CefRefPtr<CefBrowser>) override {
+    mBrowser = nullptr;
+    CountBrowser(-1);
+    Done(mOk);
+  }
+
+  // CefDevToolsMessageObserver
+  void OnDevToolsMethodResult(CefRefPtr<CefBrowser>, int, bool aSuccess,
+                              const void* aResult, size_t aSize) override {
+    if (!aSuccess) {
+      Log(1, "clear data: %s",
+          std::string(static_cast<const char*>(aResult), aSize).c_str());
+    }
+    CefPostTask(TID_UI, base::BindOnce(&ClearJob::Answered, this, aSuccess));
+  }
+
+ private:
+  class Completion final : public CefCompletionCallback {
+   public:
+    explicit Completion(CefRefPtr<ClearJob> aJob) : mJob(aJob) {}
+    void OnComplete() override {
+      CefPostTask(TID_UI, base::BindOnce(&ClearJob::StepDone, mJob));
+    }
+
+   private:
+    CefRefPtr<ClearJob> mJob;
+    IMPLEMENT_REFCOUNTING(Completion);
+  };
+  CefRefPtr<CefCompletionCallback> Step() {
+    ++mSteps;
+    return new Completion(this);
+  }
+
+  // Deletes matching cookies. CEF drops it when done, or at once if there
+  // are none, so its destructor goes on.
+  class Visitor final : public CefCookieVisitor {
+   public:
+    explicit Visitor(CefRefPtr<ClearJob> aJob) : mJob(aJob) {}
+    ~Visitor() override {
+      CefPostTask(TID_UI, base::BindOnce(&ClearJob::ClearStorage, mJob));
+    }
+    bool Visit(const CefCookie& aCookie, int, int, bool& aDelete) override {
+      std::string host = CefString(&aCookie.domain).ToString();
+      if (!host.empty() && host[0] == '.') host.erase(0, 1);
+      if (!mJob->mSite.empty() && !mJob->InSite(host)) return true;
+      if (mJob->mFrom > 0) {
+        CefTime t;
+        double ms = 0;
+        if (cef_time_from_basetime(aCookie.creation, &t) &&
+            cef_time_to_doublet(&t, &ms) && ms * 1000 < mJob->mFrom) {
+          return true;
+        }
+      }
+      mJob->mHosts.insert(host);
+      aDelete = (mJob->mKinds & kCookies) != 0;
+      return true;
+    }
+
+   private:
+    CefRefPtr<ClearJob> mJob;
+    IMPLEMENT_REFCOUNTING(Visitor);
+  };
+
+  bool InSite(const std::string& aHost) const {
+    return aHost == mSite ||
+           (aHost.size() > mSite.size() &&
+            aHost.compare(aHost.size() - mSite.size() - 1, std::string::npos,
+                          "." + mSite) == 0);
+  }
+
+  void ClearStorage() {
+    if (!(mKinds & kStorage)) {
+      Done(true);
+      return;
+    }
+    CefWindowInfo info;
+    info.SetAsWindowless(kNullWindowHandle);
+    CountBrowser(1);
+    if (!CefBrowserHost::CreateBrowser(info, this, "about:blank",
+                                       CefBrowserSettings(), nullptr,
+                                       mContext)) {
+      CountBrowser(-1);
+      Done(false);
+    }
+  }
+
+  void Send(const std::string& aOrigin) {
+    std::string types =
+        "file_systems,indexeddb,local_storage,service_workers,cache_storage";
+    // Only read by the patched call below.
+    if (mFrom > 0) types += ",since=" + std::to_string(int64_t(mFrom));
+    CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+    params->SetString("origin", aOrigin);
+    params->SetString("storageTypes", types);
+    ++mWaiting;
+    if (!mBrowser || !mBrowser->GetHost()->ExecuteDevToolsMethod(
+                         0, "Storage.clearDataForOrigin", params)) {
+      CefPostTask(TID_UI, base::BindOnce(&ClearJob::Answered, this, false));
+    }
+  }
+
+  // "*" and "*.site" are our addition to Chromium
+  // (patches/cef-clear-site-data.diff). Stock CEF refuses them.
+  void ClearEverywhere() { Send(mSite.empty() ? "*" : "*." + mSite); }
+
+  // Stock CEF: the sites we know of, and only what they stored as the page
+  // itself, not as a frame in another site.
+  void ClearKnownHosts() {
+    mByHost = true;
+    ++mWaiting;  // until all are sent
+    for (const std::string& h : mHosts) {
+      Send("https://" + h);
+      Send("http://" + h);
+    }
+    // These have their ports, which cookies don't.
+    for (const auto& [origin, last] : gVisited) {
+      if (last >= mFrom && (mSite.empty() || InSite(HostOf(origin)))) {
+        Send(origin);
+      }
+    }
+    Answered(true);
+  }
+
+  void Answered(bool aOk) {
+    if (!aOk && !mByHost) {
+      --mWaiting;
+      ClearKnownHosts();
+      return;
+    }
+    mOk = mOk && aOk;
+    if (--mWaiting == 0 && mBrowser) {
+      mObserver = nullptr;
+      mBrowser->GetHost()->CloseBrowser(true);  // OnBeforeClose answers
+    }
+  }
+
+  void Done(bool aOk) {
+    if (mDone) return;
+    mDone = true;
+    mOk = mOk && aOk;
+    if (!mSteps) mSteps = 1;  // never started
+    StepDone();
+  }
+
+  void StepDone() {
+    if (--mSteps) return;
+    Msg(DHANYA_MSG_CLEAR_DATA_DONE, 0)
+        .Struct(DhanyaPrivacy{mRequestId, !mOk      ? DHANYA_CLEAR_FAILED
+                                          : mByHost ? DHANYA_CLEAR_PARTIAL
+                                                    : DHANYA_CLEAR_DONE})
+        .Str("")
+        .Send();
+    mContext = nullptr;
+  }
+
+  const uint32_t mRequestId;
+  const uint32_t mKinds;
+  const std::string mSite;  // empty: every site
+  const double mFrom;       // ms since the epoch; 0: all time
+  std::set<std::string> mHosts;
+  CefRefPtr<CefRequestContext> mContext;
+  CefRefPtr<CefBrowser> mBrowser;
+  CefRefPtr<CefRegistration> mObserver;
+  size_t mWaiting = 0;
+  int mSteps = 0;  // clears that haven't finished
+  bool mOk = true;
+  bool mByHost = false;
+  bool mDone = false;
+  IMPLEMENT_REFCOUNTING(ClearJob);
+};
+
+}  // namespace
+
+void HandlePrivacyMessage(uint32_t aType, const DhanyaPrivacy& aBody,
+                          const std::string& aText) {
+  switch (aType) {
+    case DHANYA_MSG_PRIVACY_POLICY:
+      if (!SetPolicy(aText)) {
+        // Gecko restarts the host for this. Never go on with the old proxy.
+        BeginShutdown("the proxy changed");
+        return;
+      }
+      ApplyPolicyToAllContexts();
+      break;
+    case DHANYA_MSG_CLEAR_DATA: {
+      CefRefPtr<ClearJob> job = new ClearJob(aBody.requestId, aText);
+      job->Start();
+      break;
+    }
+    case DHANYA_MSG_NAVIGATION_VERDICT: {
+      auto it = gChecks.find(aBody.requestId);
+      if (it == gChecks.end()) return;
+      CefRefPtr<CefCallback> callback = it->second;
+      gChecks.erase(it);
+      if (aBody.value) {
+        callback->Continue();
+      } else {
+        Log(1, "navigation %u refused by Gecko", aBody.requestId);
+        callback->Cancel();
+      }
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+CefRefPtr<CefResourceRequestHandler> NavigationChecker(CefRefPtr<HostView> aView,
+                                                       bool aMainFrame) {
+  return new Checker(aView, aMainFrame);
+}
+
+void NoteVisit(const std::string& aUrl) {
+  CefURLParts parts;
+  if (aUrl.compare(0, 4, "http") != 0 || !CefParseURL(aUrl, parts)) return;
+  std::string origin = CefString(&parts.origin).ToString();
+  if (!origin.empty() && origin.back() == '/') origin.pop_back();
+  gVisited[origin] = NowMs();
+}
+
+bool IsForbiddenURL(const std::string& aUrl) {
+  size_t start = 0;
+  // Chromium lowercases schemes before it gets here.
+  for (const char* outer : {"view-source:", "filesystem:"}) {
+    if (aUrl.compare(start, strlen(outer), outer) == 0) start += strlen(outer);
+  }
+  for (const char* scheme : {"file:", "chrome:", "chrome-untrusted:",
+                             "devtools:", "chrome-search:"}) {
+    if (aUrl.compare(start, strlen(scheme), scheme) == 0) return true;
+  }
+  return false;
+}
+
+void SendSecurityState(uint32_t aViewId, CefRefPtr<CefBrowser> aBrowser,
+                       int64_t& aLast) {
+  if (!aViewId || !aBrowser) return;
+  CefRefPtr<CefNavigationEntry> entry =
+      aBrowser->GetHost()->GetVisibleNavigationEntry();
+  CefRefPtr<CefSSLStatus> ssl = entry ? entry->GetSSLStatus() : nullptr;
+  uint32_t state = 0;
+  if (ssl && ssl->IsSecureConnection()) {
+    state |= DHANYA_SECURITY_HTTPS;
+    // The low 16 bits are errors; higher ones are information (EV and so on).
+    if (uint32_t(ssl->GetCertStatus()) & 0xffff) {
+      state |= DHANYA_SECURITY_CERT_ERROR;
+    }
+    if (ssl->GetContentStatus() != SSL_CONTENT_NORMAL_CONTENT) {
+      state |= DHANYA_SECURITY_MIXED;
+    }
+  }
+  if (aLast == int64_t(state)) return;
+  aLast = state;
+  Msg(DHANYA_MSG_SECURITY_STATE, aViewId)
+      .Struct(DhanyaPrivacy{0, state})
+      .Str("")
+      .Send();
+}
+
+}  // namespace dhanya

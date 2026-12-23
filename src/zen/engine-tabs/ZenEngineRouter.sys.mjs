@@ -39,6 +39,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "resource:///modules/zen/enginetabs/ZenEngineHistory.sys.mjs",
   UrlbarProviderOpenTabs:
     "moz-src:///browser/components/urlbar/UrlbarProviderOpenTabs.sys.mjs",
+  gZenEnginePrivacy: "resource:///modules/zen/enginetabs/ZenEnginePrivacy.sys.mjs",
   gZenEngineManager:
     "resource:///modules/zen/enginetabs/ZenEngineManager.sys.mjs",
 });
@@ -320,7 +321,14 @@ class nsZenEngineRouter {
       return false;
     }
     let engine = this.engineForURI(uriString);
-    if (!engine || engine === lazy.GECKO || !lazy.gZenEngineManager.isAvailable(engine)) {
+    if (!engine || engine === lazy.GECKO) {
+      return false;
+    }
+    if (!this.#available(engine, win)) {
+      let reason = this.#blockReason(engine, win);
+      if (reason) {
+        lazy.gZenEnginePrivacy.explain(win, reason);
+      }
       return false;
     }
     this.#pendingTabs.set(win, { engine, url: uriString });
@@ -337,6 +345,20 @@ class nsZenEngineRouter {
       { once: true, capture: true }
     );
     return true;
+  }
+
+  #available(engine, win) {
+    return lazy.gZenEngineManager.isAvailable(
+      engine,
+      lazy.PrivateBrowsingUtils.isWindowPrivate(win)
+    );
+  }
+
+  #blockReason(engine, win) {
+    return lazy.gZenEngineManager.blockReason(
+      engine,
+      lazy.PrivateBrowsingUtils.isWindowPrivate(win)
+    );
   }
 
   /**
@@ -370,17 +392,20 @@ class nsZenEngineRouter {
    * position, space, folder, pin and essential state stay as they are. Page
    * state (scripts, forms, scroll position) is lost.
    *
+   * @param {Element} tab
+   * @param {string} engine
+   * @param {string} [url] to load instead of the tab's page
    * @returns {Element|null} the tab's new browser, or null if nothing changed
    */
-  reopenIn(tab, engine) {
-    if (!lazy.gZenEngineManager.isAvailable(engine)) {
+  reopenIn(tab, engine, url) {
+    if (!this.#available(engine, tab.documentGlobal)) {
       throw new Error(`Engine "${engine}" is not available`);
     }
     if (this.engineOfTab(tab) === engine) {
       return null;
     }
     tab.documentGlobal.gBrowser.insertBrowser(tab);
-    let url = tab.linkedBrowser.currentURI?.spec || "about:blank";
+    url ||= tab.linkedBrowser.currentURI?.spec || "about:blank";
     return this.#switchTab(tab, engine, url, this.#historyOf(tab.linkedBrowser, url));
   }
 
@@ -433,7 +458,7 @@ class nsZenEngineRouter {
     if (
       !engine ||
       engine === lazy.GECKO ||
-      !lazy.gZenEngineManager.isAvailable(engine)
+      !this.#available(engine, tab.documentGlobal)
     ) {
       return false;
     }
@@ -626,9 +651,17 @@ class nsZenEngineRouter {
     let doc = win.document;
     let menu = doc.getElementById(MENU_ID) || this.#createMenu(win);
     let always = doc.getElementById(ALWAYS_ID);
-    let available = lazy.gZenEngineManager.availableEngines;
+    let available = lazy.gZenEngineManager.availableEnginesFor(
+      lazy.PrivateBrowsingUtils.isWindowPrivate(win)
+    );
     let multiselected = win.TabContextMenu?.multiselected;
-    let hidden = !tab || multiselected || available.length < 2;
+    let reasons = new Map(
+      lazy.KNOWN_ENGINES.map(engine => [engine, this.#blockReason(engine, win)])
+    );
+    let choices = lazy.KNOWN_ENGINES.filter(
+      engine => available.includes(engine) || reasons.get(engine)
+    );
+    let hidden = !tab || multiselected || choices.length < 2;
     menu.hidden = hidden;
     always.hidden = true;
     if (hidden) {
@@ -637,9 +670,18 @@ class nsZenEngineRouter {
     let current = this.engineOfTab(tab);
     for (let item of menu.menupopup.children) {
       let engine = item.dataset.engine;
-      item.hidden = !available.includes(engine);
+      let reason = reasons.get(engine);
+      item.hidden = !choices.includes(engine);
+      // Stays in the menu, turned off, with the reason next to its name.
+      if (reason) {
+        win.MozXULElement.insertFTLIfNeeded("browser/zen-engine-tabs.ftl");
+        doc.l10n.setAttributes(item, `zen-engine-blink-blocked-menu-${reason}`);
+      } else {
+        item.removeAttribute("data-l10n-id");
+        item.setAttribute("label", lazy.gZenEngineManager.displayName(engine));
+      }
       item.toggleAttribute("checked", engine === current);
-      item.disabled = engine === current;
+      item.disabled = engine === current || !!reason;
     }
 
     // "Always open <host> in <engine>": offered when the rules would open

@@ -40,6 +40,7 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  gZenEnginePrivacy: "resource:///modules/zen/enginetabs/ZenEnginePrivacy.sys.mjs",
   gZenEngineRouter: "resource:///modules/zen/enginetabs/ZenEngineRouter.sys.mjs",
   ZenEngineHistory: "resource:///modules/zen/enginetabs/ZenEngineHistory.sys.mjs", // dhanya
 });
@@ -368,6 +369,10 @@ class nsZenEngineBrowser extends MozXULElement {
   /** The nsIZenEngineView behind this tab, for tests and Zen features. */
   get engineView() {
     return this.#view;
+  }
+
+  get engineTab() {
+    return this.#tab;
   }
 
   get userContextId() {
@@ -1062,26 +1067,10 @@ class nsZenEngineBrowser extends MozXULElement {
   }
 
   async #fetchIcon(url) {
-    if (!/^https?:/.test(url)) {
-      return null;
-    }
-    let response = await this.documentGlobal.fetch(url, {
-      credentials: "omit",
-      cache: "force-cache",
-    });
-    if (!response.ok) {
-      return null;
-    }
-    let blob = await response.blob();
-    if (blob.size > 256 * 1024 || !blob.type.startsWith("image/")) {
-      return null;
-    }
-    return new Promise((resolve, reject) => {
-      let reader = new this.documentGlobal.FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = reject;
-      reader.readAsDataURL(blob);
-    });
+    // dhanya: in the tab's container, and in memory for private windows.
+    return /^https?:/.test(url)
+      ? lazy.gZenEnginePrivacy.fetchIcon(this, url)
+      : null;
   }
 
   onLoadProgress(progress) {
@@ -1446,10 +1435,23 @@ class nsZenEngineBrowser extends MozXULElement {
     return this.contentPrincipal;
   }
 
+  // dhanya: how the page was really loaded. Until Blink says so, not secure.
+  #securityState = null;
+  zenSetSecurityState(state) {
+    this.#securityState = state;
+    this.#notifySecurity();
+  }
+
   get securityUI() {
-    let secure = this.#currentURI.schemeIs("https");
+    let state = this.#currentURI.schemeIs("https")
+      ? STATE_IS_SECURE
+      : STATE_IS_INSECURE;
+    if (this.zenEngine === "blink" && state === STATE_IS_SECURE) {
+      state = this.#securityState ?? STATE_IS_INSECURE;
+    }
+    let secure = !!(state & STATE_IS_SECURE);
     return {
-      state: secure ? STATE_IS_SECURE : STATE_IS_INSECURE,
+      state,
       isSecureContext: secure,
       secInfo: null,
     };

@@ -1,0 +1,83 @@
+diff --git a/toolkit/components/cleardata/ClearDataService.sys.mjs b/toolkit/components/cleardata/ClearDataService.sys.mjs
+index 4bd1456..703815d 100644
+--- a/toolkit/components/cleardata/ClearDataService.sys.mjs
++++ b/toolkit/components/cleardata/ClearDataService.sys.mjs
+@@ -10,6 +10,7 @@ const lazy = {};
+ ChromeUtils.defineESModuleGetters(lazy, {
+   Downloads: "resource://gre/modules/Downloads.sys.mjs",
+   ExtensionUtils: "resource://gre/modules/ExtensionUtils.sys.mjs",
++  gZenEngineData: "resource:///modules/zen/enginetabs/ZenEngineData.sys.mjs",
+   NetworkGeolocationCache:
+     "moz-src:///dom/system/NetworkGeolocationCache.sys.mjs",
+   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
+@@ -2146,17 +2147,41 @@ const BfcacheCleaner = {
+ };
+ 
+ // Here the map of Flags-Cleaners.
++// dhanya: Blink tabs' data, if there ever was any. The module finds out what a
++// method's arguments mean for it.
++const zenBlinkCleaner = kind =>
++  Object.fromEntries(
++    [
++      "deleteAll",
++      "deleteByHost",
++      "deleteByPrincipal",
++      "deleteBySite",
++      "deleteByRange",
++      "deleteByOriginAttributes",
++    ].map(method => [
++      method,
++      async (...args) => {
++        let dir = Services.dirsvc.has("ProfD")
++          ? PathUtils.join(PathUtils.profileDir, "engines", "blink")
++          : null;
++        if (dir && (await IOUtils.exists(dir))) {
++          await lazy.gZenEngineData[method](kind, ...args);
++        }
++      },
++    ])
++  );
++
+ const FLAGS_MAP = [
+   {
+     flag: Ci.nsIClearDataService.CLEAR_CERT_EXCEPTIONS,
+-    cleaners: [CertCleaner],
++    cleaners: [CertCleaner, zenBlinkCleaner("certs")],
+   },
+ 
+-  { flag: Ci.nsIClearDataService.CLEAR_COOKIES, cleaners: [CookieCleaner] },
++  { flag: Ci.nsIClearDataService.CLEAR_COOKIES, cleaners: [CookieCleaner, zenBlinkCleaner("cookies")] },
+ 
+   {
+     flag: Ci.nsIClearDataService.CLEAR_NETWORK_CACHE,
+-    cleaners: [NetworkCacheCleaner],
++    cleaners: [NetworkCacheCleaner, zenBlinkCleaner("cache")],
+   },
+ 
+   {
+@@ -2199,7 +2224,7 @@ const FLAGS_MAP = [
+     cleaners: [MediaDevicesCleaner],
+   },
+ 
+-  { flag: Ci.nsIClearDataService.CLEAR_DOM_QUOTA, cleaners: [QuotaCleaner] },
++  { flag: Ci.nsIClearDataService.CLEAR_DOM_QUOTA, cleaners: [QuotaCleaner, zenBlinkCleaner("storage")] },
+ 
+   {
+     flag: Ci.nsIClearDataService.CLEAR_DOM_PUSH_NOTIFICATIONS,
+@@ -2212,6 +2237,7 @@ const FLAGS_MAP = [
+       HistoryCleaner,
+       SessionHistoryCleaner,
+       AboutHomeStartupCacheCleaner,
++      zenBlinkCleaner("history"),
+     ],
+   },
+ 
+@@ -2222,7 +2248,7 @@ const FLAGS_MAP = [
+ 
+   {
+     flag: Ci.nsIClearDataService.CLEAR_AUTH_CACHE,
+-    cleaners: [AuthCacheCleaner],
++    cleaners: [AuthCacheCleaner, zenBlinkCleaner("auth")],
+   },
+ 
+   {

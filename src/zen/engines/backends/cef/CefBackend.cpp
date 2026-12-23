@@ -80,7 +80,7 @@ CefContext::ClearData(uint32_t aFlags, const nsACString& aOrigin,
 // ----------
 
 NS_IMPL_ISUPPORTS(CefBackend, nsIZenEngineBackend, nsIZenCefBackendTesting,
-                  nsIObserver)
+                  nsIZenCefPrivacy, nsIObserver)
 
 CefBackend::CefBackend() = default;
 
@@ -258,11 +258,13 @@ nsresult CefBackend::EnsureHost() {
   GetAvailable(&available);
   NS_ENSURE_TRUE(available, NS_ERROR_NOT_AVAILABLE);
   NS_ENSURE_TRUE(!mProfileDir.IsEmpty(), NS_ERROR_NOT_INITIALIZED);
+  // Never Chromium with its own defaults: Zen's proxy would be bypassed.
+  NS_ENSURE_TRUE(!mPrivacyPolicy.IsVoid(), NS_ERROR_NOT_INITIALIZED);
 
   NS_ConvertUTF16toUTF8 root(mProfileDir);
   root.AppendLiteral("/engines/blink");
   nsresult rv = NS_OK;
-  mHost = CefHost::Launch(this, root, &rv);
+  mHost = CefHost::Launch(this, root, mPrivacyPolicy, &rv);
   if (!mHost) {
     return NS_FAILED(rv) ? rv : NS_ERROR_FAILURE;
   }
@@ -459,6 +461,14 @@ void CefBackend::OnHostMessage(CefHost* aHost, cefhost::InMessage& aMsg) {
   if (aHost != mHost) {
     return;
   }
+  if (aMsg.mKind == Kind::Privacy) {
+    RefPtr<CefView> view = mViews.Get(aMsg.mViewId);
+    if (nsCOMPtr<nsIZenCefPrivacyDelegate> delegate = mPrivacyDelegate) {
+      delegate->OnPrivacyMessage(aMsg.mPrivacyType, view, aMsg.mRequestId,
+                                 aMsg.mPrivacyValue, aMsg.mURL);
+    }
+    return;
+  }
   if (aMsg.mViewId == 0) {
     if (aMsg.mKind == Kind::HelloReply) {
       if (aMsg.mProtocolVersion != cefhost::ProtocolVersion()) {
@@ -525,6 +535,46 @@ void CefBackend::OnHostGone(CefHost* aHost) {
   for (auto& view : views) {
     view->OnCrashed("host-exited"_ns);
   }
+}
+
+// nsIZenCefPrivacy
+
+NS_IMETHODIMP
+CefBackend::GetPrivacyDelegate(nsIZenCefPrivacyDelegate** aDelegate) {
+  nsCOMPtr<nsIZenCefPrivacyDelegate> delegate = mPrivacyDelegate;
+  delegate.forget(aDelegate);
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefBackend::SetPrivacyDelegate(nsIZenCefPrivacyDelegate* aDelegate) {
+  mPrivacyDelegate = aDelegate;
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefBackend::GetPrivacyPolicy(nsACString& aPolicy) {
+  aPolicy = mPrivacyPolicy;
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefBackend::SetPrivacyPolicy(const nsACString& aPolicy) {
+  mPrivacyPolicy = aPolicy;
+  if (!aPolicy.IsVoid()) {
+    Send(cefhost::Privacy(cefhost::kPrivacyPolicy, 0, 0, aPolicy));
+  }
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+CefBackend::StartHost() { return EnsureHost(); }
+
+NS_IMETHODIMP
+CefBackend::SendPrivacyMessage(uint32_t aType, uint32_t aRequestId,
+                               uint32_t aValue, const nsACString& aText) {
+  Send(cefhost::Privacy(aType, aRequestId, aValue, aText));
+  return NS_OK;
 }
 
 // nsIZenCefBackendTesting

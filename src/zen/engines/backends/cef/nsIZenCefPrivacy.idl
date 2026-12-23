@@ -1,0 +1,43 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "nsISupports.idl"
+
+interface nsIZenEngineView;
+
+/** @brief Receives the host's privacy messages (HOST_PROTOCOL.md, Privacy). */
+[scriptable, uuid(6b0f7a53-1f0e-4c39-9f5b-2a8d1c7e4f60)]
+interface nsIZenCefPrivacyDelegate : nsISupports {
+  /**
+   * @param type DHANYA_MSG_CHECK_NAVIGATION, _CLEAR_DATA_DONE or
+   * _SECURITY_STATE.
+   * @param view the view it is about, or null.
+   */
+  void onPrivacyMessage(in unsigned long type, in nsIZenEngineView view,
+                        in unsigned long requestId, in unsigned long value,
+                        in AUTF8String text);
+};
+
+/**
+ * @brief How ZenEnginePrivacy.sys.mjs applies Zen's privacy settings to the
+ * Blink backend, which implements this.
+ */
+[scriptable, builtinclass, uuid(c2d84e17-7a3b-4b0a-8d26-5e9f03b1a7c4)]
+interface nsIZenCefPrivacy : nsISupports {
+  attribute nsIZenCefPrivacyDelegate privacyDelegate;
+
+  /**
+   * @brief Zen's settings as "key=value" lines. The host doesn't start until
+   * they are set, and has them before Chromium starts. Setting them again
+   * updates a running host. Void: the host may not start.
+   */
+  attribute AUTF8String privacyPolicy;
+
+  /** @brief Starts the host if it isn't running, without a view. */
+  void startHost();
+
+  /** @brief Sends CLEAR_DATA or NAVIGATION_VERDICT. No-op without a host. */
+  void sendPrivacyMessage(in unsigned long type, in unsigned long requestId,
+                          in unsigned long value, in AUTF8String text);
+};

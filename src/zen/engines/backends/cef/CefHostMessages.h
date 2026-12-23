@@ -23,8 +23,13 @@ struct OutMessage {
   uint64_t mCoalesceKey = 0;
 };
 
-/** Says Gecko takes frame fences (DHANYA_GECKO_FRAME_FENCES). */
-OutMessage Hello(uint32_t aGeckoPid, const nsACString& aAppVersion);
+/** Says Gecko takes frame fences (DHANYA_GECKO_FRAME_FENCES).
+ * aSendsPolicy: a PRIVACY_POLICY follows, and the host waits for it. */
+OutMessage Hello(uint32_t aGeckoPid, const nsACString& aAppVersion,
+                 bool aSendsPolicy = false);
+/** Any Gecko -> host message of the privacy range. */
+OutMessage Privacy(uint32_t aType, uint32_t aRequestId, uint32_t aValue,
+                   const nsACString& aText);
 OutMessage CreateView(uint32_t aViewId, uint32_t aContextId, bool aPrivate,
                       const nsACString& aURL, double aWidth, double aHeight,
                       double aDpr, bool aWantsShared, uint32_t aBackgroundRGBA,
@@ -130,6 +135,7 @@ struct InMessage {
     ContextMenu,
     ContextMenuClosed,
     DeviceChooser,
+    Privacy,
   };
 
   Kind mKind = Kind::Unknown;
@@ -215,6 +221,10 @@ struct InMessage {
   uint32_t mRawType = 0;
   nsTArray<uint8_t> mRaw;
 
+  // Privacy (mRequestId, mURL: its string)
+  uint32_t mPrivacyType = 0;  // DHANYA_MSG_*
+  uint32_t mPrivacyValue = 0;
+
   // PopupRect, ImeRange (caret), ContextMenu (point)
   double mX = 0, mY = 0, mRectWidth = 0, mRectHeight = 0;
 };
@@ -231,6 +241,8 @@ bool Decode(const uint8_t* aData, size_t aLength,
 bool IsSupportedShmFormat(uint32_t aFormat);
 
 uint32_t ProtocolVersion();
+
+constexpr uint32_t kPrivacyPolicy = 0x200;  // DHANYA_MSG_PRIVACY_POLICY
 
 /** HELLO_REPLY capability bits Gecko checks. */
 constexpr uint32_t kCapExternalBeginFrame = 1u << 0;  // BEGIN_FRAME

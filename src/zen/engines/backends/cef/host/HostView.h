@@ -8,6 +8,7 @@
 #define DhanyaHostView_h
 
 #include <memory>
+#include <functional>
 #include <string>
 
 #include "DhanyaHostProtocol.h"
@@ -149,6 +150,9 @@ class HostView final : public CefClient,
   bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame,
                       CefRefPtr<CefRequest> aRequest, bool aUserGesture,
                       bool aIsRedirect) override;
+  CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(
+      CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> aFrame, CefRefPtr<CefRequest>,
+      bool aIsNavigation, bool, const CefString&, bool&) override;
   bool OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
                         const CefString& aUrl,
                         cef_window_open_disposition_t aDisposition,
@@ -231,6 +235,7 @@ class HostView final : public CefClient,
   bool mComposing = false;
   bool mCrossDocPending = false;
   std::string mLastUrl;
+  int64_t mLastSecurity = -1;  // last SECURITY_STATE sent
   std::string mLastTitle;
   std::string mLastHistory;
 
@@ -266,6 +271,13 @@ void CreateView(uint32_t aViewId, const ViewParams& aParams,
 void CloseView(uint32_t aViewId);
 void CloseAllViews();
 size_t LiveBrowserCount();
+// For browsers that aren't views: +1 before creating, -1 once closed.
+void CountBrowser(int aDelta);
+CefRefPtr<CefRequestContext> RequestContextFor(uint32_t aId, bool aPrivate);
+// Runs aThen once the context exists and has Zen's settings.
+void WhenReady(CefRefPtr<CefRequestContext> aContext,
+               std::function<void()> aThen);
+void ApplyPolicyToAllContexts();
 void HandleNewWindowReply(uint32_t aOpenerId, const DhanyaNewWindowReply& aReply);
 
 }  // namespace dhanya

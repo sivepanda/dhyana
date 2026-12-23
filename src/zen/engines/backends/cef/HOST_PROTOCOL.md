@@ -266,6 +266,46 @@ as if the user had cancelled.
 - **Untrusted text.** Device names come from the devices: show them as plain
   text only.
 
+## Privacy
+
+Blink tabs may not be less private than Zen's own. Gecko decides
+(`ZenEnginePrivacy.sys.mjs`, `ZenEngineData.sys.mjs`); the host applies it
+(`HostPolicy.cpp`, `HostPrivacy.cpp`). Every body here is
+`DhanyaPrivacy { uint32 requestId; uint32 value; }` and one string.
+
+| id | message | direction | value | string |
+|---|---|---|---|---|
+| 0x200 | `PRIVACY_POLICY` | → host | – | settings, one `key=value` per line |
+| 0x201 | `CLEAR_DATA` | → host | – | what to clear, one `key=value` per line |
+| 0x202 | `NAVIGATION_VERDICT` | → host | 1 allow, 0 refuse | – |
+| 0x210 | `CHECK_NAVIGATION` | → Gecko | 1 main frame, 0 subframe | URL |
+| 0x211 | `CLEAR_DATA_DONE` | → Gecko | 0 failed, 1 done, 2 partly | – |
+| 0x212 | `SECURITY_STATE` | → Gecko | 1 https, 2 certificate error, 4 mixed content (bits) | – |
+
+- **Policy.** With `DHANYA_GECKO_SENDS_POLICY` in `HELLO`, the host waits for
+  the first `PRIVACY_POLICY` before `CefInitialize`, so Chromium never runs with
+  its own defaults. It exits (code 5) if the policy doesn't come or Chromium
+  refuses a required setting. A later policy applies to all contexts at once.
+  Keys: `proxy.mode`, `.server`, `.bypass`, `.pac` (as in Chromium's `proxy` pref);
+  `doh.mode` (`off`, `automatic`, `secure`), `doh.templates`; `cookies` (1 blocks
+  third-party ones), `https-only`, `gpc`, `webrtc` (Chromium's IP handling
+  policy), each also with `.private` for private views; `dnt`;
+  `check-navigations`.
+- **A new proxy needs a new host.** The proxy is passed to Chromium as switches.
+  As a preference it reaches the network process late, and pages opened in that
+  gap connect directly. If a later policy has other `proxy.*` lines, the host
+  exits at once. Gecko stops it first anyway, then loads the tabs again.
+- **One host at a time.** A new host waits (up to 5 s) for `host.lock` in the
+  root cache until the previous process is gone.
+- **Navigations.** With `check-navigations=1` the host holds each page and frame
+  load, redirects included, until Gecko has asked Safe Browsing.
+- **Clearing.** Keys: `context` (container id), `kinds` (comma-separated
+  `cookies`, `storage`, `cache`, `auth`, `certs`), `site` (a host and its
+  subdomains; empty for all), `from` (ms since the epoch, 0 for all). "Partly"
+  means that Gecko must also delete files when the host stops: stock CEF only
+  clears storage of origins it can name. `patches/cef-clear-site-data.diff`
+  lifts that.
+
 ## Other host policy
 
 - `file://` navigations are refused (spec, Security).
