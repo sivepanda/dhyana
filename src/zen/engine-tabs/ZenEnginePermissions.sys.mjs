@@ -478,7 +478,10 @@ export const gZenEnginePermissions = {
     }
     let { promise, resolve } = Promise.withResolvers();
     let timer = lazy.setTimeout(resolve, FIRST_POSITION_MS);
-    let { geolocation } = win.navigator;
+    // Not the window's own, which would ask for a permission again.
+    let geolocation = Cc["@mozilla.org/geolocation;1"].getService(
+      Ci.nsISupports
+    );
     let watch = geolocation.watchPosition(
       ({ coords: { latitude, longitude, accuracy } }) => {
         browser.sendUIMessage("setGeolocation", {
