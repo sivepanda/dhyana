@@ -152,10 +152,7 @@ export const gZenEngineKeys = {
     let win = browser.documentGlobal;
     let target = win.document.activeElement;
     // The user moved on: the key was for this page.
-    if (
-      win.gBrowser.selectedBrowser !== browser ||
-      !browser.contains(target)
-    ) {
+    if (win.gBrowser.selectedBrowser !== browser || !browser.contains(target)) {
       return;
     }
     browser.replayingKey = true;
@@ -178,7 +175,10 @@ export const gZenEngineKeys = {
         return;
       }
       this._opening.add(browser);
-    } else if (!gBrowser.isFindBarInitialized() && !this._opening.has(browser)) {
+    } else if (
+      !gBrowser.isFindBarInitialized() &&
+      !this._opening.has(browser)
+    ) {
       return;
     }
     // The text after "/" waits for the same find bar, in order.

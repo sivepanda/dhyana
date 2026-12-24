@@ -2194,14 +2194,15 @@ void TestFindKeys(const std::string& aHost, const std::string& aRoot,
   const uint32_t V = 1;
   PageServer pages;
   if (!Check(pages.Start({}), "find keys: page server")) return;
-  pages.Set("/find-keys.html",
-             "<title>find-keys</title><input id=i style='width:300px;height:100px'>"
-             "<script>addEventListener('keydown',e=>{if(document.title=='down')"
-             "e.preventDefault()});addEventListener('keypress',e=>{"
-             "if(document.title=='press')e.preventDefault()});"
-             "addEventListener('click',e=>{if(e.clientY>200)"
-             "document.title=e.clientX>300?'press':'down'});"
-             "i.oninput=()=>document.title='typed '+i.value</script>");
+  pages.Set(
+      "/find-keys.html",
+      "<title>find-keys</title><input id=i style='width:300px;height:100px'>"
+      "<script>addEventListener('keydown',e=>{if(document.title=='down')"
+      "e.preventDefault()});addEventListener('keypress',e=>{"
+      "if(document.title=='press')e.preventDefault()});"
+      "addEventListener('click',e=>{if(e.clientY>200)"
+      "document.title=e.clientX>300?'press':'down'});"
+      "i.oninput=()=>document.title='typed '+i.value</script>");
   Client c;
   if (!Check(c.Spawn(aHost, aRoot, aOzone), "find keys: spawn host")) return;
   c.Send(DHYANA_MSG_HELLO, 0, [&](DhyanaWriter& w) {
@@ -2215,10 +2216,12 @@ void TestFindKeys(const std::string& aHost, const std::string& aRoot,
     return;
   }
   c.CreateView(V, pages.Url("/find-keys.html"), 600, 400, 1.0, 0, 0, false);
-  c.WaitFor([&] { return c.View(V).title == "find-keys" && !c.View(V).loading; }, 20,
-            "find keys page");
+  c.WaitFor(
+      [&] { return c.View(V).title == "find-keys" && !c.View(V).loading; }, 20,
+      "find keys page");
   c.SendStruct(DHYANA_MSG_SET_FOCUS, V, DhyanaBool{1});
-  auto type = [&](const char* aKey, const char* aCode, uint32_t aKeyCode, uint32_t aMods = 0) {
+  auto type = [&](const char* aKey, const char* aCode, uint32_t aKeyCode,
+                  uint32_t aMods = 0) {
     c.Key(V, DHYANA_KEY_DOWN, aKey, aCode, aKeyCode, aKey, aMods);
     c.Key(V, DHYANA_KEY_UP, aKey, aCode, aKeyCode, "", aMods);
   };
@@ -2226,21 +2229,26 @@ void TestFindKeys(const std::string& aHost, const std::string& aRoot,
   size_t from = c.mUIEvents.size();
   c.Type(V, "a");
   c.Drain(0.5);
-  Check(c.UIEvent(V, {"keyUnhandled"}, from).empty(), "a letter on its own isn't handed back");
+  Check(c.UIEvent(V, {"keyUnhandled"}, from).empty(),
+        "a letter on its own isn't handed back");
   slash();
   c.Type(V, "b");
-  std::string e = c.WaitUI(V, {"\"keyUnhandled\"", "\"key\":\"b\"", "\"text\":true"}, from);
-  Check(!e.empty() && !c.UIEvent(V, {"keyUnhandled", "\"code\":\"Slash\""}, from).empty(),
+  std::string e =
+      c.WaitUI(V, {"\"keyUnhandled\"", "\"key\":\"b\"", "\"text\":true"}, from);
+  Check(!e.empty() &&
+            !c.UIEvent(V, {"keyUnhandled", "\"code\":\"Slash\""}, from).empty(),
         "an unused \"/\" comes back, and the letter after it");
   from = c.mUIEvents.size();
   type("?", "Slash", 191, DHYANA_MOD_SHIFT);
-  Check(!c.WaitUI(V, {"\"keyUnhandled\"", "\"key\":\"?\""}, from).empty(), "so does \"?\"");
+  Check(!c.WaitUI(V, {"\"keyUnhandled\"", "\"key\":\"?\""}, from).empty(),
+        "so does \"?\"");
   c.Click(V, 100, 300);
   c.WaitFor([&] { return c.View(V).title == "down"; }, 5, "keydown mode");
   from = c.mUIEvents.size();
   slash();
   c.Drain(0.5);
-  Check(c.UIEvent(V, {"keyUnhandled"}, from).empty(), "not if the page uses the keydown");
+  Check(c.UIEvent(V, {"keyUnhandled"}, from).empty(),
+        "not if the page uses the keydown");
   c.Click(V, 400, 300);
   c.WaitFor([&] { return c.View(V).title == "press"; }, 5, "keypress mode");
   from = c.mUIEvents.size();
@@ -2248,23 +2256,29 @@ void TestFindKeys(const std::string& aHost, const std::string& aRoot,
   c.Drain(0.5);
   Check(c.UIEvent(V, {"keyUnhandled"}, from).empty(), "nor the keypress");
   c.SendStr(DHYANA_MSG_LOAD_URI, V, pages.Url("/find-keys.html"));
-  c.WaitFor([&] { return c.View(V).title == "find-keys" && !c.View(V).loading; }, 20,
-            "find keys page");
+  c.WaitFor(
+      [&] { return c.View(V).title == "find-keys" && !c.View(V).loading; }, 20,
+      "find keys page");
   from = c.mUIEvents.size();
-  for (int i = 0; i < 20 && c.UIEvent(V, {"\"textInput\"", "\"on\":true"}, from).empty(); ++i) {
+  for (int i = 0;
+       i < 20 && c.UIEvent(V, {"\"textInput\"", "\"on\":true"}, from).empty();
+       ++i) {
     c.Click(V, 50, 50);
     c.Drain(0.3);
   }
   from = c.mUIEvents.size();
   type("?", "Slash", 191, DHYANA_MOD_SHIFT);
-  c.WaitFor([&] { return c.View(V).title.rfind("typed ", 0) == 0; }, 5, "typing");
+  c.WaitFor([&] { return c.View(V).title.rfind("typed ", 0) == 0; }, 5,
+            "typing");
   c.Drain(0.3);
-  Check(c.UIEvent(V, {"keyUnhandled"}, from).empty() && c.View(V).title == "typed ?",
+  Check(c.UIEvent(V, {"keyUnhandled"}, from).empty() &&
+            c.View(V).title == "typed ?",
         "nor a text field (\"%s\")", c.View(V).title.c_str());
   c.Send(DHYANA_MSG_SHUTDOWN, 0);
   double took = 0;
   int code = WaitExit(c.Pid(), 15, &took);
-  Check(code == 0, "find keys: host exits after Shutdown (%d, %.1f s)", code, took);
+  Check(code == 0, "find keys: host exits after Shutdown (%d, %.1f s)", code,
+        took);
 }
 
 // Chrome extensions, with one of our own from a store on this machine.
@@ -2596,7 +2610,8 @@ int main(int argc, char* argv[]) {
     else if (!strcmp(argv[i], "--fences")) fences = true;
     else if (!strcmp(argv[i], "--offline")) offline = true;
     else if (!strcmp(argv[i], "--accessibility")) onlyAx = true;
-    else if (!strcmp(argv[i], "--find-keys")) onlyFindKeys = true;
+    else if (!strcmp(argv[i], "--find-keys"))
+      onlyFindKeys = true;
     else if (!strcmp(argv[i], "--trackers")) onlyTrackers = true;
     else if (!strcmp(argv[i], "--fingerprinting")) onlyFingerprinting = true;
     else if (!strcmp(argv[i], "--extensions")) onlyExtensions = true;

@@ -6,8 +6,7 @@
 // Vim's keys for quick find in Gecko tabs (ZenVimFind).
 // browser_blink_vim_find.js has the same for Blink tabs.
 
-const PAGE =
-  "https://example.com/browser/zen/tests/find/find_page.html";
+const PAGE = "https://example.com/browser/zen/tests/find/find_page.html";
 const PREF = "zen.find.vim-keys";
 
 add_setup(async function () {
@@ -66,8 +65,7 @@ const takeKeys = browser =>
     content.wrappedJSObject.keys.splice(0).join(", ")
   );
 
-const isPageFocused = browser =>
-  document.activeElement === browser;
+const isPageFocused = browser => document.activeElement === browser;
 
 /** Presses a key in the page until quick find has the focus. */
 async function openWith(name, browser) {
@@ -82,8 +80,7 @@ async function openWith(name, browser) {
   return bar;
 }
 
-const withPage = (hash, task) =>
-  BrowserTestUtils.withNewTab(PAGE + hash, task);
+const withPage = (hash, task) => BrowserTestUtils.withNewTab(PAGE + hash, task);
 
 add_task(async function test_search() {
   await withPage("", async browser => {
@@ -191,7 +188,11 @@ add_task(async function test_backwards() {
     // From the second one. Letter by letter it stays on a match, or goes up to
     // the one before: "nettle", "needle one".
     bar = await openWith("?", browser);
-    for (let [text, count] of [["ne", "3/5"], ["e", "1/3"], ["dle", "1/3"]]) {
+    for (let [text, count] of [
+      ["ne", "3/5"],
+      ["e", "1/3"],
+      ["dle", "1/3"],
+    ]) {
       EventUtils.sendString(text, window);
       await waitForCount(bar, count);
     }
@@ -263,14 +264,18 @@ add_task(async function test_text_field() {
     key("n");
     await waitForCount(bar, "2/3");
     await TestUtils.waitForCondition(
-      () => window.windowUtils.IMEStatus === Ci.nsIDOMWindowUtils.IME_STATUS_DISABLED,
+      () =>
+        window.windowUtils.IMEStatus ===
+        Ci.nsIDOMWindowUtils.IME_STATUS_DISABLED,
       "The page's process has the focus"
     );
     await SpecialPowers.spawn(browser, [], () =>
       content.document.getElementById("field").focus()
     );
     await TestUtils.waitForCondition(
-      () => window.windowUtils.IMEStatus === Ci.nsIDOMWindowUtils.IME_STATUS_ENABLED,
+      () =>
+        window.windowUtils.IMEStatus ===
+        Ci.nsIDOMWindowUtils.IME_STATUS_ENABLED,
       "The field has the focus"
     );
     EventUtils.sendString("n", window);

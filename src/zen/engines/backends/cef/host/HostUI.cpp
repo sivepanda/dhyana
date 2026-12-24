@@ -582,9 +582,10 @@ bool HostUI::OnKeyEvent(CefRefPtr<CefBrowser>, const CefKeyEvent& aEvent,
   if (isText && aEvent.focus_on_editable_field) return false;
   for (size_t i = 0; i < mSentKeys.size(); ++i) {
     const SentKey& sent = mSentKeys[i];
-    if (isText ? !sent.text || sent.text != aEvent.character
-               : sent.text || sent.vk != aEvent.windows_key_code ||
-                     sent.modifiers != (aEvent.modifiers & kShortcutModifiers)) {
+    if (isText
+            ? !sent.text || sent.text != aEvent.character
+            : sent.text || sent.vk != aEvent.windows_key_code ||
+                  sent.modifiers != (aEvent.modifiers & kShortcutModifiers)) {
       continue;
     }
     UIDict body = CefDictionaryValue::Create();

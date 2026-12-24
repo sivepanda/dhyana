@@ -160,10 +160,7 @@ class VimFind {
 
   /** Enter or Tab in the field. */
   #finishFAYT(event) {
-    if (
-      this.#phase !== "typing" ||
-      event?.keyCode !== event?.DOM_VK_RETURN
-    ) {
+    if (this.#phase !== "typing" || event?.keyCode !== event?.DOM_VK_RETURN) {
       return this.#original._finishFAYT(event);
     }
     event.preventDefault();
@@ -353,9 +350,7 @@ class VimFind {
     let answer = this.#browser.finder.getInitialSelection();
     await Promise.race([
       answer.catch(() => {}),
-      new Promise(resolve =>
-        this.#window.setTimeout(resolve, FOCUS_SETTLE_MS)
-      ),
+      new Promise(resolve => this.#window.setTimeout(resolve, FOCUS_SETTLE_MS)),
     ]);
     if (this.#acceptedAt === acceptedAt) {
       this.#focusSettled = true;
@@ -505,10 +500,7 @@ class VimFind {
     event.stopPropagation();
     this.#swallowKeyup(event.code);
     // Gecko mixes up searches that overlap at the end of the page.
-    if (
-      !event.repeat ||
-      ChromeUtils.now() - this.#askedAt > REPEAT_WAIT_MS
-    ) {
+    if (!event.repeat || ChromeUtils.now() - this.#askedAt > REPEAT_WAIT_MS) {
       this.#run(command);
     }
   }
@@ -539,10 +531,7 @@ class VimFind {
     }
     let { windowUtils, MozXULElement } = this.#window;
     try {
-      windowUtils.loadSheetUsingURIString(
-        STYLESHEET,
-        windowUtils.AUTHOR_SHEET
-      );
+      windowUtils.loadSheetUsingURIString(STYLESHEET, windowUtils.AUTHOR_SHEET);
     } catch (e) {
       // Another find bar of this window did.
     }
