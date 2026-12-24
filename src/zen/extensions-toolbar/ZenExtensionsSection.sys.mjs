@@ -290,7 +290,10 @@ export class ZenExtensionsSection {
         }
         known.add(node);
         // CustomizableUI has the add-ons in order already.
-        if (node !== gecko && node.previousElementSibling !== last) {
+        let isInPlace =
+          node.parentNode === this.#tiles &&
+          node.previousElementSibling === last;
+        if (node !== gecko && !isInPlace) {
           if (last) {
             last.after(node);
           } else {
@@ -523,10 +526,14 @@ export class ZenExtensionsSection {
     this.#animations.clear();
     for (let node of this.#leaving) {
       node.removeAttribute("zen-extension-leaving");
-      node.style.left = node.style.top = node.style.width = "";
+      this.#clearPlace(node);
     }
     this.#leaving.clear();
     this.#sweep();
+  }
+
+  #clearPlace(node) {
+    node.style.insetInlineStart = node.style.top = node.style.width = "";
   }
 
   /** Takes out the tiles that have finished leaving. */
@@ -568,10 +575,9 @@ export class ZenExtensionsSection {
   #animate(node, keyframes, options) {
     let animation = node.animate(keyframes, options);
     this.#animations.add(animation);
-    animation.finished.then(
-      () => this.#animations.delete(animation),
-      () => {}
-    );
+    // A tile that has left cancels its own move, so that counts as an end too.
+    let done = () => this.#animations.delete(animation);
+    animation.finished.then(done, done);
     return animation;
   }
 
@@ -646,25 +652,30 @@ export class ZenExtensionsSection {
       // Out of the line, where it was, over what takes its place.
       let to = now.places.get(partners.get(node));
       node.setAttribute("zen-extension-leaving", "true");
-      node.style.left = `${now.isRTL ? now.box.width - from.x - from.width : from.x}px`;
+      node.style.insetInlineStart = `${from.x}px`;
       node.style.top = `${from.y}px`;
       node.style.width = `${from.width}px`;
       this.#leaving.add(node);
+      if (to) {
+        // Together with the one that takes its place.
+        let end = { translate: offset(to, from) };
+        if (this.#isRow) {
+          end.width = `${to.width}px`;
+        }
+        this.#animate(node, [{ ...end, offset: 1 }], {
+          duration: MOVE_MS,
+          easing: SPRING,
+          fill: "forwards",
+        });
+      }
       this.#animate(
         node,
-        [
-          { opacity: from.opacity },
-          {
-            opacity: 0,
-            scale: to ? 0.4 : 0.6,
-            translate: to ? offset(to, from) : "0px",
-          },
-        ],
+        [{ opacity: from.opacity }, { opacity: 0, scale: to ? 0.4 : 0.6 }],
         { duration: LEAVE_MS, easing: "ease-in", fill: "forwards" }
       ).finished.then(
         () => {
           node.removeAttribute("zen-extension-leaving");
-          node.style.left = node.style.top = node.style.width = "";
+          this.#clearPlace(node);
           this.#leaving.delete(node);
           this.#sweep();
           node.getAnimations().forEach(animation => animation.cancel());
@@ -1054,9 +1065,9 @@ export class ZenExtensionsSection {
 
   /** For tests: when nothing moves any more. */
   async settled() {
-    await new Promise(resolve => this.#win.setTimeout(resolve, 0));
-    while (this.#animations.size) {
+    do {
+      await new Promise(resolve => this.#win.setTimeout(resolve, 0));
       await Promise.allSettled([...this.#animations].map(a => a.finished));
-    }
+    } while (this.#scheduled || this.#animations.size);
   }
 }

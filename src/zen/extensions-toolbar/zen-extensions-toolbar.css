@@ -10,6 +10,7 @@
   appearance: none;
   background: none;
   border: none;
+  color: inherit;
   flex: none;
   min-height: 0;
   min-width: 0;
@@ -169,6 +170,7 @@
   }
 
   &[empty] #zen-extensions-button {
+    justify-content: center;
     background-color: transparent;
     opacity: var(--zen-opacity-60);
 
@@ -178,13 +180,22 @@
       opacity: 1;
     }
 
-    & > .toolbarbutton-text {
-      display: flex;
+    & > .toolbarbutton-icon {
       flex: none;
-      font-size: var(--zen-font-size-12);
+      margin: 0;
+    }
+
+    & > .toolbarbutton-text {
+      display: block;
+      flex: none;
+      align-self: center;
+      width: auto;
+      min-height: 0;
       margin: 0;
       padding: 0;
       padding-inline-start: var(--zen-space-6);
+      background: none !important;
+      font-size: var(--zen-font-size-12);
     }
   }
 }
@@ -213,7 +224,8 @@
   display: flex;
   flex-direction: column;
   width: var(--panel-width);
-  max-height: min(70vh, 560px);
+  max-height: min(80vh, 640px);
+  font-size: var(--zen-font-size-13);
   padding: var(--zen-space-6);
   box-sizing: border-box;
 }
@@ -409,6 +421,7 @@
 
 .zen-extensions-pin[aria-pressed="true"] {
   opacity: 1;
+  background-color: color-mix(in srgb, currentColor 10%, transparent) !important;
   color: light-dark(var(--zen-primary-color), color-mix(in srgb, var(--zen-primary-color) 45%, white)) !important;
 }
 
