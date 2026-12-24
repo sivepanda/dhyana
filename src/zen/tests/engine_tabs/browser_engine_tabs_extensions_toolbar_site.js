@@ -72,7 +72,10 @@ add_task(async function test_other_rules_stay() {
 });
 
 add_task(async function test_where_it_is_not_offered() {
-  let tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:blank");
+  let tab = await BrowserTestUtils.openNewForegroundTab(
+    gBrowser,
+    "about:blank"
+  );
   let menu = await openMenu(section().button, "zen-extensions-button-menu");
   Assert.ok(siteItem(menu).hidden, "Not without a site");
   let hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");

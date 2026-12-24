@@ -142,13 +142,15 @@ function shownInSection() {
 }
 
 function tileOf(side, id) {
-  return section()
-    .visibleItems.find(item => item.side === side && item.id === id)
-    ?.tile;
+  return section().visibleItems.find(
+    item => item.side === side && item.id === id
+  )?.tile;
 }
 
 function tileButton(side, id) {
-  return tileOf(side, id).querySelector(".unified-extensions-item-action-button");
+  return tileOf(side, id).querySelector(
+    ".unified-extensions-item-action-button"
+  );
 }
 
 async function openExtensionsPanel() {
@@ -183,7 +185,10 @@ async function openMenu(target, id) {
   Assert.ok(section().panel, "The menus are there");
   let menu = document.getElementById(id);
   let shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
-  EventUtils.synthesizeMouseAtCenter(target, { type: "contextmenu", button: 2 });
+  EventUtils.synthesizeMouseAtCenter(target, {
+    type: "contextmenu",
+    button: 2,
+  });
   await shown;
   return menu;
 }

@@ -25,7 +25,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   CustomizableUI:
     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
   ExtensionCommon: "resource://gre/modules/ExtensionCommon.sys.mjs",
-  KNOWN_PAIRS: "resource:///modules/zen/extensionstoolbar/ZenExtensionPairs.sys.mjs",
+  KNOWN_PAIRS:
+    "resource:///modules/zen/extensionstoolbar/ZenExtensionPairs.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   displayText: "resource:///modules/zen/enginetabs/ZenEngineExtensions.sys.mjs",
   gZenEngineExtensions:
@@ -524,11 +525,7 @@ class nsZenExtensionsToolbar {
           continue; // Not installed now.
         }
         if (ids[index] !== widgetId) {
-          lazy.CustomizableUI.addWidgetToArea(
-            widgetId,
-            EXTENSIONS_AREA,
-            index
-          );
+          lazy.CustomizableUI.addWidgetToArea(widgetId, EXTENSIONS_AREA, index);
         }
         index++;
       }
@@ -608,8 +605,10 @@ class nsZenExtensionsToolbar {
   #commit() {
     // Neither in the toolbar nor grouped: nothing to remember.
     this.#file.data.entries = this.entries.filter(
-      ({ gecko, blink, placed }) => placed || (gecko && blink)
-        || (gecko && this.#widgetsInSection().includes(this.widgetIdOf(gecko)))
+      ({ gecko, blink, placed }) =>
+        placed ||
+        (gecko && blink) ||
+        (gecko && this.#widgetsInSection().includes(this.widgetIdOf(gecko)))
     );
     this.#toCustomizableUI();
     this.#changed();

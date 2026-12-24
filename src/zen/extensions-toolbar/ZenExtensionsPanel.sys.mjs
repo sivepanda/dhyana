@@ -101,9 +101,8 @@ export class ZenExtensionsPanel {
     this.#fill();
     let { button } = this.#section;
     button.setAttribute("open", "true");
-    let isRow = this.#win.document.documentElement.hasAttribute(
-      "zen-single-toolbar"
-    );
+    let isRow =
+      this.#win.document.documentElement.hasAttribute("zen-single-toolbar");
     panel.openPopup(
       button,
       isRow
@@ -195,7 +194,10 @@ export class ZenExtensionsPanel {
       );
     } else if (!items.length) {
       parts[0].append(
-        this.#label(this.#html("p", "zen-extensions-hint"), "zen-extensions-none")
+        this.#label(
+          this.#html("p", "zen-extensions-hint"),
+          "zen-extensions-none"
+        )
       );
     }
     // The one it is grouped with speaks for it.
@@ -314,7 +316,9 @@ export class ZenExtensionsPanel {
     row.setAttribute("role", "listitem");
     row.setAttribute(
       "context",
-      side === "gecko" ? "unified-extensions-context-menu" : "zen-extension-menu"
+      side === "gecko"
+        ? "unified-extensions-context-menu"
+        : "zen-extension-menu"
     );
     row.draggable = item.hasButton;
     let suggestion = model.suggestionFor(this.#win, side, item.id, item.name);
@@ -775,6 +779,7 @@ export class ZenExtensionsPanel {
       )
     );
     row.dataset.action = "site";
+    row.dataset.to = site.to;
     row.disabled = site.isPrivate;
     return row;
   }

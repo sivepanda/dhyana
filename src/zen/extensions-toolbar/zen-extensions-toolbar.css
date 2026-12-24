@@ -505,7 +505,11 @@
   flex: none;
   width: 16px;
   height: 16px;
-  background-image: url("chrome://browser/skin/zen-icons/window.svg");
+  background-image: url("chrome://browser/skin/zen-icons/engine-gecko.svg");
+
+  .zen-extensions-site[data-to="blink"] & {
+    background-image: url("chrome://browser/skin/zen-icons/engine-blink.svg");
+  }
 }
 
 .zen-extensions-panel-body :is(button, .zen-extensions-main, .zen-extensions-more):focus-visible {

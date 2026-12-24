@@ -56,12 +56,15 @@ add_task(async function test_from_the_panel() {
     tileButton("gecko", TWO),
     0.1,
     {
-     during: () => {
-      Assert.ok(
-        section().tiles.querySelector(".zen-extension-placeholder, [zen-extension-dragged]"),
-        "There is room for it while it is dragged"
-      );
-    }}
+      during: () => {
+        Assert.ok(
+          section().tiles.querySelector(
+            ".zen-extension-placeholder, [zen-extension-dragged]"
+          ),
+          "There is room for it while it is dragged"
+        );
+      },
+    }
   );
   Assert.deepEqual(
     shownInSection(),
@@ -79,12 +82,15 @@ add_task(async function test_group_by_holding() {
   await placeAll(ONE, TWO);
   await openExtensionsPanel();
   let row = panelRow("blink", CHROME_ONE).querySelector(".zen-extensions-main");
-  await dragTo(row, tileButton("gecko", TWO), 0.5, { hold: 600, during: () => {
-    Assert.ok(
-      tileOf("gecko", TWO).hasAttribute("zen-extension-merging"),
-      "The tile shows that they would be one"
-    );
-  }});
+  await dragTo(row, tileButton("gecko", TWO), 0.5, {
+    hold: 600,
+    during: () => {
+      Assert.ok(
+        tileOf("gecko", TWO).hasAttribute("zen-extension-merging"),
+        "The tile shows that they would be one"
+      );
+    },
+  });
   Assert.equal(
     gZenExtensionsToolbar.entryOf("gecko", TWO).blink,
     CHROME_ONE,
@@ -94,7 +100,9 @@ add_task(async function test_group_by_holding() {
 
   // Two of the same engine never do.
   await placeAll(ONE, TWO);
-  await dragTo(tileButton("gecko", ONE), tileButton("gecko", TWO), 0.5, { hold: 600 });
+  await dragTo(tileButton("gecko", ONE), tileButton("gecko", TWO), 0.5, {
+    hold: 600,
+  });
   Assert.equal(gZenExtensionsToolbar.entries.length, 2, "Still two");
 });
 
@@ -130,11 +138,16 @@ add_task(async function test_mouse_starts_a_drag() {
     tileButton("gecko", ONE),
     panelRow("gecko", ONE).querySelector(".zen-extensions-main"),
   ]) {
-    let started = BrowserTestUtils.waitForEvent(window, "dragstart", true, event => {
-      event.preventDefault(); // no drag service here
-      event.stopImmediatePropagation();
-      return true;
-    });
+    let started = BrowserTestUtils.waitForEvent(
+      window,
+      "dragstart",
+      true,
+      event => {
+        event.preventDefault(); // no drag service here
+        event.stopImmediatePropagation();
+        return true;
+      }
+    );
     EventUtils.synthesizeMouse(source, 8, 8, { type: "mousedown" });
     EventUtils.synthesizeMouse(source, 12, 10, { type: "mousemove" });
     EventUtils.synthesizeMouse(source, 24, 12, { type: "mousemove" });

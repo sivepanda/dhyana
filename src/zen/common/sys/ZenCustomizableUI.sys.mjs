@@ -150,7 +150,9 @@ export const ZenCustomizableUI = new (class {
    * it its behaviour once the window is up.
    */
   #addExtensionsSection(window) {
-    window.MozXULElement.insertFTLIfNeeded("browser/zen-extensions-toolbar.ftl");
+    window.MozXULElement.insertFTLIfNeeded(
+      "browser/zen-extensions-toolbar.ftl"
+    );
     const section = window.MozXULElement.parseXULToFragment(`
       <toolbar id="${kExtensionsArea}"
         customizable="true"

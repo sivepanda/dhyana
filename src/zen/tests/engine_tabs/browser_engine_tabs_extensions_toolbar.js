@@ -171,11 +171,17 @@ add_task(async function test_motion() {
     "Interrupting it ends in the right place"
   );
   Assert.ok(BrowserTestUtils.isHidden(gecko), "Nothing is left behind");
-  Assert.equal(gecko.style.insetInlineStart + gecko.style.width, "", "Nor any style");
+  Assert.equal(
+    gecko.style.insetInlineStart + gecko.style.width,
+    "",
+    "Nor any style"
+  );
 
   gBrowser.selectedTab = same;
   Assert.equal(
-    section().tiles.getAnimations({ subtree: true }).filter(a => !(a instanceof CSSTransition)).length,
+    section()
+      .tiles.getAnimations({ subtree: true })
+      .filter(a => !(a instanceof CSSTransition)).length,
     0,
     "Nothing moves between two tabs of one engine"
   );
@@ -295,7 +301,10 @@ add_task(async function test_menus() {
     "It is where it was"
   );
   await TestUtils.waitForCondition(
-    () => !document.querySelector("#toolbar-context-menu [data-l10n-id^=zen-extensions-menu]"),
+    () =>
+      !document.querySelector(
+        "#toolbar-context-menu [data-l10n-id^=zen-extensions-menu]"
+      ),
     "Our items leave Firefox's menu"
   );
 
@@ -317,7 +326,11 @@ add_task(async function test_known_pairs_and_names() {
   gZenExtensionsToolbar.place("gecko", "addon@darkreader.org");
   chrome.add(KNOWN, "Dark Reader");
   let entry = () => gZenExtensionsToolbar.entryOf("blink", KNOWN);
-  Assert.equal(entry()?.gecko, "addon@darkreader.org", "A known pair is joined");
+  Assert.equal(
+    entry()?.gecko,
+    "addon@darkreader.org",
+    "A known pair is joined"
+  );
   Assert.ok(entry().placed, "Where the one was");
 
   gZenExtensionsToolbar.ungroup("blink", KNOWN);

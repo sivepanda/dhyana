@@ -154,12 +154,13 @@ export class ZenExtensionsSection {
     this.#section.addEventListener("dragend", event => this.#onDragEnd(event));
     this.#section.addEventListener("keydown", event => this.#onKeyDown(event));
     // Extensions' menus and ours are filled when they open.
-    for (let id of ["toolbar-context-menu", "unified-extensions-context-menu"]) {
+    for (let id of [
+      "toolbar-context-menu",
+      "unified-extensions-context-menu",
+    ]) {
       win.document
         .getElementById(id)
-        ?.addEventListener("popupshowing", event =>
-          this.#onNativeMenu(event)
-        );
+        ?.addEventListener("popupshowing", event => this.#onNativeMenu(event));
     }
     this.#button.addEventListener("contextmenu", event => {
       event.preventDefault();
@@ -408,7 +409,9 @@ export class ZenExtensionsSection {
   #setIcon(button, url) {
     // From describeButton() or Gecko's own list, so nothing to escape but quotes.
     let image = `url("${url.replace(/["\\\n]/g, encodeURIComponent)}")`;
-    if (button.style.getPropertyValue("--webextension-toolbar-image") !== image) {
+    if (
+      button.style.getPropertyValue("--webextension-toolbar-image") !== image
+    ) {
       button.style.setProperty("--webextension-toolbar-image", image);
       button.style.setProperty("--webextension-toolbar-image-dark", image);
     }
@@ -602,8 +605,7 @@ export class ZenExtensionsSection {
     let now = this.#measure();
     this.#rest = now;
     let sign = now.isRTL ? -1 : 1;
-    let offset = (from, to) =>
-      `${(from.x - to.x) * sign}px ${from.y - to.y}px`;
+    let offset = (from, to) => `${(from.x - to.x) * sign}px ${from.y - to.y}px`;
 
     let entering = 0;
     for (let [node, to] of now.places) {
