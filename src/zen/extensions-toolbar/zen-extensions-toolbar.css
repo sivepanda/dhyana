@@ -170,7 +170,8 @@
   }
 
   &[empty] #zen-extensions-button {
-    justify-content: center;
+    justify-content: flex-start;
+    padding-inline-start: var(--zen-space-10);
     background-color: transparent;
     opacity: var(--zen-opacity-60);
 
@@ -187,9 +188,8 @@
 
     & > .toolbarbutton-text {
       display: block;
-      flex: none !important;
       align-self: center;
-      width: auto;
+      text-align: start;
       min-height: 0;
       margin: 0;
       padding: 0;
