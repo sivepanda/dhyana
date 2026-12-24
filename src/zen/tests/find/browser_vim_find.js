@@ -305,6 +305,22 @@ add_task(async function test_match_in_text_field() {
   });
 });
 
+add_task(async function test_not_found() {
+  await withPage("", async browser => {
+    let bar = await openWith("/", browser);
+    EventUtils.sendString("nowhere", window);
+    await TestUtils.waitForCondition(
+      () => BrowserTestUtils.isVisible(bar._findStatusDesc),
+      "It says that nothing was found"
+    );
+    key("KEY_Enter");
+    key("n");
+    Assert.ok(!bar.hidden, "Still there");
+    key("KEY_Escape");
+    Assert.ok(bar.hidden, "Escape ends it");
+  });
+});
+
 add_task(async function test_backwards_typed_at_once() {
   await withPage("", async browser => {
     let bar = await openWith("?", browser);

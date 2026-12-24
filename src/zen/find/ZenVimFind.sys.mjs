@@ -140,8 +140,6 @@ class VimFind {
       ...event,
       charCode: "/".charCodeAt(0),
     });
-    // "Not found" and "continued from top", which quick find leaves out.
-    this.#bar._findStatusDesc.hidden = false;
     // What the last search left behind.
     this.#original.onMatchesCountResult({ total: 0 });
   }
@@ -249,6 +247,8 @@ class VimFind {
     if (!this.#phase) {
       return;
     }
+    // "Not found" and "continued from top", which quick find leaves out.
+    this.#bar._findStatusDesc.hidden = false;
     if (data.result === FIND_NOTFOUND) {
       this.#onIdle();
       return;
