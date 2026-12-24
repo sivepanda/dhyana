@@ -65,6 +65,8 @@ prefs = [
 
 ["browser_blink_fullscreen.js"]
 
+["browser_blink_newtab_menu.js"]
+
 ["browser_blink_notifications.js"]
 
 ["browser_blink_media.js"]

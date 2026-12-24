@@ -1,0 +1,308 @@
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ */
+
+/* The menu that grows out of the "New Tab" row (ZenNewTabMenu.mjs). */
+
+#zen-newtab-menu {
+  --zen-newtab-menu-part-height: 34px;
+
+  position: fixed;
+  inset: auto;
+  width: var(--zen-newtab-menu-row-width);
+  height: var(--zen-newtab-menu-row-height);
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  overflow: visible;
+  outline: none;
+  /* Goes with --arrowpanel-background, whatever the space's own colors are. */
+  color: light-dark(rgb(21 20 26), rgb(251 251 254));
+  font: menu;
+  -moz-window-dragging: no-drag;
+  user-select: none;
+  transform-origin: 30% 50%;
+
+  &[closing] {
+    pointer-events: none;
+  }
+}
+
+.zen-newtab-menu-shape {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.16)) drop-shadow(0 10px 24px rgb(0 0 0 / 0.26));
+
+  & path {
+    fill: var(--arrowpanel-background);
+    stroke: var(--arrowpanel-border-color, var(--zen-colors-border));
+    stroke-width: 1px;
+  }
+}
+
+.zen-newtab-menu-content {
+  position: absolute;
+  inset: 0;
+}
+
+.zen-newtab-menu-body {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  box-sizing: border-box;
+  width: var(--zen-newtab-menu-width);
+  max-height: var(--zen-newtab-menu-room);
+  display: flex;
+  flex-direction: column;
+  gap: var(--zen-space-2);
+  padding: var(--zen-space-4);
+
+  #zen-newtab-menu[up] & {
+    top: auto;
+    bottom: 100%;
+  }
+
+  #zen-newtab-menu[flipped] & {
+    left: auto;
+    right: 0;
+  }
+}
+
+.zen-newtab-menu-item {
+  appearance: none;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--zen-space-10);
+  flex: none;
+  width: 100%;
+  min-height: var(--zen-newtab-menu-part-height);
+  margin: 0;
+  padding: 0 var(--zen-space-6);
+  border: none;
+  border-radius: calc(var(--border-radius-medium) - 2px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  transition: background-color 0.1s ease;
+
+  &:hover,
+  &:focus {
+    outline: none;
+    background-color: color-mix(in srgb, currentColor 9%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-outline-color);
+    outline-offset: -2px;
+  }
+
+  &:active {
+    background-color: color-mix(in srgb, currentColor 15%, transparent);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    background: none;
+  }
+}
+
+.zen-newtab-menu-icon,
+.zen-newtab-menu-chevron {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: center / contain no-repeat;
+  -moz-context-properties: fill, fill-opacity, stroke;
+  fill: currentColor;
+  stroke: currentColor;
+}
+
+.zen-newtab-menu-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zen-newtab-menu-row {
+  height: 100%;
+  min-height: 0;
+  padding-inline: var(--zen-space-10);
+  border-radius: 0;
+  background: none !important;
+
+  & .zen-newtab-menu-icon {
+    background-image: url("chrome://browser/skin/zen-icons/plus.svg");
+  }
+
+  #zen-newtab-menu[collapsed] & {
+    justify-content: center;
+    padding: 0;
+
+    & .zen-newtab-menu-label {
+      display: none;
+    }
+  }
+}
+
+.zen-newtab-menu-item.private .zen-newtab-menu-icon {
+  background-image: url("chrome://browser/skin/zen-icons/private-window.svg");
+}
+
+.zen-newtab-menu-others {
+  display: flex;
+  flex-direction: column;
+  min-height: var(--zen-newtab-menu-part-height);
+}
+
+.zen-newtab-menu-item.others {
+  & .zen-newtab-menu-icon {
+    background-image: url("chrome://browser/skin/zen-icons/menu.svg");
+  }
+
+  & .zen-newtab-menu-chevron {
+    width: 12px;
+    height: 12px;
+    opacity: 0.6;
+    background-image: url("chrome://browser/skin/zen-icons/arrow-right.svg");
+    transition: rotate 0.25s cubic-bezier(0.3, 1.4, 0.6, 1);
+
+    &:dir(rtl) {
+      scale: -1 1;
+    }
+  }
+
+  &[aria-expanded="true"] .zen-newtab-menu-chevron {
+    rotate: 90deg;
+  }
+}
+
+.zen-newtab-menu-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: none;
+
+  &[hidden] {
+    display: none;
+  }
+
+  & .zen-newtab-menu-item {
+    min-height: 30px;
+    padding-inline-start: var(--zen-space-14);
+  }
+}
+
+.cmd_zenNewEmptySplit .zen-newtab-menu-icon {
+  background-image: url("chrome://browser/skin/zen-icons/split.svg");
+}
+
+.cmd_zenOpenFolderCreation .zen-newtab-menu-icon {
+  background-image: url("chrome://browser/skin/zen-icons/folder.svg");
+}
+
+.cmd_zenOpenWorkspaceCreation .zen-newtab-menu-icon {
+  background-image: url("chrome://browser/skin/zen-icons/duplicate-tab.svg");
+}
+
+.cmd_zenNewLittleWindow .zen-newtab-menu-icon {
+  background-image: url("chrome://browser/skin/zen-icons/window.svg");
+}
+
+.zen-newtab-menu-item.container .zen-newtab-menu-icon {
+  width: 8px;
+  height: 8px;
+  margin-inline: 4px;
+  border-radius: 50%;
+  background: var(--identity-tab-color, currentColor);
+}
+
+.zen-newtab-menu-engines {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--zen-space-4);
+  margin-top: var(--zen-space-2);
+
+  & .zen-newtab-menu-item {
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--zen-space-5);
+    height: 58px;
+    padding: 0;
+    background-color: color-mix(in srgb, currentColor 5%, transparent);
+
+    &:hover,
+    &:focus {
+      background-color: color-mix(in srgb, currentColor 12%, transparent);
+    }
+  }
+
+  & .zen-newtab-menu-icon {
+    width: 22px;
+    height: 22px;
+    transition: scale 0.25s cubic-bezier(0.3, 1.6, 0.6, 1);
+  }
+
+  & .zen-newtab-menu-item:enabled:is(:hover, :focus) .zen-newtab-menu-icon {
+    scale: 1.12;
+  }
+
+  & .zen-newtab-menu-label {
+    flex: none;
+    max-width: 100%;
+    font-size: 0.82em;
+    opacity: 0.75;
+  }
+}
+
+.zen-newtab-menu-item.gecko .zen-newtab-menu-icon {
+  background-image: url("chrome://browser/skin/zen-icons/engine-gecko.svg");
+}
+
+.zen-newtab-menu-item.blink .zen-newtab-menu-icon {
+  background-image: url("chrome://browser/skin/zen-icons/engine-blink.svg");
+}
+
+/* What the menu lifted off from steps back. */
+#TabsToolbar-customization-target,
+#zen-essentials {
+  transition:
+    opacity 0.25s ease,
+    filter 0.25s ease;
+
+  :root[zen-newtab-menu-open] & {
+    opacity: 0.55;
+    filter: blur(1.5px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zen-newtab-menu-item,
+  .zen-newtab-menu-icon,
+  .zen-newtab-menu-chevron,
+  #TabsToolbar-customization-target,
+  #zen-essentials {
+    transition: none !important;
+  }
+}
+
+/* The engine that the address typed now opens in. */
+#urlbar[zen-next-engine="gecko"] #identity-icon {
+  list-style-image: url("chrome://browser/skin/zen-icons/engine-gecko.svg") !important;
+}
+
+#urlbar[zen-next-engine="blink"] #identity-icon {
+  list-style-image: url("chrome://browser/skin/zen-icons/engine-blink.svg") !important;
+}

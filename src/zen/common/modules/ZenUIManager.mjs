@@ -79,6 +79,7 @@ class nsZenUIManager {
     this.#urlbar.init();
 
     this.#initCreateNewPopup();
+    this.#initNewTabMenu();
     this.#debloatContextMenus();
     this.#addCompactModeButtonIfNeeded();
     this.#initBookmarkCollapseListener();
@@ -86,6 +87,32 @@ class nsZenUIManager {
     document
       .getElementById("PersonalToolbar")
       .setAttribute("fullscreentoolbar", "true");
+  }
+
+  /** A right click on "New Tab" opens Zen's own menu, loaded with the first. */
+  #initNewTabMenu() {
+    gNavToolbox.addEventListener(
+      "contextmenu",
+      event => {
+        const button = event.target.closest?.("#tabs-newtab-button");
+        if (!button || document.documentElement.hasAttribute("customizing")) {
+          return;
+        }
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        this.newTabMenu.open(button, {
+          fromKeyboard: event.inputSource === MouseEvent.MOZ_SOURCE_KEYBOARD,
+        });
+      },
+      true
+    );
+  }
+
+  get newTabMenu() {
+    return ChromeUtils.importESModule(
+      "chrome://browser/content/zen-components/ZenNewTabMenu.mjs",
+      { global: "current" }
+    ).gZenNewTabMenu;
   }
 
   handleEvent(event) {

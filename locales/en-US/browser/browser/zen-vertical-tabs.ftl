@@ -59,3 +59,21 @@ zen-tab-sublabel =
         [zen-default-pinned-cmd] Separate from pinned tab
         *[other] { $tabSubtitle }
     }
+
+## The menu of the "New Tab" button
+
+zen-newtab-menu =
+    .aria-label = New tab options
+zen-newtab-menu-tab = New Tab
+zen-newtab-menu-private = Private
+    .title = New private window
+zen-newtab-menu-others = Others
+zen-newtab-menu-split = Split View
+zen-newtab-menu-folder = Folder
+zen-newtab-menu-space = Space
+zen-newtab-menu-little = Little { -brand-short-name }
+# Variables:
+#   $name (string) - The name of the container the new tab will be in.
+zen-newtab-menu-container = { $name }
+zen-newtab-menu-gecko = Firefox
+zen-newtab-menu-blink = Chromium

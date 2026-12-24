@@ -162,6 +162,8 @@ class nsZenEngineRouter {
   #windows = new WeakSet();
   /** @type {WeakMap<Window, {engine: string, url: string}>} */
   #pendingTabs = new WeakMap();
+  /** Window -> the engine picked for its next tab */
+  #nextEngines = new Map();
 
   /** Counters for tests: work the router did on the tab-opening path. */
   stats = { hookCalls: 0, routedTabs: 0 };
@@ -213,8 +215,10 @@ class nsZenEngineRouter {
 
   // The pref is what lets Tabbrowser skip this module entirely.
   #updateRoutingPref() {
-    if (this.#rules?.length) {
+    if (this.#rules?.length || this.#nextEngines.size) {
       Services.prefs.setBoolPref(ROUTING_PREF, true);
+    } else if (!this.#rules) {
+      // Not read yet; this runs again then.
     } else {
       Services.prefs.clearUserPref(ROUTING_PREF);
     }
@@ -338,8 +342,24 @@ class nsZenEngineRouter {
   }
 
   /**
+   * The user picked an engine for the next tab opened in a window: it goes
+   * before the rules, once. Null takes it back.
+   *
+   * @param {Window} win
+   * @param {string|null} engine
+   */
+  setNextTabEngine(win, engine) {
+    if (engine) {
+      this.#nextEngines.set(win, engine);
+    } else {
+      this.#nextEngines.delete(win);
+    }
+    this.#updateRoutingPref();
+  }
+
+  /**
    * Tabbrowser.addTab calls this right after space routing, only while
-   * rules exist. Returning true makes addTab skip the Gecko load; the tab is
+   * rules or an engine for the next tab exist. Returning true makes addTab skip the Gecko load; the tab is
    * switched to the engine when it fires TabOpen.
    */
   onBeforeAddTab(uriString, options, win) {
@@ -350,6 +370,13 @@ class nsZenEngineRouter {
       return false;
     }
     let engine = this.engineForURI(uriString);
+    if (
+      this.#nextEngines.has(win) &&
+      ROUTABLE_SCHEMES.has(toURI(uriString)?.scheme)
+    ) {
+      engine = this.#nextEngines.get(win);
+      this.setNextTabEngine(win, null);
+    }
     if (!engine || engine === lazy.GECKO) {
       return false;
     }

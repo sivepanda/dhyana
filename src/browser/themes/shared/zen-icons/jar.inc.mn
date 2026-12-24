@@ -506,6 +506,8 @@
 *  skin/classic/browser/zen-icons/zoom-out.svg                      (../shared/zen-icons/nucleo/zoom-out.svg) 
 #endif
 *  skin/classic/browser/zen-icons/blank.svg                      (../shared/zen-icons/common/blank.svg) 
+*  skin/classic/browser/zen-icons/engine-blink.svg                      (../shared/zen-icons/common/engine-blink.svg) 
+*  skin/classic/browser/zen-icons/engine-gecko.svg                      (../shared/zen-icons/common/engine-gecko.svg) 
 *  skin/classic/browser/zen-icons/urlbar-arrow.svg                      (../shared/zen-icons/common/urlbar-arrow.svg) 
 *  skin/classic/browser/zen-icons/selectable/airplane.svg          (../shared/zen-icons/common/selectable/airplane.svg) 
 *  skin/classic/browser/zen-icons/selectable/american-football.svg          (../shared/zen-icons/common/selectable/american-football.svg) 
