@@ -24,6 +24,9 @@ export const gZenEngineIME = {
       if (document.activeElement === page) {
         field.focus({ preventScroll: true });
       }
+      browser.dispatchEvent(
+        new browser.documentGlobal.CustomEvent("ZenEngineTextInput")
+      );
     } else {
       let field = browser.imeTarget;
       browser.imeTarget = null;

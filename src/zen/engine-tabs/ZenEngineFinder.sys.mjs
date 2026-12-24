@@ -23,6 +23,8 @@ export class ZenEngineFinder {
   matchDiacritics = false;
   entireWord = false;
   clipboardSearchString = "";
+  /** Whether fastFind() looks for the match before the last one ("?"). */
+  searchBackwards = false;
 
   #browser;
   #listeners = new Set();
@@ -59,7 +61,7 @@ export class ZenEngineFinder {
   // ---------
 
   fastFind(text) {
-    this.#find(text, false, false);
+    this.#find(text, this.searchBackwards, false);
   }
 
   findAgain(text, backwards) {
@@ -203,11 +205,9 @@ export class ZenEngineFinder {
     this.#browser.focus();
   }
 
-  keyPress(event) {
-    if (event.keyCode === event.DOM_VK_RETURN) {
-      this.findAgain(this.searchString, event.shiftKey);
-    }
-  }
+  // Enter in quick find: Firefox follows a link that was found, which the
+  // engine can't. The match becomes the selection as the bar closes.
+  keyPress() {}
 
   enableSelection() {}
   onHighlightAllChange() {}

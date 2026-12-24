@@ -1207,6 +1207,9 @@ class nsZenEngineBrowser extends MozXULElement {
             ? event.key
             : "";
         this.userTypedInPage ||= !!text; // dhyana
+        if (text && !shortcut && this.uiSupported && !this.imeTarget) {
+          lazy.gZenEngineKeys.sentText(this, event); // dhyana
+        }
         this.#call(
           "sendKey",
           event.type,

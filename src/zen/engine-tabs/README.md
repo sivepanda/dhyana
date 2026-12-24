@@ -49,6 +49,8 @@ in either direction, so a tab keeps its position, space, folder and pin.
 - A small badge on engine tabs, controlled by `zen.engines.show-tab-badge` (default on). The
   stylesheet ships as `resource:///modules/zen/enginetabs/zen-engine-tabs.css` and is loaded into a
   window with its first engine tab.
+- `/` and `?` open quick find when the page doesn't use them (`ZenEngineKeys`), as in Gecko tabs. What
+  Enter, `n`, `N` and Escape do from there is in `src/zen/find/` for both (pref `zen.find.vim-keys`).
 - Chrome extensions, if they are turned on: a button in the URL bar on Chrome Web Store pages,
   buttons in the site panel of Blink tabs, and **Settings → Chrome Extensions**. An extension only
   runs once the user agreed to its permissions, and not in private windows unless allowed there.

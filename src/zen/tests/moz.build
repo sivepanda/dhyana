@@ -10,6 +10,7 @@ BROWSER_CHROME_MANIFESTS += [
     "device_sync/browser.toml",
     "engine_tabs/browser.toml",
     "engine_tabs_blink/browser.toml",  # dhyana
+    "find/browser.toml",
     "folders/browser.toml",
     "glance/browser.toml",
     "integrations/browser.toml",

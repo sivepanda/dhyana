@@ -1,0 +1,134 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* Quick find with vim's keys (ZenVimFind.sys.mjs). */
+
+findbar[zen-vim-find] {
+  & [anonid="findbar-textbox-wrapper"] {
+    position: relative;
+
+    /* The key that started the search, as vim shows it. */
+    &::before {
+      content: "/";
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: var(--zen-space-10);
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      font-weight: var(--font-weight-bold);
+      opacity: var(--zen-opacity-60);
+      pointer-events: none;
+    }
+  }
+
+  &[zen-vim-find-backwards] [anonid="findbar-textbox-wrapper"]::before {
+    content: "?";
+  }
+
+  & .findbar-textbox {
+    padding-inline-start: var(--zen-space-22);
+    transition:
+      background-color 0.15s ease,
+      border-color 0.15s ease;
+  }
+
+  /* The page has the keys now: the query reads as a label. */
+  &[zen-vim-find="accepted"] .findbar-textbox:not(:focus, [status="notfound"]) {
+    background-color: color-mix(in srgb, currentColor 8%, transparent);
+    border-color: transparent;
+    color: inherit;
+  }
+
+  & .found-matches {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.zen-find-hints {
+  flex: 0 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--zen-space-4);
+  /* Hints that don't fit wrap out of sight instead of being cut. */
+  height: var(--zen-size-26);
+  min-width: 0;
+  overflow: clip;
+  margin-inline-start: auto;
+
+  &[hidden],
+  findbar:not([zen-vim-find="accepted"]) & {
+    display: none;
+  }
+}
+
+.zen-find-hint {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: var(--zen-space-6);
+  height: var(--zen-size-26);
+  min-height: 0;
+  margin: 0;
+  padding: 0 var(--zen-space-8) 0 var(--zen-space-4);
+  border: none;
+  border-radius: var(--zen-border-radius-6);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--zen-font-size-12);
+  white-space: nowrap;
+  transition: background-color 0.1s ease;
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: zen-find-hint-enter 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+
+    &:nth-child(2) {
+      animation-delay: 0.03s;
+    }
+
+    &:nth-child(3) {
+      animation-delay: 0.06s;
+    }
+  }
+
+  &:dir(rtl) {
+    padding: 0 var(--zen-space-4) 0 var(--zen-space-8);
+  }
+
+  &:hover {
+    background-color: color-mix(in srgb, currentColor 8%, transparent);
+  }
+
+  &:hover:active {
+    background-color: color-mix(in srgb, currentColor 14%, transparent);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-inset);
+  }
+
+  & > kbd {
+    min-width: var(--zen-size-18);
+    padding: var(--zen-space-2) var(--zen-space-5);
+    box-sizing: border-box;
+    border-radius: var(--zen-border-radius-5);
+    background-color: color-mix(in srgb, currentColor 12%, transparent);
+    font: inherit;
+    line-height: 1.2;
+    text-align: center;
+  }
+
+  & > span {
+    opacity: var(--zen-opacity-80);
+  }
+}
+
+@keyframes zen-find-hint-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+}

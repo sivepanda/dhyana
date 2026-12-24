@@ -118,6 +118,10 @@ class HostUI final : public CefJSDialogHandler,
   // doesn't use it, OnKeyEvent hands it back to Gecko (keyUnhandled).
   void ShortcutSent(int aVK, uint32_t aModifiers, const std::string& aKey,
                     const std::string& aCode);
+  // The same for characters without Ctrl, Alt or Meta, but only "/" and "?",
+  // which open Gecko's quick find, and what is typed right after them.
+  void TextSent(const std::string& aText, const std::string& aKey,
+                const std::string& aCode);
   // Whether a text field has the focus: Gecko turns its IME on and off.
   void TextInput(bool aOn);
   // What dropping here would do (cef_drag_operations_mask_t).
@@ -176,6 +180,7 @@ class HostUI final : public CefJSDialogHandler,
     int vk;
     uint32_t modifiers;
     std::string key, code;
+    char16_t text;  // 0: a shortcut
   };
   std::deque<SentKey> mSentKeys;
   bool mTextInput = false;

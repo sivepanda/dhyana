@@ -1,0 +1,12 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+EXTRA_JS_MODULES.zen.find += [
+    "ZenVimFind.sys.mjs",
+]
+
+# Loaded into a window with its first quick find.
+FINAL_TARGET_FILES.modules.zen.find += [
+    "zen-vim-find.css",
+]

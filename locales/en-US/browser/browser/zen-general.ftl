@@ -294,3 +294,8 @@ zen-little-window-shortcut-notice-dismiss =
     .label = Dismiss
 zen-little-window-download-source =
     .value = From { $host }
+
+# Shown next to the key (n, N, Esc) while quick find goes through the matches.
+zen-find-hint-next = Next
+zen-find-hint-previous = Previous
+zen-find-hint-done = Done

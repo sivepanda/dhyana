@@ -22,6 +22,7 @@ support-files = [
   "trackers_server.py",
   "blink_download.sjs",
   "blink_ui.html",
+  "blink_find.html",
   "blink_a11y.html",
   "blink_extension.json",
   "blink_extension1.crx",
@@ -64,6 +65,8 @@ prefs = [
 ["browser_blink_drag.js"]
 
 ["browser_blink_find.js"]
+
+["browser_blink_vim_find.js"]
 
 ["browser_blink_fullscreen.js"]
 

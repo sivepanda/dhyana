@@ -945,6 +945,8 @@ void HostView::Key(const DhyanaKey& aKey, const std::string& aKeyName,
                    EVENTFLAG_COMMAND_DOWN)) ||
           (vk >= 0x70 && vk <= 0x7B) || vk == 0x1B) {  // F1-F12, Escape
         mUI->ShortcutSent(vk, mods, aKeyName, aCode);
+      } else if (!text.empty()) {
+        mUI->TextSent(text, aKeyName, aCode);
       }
       send(KEYEVENT_RAWKEYDOWN, textFits);
       if (!text.empty()) {

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>find</title>
+<style>body { font: 16px sans-serif; } p { margin: 0 0 60px; }</style>
+<input id="field" placeholder="a field">
+<p>needle one</p>
+<p>nettle, then needle two</p>
+<p>needle three</p>
+<p>plain text</p>
+<script>
+  "use strict";
+  // Keys the page sees, and "/" and "?" kept by it with #keep.
+  window.keys = [];
+  for (let type of ["keydown", "keyup"]) {
+    addEventListener(type, e => {
+      window.keys.push(`${type} ${e.key}`);
+      document.title = window.keys.at(-1);
+      if (location.hash === "#keep" && "/?".includes(e.key)) {
+        e.preventDefault();
+      }
+    });
+  }
+</script>

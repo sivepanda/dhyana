@@ -1,0 +1,27 @@
+diff --git a/toolkit/actors/FindBarChild.sys.mjs b/toolkit/actors/FindBarChild.sys.mjs
+index 33160a4611c0034f8966ceaf4c5dd7b3c8e5e579..9183d4e943640728054404db5f9d680171d6ad2a 100644
+--- a/toolkit/actors/FindBarChild.sys.mjs
++++ b/toolkit/actors/FindBarChild.sys.mjs
+@@ -105,7 +105,12 @@ export class FindBarChild extends JSWindowActorChild {
+ 
+     if (event.charCode && this.shouldFastFind(event.target)) {
+       let key = String.fromCharCode(event.charCode);
+-      if ((key == "/" || key == "'") && FindBarChild.manualFAYT) {
++      if (
++        (key == "/" ||
++          key == "'" ||
++          (key == "?" && FindBarChild.zenVimKeys)) &&
++        FindBarChild.manualFAYT
++      ) {
+         return this.FindBarContent.startQuickFind(event);
+       }
+       if (key != " " && FindBarChild.findAsYouType) {
+@@ -163,3 +168,8 @@ XPCOMUtils.defineLazyPreferenceGetter(
+   "manualFAYT",
+   "accessibility.typeaheadfind.manual"
+ );
++XPCOMUtils.defineLazyPreferenceGetter(
++  FindBarChild,
++  "zenVimKeys",
++  "zen.find.vim-keys"
++);

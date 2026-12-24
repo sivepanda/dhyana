@@ -30,6 +30,11 @@ class ZenStartup {
   init() {
     this.openWatermark();
     this.#zenInitBrowserLayout();
+    window.addEventListener("TabFindInitialized", event => {
+      ChromeUtils.importESModule(
+        "resource:///modules/zen/find/ZenVimFind.sys.mjs"
+      ).ZenVimFind.attach(gBrowser.getCachedFindBar(event.target));
+    });
   }
 
   get #shouldUseWatermark() {

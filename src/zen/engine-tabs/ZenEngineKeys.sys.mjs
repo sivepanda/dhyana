@@ -7,6 +7,9 @@
  * page gets them first, except for reserved ones (new tab, close, ...) and
  * those the user gave to Zen in about:keyboard. The engine returns what the
  * page didn't use (keyUnhandled), and Gecko then handles it as usual.
+ *
+ * "/" and "?" come back the same way and open quick find. So does what is
+ * typed right after them, while the page still has the focus.
  */
 
 const lazy = {};
@@ -15,6 +18,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ZenKeyboardShortcuts:
     "resource:///modules/zen/kbs/ZenKeyboardShortcuts.sys.mjs",
 });
+
+/** Open quick find, as in toolkit's FindBarChild. "'" finds links only, which
+ * engines can't. The host has the same list (HostUI::TextSent). */
+const FIND_KEYS = new Set(["/", "?"]);
 
 /** Handled in Firefox code, not by a <key>. */
 function isBuiltIn(event) {
@@ -103,13 +110,33 @@ export const gZenEngineKeys = {
     this._sent.set(browser, sent.slice(-16));
   },
 
-  keyUnhandled(browser, { key, code }) {
+  /** The page got a character that quick find may want. */
+  sentText(browser, event) {
     let sent = this._sent.get(browser) || [];
-    let index = sent.findLastIndex(e => e.key === key && e.code === code);
+    if (
+      FIND_KEYS.has(event.key)
+        ? !event.repeat
+        : sent.some(e => e.text && FIND_KEYS.has(e.key))
+    ) {
+      let { key, code } = event;
+      sent.push({ key, code, text: true });
+      this._sent.set(browser, sent.slice(-16));
+    }
+  },
+
+  keyUnhandled(browser, { key, code, text = false }) {
+    let sent = this._sent.get(browser) || [];
+    let isIt = e => !!e.text === text && e.key === key && e.code === code;
+    // Typed text comes back letter by letter.
+    let index = text ? sent.findIndex(isIt) : sent.findLastIndex(isIt);
     if (index < 0) {
       return;
     }
     let [event] = sent.splice(0, index + 1).slice(-1);
+    if (text) {
+      this._find(browser, key);
+      return;
+    }
     let win = browser.documentGlobal;
     let target = win.document.activeElement;
     // The user moved on: the key was for this page.
@@ -124,6 +151,34 @@ export const gZenEngineKeys = {
       this._replay(win, target, event);
     } finally {
       browser.replayingKey = false;
+    }
+  },
+
+  async _find(browser, key) {
+    let win = browser.documentGlobal;
+    let { gBrowser, document } = win;
+    let isHere = () =>
+      gBrowser.selectedBrowser === browser &&
+      browser.contains(document.activeElement);
+    let opens = FIND_KEYS.has(key);
+    if (
+      (opens && (!isHere() || browser.imeTarget)) ||
+      browser.currentURI.spec === "about:blank"
+    ) {
+      return;
+    }
+    let bar = await gBrowser.getFindBar(gBrowser.getTabForBrowser(browser));
+    // After "/", its text; both wait for the same find bar.
+    if (
+      bar &&
+      (bar._findField === document.activeElement || (opens && isHere()))
+    ) {
+      bar._onBrowserKeypress({
+        type: "keypress",
+        cancelable: true,
+        charCode: key.charCodeAt(0),
+        keyCode: 0,
+      });
     }
   },
 

@@ -76,6 +76,13 @@ add_task(async function test_shortcuts_pane() {
     allRows().length,
     "Searching hides the other shortcuts"
   );
+  const vimKeys = doc.querySelector("#zen-settings-vim-find moz-toggle");
+  ok(vimKeys.pressed, "Quick find has vim's keys");
+  vimKeys.click();
+  ok(!Services.prefs.getBoolPref("zen.find.vim-keys"), "They can be off");
+  vimKeys.click();
+  ok(Services.prefs.getBoolPref("zen.find.vim-keys"), "And on again");
+
   search.value = "no shortcut is called this";
   search.dispatchEvent(new win.Event("input", { bubbles: true }));
   ok(

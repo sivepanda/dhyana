@@ -553,23 +553,44 @@ constexpr uint32_t kShortcutModifiers = EVENTFLAG_SHIFT_DOWN |
 
 void HostUI::ShortcutSent(int aVK, uint32_t aModifiers, const std::string& aKey,
                           const std::string& aCode) {
-  mSentKeys.push_back({aVK, aModifiers & kShortcutModifiers, aKey, aCode});
+  mSentKeys.push_back({aVK, aModifiers & kShortcutModifiers, aKey, aCode, 0});
+  if (mSentKeys.size() > 16) mSentKeys.pop_front();
+}
+
+void HostUI::TextSent(const std::string& aText, const std::string& aKey,
+                      const std::string& aCode) {
+  auto isFindKey = [](char16_t aChar) { return aChar == u'/' || aChar == u'?'; };
+  std::u16string text = CefString(aText).ToString16();
+  if (text.size() != 1) return;
+  bool wanted = isFindKey(text[0]);
+  for (const SentKey& sent : mSentKeys) {
+    wanted = wanted || isFindKey(sent.text);
+  }
+  if (!wanted) return;
+  mSentKeys.push_back({0, 0, aKey, aCode, text[0]});
   if (mSentKeys.size() > 16) mSentKeys.pop_front();
 }
 
 bool HostUI::OnKeyEvent(CefRefPtr<CefBrowser>, const CefKeyEvent& aEvent,
                         CefEventHandle) {
-  if (aEvent.type != KEYEVENT_RAWKEYDOWN && aEvent.type != KEYEVENT_KEYDOWN) {
+  // Text is only unused once its keypress is, not its keydown.
+  bool isText = aEvent.type == KEYEVENT_CHAR;
+  if (!isText && aEvent.type != KEYEVENT_RAWKEYDOWN &&
+      aEvent.type != KEYEVENT_KEYDOWN) {
     return false;
   }
+  if (isText && aEvent.focus_on_editable_field) return false;
   for (size_t i = 0; i < mSentKeys.size(); ++i) {
-    if (mSentKeys[i].vk != aEvent.windows_key_code ||
-        mSentKeys[i].modifiers != (aEvent.modifiers & kShortcutModifiers)) {
+    const SentKey& sent = mSentKeys[i];
+    if (isText ? !sent.text || sent.text != aEvent.character
+               : sent.text || sent.vk != aEvent.windows_key_code ||
+                     sent.modifiers != (aEvent.modifiers & kShortcutModifiers)) {
       continue;
     }
     UIDict body = CefDictionaryValue::Create();
     body->SetString("key", mSentKeys[i].key);
     body->SetString("code", mSentKeys[i].code);
+    if (isText) body->SetBool("text", true);
     // The page answers in order: it used the ones before.
     mSentKeys.erase(mSentKeys.begin(), mSentKeys.begin() + i + 1);
     if (CanAsk()) SendUI(Id(), "keyUnhandled", body);
