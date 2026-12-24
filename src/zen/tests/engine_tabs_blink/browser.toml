@@ -57,6 +57,8 @@ prefs = [
 
 ["browser_blink_extensions.js"]
 
+["browser_blink_extensions_toolbar.js"]
+
 ["browser_blink_file_picker.js"]
 
 ["browser_blink_drag.js"]

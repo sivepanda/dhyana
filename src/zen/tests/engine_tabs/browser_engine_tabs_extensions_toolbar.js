@@ -129,6 +129,19 @@ add_task(async function test_follows_the_engine() {
   await removeTab(tab);
 });
 
+add_task(async function test_only_a_chrome_extension() {
+  await reset();
+  gZenExtensionsToolbar.place("blink", CHROME_ONE);
+  let tab = await openMockTab();
+  await section().settled();
+  Assert.deepEqual(
+    shownInSection(),
+    [`blink:${CHROME_ONE}`],
+    "A Chrome extension can be the first tile"
+  );
+  await removeTab(tab);
+});
+
 add_task(async function test_motion() {
   await SpecialPowers.pushPrefEnv({ set: [["ui.prefersReducedMotion", 0]] });
   await reset();
@@ -158,7 +171,7 @@ add_task(async function test_motion() {
     "Interrupting it ends in the right place"
   );
   Assert.ok(BrowserTestUtils.isHidden(gecko), "Nothing is left behind");
-  Assert.equal(gecko.style.left + gecko.style.width, "", "Nor any style");
+  Assert.equal(gecko.style.insetInlineStart + gecko.style.width, "", "Nor any style");
 
   gBrowser.selectedTab = same;
   Assert.equal(
