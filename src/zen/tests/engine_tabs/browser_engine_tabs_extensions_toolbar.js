@@ -404,6 +404,48 @@ add_task(async function test_file_and_reinstall() {
   );
 });
 
+add_task(async function test_pinned_before_the_section() {
+  await reset();
+  CustomizableUI.addWidgetToArea(
+    gZenExtensionsToolbar.widgetIdOf(ONE),
+    CustomizableUI.AREA_NAVBAR
+  );
+  await section().settled();
+  Assert.deepEqual(shownInSection(), [], "The add-on is next to the section");
+  gZenExtensionsToolbar.adoptPinned();
+  await section().settled();
+  Assert.deepEqual(
+    shownInSection(),
+    [`gecko:${ONE}`],
+    "An add-on pinned in an older version moves into the section"
+  );
+  Assert.ok(gZenExtensionsToolbar.isPlaced("gecko", ONE), "And is an entry");
+});
+
+add_task(async function test_customize_mode() {
+  await reset();
+  gZenExtensionsToolbar.place("gecko", ONE);
+  gZenExtensionsToolbar.place("blink", CHROME_ONE);
+  await section().settled();
+  let ready = BrowserTestUtils.waitForEvent(gNavToolbox, "customizationready");
+  gCustomizeMode.enter();
+  await ready;
+  Assert.equal(
+    document.querySelectorAll("#zen-extensions-tiles [data-chrome-id]").length,
+    0,
+    "Customize mode has no tiles it can't handle"
+  );
+  let done = BrowserTestUtils.waitForEvent(gNavToolbox, "aftercustomization");
+  gCustomizeMode.exit();
+  await done;
+  await section().settled();
+  Assert.deepEqual(shownInSection(), [`gecko:${ONE}`], "All is as before");
+  Assert.ok(
+    gZenExtensionsToolbar.isPlaced("blink", CHROME_ONE),
+    "The Chrome extension kept its place"
+  );
+});
+
 add_task(async function test_second_window() {
   await reset();
   gZenExtensionsToolbar.place("gecko", ONE);

@@ -119,7 +119,7 @@ class nsZenExtensionsToolbar {
     lazy.CustomizableUI.addListener(this);
     if (!this.#file.data.migrated) {
       this.#file.data.migrated = true;
-      this.#adoptPinned();
+      this.adoptPinned();
     }
     this.#fromCustomizableUI();
     this.#pairUp();
@@ -451,7 +451,7 @@ class nsZenExtensionsToolbar {
   }
 
   /** The first run: what the user had pinned moves into the section. */
-  #adoptPinned() {
+  adoptPinned() {
     for (let area of OLD_AREAS) {
       for (let id of lazy.CustomizableUI.getWidgetIdsInArea(area)) {
         if (lazy.CustomizableUI.isWebExtensionWidget(id)) {
