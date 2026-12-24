@@ -78,9 +78,14 @@ add_task(async function test_shortcuts_pane() {
   );
   const vimKeys = doc.querySelector("#zen-settings-vim-find moz-toggle");
   ok(vimKeys.pressed, "Quick find has vim's keys");
-  vimKeys.click();
+  const clickVimKeys = async () => {
+    const toggled = BrowserTestUtils.waitForEvent(vimKeys, "toggle");
+    vimKeys.click();
+    await toggled;
+  };
+  await clickVimKeys();
   ok(!Services.prefs.getBoolPref("zen.find.vim-keys"), "They can be off");
-  vimKeys.click();
+  await clickVimKeys();
   ok(Services.prefs.getBoolPref("zen.find.vim-keys"), "And on again");
 
   search.value = "no shortcut is called this";

@@ -110,18 +110,26 @@ export const gZenEngineKeys = {
     this._sent.set(browser, sent.slice(-16));
   },
 
-  /** The page got a character that quick find may want. */
-  sentText(browser, event) {
+  /** Browsers whose find bar is about to open. */
+  _opening: new WeakSet(),
+
+  /**
+   * A character is on its way to the page. It comes back if quick find may
+   * want it; true if quick find has it at once, and the page mustn't.
+   */
+  typed(browser, event) {
+    let { key, code, repeat } = event;
     let sent = this._sent.get(browser) || [];
-    if (
-      FIND_KEYS.has(event.key)
-        ? !event.repeat
-        : sent.some(e => e.text && FIND_KEYS.has(e.key))
-    ) {
-      let { key, code } = event;
+    let isAfterFindKey = sent.some(e => e.text);
+    if (this._opening.has(browser) && !isAfterFindKey) {
+      this._find(browser, key).catch(console.error);
+      return true;
+    }
+    if (isAfterFindKey || (FIND_KEYS.has(key) && !repeat)) {
       sent.push({ key, code, text: true });
       this._sent.set(browser, sent.slice(-16));
     }
+    return false;
   },
 
   keyUnhandled(browser, { key, code, text = false }) {
@@ -134,7 +142,7 @@ export const gZenEngineKeys = {
     }
     let [event] = sent.splice(0, index + 1).slice(-1);
     if (text) {
-      this._find(browser, key);
+      this._find(browser, key).catch(console.error);
       return;
     }
     let win = browser.documentGlobal;
@@ -160,15 +168,19 @@ export const gZenEngineKeys = {
     let isHere = () =>
       gBrowser.selectedBrowser === browser &&
       browser.contains(document.activeElement);
-    let opens = FIND_KEYS.has(key);
-    if (
-      (opens && (!isHere() || browser.imeTarget)) ||
-      browser.currentURI.spec === "about:blank"
-    ) {
+    let opens = FIND_KEYS.has(key) && !this._opening.has(browser) && isHere();
+    if (opens) {
+      if (browser.imeTarget || browser.currentURI.spec === "about:blank") {
+        return;
+      }
+      this._opening.add(browser);
+    } else if (!gBrowser.isFindBarInitialized() && !this._opening.has(browser)) {
       return;
     }
-    let bar = await gBrowser.getFindBar(gBrowser.getTabForBrowser(browser));
-    // After "/", its text; both wait for the same find bar.
+    // The text after "/" waits for the same find bar, in order.
+    let bar = await gBrowser
+      .getFindBar(gBrowser.getTabForBrowser(browser))
+      .finally(() => opens && this._opening.delete(browser));
     if (
       bar &&
       (bar._findField === document.activeElement || (opens && isHere()))
@@ -219,5 +231,6 @@ export const gZenEngineKeys = {
 
   viewGone(browser) {
     this._sent.delete(browser);
+    this._opening.delete(browser);
   },
 };

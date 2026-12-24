@@ -28,9 +28,13 @@ export class ZenEngineFinder {
 
   #browser;
   #listeners = new Set();
-  /** The search that runs: {id, backwards, again, previous, reported} */
+  /** The search that runs: {id, text, backwards, again, previous,
+   * reported, isTyped, isQuiet, resolve} */
   #search = null;
   #last = { total: 0, current: 0 };
+  /** What to search for backwards next, while a search for less of it runs. */
+  #typed = "";
+  #typing = false;
   #selectionWaiters = [];
 
   constructor(browser) {
@@ -61,15 +65,63 @@ export class ZenEngineFinder {
   // ---------
 
   fastFind(text) {
-    this.#find(text, this.searchBackwards, false);
+    this.#typed = this.searchBackwards ? text : "";
+    if (!this.#typed) {
+      this.#find(text, false, false);
+      return;
+    }
+    this.searchString = text;
+    if (!this.#typing) {
+      this.#typing = true;
+      this.#findTyped()
+        .catch(console.error)
+        .finally(() => (this.#typing = false));
+    }
+  }
+
+  /**
+   * Backwards as you type. Chromium starts a new search at the last match and
+   * finds that one again only if it goes forwards, so for more of the same
+   * text this starts from the match after it: "n", "ne", "nee" stay put.
+   */
+  async #findTyped() {
+    let goOn = true;
+    while (goOn && this.#typed) {
+      let last = this.#search;
+      let { total, current } = this.#last;
+      let found = last?.isTyped && current ? last.text : "";
+      let isLonger = found && this.#typed.startsWith(found);
+      if (isLonger && current < total) {
+        goOn = await this.#ask(found, false, true, { isQuiet: true });
+      } else if (isLonger || !found.startsWith(this.#typed)) {
+        // From the end of the page.
+        this.#stop(false);
+      }
+      let text = this.#typed;
+      this.#typed = "";
+      if (goOn && text) {
+        // The last match still is one.
+        let isShorter = !isLonger && found.startsWith(text);
+        goOn = await this.#ask(text, !isShorter, false, { isTyped: true });
+      }
+    }
+  }
+
+  /** #find() that resolves with the last result, or false if it has none. */
+  #ask(text, backwards, again, more) {
+    let { promise, resolve } = Promise.withResolvers();
+    this.#find(text, backwards, again, { ...more, resolve });
+    return promise;
   }
 
   findAgain(text, backwards) {
+    this.#typed = "";
     this.#find(text, backwards, text === this.searchString && !!this.#last.total);
   }
 
-  #find(text, backwards, again) {
-    this.searchString = text;
+  #find(text, backwards, again, more = {}) {
+    this.#search?.resolve?.(false);
+    this.searchString = this.#typed || text;
     if (!text) {
       this.#stop(false);
       this.#report(FIND_FOUND, false);
@@ -82,6 +134,8 @@ export class ZenEngineFinder {
       again,
       previous: this.#last.current,
       reported: false,
+      text,
+      ...more,
     };
     let sent = this.#browser.sendUIMessage("find", {
       findId: this.#search.id,
@@ -91,6 +145,7 @@ export class ZenEngineFinder {
       again,
     });
     if (!sent) {
+      more.resolve?.(false);
       this.#search = null;
       this.#report(FIND_NOTFOUND, !!backwards);
     }
@@ -102,6 +157,9 @@ export class ZenEngineFinder {
       return;
     }
     // Counting goes on after the first match is shown.
+    if (search.isQuiet) {
+      search.reported = true;
+    }
     if (!search.reported && (final || current > 0)) {
       search.reported = true;
       let wrapped =
@@ -117,7 +175,12 @@ export class ZenEngineFinder {
     }
     if (final || total) {
       this.#last = { total, current };
-      this.requestMatchesCount();
+      if (!search.isQuiet) {
+        this.requestMatchesCount();
+      }
+    }
+    if (final) {
+      search.resolve?.(true);
     }
   }
 
@@ -139,6 +202,7 @@ export class ZenEngineFinder {
   }
 
   #stop(keepSelection) {
+    this.#search?.resolve?.(false);
     this.#search = null;
     this.#last = { total: 0, current: 0 };
     this.#browser.sendUIMessage("stopFind", { keepSelection });
@@ -193,6 +257,7 @@ export class ZenEngineFinder {
 
   removeSelection() {
     this.searchString = "";
+    this.#typed = "";
     this.#stop(false);
   }
 

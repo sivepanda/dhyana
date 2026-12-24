@@ -44,6 +44,24 @@ findbar[zen-vim-find] {
   & .found-matches {
     font-variant-numeric: tabular-nums;
   }
+
+  & .findbar-container {
+    container-type: inline-size;
+  }
+
+  /* The colour of the field and the count say it too. */
+  @container (max-width: 800px) {
+    & .findbar-find-status {
+      display: none;
+    }
+  }
+
+  /* Split views. */
+  @container (max-width: 480px) {
+    & .findbar-textbox {
+      width: 9em;
+    }
+  }
 }
 
 .zen-find-hints {

@@ -20,8 +20,14 @@ const { IME_STATUS_ENABLED, IME_STATUS_PASSWORD } = Ci.nsIDOMWindowUtils;
 
 const STYLESHEET = "resource:///modules/zen/find/zen-vim-find.css";
 
-/** How long the find field's IME state may outlive its focus. */
+/** For a page's process that doesn't answer. */
 const FOCUS_SETTLE_MS = 1000;
+
+/** A held key waits this long for the match before. */
+const REPEAT_WAIT_MS = 500;
+
+/** For a search that the page's process never answers. */
+const SEARCH_WAIT_MS = 1000;
 
 const HINTS = `
   <html:div class="zen-find-hints" hidden="true">
@@ -69,10 +75,26 @@ class VimFind {
   #acceptedAt = 0;
   /** Whether the page's IME state is known to be the page's own. */
   #focusSettled = false;
+  /** When the last "n" or "N" was that has no result yet. */
+  #askedAt = 0;
+  /**
+   * "?" in Gecko takes two searches for each letter (#onFindResult). What
+   * happens meanwhile waits: more letters, "n" and "N".
+   */
+  #typedAt = 0;
+  #typedMore = false;
+  #againLater = [];
+  /** Whether it was the search that put the focus in a text field. */
+  #foundField = false;
   /** Where the last match was, for "?" in Gecko. */
   #lastRect = null;
+  /** Keys whose keyup the page mustn't see. */
   #heldKeys = new Set();
+  /** The key that is down in the find bar. */
+  #barKey = "";
   #hints = null;
+  /** Gecko marks every match for this search, whatever "Highlight All" says. */
+  #marksAll = false;
 
   constructor(bar) {
     this.#bar = bar;
@@ -118,6 +140,8 @@ class VimFind {
       ...event,
       charCode: "/".charCodeAt(0),
     });
+    // "Not found" and "continued from top", which quick find leaves out.
+    this.#bar._findStatusDesc.hidden = false;
     // What the last search left behind.
     this.#original.onMatchesCountResult({ total: 0 });
   }
@@ -150,12 +174,35 @@ class VimFind {
   }
 
   #find(value) {
+    if (this.#phase && this.#backwards && !this.#bar.browser.zenEngine) {
+      if (this.#isBusy) {
+        this.#typedMore = true;
+        return;
+      }
+      if (value || this.#bar._findField.value) {
+        this.#typedAt = ChromeUtils.now();
+      }
+    }
     let { finder } = this.#bar.browser;
     // Engine tabs search in this direction from the first letter on.
     if (this.#bar.browser.zenEngine) {
       finder.searchBackwards = !!this.#phase && this.#backwards;
     }
     this.#original._find(value);
+  }
+
+  get #isBusy() {
+    return ChromeUtils.now() - this.#typedAt < SEARCH_WAIT_MS;
+  }
+
+  #onIdle() {
+    this.#typedAt = 0;
+    if (this.#typedMore) {
+      this.#typedMore = false;
+      this.#find();
+    } else if (this.#againLater.length) {
+      this.#again(this.#againLater.shift());
+    }
   }
 
   #open(mode) {
@@ -177,7 +224,7 @@ class VimFind {
         if (hadFocus) {
           // Not finder.focusContent(): it can go to a text field with a match,
           // where the next "/" would be typed.
-          browser.focus();
+          this.#focusPage(browser);
         }
       }
     }
@@ -196,9 +243,25 @@ class VimFind {
   }
 
   #onFindResult(data) {
+    this.#askedAt = 0;
     this.#original.onFindResult(data);
-    if (!this.#phase || data.result === FIND_NOTFOUND) {
+    if (!this.#phase) {
       return;
+    }
+    if (data.result === FIND_NOTFOUND) {
+      this.#onIdle();
+      return;
+    }
+    // With the focus in the page, Gecko moves it to a match in a text field.
+    this.#foundField =
+      this.#phase === "accepted" && this.#focusSettled && this.#isPageEditing;
+    if (!this.#marksAll && !this.#browser.zenEngine) {
+      // As engine tabs always do. Not before the first match: until then the
+      // page's process has nothing that would remember it.
+      this.#marksAll = true;
+      this.#browser.finder.onHighlightAllChange(true);
+      this.#browser.finder.highlight(true, data.searchString, false);
+      this.#bar._updateMatchesCount();
     }
     // Gecko's search as you type only goes forwards, from the last match. "?"
     // wants the one before, unless the last match still is one.
@@ -215,11 +278,12 @@ class VimFind {
         Math.abs(last.left - data.rect.left) < 1 &&
         Math.abs(last.top - data.rect.top) < 1;
       if (!isSame) {
-        this.#bar._findAgain(true);
+        this.#browser.finder.findAgain(data.searchString, true, false, true);
         return;
       }
     }
     this.#lastRect = data.rect;
+    this.#onIdle();
   }
 
   #onMatchesCountResult(result) {
@@ -251,10 +315,10 @@ class VimFind {
     this.#browser.addEventListener("keydown", this, true);
     this.#browser.addEventListener("ZenEngineTextInput", this);
     this.#bar.addEventListener("blur", this, true);
+    this.#bar.addEventListener("keydown", this, true);
+    this.#bar.addEventListener("keyup", this, true);
     this.#window.addEventListener("TabSelect", this);
     this.#window.addEventListener("TabRemotenessChange", this);
-    // As engine tabs always do.
-    this.#browser.finder.onHighlightAllChange(true);
     this.#createUI();
     this.#bar.setAttribute("zen-vim-find", "typing");
     this.#bar.toggleAttribute("zen-vim-find-backwards", backwards);
@@ -268,12 +332,41 @@ class VimFind {
     }
     this.#phase = "accepted";
     this.#acceptedAt = ChromeUtils.now();
-    this.#focusSettled = false;
+    this.#focusSettled = !!this.#browser.zenEngine;
     this.#bar.setAttribute("zen-vim-find", "accepted");
     this.#hints.hidden = false;
     if (!this.#hasPageFocus) {
-      this.#browser.focus();
+      this.#focusPage(this.#browser);
     }
+    if (!this.#focusSettled) {
+      this.#waitForFocus();
+    }
+  }
+
+  /**
+   * The find field's IME state lasts until the page's process has the focus
+   * and sets its own, which it has done when it answers.
+   */
+  async #waitForFocus() {
+    let acceptedAt = this.#acceptedAt;
+    let answer = this.#browser.finder.getInitialSelection();
+    await Promise.race([
+      answer.catch(() => {}),
+      new Promise(resolve =>
+        this.#window.setTimeout(resolve, FOCUS_SETTLE_MS)
+      ),
+    ]);
+    if (this.#acceptedAt === acceptedAt) {
+      this.#focusSettled = true;
+    }
+  }
+
+  #focusPage(browser) {
+    if (this.#barKey) {
+      this.#swallowKeyup(this.#barKey);
+      this.#barKey = "";
+    }
+    browser.focus();
   }
 
   get #hasPageFocus() {
@@ -283,22 +376,34 @@ class VimFind {
   /** The find bar is Firefox's again. */
   #leave() {
     this.#phase = null;
+    this.#typedAt = 0;
+    this.#typedMore = false;
+    this.#againLater = [];
+    this.#foundField = false;
     this.#browser.removeEventListener("keydown", this, true);
     this.#browser.removeEventListener("ZenEngineTextInput", this);
     this.#bar.removeEventListener("blur", this, true);
+    this.#bar.removeEventListener("keydown", this, true);
+    this.#bar.removeEventListener("keyup", this, true);
     this.#window.removeEventListener("TabSelect", this);
     this.#window.removeEventListener("TabRemotenessChange", this);
     this.#bar.removeAttribute("zen-vim-find");
     this.#bar.removeAttribute("zen-vim-find-backwards");
     this.#hints.hidden = true;
-    if (this.#bar.browser === this.#browser) {
+    if (this.#marksAll && this.#bar.browser === this.#browser) {
       this.#browser.finder.onHighlightAllChange(this.#bar._highlightAll);
     }
+    this.#marksAll = false;
     this.#browser = null;
   }
 
   #again(opposite) {
+    if (this.#isBusy) {
+      this.#againLater.push(opposite);
+      return;
+    }
     let bar = this.#bar;
+    this.#askedAt = ChromeUtils.now();
     bar.onFindAgainCommand(this.#backwards !== opposite);
     // With findbar.modalHighlight it takes the focus.
     if (this.#phase === "accepted" && !this.#hasPageFocus) {
@@ -320,7 +425,14 @@ class VimFind {
   handleEvent(event) {
     switch (event.type) {
       case "keydown":
-        this.#onKeydown(event);
+        if (event.currentTarget === this.#bar) {
+          this.#barKey = event.code;
+        } else {
+          this.#onKeydown(event);
+        }
+        break;
+      case "keyup":
+        this.#barKey = "";
         break;
       case "blur":
         // The find bar would give the match the look of an ordinary selection.
@@ -374,27 +486,30 @@ class VimFind {
       this.#bar.close();
       return;
     }
-    if (!this.#isPageEditing) {
-      this.#focusSettled = true;
-    } else if (
-      this.#focusSettled ||
-      ChromeUtils.now() - this.#acceptedAt > FOCUS_SETTLE_MS
+    let command =
+      event.ctrlKey || event.altKey || event.metaKey ? null : commandFor(event);
+    if (
+      this.#focusSettled &&
+      this.#isPageEditing &&
+      !(command && this.#foundField)
     ) {
-      // The page put the focus in a text field: this is for it.
+      // The page or the user put the focus in a text field: this is for it.
       this.#bar.close();
       return;
     }
-    if (event.ctrlKey || event.altKey || event.metaKey) {
-      return;
-    }
-    let command = commandFor(event);
     if (!command) {
       return;
     }
     event.preventDefault();
     event.stopPropagation();
     this.#swallowKeyup(event.code);
-    this.#run(command);
+    // Gecko mixes up searches that overlap at the end of the page.
+    if (
+      !event.repeat ||
+      ChromeUtils.now() - this.#askedAt > REPEAT_WAIT_MS
+    ) {
+      this.#run(command);
+    }
   }
 
   /** A page shouldn't see a key go up that never went down. */

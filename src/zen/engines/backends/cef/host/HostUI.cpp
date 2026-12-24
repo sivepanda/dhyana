@@ -559,13 +559,11 @@ void HostUI::ShortcutSent(int aVK, uint32_t aModifiers, const std::string& aKey,
 
 void HostUI::TextSent(const std::string& aText, const std::string& aKey,
                       const std::string& aCode) {
-  auto isFindKey = [](char16_t aChar) { return aChar == u'/' || aChar == u'?'; };
   std::u16string text = CefString(aText).ToString16();
   if (text.size() != 1) return;
-  bool wanted = isFindKey(text[0]);
-  for (const SentKey& sent : mSentKeys) {
-    wanted = wanted || isFindKey(sent.text);
-  }
+  bool wanted = text[0] == u'/' || text[0] == u'?';
+  // The first of a row was one of them.
+  for (const SentKey& sent : mSentKeys) wanted = wanted || sent.text;
   if (!wanted) return;
   mSentKeys.push_back({0, 0, aKey, aCode, text[0]});
   if (mSentKeys.size() > 16) mSentKeys.pop_front();

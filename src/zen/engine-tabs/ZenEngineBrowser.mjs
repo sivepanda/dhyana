@@ -1207,8 +1207,16 @@ class nsZenEngineBrowser extends MozXULElement {
             ? event.key
             : "";
         this.userTypedInPage ||= !!text; // dhyana
-        if (text && !shortcut && this.uiSupported && !this.imeTarget) {
-          lazy.gZenEngineKeys.sentText(this, event); // dhyana
+        // dhyana: quick find may want it, or has it already.
+        if (
+          text &&
+          !shortcut &&
+          this.uiSupported &&
+          !this.imeTarget &&
+          lazy.gZenEngineKeys.typed(this, event)
+        ) {
+          event.preventDefault();
+          return;
         }
         this.#call(
           "sendKey",

@@ -82,7 +82,7 @@ add_task(async function test_search() {
     Assert.equal(bar._findStatusIcon.getAttribute("status"), "wrapped");
     key("N", { shiftKey: true });
     await waitForCount(bar, "3/3");
-    // Down once, repeated three times: 3 -> 1 -> 2 -> 3 -> 1.
+    // Held down: the repeats wait for the match.
     key("n", { repeat: 4 });
     await waitForCount(bar, "1/3");
     Assert.equal(browser.contentTitle, "keyup /", "The page saw none of it");
@@ -112,8 +112,11 @@ add_task(async function test_typed_at_once() {
     // The page still has the focus for some of these.
     EventUtils.sendString("/needle", window);
     let bar = await gFindBarPromise;
+    await TestUtils.waitForCondition(
+      () => bar._findField.value === "needle",
+      "No letter was lost"
+    );
     await waitForCount(bar, "1/3");
-    Assert.equal(bar._findField.value, "needle", "No letter was lost");
     key("KEY_Escape");
     Assert.ok(bar.hidden, "Escape cancels while typing");
   });
@@ -130,6 +133,21 @@ add_task(async function test_backwards() {
     await waitForCount(bar, "2/3");
     key("N", { shiftKey: true });
     await waitForCount(bar, "3/3");
+    key("KEY_Escape");
+
+    // Letter by letter it stays on a match, or goes up to the one before.
+    bar = await openWith("?", browser);
+    for (let [text, count] of [
+      ["ne", "5/5"],
+      ["e", "3/3"],
+      ["dle", "3/3"],
+      [" tw", "1/1"],
+    ]) {
+      EventUtils.sendString(text, window);
+      await waitForCount(bar, count);
+    }
+    key("KEY_Backspace", { repeat: 3 });
+    await waitForCount(bar, "2/3");
     key("KEY_Escape");
   });
 });

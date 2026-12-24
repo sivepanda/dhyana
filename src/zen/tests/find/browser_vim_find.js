@@ -48,6 +48,19 @@ const selectionIn = browser =>
     return `${paragraphs.indexOf(startContainer.parentNode)}:${startOffset}`;
   });
 
+/** How many matches are highlighted. */
+const marksIn = browser =>
+  SpecialPowers.spawn(
+    browser,
+    [],
+    () =>
+      content.docShell
+        .QueryInterface(Ci.nsIInterfaceRequestor)
+        .getInterface(Ci.nsISelectionDisplay)
+        .QueryInterface(Ci.nsISelectionController)
+        .getSelection(Ci.nsISelectionController.SELECTION_FIND).rangeCount
+  );
+
 const takeKeys = browser =>
   SpecialPowers.spawn(browser, [], () =>
     content.wrappedJSObject.keys.splice(0).join(", ")
@@ -92,6 +105,7 @@ add_task(async function test_search() {
     key("n");
     await waitForCount(bar, "2/3");
     Assert.equal(await selectionIn(browser), "1:13");
+    Assert.equal(await marksIn(browser), 3, "All matches are marked");
     key("n");
     await waitForCount(bar, "3/3");
     key("n");
@@ -121,6 +135,10 @@ add_task(async function test_search() {
     key("KEY_Escape");
     Assert.ok(bar.hidden, "Escape ends it");
     Assert.equal(await selectionIn(browser), "none", "The mark is gone");
+    await TestUtils.waitForCondition(
+      async () => !(await marksIn(browser)),
+      "And the others"
+    );
     Assert.equal(await takeKeys(browser), "", "Not the page's Escape");
     key("n");
     await TestUtils.waitForCondition(
@@ -137,7 +155,7 @@ add_task(async function test_key_repeat_and_new_search() {
     EventUtils.sendString("needle", window);
     await waitForCount(bar, "1/3");
     key("KEY_Enter");
-    // Down once, repeated three times: 1 -> 2 -> 3 -> 1 -> 2.
+    // Held down: the repeats wait for the match.
     key("n", { repeat: 4 });
     await waitForCount(bar, "2/3");
 
@@ -169,6 +187,15 @@ add_task(async function test_backwards() {
     await waitForCount(bar, "2/3");
     key("KEY_Escape");
     Assert.ok(bar.hidden);
+
+    // From the second one. Letter by letter it stays on a match, or goes up to
+    // the one before: "nettle", "needle one".
+    bar = await openWith("?", browser);
+    for (let [text, count] of [["ne", "2/5"], ["e", "1/3"], ["dle", "3/3"]]) {
+      EventUtils.sendString(text, window);
+      await waitForCount(bar, count);
+    }
+    key("KEY_Escape");
   });
 });
 
@@ -225,15 +252,20 @@ add_task(async function test_text_field() {
     await valueIs("/?nN");
 
     // The page moves the focus by itself.
-    await SpecialPowers.spawn(browser, [], () =>
-      content.document.activeElement.blur()
-    );
+    await SpecialPowers.spawn(browser, [], () => {
+      content.document.activeElement.value = "";
+      content.document.activeElement.blur();
+    });
     bar = await openWith("/", browser);
     EventUtils.sendString("needle", window);
     await waitForCount(bar, "1/3");
     key("KEY_Enter");
     key("n");
     await waitForCount(bar, "2/3");
+    await TestUtils.waitForCondition(
+      () => window.windowUtils.IMEStatus === Ci.nsIDOMWindowUtils.IME_STATUS_DISABLED,
+      "The page's process has the focus"
+    );
     await SpecialPowers.spawn(browser, [], () =>
       content.document.getElementById("field").focus()
     );
@@ -242,8 +274,45 @@ add_task(async function test_text_field() {
       "The field has the focus"
     );
     EventUtils.sendString("n", window);
-    await valueIs("/?nNn");
+    await valueIs("n");
     Assert.ok(bar.hidden, "Typing there ends it");
+  });
+});
+
+add_task(async function test_match_in_text_field() {
+  await withPage("", async browser => {
+    await SpecialPowers.spawn(browser, [], () => {
+      content.document.getElementById("field").value = "a needle";
+    });
+    let bar = await openWith("/", browser);
+    EventUtils.sendString("needle", window);
+    await waitForCount(bar, "1/4");
+    key("KEY_Enter");
+    for (let count of ["2/4", "3/4", "4/4", "1/4", "2/4"]) {
+      key("n");
+      await waitForCount(bar, count);
+    }
+    Assert.equal(
+      await SpecialPowers.spawn(
+        browser,
+        [],
+        () => content.document.getElementById("field").value
+      ),
+      "a needle",
+      "Nothing was typed into the field"
+    );
+    key("KEY_Escape");
+  });
+});
+
+add_task(async function test_backwards_typed_at_once() {
+  await withPage("", async browser => {
+    let bar = await openWith("?", browser);
+    EventUtils.sendString("needle", window);
+    key("KEY_Enter");
+    key("n");
+    await waitForCount(bar, "2/3");
+    key("KEY_Escape");
   });
 });
 
@@ -290,7 +359,10 @@ add_task(async function test_normal_find_bar() {
     );
     bar._findField.value = "";
     EventUtils.sendString("needle", window);
-    await TestUtils.waitForCondition(() => countOf(bar) !== "none", "Found");
+    await TestUtils.waitForCondition(
+      () => browser.finder.searchString === "needle" && countOf(bar) !== "none",
+      "Found"
+    );
     let before = countOf(bar);
     key("KEY_Enter");
     await TestUtils.waitForCondition(
