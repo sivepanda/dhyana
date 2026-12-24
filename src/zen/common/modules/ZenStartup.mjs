@@ -144,8 +144,7 @@ class ZenStartup {
     });
   }
 
-  /** Chrome extensions of Blink tabs: nothing is loaded while they are off. */
-
+  /** The toolbar's extensions section, where the window has a toolbar. */
   #initExtensionsSection() {
     if (gZenVerticalTabsManager.isLittleWindow || !window.toolbar.visible) {
       return;
@@ -156,6 +155,7 @@ class ZenStartup {
     window.gZenExtensionsSection = new ZenExtensionsSection(window);
   }
 
+  /** Chrome extensions of Blink tabs: nothing is loaded while they are off. */
   #watchEngineExtensions() {
     const kPref = "zen.engines.blink.extensions.enabled";
     const update = () => {

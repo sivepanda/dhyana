@@ -5,9 +5,9 @@
 /**
  * What the browser shows for Chrome extensions in Blink tabs: the approval
  * prompt, their buttons in the site panel (where Zen has those of its own
- * extensions; the ones in the toolbar are ZenExtensionsSection's), their popups, and the button in the URL bar that adds the
- * extension of the store page in front. The settings pane is
- * ZenSettingsExtensions.mjs.
+ * extensions; the ones in the toolbar are ZenExtensionsSection's), their
+ * popups, and the button in the URL bar that adds the extension of the store
+ * page in front. The settings pane is ZenSettingsExtensions.mjs.
  */
 
 const lazy = {};
