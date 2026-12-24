@@ -1172,7 +1172,12 @@ void HostView::OnAfterCreated(CefRefPtr<CefBrowser> aBrowser) {
   mBrowser = aBrowser;
   auto host = aBrowser->GetHost();
   if (mCloseRequested) {
-    host->CloseBrowser(true);
+    // Not from here: CEF is still creating the browser, and uses it after this.
+    CefPostTask(TID_UI, base::BindOnce(
+                            [](CefRefPtr<CefBrowser> aClosed) {
+                              aClosed->GetHost()->CloseBrowser(true);
+                            },
+                            aBrowser));
     return;
   }
   if (mPendingRequestId) {

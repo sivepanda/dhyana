@@ -2599,6 +2599,18 @@ int main(int argc, char* argv[]) {
   if (shared && !c.mShared) Say("host has no shared texture support; CPU path only");
   bool useShared = shared && c.mShared;
 
+  // 1b. A tab closed while Chromium still starts doesn't take the host along.
+  {
+    const uint32_t A = 90, B = 91;
+    c.CreateView(A, pages.Url("/target.html"), 400, 300, 1.0, 0, 0, false);
+    c.Send(DHYANA_MSG_CLOSE_VIEW, A);
+    c.CreateView(B, pages.Url("/animated.html"), 400, 300, 1.0, 0, 0, false);
+    CHECK_AFTER(c.WaitFor([&] { return c.View(B).title == "animated"; }, 30,
+                          "a page after an early close"),
+                "closing a view before its browser exists leaves the others");
+    c.Send(DHYANA_MSG_CLOSE_VIEW, B);
+  }
+
   // Section 9e, or all there is with --codecs.
   auto checkCodecs = [&] {
     const uint32_t K = 32;
