@@ -1,0 +1,514 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* The extensions section of the toolbar and its panel. */
+
+/* The section */
+
+#zen-extensions-section {
+  appearance: none;
+  background: none;
+  border: none;
+  flex: none;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  align-items: center;
+
+  :root:is([zen-little-window], [chromehidden~="toolbar"]) & {
+    display: none;
+  }
+}
+
+#zen-extensions-tiles {
+  position: relative;
+  align-items: center;
+
+  & > * {
+    flex: none;
+  }
+
+  & > [zen-extension-away]:not([zen-extension-leaving]) {
+    display: none;
+  }
+
+  & > [zen-extension-leaving] {
+    position: absolute;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  & > [zen-extension-dim] {
+    opacity: var(--zen-opacity-45);
+  }
+
+  & > [zen-extension-dragged] {
+    opacity: var(--zen-opacity-35);
+  }
+
+  .unified-extensions-item-contents,
+  .unified-extensions-item-menu-button,
+  unified-extensions-item-messagebar-wrapper {
+    display: none;
+  }
+}
+
+#zen-extensions-section[side="blink"]:not([arranging]) .unified-extensions-item:not(.zen-extension-tile):not([zen-extension-leaving]) {
+  display: none;
+}
+
+/* One in the middle of a tile's icon: let go, and they share the tile. */
+#zen-extensions-tiles > [zen-extension-merging] {
+  opacity: 1;
+  scale: 1.12;
+  border-radius: var(--zen-border-radius-8);
+  background-color: color-mix(in srgb, var(--zen-primary-color) 25%, transparent);
+  outline: 2px solid var(--zen-primary-color);
+  outline-offset: -1px;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0 auto;
+    width: var(--zen-size-14);
+    height: var(--zen-size-14);
+    background: var(--zen-extension-merge-image) center / contain no-repeat;
+    animation: zen-extension-merge 0.3s linear(0, 0.34 12%, 0.7 24%, 0.93 38%, 1.03 55%, 1);
+  }
+}
+
+#zen-extensions-tiles > * {
+  position: relative;
+  transition:
+    scale 0.25s linear(0, 0.34 12%, 0.7 24%, 0.93 38%, 1.03 55%, 1),
+    background-color 0.15s;
+}
+
+@keyframes zen-extension-merge {
+  from {
+    scale: 0.3;
+    translate: 8px 8px;
+    opacity: 0;
+  }
+}
+
+#zen-extensions-button {
+  color: inherit;
+
+  & > .toolbarbutton-icon {
+    -moz-context-properties: fill, fill-opacity;
+    fill: currentColor;
+    opacity: var(--zen-opacity-70);
+  }
+}
+
+.zen-extension-tile .toolbarbutton-icon {
+  -moz-context-properties: fill;
+  fill: currentColor;
+}
+
+/* A row of its own, with one toolbar: like #zen-overflow-extensions-list. */
+:root[zen-single-toolbar="true"] #zen-extensions-section {
+  display: block;
+  padding: var(--zen-space-8) var(--zen-space-2) 0;
+
+  & > #zen-extensions-tiles {
+    display: grid;
+    gap: var(--zen-space-6);
+    grid-template-columns: repeat(auto-fit, minmax(26px, 1fr));
+    grid-auto-rows: var(--zen-size-26);
+    justify-items: stretch;
+
+    & > * {
+      margin: 0;
+      min-width: 0;
+      height: var(--zen-size-26);
+    }
+  }
+
+  & .unified-extensions-item-row-wrapper {
+    display: flex;
+    height: 100%;
+    width: 100%;
+  }
+
+  & :is(.unified-extensions-item-action-button, #zen-extensions-button) {
+    appearance: none;
+    flex: 1;
+    width: 100%;
+    height: var(--zen-size-26);
+    margin: 0;
+    padding: 0;
+    justify-content: center;
+    align-items: center;
+    border-radius: calc(var(--border-radius-medium) - 2px);
+    background-color: var(--zen-toolbar-element-bg);
+    overflow: visible;
+
+    &:hover,
+    &[open="true"] {
+      background-color: var(--zen-toolbar-element-bg-hover);
+    }
+
+    & > :is(.toolbarbutton-icon, .toolbarbutton-badge-stack) {
+      margin: 0;
+      padding: 0;
+      background: none !important;
+    }
+
+    & .toolbarbutton-icon {
+      width: 14px;
+      height: 14px;
+      padding: 0;
+    }
+
+    & .toolbarbutton-badge {
+      transform: translate(4px, 2px);
+    }
+  }
+
+  &[empty] #zen-extensions-button {
+    background-color: transparent;
+    opacity: var(--zen-opacity-60);
+
+    &:hover,
+    &[open="true"] {
+      background-color: var(--zen-toolbar-element-bg);
+      opacity: 1;
+    }
+
+    & > .toolbarbutton-text {
+      display: flex;
+      flex: none;
+      font-size: var(--zen-font-size-12);
+      margin: 0;
+      padding: 0;
+      padding-inline-start: var(--zen-space-6);
+    }
+  }
+}
+
+/* What is chosen in the menus for as long as our own items are in them */
+[zen-extension-items]
+  > :is(
+    #toolbar-context-pin-to-toolbar,
+    #toolbar-context-remove-from-toolbar,
+    #toolbar-context-move-to-panel,
+    .unified-extensions-context-menu-pin-to-toolbar,
+    .unified-extensions-context-menu-move-widget-up,
+    .unified-extensions-context-menu-move-widget-down
+  ) {
+  display: none;
+}
+
+/* The panel */
+
+#zen-extensions-panel {
+  --panel-padding: 0px;
+  --panel-width: 300px;
+}
+
+.zen-extensions-panel-body {
+  display: flex;
+  flex-direction: column;
+  width: var(--panel-width);
+  max-height: min(70vh, 560px);
+  padding: var(--zen-space-6);
+  box-sizing: border-box;
+}
+
+.zen-extensions-lists {
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  min-height: 0;
+}
+
+.zen-extensions-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--zen-space-4) var(--zen-space-4) var(--zen-space-4) var(--zen-space-10);
+}
+
+.zen-extensions-heading {
+  margin: 0;
+  font-size: var(--zen-font-size-13);
+  font-weight: var(--zen-font-weight-medium);
+}
+
+.zen-extensions-panel-body button {
+  appearance: none;
+  margin: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.zen-extensions-manage {
+  padding: var(--zen-space-2) var(--zen-space-6);
+  border-radius: var(--zen-border-radius-6);
+  font-size: smaller !important;
+  opacity: var(--zen-opacity-50);
+  transition: opacity 0.15s ease-in-out;
+
+  &:is(:hover, :focus-visible) {
+    opacity: 1;
+    background-color: color-mix(in srgb, currentColor 10%, transparent);
+  }
+}
+
+.zen-extensions-group[dim] {
+  margin-top: var(--zen-space-6);
+  padding-top: var(--zen-space-6);
+  border-top: 1px solid color-mix(in srgb, currentColor 8%, transparent);
+
+  .zen-extensions-heading,
+  .zen-extensions-icon,
+  .zen-extensions-name {
+    opacity: var(--zen-opacity-50);
+  }
+
+  &:first-child {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+  }
+}
+
+.zen-extensions-row {
+  display: flex;
+  position: relative;
+  align-items: center;
+  gap: var(--zen-space-2);
+  margin: 0;
+  padding: 0 var(--zen-space-4) 0 0;
+  border-radius: var(--zen-border-radius-8);
+  transition:
+    background-color 0.1s,
+    opacity 0.15s,
+    scale 0.25s linear(0, 0.34 12%, 0.7 24%, 0.93 38%, 1.03 55%, 1);
+
+  &:is(:hover, :focus-within) {
+    background-color: color-mix(in srgb, currentColor 6%, transparent);
+  }
+
+  &[dragged] {
+    opacity: var(--zen-opacity-40);
+  }
+
+  &[merging] {
+    scale: 1.02;
+    background-color: color-mix(in srgb, var(--zen-primary-color) 25%, transparent);
+    outline: 2px solid var(--zen-primary-color);
+    outline-offset: -2px;
+  }
+}
+
+.zen-extensions-grip {
+  flex: none;
+  width: var(--zen-size-10);
+  height: var(--zen-size-14);
+  margin-inline: var(--zen-space-2) 0;
+  opacity: 0;
+  background: url("chrome://browser/skin/zen-icons/drag-indicator.svg") center / 14px no-repeat;
+  -moz-context-properties: fill;
+  fill: currentColor;
+  transition: opacity 0.1s;
+
+  .zen-extensions-row[draggable="true"]:hover > & {
+    opacity: var(--zen-opacity-50);
+  }
+}
+
+.zen-extensions-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: var(--zen-space-10);
+  min-height: var(--zen-size-34);
+  padding: var(--zen-space-2) var(--zen-space-4);
+  border-radius: var(--zen-border-radius-8);
+}
+
+.zen-extensions-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  -moz-context-properties: fill;
+  fill: currentColor;
+}
+
+.zen-extensions-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  text-align: start;
+}
+
+.zen-extensions-name,
+.zen-extensions-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zen-extensions-detail {
+  font-size: var(--zen-font-size-11);
+  color: var(--text-color-deemphasized);
+}
+
+.zen-extensions-pin,
+.zen-extensions-more,
+.zen-extensions-suggestion-no {
+  appearance: none;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--zen-size-26);
+  height: var(--zen-size-26);
+  min-height: 0;
+  margin: 0;
+  padding: 0 !important;
+  border-radius: var(--zen-border-radius-6) !important;
+  opacity: var(--zen-opacity-50);
+  transition:
+    opacity 0.1s,
+    background-color 0.1s,
+    scale 0.12s;
+
+  &:is(:hover, :focus-visible) {
+    opacity: 1;
+    background-color: color-mix(in srgb, currentColor 10%, transparent) !important;
+  }
+
+  &:active:hover {
+    scale: 0.92;
+  }
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.zen-extensions-pin::before,
+.zen-extensions-suggestion-no::before,
+.zen-extensions-site-icon {
+  content: "";
+  width: 14px;
+  height: 14px;
+  background: url("chrome://browser/skin/zen-icons/pin.svg") center / contain no-repeat;
+  -moz-context-properties: fill, fill-opacity;
+  fill: currentColor;
+}
+
+.zen-extensions-pin[aria-pressed="true"] {
+  opacity: 1;
+  color: light-dark(var(--zen-primary-color), color-mix(in srgb, var(--zen-primary-color) 45%, white)) !important;
+}
+
+.zen-extensions-suggestion-no::before {
+  background-image: url("chrome://browser/skin/zen-icons/close.svg");
+}
+
+.zen-extensions-more {
+  list-style-image: url("chrome://browser/skin/zen-icons/menu.svg");
+  -moz-context-properties: fill, fill-opacity;
+  fill: currentColor;
+
+  & > .toolbarbutton-icon {
+    width: 14px;
+    height: 14px;
+    margin: 0;
+  }
+
+  & > .toolbarbutton-text {
+    display: none;
+  }
+}
+
+.zen-extensions-hint {
+  margin: 0;
+  padding: var(--zen-space-6) var(--zen-space-10) var(--zen-space-8);
+  font-size: var(--zen-font-size-12);
+  color: var(--text-color-deemphasized);
+}
+
+.zen-extensions-suggestion {
+  display: flex;
+  align-items: center;
+  gap: var(--zen-space-4);
+  margin: 0 var(--zen-space-4) var(--zen-space-4) var(--zen-space-14);
+  padding: var(--zen-space-4) var(--zen-space-4) var(--zen-space-4) var(--zen-space-10);
+  border-radius: var(--zen-border-radius-8);
+  font-size: var(--zen-font-size-12);
+  background-color: color-mix(in srgb, currentColor 5%, transparent);
+}
+
+.zen-extensions-suggestion-yes {
+  flex: none;
+  padding: var(--zen-space-4) var(--zen-space-8) !important;
+  border-radius: var(--zen-border-radius-6);
+  font-weight: var(--zen-font-weight-medium) !important;
+  background-color: color-mix(in srgb, var(--zen-primary-color) 25%, transparent) !important;
+
+  &:hover {
+    background-color: color-mix(in srgb, var(--zen-primary-color) 40%, transparent) !important;
+  }
+}
+
+.zen-extensions-site {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--zen-space-10);
+  margin-top: var(--zen-space-6) !important;
+  padding: var(--zen-space-7) var(--zen-space-10) var(--zen-space-7) var(--zen-space-15);
+  border-radius: var(--zen-border-radius-8);
+  background-color: color-mix(in srgb, currentColor 5%, transparent) !important;
+  transition:
+    background-color 0.1s,
+    scale 0.12s;
+
+  &:hover:not(:disabled) {
+    background-color: color-mix(in srgb, currentColor 10%, transparent) !important;
+  }
+
+  &:active:hover:not(:disabled) {
+    scale: 0.98;
+  }
+
+  &:disabled {
+    opacity: var(--zen-opacity-50);
+  }
+}
+
+.zen-extensions-site-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background-image: url("chrome://browser/skin/zen-icons/window.svg");
+}
+
+.zen-extensions-panel-body :is(button, .zen-extensions-main, .zen-extensions-more):focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #zen-extensions-tiles > *,
+  .zen-extensions-row,
+  .zen-extensions-pin,
+  .zen-extensions-site {
+    transition: none;
+  }
+
+  #zen-extensions-tiles > [zen-extension-merging]::after {
+    animation: none;
+  }
+}

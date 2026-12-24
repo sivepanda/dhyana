@@ -13,6 +13,7 @@ DIRS += [
     "browser-toolbar",
     "drag-and-drop",
     "engines",
+    "extensions-toolbar",
     "glance",
     "integrations",
     "kbs",

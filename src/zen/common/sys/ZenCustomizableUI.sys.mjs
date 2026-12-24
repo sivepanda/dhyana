@@ -12,6 +12,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 const kCollapseSidebarWidth = 60;
+const kExtensionsArea = "zen-extensions-section";
 const kCompactModeHintPref = "zen.view.compact.drag-collapse-hint-seen";
 const kCompactModeToggleCommand = "cmd_toggleCompactModeIgnoreHover";
 
@@ -48,11 +49,22 @@ export const ZenCustomizableUI = new (class {
       },
       true
     );
+    // The add-ons in the extensions section (ZenExtensionsToolbar.sys.mjs)
+    CustomizableUIInternal.registerArea(
+      kExtensionsArea,
+      {
+        type: this.TYPE_TOOLBAR,
+        defaultPlacements: [],
+        defaultCollapsed: null,
+      },
+      true
+    );
   }
 
   // We do not have access to the window object here
   init(window) {
     this.#addSidebarButtons(window);
+    this.#addExtensionsSection(window);
     this.#modifyToolbarButtons(window);
   }
 
@@ -131,6 +143,33 @@ export const ZenCustomizableUI = new (class {
 
     this.#initCreateNewButton(window);
     this.#moveWindowButtons(window);
+  }
+
+  /**
+   * The section starts with what CustomizableUI puts in it; ZenStartup gives
+   * it its behaviour once the window is up.
+   */
+  #addExtensionsSection(window) {
+    window.MozXULElement.insertFTLIfNeeded("browser/zen-extensions-toolbar.ftl");
+    const section = window.MozXULElement.parseXULToFragment(`
+      <toolbar id="${kExtensionsArea}"
+        customizable="true"
+        skipintoolbarset="true"
+        context="toolbar-context-menu"
+        customizationtarget="zen-extensions-tiles"
+        data-l10n-id="zen-extensions-section"
+        mode="icons">
+        <hbox id="zen-extensions-tiles" class="customization-target">
+          <toolbarbutton id="zen-extensions-button"
+            class="toolbarbutton-1"
+            skipintoolbarset="true"
+            data-l10n-id="zen-extensions-button" />
+        </hbox>
+      </toolbar>
+    `);
+    window.document
+      .getElementById("nav-bar-customization-target")
+      .after(section);
   }
 
   #initSidebarResizer(window, splitter, toolbox, defaultWidth) {
@@ -355,6 +394,9 @@ export const ZenCustomizableUI = new (class {
     );
     window.CustomizableUI.registerToolbarNode(
       window.document.getElementById("zen-sidebar-foot-buttons")
+    );
+    window.CustomizableUI.registerToolbarNode(
+      window.document.getElementById(kExtensionsArea)
     );
   }
 })();

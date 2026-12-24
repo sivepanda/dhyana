@@ -2,6 +2,15 @@ diff --git a/browser/components/extensions/parent/ext-browserAction.js b/browser
 index 9f3d60ce2f1cf74ff1a232dda880ac6a751f524c..0748238cc3e869ea6c4df3c3ebbc1c0d5d8dbaf3 100644
 --- a/browser/components/extensions/parent/ext-browserAction.js
 +++ b/browser/components/extensions/parent/ext-browserAction.js
+@@ -34,7 +34,7 @@ const lazy = {};
+ 
+ ChromeUtils.defineLazyGetter(this, "browserAreas", () => {
+   return {
+-    navbar: CustomizableUI.AREA_NAVBAR,
++    navbar: "zen-extensions-section",
+     menupanel: CustomizableUI.AREA_ADDONS,
+     tabstrip: CustomizableUI.AREA_TABSTRIP,
+     personaltoolbar: CustomizableUI.AREA_BOOKMARKS,
 @@ -515,7 +515,7 @@ this.browserAction = class extends ExtensionAPIPersistent {
        return;
      }

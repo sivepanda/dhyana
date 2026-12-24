@@ -5,6 +5,7 @@
 [DEFAULT]
 support-files = [
   "head.js",
+  "head_extensions_toolbar.js",
 ]
 prefs = [
   "zen.engines.mock.enabled=true",
@@ -19,6 +20,12 @@ prefs = [
 
 ["browser_engine_tabs_drm.js"]
 
+["browser_engine_tabs_extensions_toolbar.js"]
+
+["browser_engine_tabs_extensions_toolbar_drag.js"]
+
+["browser_engine_tabs_extensions_toolbar_site.js"]
+
 ["browser_engine_tabs_manager.js"]
 
 ["browser_engine_tabs_reopen_in.js"]
@@ -28,3 +35,4 @@ prefs = [
 ["browser_engine_tabs_switch.js"]
 
 ["browser_engine_tabs_urlbar_title.js"]
+

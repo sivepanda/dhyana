@@ -670,6 +670,17 @@ window.gZenVerticalTabsManager = {
         );
       }
 
+      // With one toolbar, a row under the address bar like the add-ons above
+      const extensions = document.getElementById("zen-extensions-section");
+      const extensionsBefore = document.getElementById(
+        isSingleToolbar
+          ? "zen-overflow-extensions-list"
+          : "nav-bar-customization-target"
+      );
+      if (extensionsBefore.nextElementSibling !== extensions) {
+        extensionsBefore.after(extensions);
+      }
+
       gZenCompactModeManager.updateCompactModeContext(isSingleToolbar);
       window.dispatchEvent(new Event("resize"));
       gZenUIManager.updateTabsToolbar();

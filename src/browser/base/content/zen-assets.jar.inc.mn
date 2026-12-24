@@ -27,3 +27,4 @@
 #include ../../../zen/about/jar.inc.mn
 #include ../../../zen/migration/jar.inc.mn
 #include ../../../zen/engine-tabs/jar.inc.mn
+#include ../../../zen/extensions-toolbar/jar.inc.mn

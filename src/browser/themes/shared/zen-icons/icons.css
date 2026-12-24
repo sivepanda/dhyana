@@ -150,6 +150,10 @@
   list-style-image: url("help.svg") !important;
 }
 
+#zen-extensions-undo-button {
+  list-style-image: url("arrow-rotate-anticlockwise.svg") !important;
+}
+
 #sync-button,
 .urlbarView-row[source="tabs"] > .urlbarView-row-inner > .urlbarView-no-wrap > .urlbarView-favicon,
 #urlbar-engine-one-off-item-tabs,
@@ -198,6 +202,7 @@
 #add-ons-button,
 #appMenu-extensions-themes-button,
 #appMenu-unified-extensions-button,
+#zen-extensions-button,
 #unified-extensions-button {
   list-style-image: url("extension.svg") !important;
 }

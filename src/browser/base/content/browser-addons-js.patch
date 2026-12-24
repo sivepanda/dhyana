@@ -170,7 +170,7 @@ index 56acad9b7c21c07842f901d24525a97a0ba20217..829054218dc6fbb14fe034546e8da62b
            triggerEvent: aEvent,
          });
        }
-@@ -2952,18 +2955,20 @@ var gUnifiedExtensions = {
+@@ -2952,18 +2955,24 @@ var gUnifiedExtensions = {
        this._maybeMoveWidgetNodeBack(widgetId);
      }
  
@@ -180,6 +180,10 @@ index 56acad9b7c21c07842f901d24525a97a0ba20217..829054218dc6fbb14fe034546e8da62b
  
 -  pinToToolbar(widgetId, shouldPinToToolbar) {
 +  async pinToToolbar(widgetId, shouldPinToToolbar) {
++    if (window.gZenExtensionsSection) {
++      gZenExtensionsSection.pinWidget(widgetId, shouldPinToToolbar);
++      return;
++    }
      let newArea = shouldPinToToolbar
        ? CustomizableUI.AREA_NAVBAR
        : CustomizableUI.AREA_ADDONS;

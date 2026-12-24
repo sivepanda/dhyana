@@ -803,6 +803,32 @@ class nsZenEngineRouter {
     }
   }
 
+  /**
+   * dhyana: makes `engine` the default for the host of `uri`, by a rule for
+   * that host in front of the others, which stay as they are (alwaysOpenSiteIn
+   * drops them, a catch-all rule too). No rule if the others say so anyway.
+   */
+  setSiteDefault(uri, engine) {
+    if (!lazy.gZenEngineManager.isKnown(engine) || !uri.asciiHost) {
+      return;
+    }
+    let rules = this.#requireRules();
+    let match = uri.asciiHost.toLowerCase();
+    let others = rules.filter(rule => rule.match.toLowerCase() !== match);
+    rules.splice(0, rules.length, ...others);
+    this.#changed();
+    if ((this.engineForURI(uri) ?? lazy.GECKO) !== engine) {
+      rules.unshift(this.addRule({ match, engine }));
+      rules.pop();
+      this.#changed();
+    }
+  }
+
+  /** dhyana: what the rules say about a host now, for putting it back. */
+  siteDefault(uri) {
+    return this.engineForURI(uri) ?? lazy.GECKO;
+  }
+
   #createMenu(win) {
     let doc = win.document;
     let tabMenu = doc.getElementById("tabContextMenu");

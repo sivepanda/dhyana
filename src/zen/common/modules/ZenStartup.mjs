@@ -127,6 +127,7 @@ class ZenStartup {
       this.isReady = true;
       this.#initialized.resolve();
       this.#watchEngineExtensions();
+      this.#initExtensionsSection();
 
       setTimeout(() => {
         // Wait for the natural PlacesToolbar rebuild before invalidating, so
@@ -144,6 +145,17 @@ class ZenStartup {
   }
 
   /** Chrome extensions of Blink tabs: nothing is loaded while they are off. */
+
+  #initExtensionsSection() {
+    if (gZenVerticalTabsManager.isLittleWindow || !window.toolbar.visible) {
+      return;
+    }
+    const { ZenExtensionsSection } = ChromeUtils.importESModule(
+      "resource:///modules/zen/extensionstoolbar/ZenExtensionsSection.sys.mjs"
+    );
+    window.gZenExtensionsSection = new ZenExtensionsSection(window);
+  }
+
   #watchEngineExtensions() {
     const kPref = "zen.engines.blink.extensions.enabled";
     const update = () => {

@@ -25,7 +25,7 @@ export class nsZenToastManager {
    * @param {object} [options.l10nArgs] - Fluent args for the label.
    * @param {string} [options.descriptionId] - Fluent id of a second line.
    * @param {number} [options.timeout] - Auto-hide delay in milliseconds.
-   * @param {{id: string, command: Function}} [options.button] - Action button.
+   * @param {{id: string, command: Function, l10nId: ?string}} [options.button] - Action button.
    */
   async show(messageId, options = {}) {
     // A pending auto-hide for this message must not fire while the toast is
@@ -123,6 +123,9 @@ export class nsZenToastManager {
       button.id = options.button.id;
       button.classList.add("zen-raised-button", "zen-squircle-before");
       button.addEventListener("command", options.button.command);
+      if (options.button.l10nId) {
+        document.l10n.setAttributes(button, options.button.l10nId);
+      }
       return button;
     };
 

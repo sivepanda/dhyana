@@ -5,7 +5,7 @@
 /**
  * What the browser shows for Chrome extensions in Blink tabs: the approval
  * prompt, their buttons in the site panel (where Zen has those of its own
- * extensions), their popups, and the button in the URL bar that adds the
+ * extensions; the ones in the toolbar are ZenExtensionsSection's), their popups, and the button in the URL bar that adds the
  * extension of the store page in front. The settings pane is
  * ZenSettingsExtensions.mjs.
  */
@@ -344,55 +344,82 @@ class nsZenEngineExtensionsUI {
     lazy.ZenSettings.open("engine-extensions");
   }
 
+  /**
+   * How a button of gZenEngineExtensions.buttonsFor() looks, wherever it is.
+   * Everything the extension chose is checked here.
+   */
+  describeButton({ name, icon, action, needsApproval }) {
+    let shown = action?.icon || icon;
+    let isOwn = ICON.test(shown);
+    let badge = needsApproval ? "!" : lazy.displayText(action?.badge, 5);
+    let colors = null;
+    let argb = needsApproval ? 0 : Number(action?.badgeColor) >>> 0;
+    if (badge && argb >>> 24) {
+      let [r, g, b] = [16, 8, 0].map(shift => (argb >>> shift) & 255);
+      colors = {
+        background: `rgb(${r}, ${g}, ${b})`,
+        text: r * 0.299 + g * 0.587 + b * 0.114 > 150 ? "black" : "white",
+      };
+    }
+    return {
+      title: needsApproval
+        ? text("zen-engine-extensions-button-review", { name })
+        : lazy.displayText(action?.title) || name,
+      icon: isOwn ? shown : DEFAULT_ICON,
+      isDefaultIcon: !isOwn,
+      badge,
+      colors,
+      disabled: !needsApproval && !action?.enabled,
+    };
+  }
+
+  /** What a click on a button does. A popup opens at `anchor`. */
+  run(win, browser, { id, needsApproval }, anchor = null) {
+    if (needsApproval) {
+      this.#approve(win, id);
+    } else {
+      this.click(browser, id, anchor);
+    }
+  }
+
   #createButton(win, browser, item) {
-    let { id, name, action, needsApproval } = item;
+    let look = this.describeButton(item);
     let html = tag =>
       win.document.createElementNS("http://www.w3.org/1999/xhtml", tag);
     let button = win.document.createXULElement("toolbarbutton");
     button.className = "zen-engine-extension-button";
-    button.dataset.extensionId = id;
-    let title = needsApproval
-      ? text("zen-engine-extensions-button-review", { name })
-      : lazy.displayText(action.title) || name;
-    button.setAttribute("tooltiptext", title);
-    button.setAttribute("aria-label", title);
+    button.dataset.extensionId = item.id;
+    button.setAttribute("tooltiptext", look.title);
+    button.setAttribute("aria-label", look.title);
 
     let image = html("img");
     image.alt = "";
-    let icon = action?.icon || item.icon;
-    image.src = ICON.test(icon) ? icon : DEFAULT_ICON;
-    image.classList.toggle("default-icon", image.src === DEFAULT_ICON);
+    image.src = look.icon;
+    image.classList.toggle("default-icon", look.isDefaultIcon);
     button.append(image);
 
-    let badge = needsApproval ? "!" : lazy.displayText(action.badge, 5);
-    if (badge) {
+    if (look.badge) {
       let label = html("span");
       label.className = "zen-engine-extension-badge";
-      label.textContent = badge;
-      let argb = needsApproval ? 0 : Number(action.badgeColor) >>> 0;
-      if (argb >>> 24) {
-        let [r, g, b] = [16, 8, 0].map(shift => (argb >>> shift) & 255);
-        label.style.backgroundColor = `rgb(${r}, ${g}, ${b})`;
-        label.style.color =
-          r * 0.299 + g * 0.587 + b * 0.114 > 150 ? "black" : "white";
+      label.textContent = look.badge;
+      if (look.colors) {
+        label.style.backgroundColor = look.colors.background;
+        label.style.color = look.colors.text;
       }
       button.append(label);
     }
-    button.disabled = !needsApproval && !action.enabled;
+    button.disabled = look.disabled;
     button.addEventListener("command", () => {
       win.gZenSiteDataPanel.unifiedPanel.hidePopup();
-      if (needsApproval) {
-        this.#approve(win, id);
-      } else {
-        this.click(browser, id);
-      }
+      this.run(win, browser, item);
     });
     return button;
   }
 
-  /** The state of a tab's buttons changed: only seen in an open panel. */
+  /** The state of a tab's buttons changed. */
   buttonsChanged(browser) {
     let win = browser.documentGlobal;
+    win?.gZenExtensionsSection?.buttonsChanged(browser);
     if (
       win?.gBrowser?.selectedBrowser === browser &&
       win.gZenSiteDataPanel?.unifiedPanel.state === "open"
@@ -401,8 +428,8 @@ class nsZenEngineExtensionsUI {
     }
   }
 
-  click(browser, id) {
-    this.#clicks.set(browser, { id, time: ChromeUtils.now() });
+  click(browser, id, anchor = null) {
+    this.#clicks.set(browser, { id, anchor, time: ChromeUtils.now() });
     browser.sendUIMessage("extensionClick", { id });
   }
 
@@ -427,11 +454,14 @@ class nsZenEngineExtensionsUI {
       message.popup.startsWith(`chrome-extension://${message.id}/`) &&
       lazy.gZenEngineExtensions.canLoad(uri)
     ) {
-      this.#openPopup(win, browser, message.id, uri, !!message.private);
+      this.#openPopup(win, browser, message.id, uri, {
+        isPrivate: !!message.private,
+        anchor: click.anchor,
+      });
     }
   }
 
-  #openPopup(win, tabBrowser, id, uri, isPrivate) {
+  #openPopup(win, tabBrowser, id, uri, { isPrivate, anchor }) {
     this.closePopup(win);
     this.#setUp(win);
     let doc = win.document;
@@ -514,7 +544,17 @@ class nsZenEngineExtensionsUI {
       panel.remove();
     });
     doc.getElementById("mainPopupSet").append(panel);
-    panel.openPopup(win.gZenSiteDataPanel.anchor, "bottomright topright");
+    // The button that was clicked, unless it is gone by now.
+    if (!anchor?.isConnected || !anchor.getBoundingClientRect().width) {
+      anchor = win.gZenSiteDataPanel.anchor;
+    }
+    anchor.setAttribute("open", "true");
+    panel.addEventListener("popuphidden", event => {
+      if (event.target === panel) {
+        anchor.removeAttribute("open");
+      }
+    });
+    panel.openPopup(anchor, "bottomright topright");
   }
 
   #maxSize(win) {
