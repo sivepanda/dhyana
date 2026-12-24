@@ -221,6 +221,7 @@ class VimFind {
       this.#leave();
       if (this.#bar.browser === browser) {
         browser.finder.removeSelection();
+        this.#original.onMatchesCountResult({ total: 0 });
         if (hadFocus) {
           // Not finder.focusContent(): it can go to a text field with a match,
           // where the next "/" would be typed.

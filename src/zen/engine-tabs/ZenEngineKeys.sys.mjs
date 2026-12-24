@@ -23,6 +23,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
  * engines can't. The host has the same list (HostUI::TextSent). */
 const FIND_KEYS = new Set(["/", "?"]);
 
+/** After "/", so long text may take to come back. The host's is longer. */
+const TEXT_WAIT_MS = 1000;
+
 /** Handled in Firefox code, not by a <key>. */
 function isBuiltIn(event) {
   if (["F6", "F11", "F12"].includes(event.key)) {
@@ -120,13 +123,14 @@ export const gZenEngineKeys = {
   typed(browser, event) {
     let { key, code, repeat } = event;
     let sent = this._sent.get(browser) || [];
-    let isAfterFindKey = sent.some(e => e.text);
+    let now = ChromeUtils.now();
+    let isAfterFindKey = sent.some(e => e.text && now - e.at < TEXT_WAIT_MS);
     if (this._opening.has(browser) && !isAfterFindKey) {
       this._find(browser, key).catch(console.error);
       return true;
     }
     if (isAfterFindKey || (FIND_KEYS.has(key) && !repeat)) {
-      sent.push({ key, code, text: true });
+      sent.push({ key, code, text: true, at: now });
       this._sent.set(browser, sent.slice(-16));
     }
     return false;

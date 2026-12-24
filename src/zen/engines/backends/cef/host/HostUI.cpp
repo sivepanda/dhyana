@@ -561,10 +561,12 @@ void HostUI::TextSent(const std::string& aText, const std::string& aKey,
                       const std::string& aCode) {
   std::u16string text = CefString(aText).ToString16();
   if (text.size() != 1) return;
-  bool wanted = text[0] == u'/' || text[0] == u'?';
-  // The first of a row was one of them.
-  for (const SentKey& sent : mSentKeys) wanted = wanted || sent.text;
-  if (!wanted) return;
+  auto now = std::chrono::steady_clock::now();
+  bool opensFind = text[0] == u'/' || text[0] == u'?';
+  if (!opensFind && now > mFindTextUntil) return;
+  // Longer than the UI waits (ZenEngineKeys), so what it expects comes back,
+  // even if this was sent before it heard of the "/".
+  mFindTextUntil = now + std::chrono::seconds(3);
   mSentKeys.push_back({0, 0, aKey, aCode, text[0]});
   if (mSentKeys.size() > 16) mSentKeys.pop_front();
 }

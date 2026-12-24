@@ -11,6 +11,7 @@
 
 #include <stdint.h>
 
+#include <chrono>
 #include <deque>
 #include <functional>
 #include <map>
@@ -183,6 +184,8 @@ class HostUI final : public CefJSDialogHandler,
     char16_t text;  // 0: a shortcut
   };
   std::deque<SentKey> mSentKeys;
+  // Text is for quick find until then (TextSent).
+  std::chrono::steady_clock::time_point mFindTextUntil;
   bool mTextInput = false;
 
   bool mWheelZoomPending = false;

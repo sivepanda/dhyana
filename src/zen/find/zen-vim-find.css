@@ -49,9 +49,9 @@ findbar[zen-vim-find] {
     container-type: inline-size;
   }
 
-  /* The colour of the field and the count say it too. */
-  @container (max-width: 800px) {
-    & .findbar-find-status {
+  /* The count says it too, and the hints need the room. */
+  @container (max-width: 1100px) {
+    & .findbar-find-status:not([status="notfound"]) {
       display: none;
     }
   }

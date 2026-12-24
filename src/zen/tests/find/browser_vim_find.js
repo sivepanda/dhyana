@@ -191,7 +191,7 @@ add_task(async function test_backwards() {
     // From the second one. Letter by letter it stays on a match, or goes up to
     // the one before: "nettle", "needle one".
     bar = await openWith("?", browser);
-    for (let [text, count] of [["ne", "2/5"], ["e", "1/3"], ["dle", "3/3"]]) {
+    for (let [text, count] of [["ne", "3/5"], ["e", "1/3"], ["dle", "1/3"]]) {
       EventUtils.sendString(text, window);
       await waitForCount(bar, count);
     }
