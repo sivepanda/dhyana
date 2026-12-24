@@ -11,6 +11,7 @@ WebKit or the test mock instead of Gecko. The engines themselves are in
 | `ZenEngineRouter.sys.mjs` | Per-site rules in `<profile>/zen-engine-routing.json`, switching a tab's engine in place, and the tab context menu items. |
 | `ZenEngineAutofill.sys.mjs`, `ZenEngineAutofillForms.sys.mjs` | Saved logins, generated passwords, addresses and cards in Blink tabs, on top of Firefox's own code. Loaded with the first form a Blink page reports. |
 | `ZenEngineExtensions.sys.mjs`, `ZenEngineExtensionsUI.sys.mjs` | Chrome extensions in Blink tabs, behind `zen.engines.blink.extensions.enabled` (default off): what is installed and approved (`<profile>/zen-engine-extensions.json`), the tabs they see, their prompt, buttons and popups. The settings pane is in `src/zen/settings/sections/ZenSettingsExtensions.mjs`. |
+| `../extensions-toolbar/` | The toolbar's extensions section: the buttons the user placed, of whichever engine runs the tab, the puzzle button with its panel, and which extensions are the same one in both engines (`<profile>/zen-extensions-toolbar.json`). |
 | `zen-engine-tabs.css` | Engine badge on tabs and placeholder styling. Optional. |
 
 ## Cost when unused

@@ -216,7 +216,7 @@ zen-engine-extensions-installing-toast-text = You will be asked before it runs.
 zen-engine-extensions-added-toast = Extension added
 # Variables:
 #   $name (String): the name of the extension
-zen-engine-extensions-added-toast-text = { $name } runs in Blink tabs. Its button is in the site panel.
+zen-engine-extensions-added-toast-text = { $name } runs in Chromium tabs. Its button is behind the puzzle piece.
 zen-engine-extensions-update-toast = An extension was turned off
 # Variables:
 #   $name (String): the name of the extension
