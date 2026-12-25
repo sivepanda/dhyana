@@ -17,7 +17,7 @@ zen-engine-context-open-link =
     .label = Open Link in New Tab
     .accesskey = T
 zen-engine-context-open-link-gecko =
-    .label = Open Link in New Gecko Tab
+    .label = Open Link in New Firefox Tab
     .accesskey = G
 zen-engine-context-copy-link =
     .label = Copy Link
@@ -61,7 +61,7 @@ zen-engine-context-pip =
     .label = Watch in Picture-in-Picture
     .accesskey = u
 zen-engine-context-reopen-gecko =
-    .label = Reopen in Gecko
+    .label = Reopen in Firefox
     .accesskey = n
 zen-engine-context-view-source =
     .label = View Page Source
@@ -114,34 +114,34 @@ zen-engine-devtools-close =
 
 ## Why a page can’t open in Blink (ZenEnginePrivacy.blockReason)
 
-zen-engine-blink-blocked-toast = Opened in Gecko
-zen-engine-blink-blocked-private-window = This private window uses Gecko, because Blink can’t protect it as well here.
+zen-engine-blink-blocked-toast = Opened in Firefox
+zen-engine-blink-blocked-private-window = This private window uses Firefox, because Chromium can’t protect it as well here.
 zen-engine-blink-blocked-menu-private-window =
-    .label = Blink (can’t protect private windows as well here)
-zen-engine-blink-blocked-trackers = Strict tracking protection needs Gecko, because Blink can’t block trackers yet.
+    .label = Chromium (can’t protect private windows as well here)
+zen-engine-blink-blocked-trackers = Strict tracking protection needs Firefox, because Chromium can’t block trackers yet.
 zen-engine-blink-blocked-menu-trackers =
-    .label = Blink (can’t block trackers yet)
-zen-engine-blink-blocked-tracker-lists = Blink is waiting for the tracker lists to download.
+    .label = Chromium (can’t block trackers yet)
+zen-engine-blink-blocked-tracker-lists = Chromium is waiting for the tracker lists to download.
 zen-engine-blink-blocked-menu-tracker-lists =
-    .label = Blink (waiting for the tracker lists)
-zen-engine-blink-blocked-proxy-extension = An extension controls your proxy, and Blink can’t follow it.
+    .label = Chromium (waiting for the tracker lists)
+zen-engine-blink-blocked-proxy-extension = An extension controls your proxy, and Chromium can’t follow it.
 zen-engine-blink-blocked-menu-proxy-extension =
-    .label = Blink (an extension controls your proxy)
-zen-engine-blink-blocked-proxy = Blink doesn’t support your proxy settings.
+    .label = Chromium (an extension controls your proxy)
+zen-engine-blink-blocked-proxy = Chromium doesn’t support your proxy settings.
 zen-engine-blink-blocked-menu-proxy =
-    .label = Blink (doesn’t support your proxy settings)
-zen-engine-blink-blocked-fingerprinting = Fingerprinting resistance only works in Gecko.
+    .label = Chromium (doesn’t support your proxy settings)
+zen-engine-blink-blocked-fingerprinting = Fingerprinting resistance only works in Firefox.
 zen-engine-blink-blocked-menu-fingerprinting =
-    .label = Blink (no fingerprinting resistance)
-zen-engine-blink-blocked-javascript = JavaScript is turned off, and Blink can’t follow that setting.
+    .label = Chromium (no fingerprinting resistance)
+zen-engine-blink-blocked-javascript = JavaScript is turned off, and Chromium can’t follow that setting.
 zen-engine-blink-blocked-menu-javascript =
-    .label = Blink (JavaScript is turned off)
-zen-engine-blink-blocked-cookies = All cookies are blocked, and Blink can’t follow that setting.
+    .label = Chromium (JavaScript is turned off)
+zen-engine-blink-blocked-cookies = All cookies are blocked, and Chromium can’t follow that setting.
 zen-engine-blink-blocked-menu-cookies =
-    .label = Blink (all cookies are blocked)
-zen-engine-blink-blocked-clearing = Blink is clearing its data. Try again in a moment.
+    .label = Chromium (all cookies are blocked)
+zen-engine-blink-blocked-clearing = Chromium is clearing its data. Try again in a moment.
 zen-engine-blink-blocked-menu-clearing =
-    .label = Blink (clearing its data)
+    .label = Chromium (clearing its data)
 
 ## Permission prompts of Blink tabs, for what Firefox has no text of its own.
 ## Variables:
@@ -159,15 +159,15 @@ zen-engine-permission-screen-warning = This shares your entire screen. Only shar
 
 # Variables:
 #   $site (String) - The site's domain, e.g. "example.com".
-zen-engine-drm-moved = { $site } uses protected media, so it was opened in a Gecko tab. You may need to sign in again.
+zen-engine-drm-moved = { $site } uses protected media, so it was opened in a Firefox tab. You may need to sign in again.
 zen-engine-drm-back-button =
-    .label = Go Back to Blink
+    .label = Go Back to Chromium
     .accesskey = B
 # Variables:
 #   $site (String) - The site's domain, e.g. "example.com".
-zen-engine-drm-blocked = { $site } asked for protected media, which Blink tabs can’t play.
+zen-engine-drm-blocked = { $site } asked for protected media, which Chromium tabs can’t play.
 zen-engine-drm-open-button =
-    .label = Open in Gecko
+    .label = Open in Firefox
     .accesskey = O
 
 ## Chrome extensions in Blink tabs
@@ -175,8 +175,8 @@ zen-engine-drm-open-button =
 zen-engine-extensions-panel-header = Chrome Extensions
 zen-engine-extensions-panel-none = No extensions run in this tab.
 zen-engine-extensions-install-button =
-    .tooltiptext = Add this extension to Blink tabs
-    .aria-label = Add this extension to Blink tabs
+    .tooltiptext = Add this extension to Chromium tabs
+    .aria-label = Add this extension to Chromium tabs
 # Variables:
 #   $name (String): the name of the extension
 zen-engine-extensions-button-review = { $name } is off until you review what it asks for
@@ -185,7 +185,7 @@ zen-engine-extensions-button-review = { $name } is off until you review what it 
 
 # Variables:
 #   $name (String): the name of the extension
-zen-engine-extensions-prompt-title = Add “{ $name }” to Blink tabs?
+zen-engine-extensions-prompt-title = Add “{ $name }” to Chromium tabs?
 # Variables:
 #   $name (String): the name of the extension
 zen-engine-extensions-prompt-title-update = “{ $name }” was updated and asks for more. Allow it?
@@ -204,8 +204,8 @@ zen-engine-extensions-prompt-more =
 # Variables:
 #   $permissions (String): Chrome's names of the permissions, with commas
 zen-engine-extensions-prompt-technical = Permissions: { $permissions }
-zen-engine-extensions-prompt-scope = It runs in all your Blink tabs, in every container, but not in private windows and not in Gecko tabs.
-zen-engine-extensions-prompt-updates = While you have Chrome extensions, Blink regularly asks Google for updates to them.
+zen-engine-extensions-prompt-scope = It runs in all your Chromium tabs, in every container, but not in private windows and not in Firefox tabs.
+zen-engine-extensions-prompt-updates = While you have Chrome extensions, Chromium regularly asks Google for updates to them.
 zen-engine-extensions-prompt-add = Add Extension
 zen-engine-extensions-prompt-allow = Allow
 
@@ -224,10 +224,10 @@ zen-engine-extensions-update-toast-text = An update of { $name } asks for more a
 zen-engine-extensions-failed-toast = The extension wasn’t added
 
 zen-engine-extensions-error-off = Chrome extensions are turned off.
-zen-engine-extensions-error-engine = Blink can’t run extensions right now.
-zen-engine-extensions-error-restart = Close your Blink tabs or restart the browser first, so that Blink can start with extensions.
+zen-engine-extensions-error-engine = Chromium can’t run extensions right now.
+zen-engine-extensions-error-restart = Close your Chromium tabs or restart the browser first, so that Chromium can start with extensions.
 zen-engine-extensions-error-not-found = This isn’t an extension in the Chrome Web Store.
 zen-engine-extensions-error-network = It couldn’t be downloaded from the Chrome Web Store.
-zen-engine-extensions-error-unsupported = Blink can’t use this extension. It may be made for an older or newer version.
+zen-engine-extensions-error-unsupported = Chromium can’t use this extension. It may be made for an older or newer version.
 zen-engine-extensions-error-blocked = It needs access that extensions don’t get here: to your proxy, privacy or site settings, or to other programs on this computer.
-zen-engine-extensions-error-unknown = Blink couldn’t install it.
+zen-engine-extensions-error-unknown = Chromium couldn’t install it.

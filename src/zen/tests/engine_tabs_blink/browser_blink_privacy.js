@@ -205,7 +205,7 @@ add_task(async function test_private_window_says_why() {
   );
   Assert.ok(!item.hidden && item.disabled, "Blink is in the menu, but off");
   await TestUtils.waitForCondition(
-    () => item.getAttribute("label")?.startsWith("Blink ("),
+    () => item.getAttribute("label")?.startsWith("Chromium ("),
     "with the reason"
   );
   await BrowserTestUtils.closeWindow(win);

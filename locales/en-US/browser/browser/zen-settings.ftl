@@ -134,9 +134,9 @@ zen-settings-window-containers-remove-cancel = Cancel
 
 ## Chrome extensions in Blink tabs
 
-zen-settings-window-engine-extensions-description = Extensions from the Chrome Web Store, for tabs that use Blink. While you have any, Blink regularly asks Google for updates to them. Firefox add-ons are separate and work in Gecko tabs.
+zen-settings-window-engine-extensions-description = Extensions from the Chrome Web Store, for tabs that use Chromium. While you have any, Chromium regularly asks Google for updates to them. Firefox add-ons are separate and work in Firefox tabs.
 zen-settings-window-engine-extensions-enabled = Allow Chrome extensions
-zen-settings-window-engine-extensions-later = Takes effect when Blink next starts. Close your Blink tabs or restart the browser.
+zen-settings-window-engine-extensions-later = Takes effect when Chromium next starts. Close your Chromium tabs or restart the browser.
 zen-settings-window-engine-extensions-add-header = Add an extension
 zen-settings-window-engine-extensions-add-field =
     .placeholder = Chrome Web Store link or extension id

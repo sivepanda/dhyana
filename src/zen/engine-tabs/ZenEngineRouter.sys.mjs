@@ -774,8 +774,14 @@ class nsZenEngineRouter {
 
     // "Always open <host> in <engine>": offered when the rules would open
     // this site in another engine than the one it is in now.
+    // Not in private windows: the rule would keep the site's name.
     let uri = tab.linkedBrowser.currentURI;
-    if (uri && ROUTABLE_SCHEMES.has(uri.scheme) && this.#rules) {
+    if (
+      uri &&
+      ROUTABLE_SCHEMES.has(uri.scheme) &&
+      this.#rules &&
+      !lazy.PrivateBrowsingUtils.isWindowPrivate(win)
+    ) {
       let ruled = this.engineForURI(uri) || lazy.GECKO;
       if (ruled !== current) {
         always.hidden = false;

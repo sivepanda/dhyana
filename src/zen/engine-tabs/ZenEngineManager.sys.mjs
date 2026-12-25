@@ -32,9 +32,10 @@ export const GECKO = "gecko";
 /** Every engine the UI knows about, in menu order. */
 export const KNOWN_ENGINES = Object.freeze(["gecko", "blink", "webkit", "mock"]);
 
+/** What the user sees; everything else says gecko and blink. */
 const ENGINE_NAMES = Object.freeze({
-  gecko: "Gecko",
-  blink: "Blink",
+  gecko: "Firefox",
+  blink: "Chromium",
   webkit: "WebKit",
   mock: "Mock",
 });
