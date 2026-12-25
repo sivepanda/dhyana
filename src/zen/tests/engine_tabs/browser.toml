@@ -32,6 +32,8 @@ prefs = [
 
 ["browser_engine_tabs_routing.js"]
 
+["browser_engine_tabs_site_panel.js"]
+
 ["browser_engine_tabs_switch.js"]
 
 ["browser_engine_tabs_urlbar_title.js"]

@@ -77,6 +77,23 @@
                         data-l10n-id="unified-extensions-manage-extensions"
                         hidden="true" />
       </vbox>
+      <vbox id="zen-site-data-section-engine" class="zen-site-data-section" hidden="true">
+        <hbox class="zen-site-data-section-header">
+          <label id="zen-site-data-engine-label" data-l10n-id="zen-site-data-engine" flex="1" />
+        </hbox>
+        <hbox id="zen-site-data-engines" role="radiogroup" aria-labelledby="zen-site-data-engine-label">
+          <toolbarbutton data-side="gecko"
+                         class="subviewbutton zen-interactive-button"
+                         role="radio"
+                         data-l10n-id="zen-site-data-engine-firefox"
+                         flex="1" />
+          <toolbarbutton data-side="blink"
+                         class="subviewbutton zen-interactive-button"
+                         role="radio"
+                         data-l10n-id="zen-site-data-engine-chromium"
+                         flex="1" />
+        </hbox>
+      </vbox>
       <vbox class="zen-site-data-section">
         <hbox class="zen-site-data-section-header">
           <label data-l10n-id="zen-site-data-boosts" flex="1" />

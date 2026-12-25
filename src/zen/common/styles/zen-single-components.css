@@ -402,6 +402,76 @@
   }
 }
 
+#zen-site-data-engines {
+  gap: var(--zen-space-8);
+  margin-top: var(--zen-space-6);
+
+  & toolbarbutton {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-width: 0;
+    height: 34px;
+    margin: 0;
+    padding: 0 var(--zen-space-6);
+    font-size: var(--zen-font-size-12);
+    border-radius: var(--zen-border-radius-8);
+    background-color: color-mix(in srgb, currentColor 5%, transparent) !important;
+    opacity: 0.7;
+    -moz-context-properties: fill, fill-opacity;
+    fill: currentColor;
+    transition:
+      background-color 0.15s ease,
+      opacity 0.15s ease,
+      scale 0.12s ease;
+
+    &[data-side="gecko"] {
+      list-style-image: url("chrome://browser/skin/zen-icons/engine-gecko.svg");
+    }
+
+    &[data-side="blink"] {
+      list-style-image: url("chrome://browser/skin/zen-icons/engine-blink.svg");
+    }
+
+    &:hover:not([disabled]) {
+      opacity: 1;
+      background-color: color-mix(in srgb, currentColor 10%, transparent) !important;
+    }
+
+    &:active:not([disabled]) {
+      scale: 0.97;
+    }
+
+    &[aria-checked="true"] {
+      opacity: 1;
+      font-weight: var(--zen-font-weight-medium);
+      background-color: color-mix(in srgb, currentColor 20%, transparent) !important;
+    }
+
+    &[disabled] {
+      opacity: 0.45;
+    }
+
+    & .toolbarbutton-icon {
+      width: 14px;
+      height: 14px;
+      margin: 0;
+      margin-inline-end: var(--zen-space-6) !important;
+    }
+
+    & .toolbarbutton-text {
+      flex: none;
+      margin: 0;
+      padding: 0 !important;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    & toolbarbutton {
+      transition: none;
+    }
+  }
+}
+
 #zen-site-data-new-addon-button .toolbarbutton-text {
   display: none;
 }

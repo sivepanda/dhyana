@@ -14,6 +14,8 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   gZenEngineExtensionsUI:
     "resource:///modules/zen/enginetabs/ZenEngineExtensionsUI.sys.mjs",
+  gZenEngineRouter:
+    "resource:///modules/zen/enginetabs/ZenEngineRouter.sys.mjs",
   FeatureCallout: "resource:///modules/asrouter/FeatureCallout.sys.mjs",
   gZenBoostsManager: "resource:///modules/zen/boosts/ZenBoostsManager.sys.mjs",
   isDeveloperModeAllowed:
@@ -105,6 +107,12 @@ export class nsZenSiteDataPanel {
     for (let id of kCommandIDs) {
       this.document.getElementById(id).addEventListener("command", this);
     }
+
+    this.document
+      .getElementById("zen-site-data-engines")
+      .addEventListener("command", event =>
+        this.#onEngineCommand(event).catch(console.error)
+      );
 
     this.#initContextMenuEventListener();
   }
@@ -247,11 +255,45 @@ export class nsZenSiteDataPanel {
     this.#setSiteSecurityInfo();
     this.#setSiteHeader();
     this.#setAddonsOverflow();
+    this.#setSiteEngine();
     if (
       this.document.getElementById("zen-engine-extensions-section") ||
       Services.prefs.getBoolPref("zen.engines.blink.extensions.enabled", false)
     ) {
       lazy.gZenEngineExtensionsUI.updatePanel(this.window);
+    }
+  }
+
+  /**
+   * Which browser opens this site by default. The rule, its undo and what
+   * private windows may do are those of the extensions button's panel.
+   */
+  #setSiteEngine() {
+    const show = () => {
+      const site = this.window.gZenExtensionsSection?.panel.siteDefault();
+      this.document.getElementById("zen-site-data-section-engine").hidden =
+        !site;
+      const buttons = this.document.getElementById("zen-site-data-engines");
+      for (const button of site ? buttons.children : []) {
+        button.setAttribute("aria-checked", button.dataset.side === site.from);
+        button.disabled = site.isPrivate;
+      }
+      return !!site;
+    };
+    // At once, so that the panel opens at its final size. The rules may still
+    // have to be read, after which another button can be the chosen one.
+    if (show()) {
+      lazy.gZenEngineRouter.ready.then(show, console.error);
+    }
+  }
+
+  async #onEngineCommand(event) {
+    const { side } = event.target.dataset;
+    const { panel } = this.window.gZenExtensionsSection;
+    await lazy.gZenEngineRouter.ready;
+    if (side && side === panel.siteDefault()?.to) {
+      this.unifiedPanel.hidePopup();
+      panel.switchSiteDefault();
     }
   }
 
