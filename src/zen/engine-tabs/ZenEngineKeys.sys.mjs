@@ -152,7 +152,7 @@ export const gZenEngineKeys = {
       (key === "/" || (key === "?" && lazy.vimKeys)) &&
       !repeat &&
       browser.currentURI.spec !== "about:blank";
-    if ((this._opening.has(browser) || isOurs) && !isAfterFindKey) {
+    if (isOurs || (this._opening.has(browser) && !isAfterFindKey)) {
       this._find(browser, key).catch(console.error);
       return true;
     }

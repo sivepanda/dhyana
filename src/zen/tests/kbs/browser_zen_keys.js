@@ -42,12 +42,12 @@ add_task(function test_zen_keys_have_defaults() {
     },
     "zen-quick-find": {
       key: "/",
-      modifiers: "accel",
+      modifiers: isMac ? "accel" : "alt",
       command: "cmd_zenQuickFind",
     },
     "zen-vim-navigation": {
       key: ";",
-      modifiers: "accel",
+      modifiers: isMac ? "accel" : "alt",
       command: "cmd_zenVimNavigation",
     },
   };

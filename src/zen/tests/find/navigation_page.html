@@ -21,7 +21,7 @@
   };
   addEventListener("scroll", show, true);
   addEventListener("keydown", e => {
-    if (e.ctrlKey || e.metaKey) {
+    if (e.ctrlKey || e.altKey || e.metaKey) {
       return;
     }
     window.keys.push(e.key);

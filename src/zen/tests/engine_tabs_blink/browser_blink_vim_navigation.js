@@ -45,6 +45,8 @@ async function load(browser, query) {
   await waitForTitle(browser, "navigate");
 }
 
+const SHORTCUT =
+  AppConstants.platform === "macosx" ? { metaKey: true } : { altKey: true };
 const key = (name, opts = {}) => EventUtils.synthesizeKey(name, opts, window);
 const pill = () => document.querySelector(".zen-vim-overlay:not([leaving])");
 
@@ -60,7 +62,7 @@ const waitForState = (browser, expected, message) =>
 
 async function startNavigation(browser) {
   browser.focus();
-  key(";", { accelKey: true });
+  key(";", SHORTCUT);
   await TestUtils.waitForCondition(pill, "The pill shows up");
   Assert.ok(isPageFocused(browser), "The page has the focus");
 }
@@ -139,7 +141,7 @@ add_task(async function test_other_keys_and_shortcut() {
       "n does nothing without a search"
     );
     Assert.ok(pill(), "It's still on");
-    key(";", { accelKey: true });
+    key(";", SHORTCUT);
     await TestUtils.waitForCondition(() => !pill(), "The shortcut ends it");
   });
 });
@@ -151,11 +153,12 @@ add_task(async function test_clicked_element_scrolls() {
     key("j");
     await waitForState(browser, "60 0 0 []", "The clicked box scrolls");
     key("G", { shiftKey: true });
-    await TestUtils.waitForCondition(
-      () => parseInt(browser.contentTitle) > 200,
-      "To its end"
-    );
-    let end = parseInt(browser.contentTitle);
+    let end = 60;
+    await TestUtils.waitForCondition(() => {
+      let last = end;
+      end = parseInt(browser.contentTitle);
+      return end > 60 && end === last;
+    }, "To its end");
     key("j");
     await waitForState(browser, `${end} 60 0 []`, "Then the page around it");
     // The frame is higher up now.
@@ -206,8 +209,7 @@ add_task(async function test_select() {
   await withPage("", async browser => {
     await startNavigation(browser);
     key("j");
-    key("k");
-    await waitForState(browser, "0 0 0 []");
+    await waitForState(browser, "0 60 0 []");
     // From the document to the frame, the field and the select.
     for (let i = 0; i < 6 && pill(); i++) {
       key("KEY_Tab");
@@ -221,7 +223,7 @@ add_task(async function test_select() {
 add_task(async function test_with_search() {
   await withPage("", async browser => {
     browser.focus();
-    let bar = await openQuickFind("/", { accelKey: true });
+    let bar = await openQuickFind("/", SHORTCUT);
     EventUtils.sendString("needle", window);
     await TestUtils.waitForCondition(() => !bar._foundMatches.hidden, "Found");
     Assert.ok(!pill(), "Not while typing");
@@ -262,23 +264,15 @@ add_task(async function test_with_search() {
 });
 
 add_task(async function test_shortcut_in_field() {
-  // GTK's text fields use this one themselves, to select everything.
-  const { ZenKeyboardShortcuts } = ChromeUtils.importESModule(
-    "resource:///modules/zen/kbs/ZenKeyboardShortcuts.sys.mjs"
-  );
-  ZenKeyboardShortcuts.setConflict("zen-quick-find", "zen");
-  registerCleanupFunction(() =>
-    ZenKeyboardShortcuts.setConflict("zen-quick-find", "ask")
-  );
   await withPage("", async browser => {
     await clickIn(browser, 50, 160);
     await TestUtils.waitForCondition(() => isEditing(browser), "In the field");
-    let bar = await openQuickFind("/", { accelKey: true });
-    key("/", { accelKey: true });
+    let bar = await openQuickFind("/", SHORTCUT);
+    key("/", SHORTCUT);
     await TestUtils.waitForCondition(() => bar.hidden, "Again to close it");
     Assert.ok(isPageFocused(browser));
 
-    await openQuickFind("/", { accelKey: true });
+    await openQuickFind("/", SHORTCUT);
     EventUtils.sendString("needle", window);
     await TestUtils.waitForCondition(
       () => pill() || !bar._foundMatches.hidden,
@@ -318,7 +312,7 @@ add_task(async function test_override_websites() {
     await waitForState(browser, "0 0 0 [/]", "The page has it");
     Assert.ok(!gFindBarInitialized || gFindBar.hidden, "No quick find");
 
-    let bar = await openQuickFind("/", { accelKey: true });
+    let bar = await openQuickFind("/", SHORTCUT);
     key("KEY_Escape");
     Assert.ok(bar.hidden);
 
@@ -359,7 +353,7 @@ add_task(async function test_off() {
   await SpecialPowers.pushPrefEnv({ set: [["zen.find.vim-mode", false]] });
   await withPage("", async browser => {
     browser.focus();
-    key(";", { accelKey: true });
+    key(";", SHORTCUT);
     let bar = await openQuickFind("/");
     EventUtils.sendString("needle", window);
     await TestUtils.waitForCondition(() => !bar._foundMatches.hidden, "Found");

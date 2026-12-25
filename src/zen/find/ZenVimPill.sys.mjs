@@ -108,6 +108,16 @@ export class ZenVimPill {
       event.preventDefault()
     );
     this.#overlay.addEventListener("keydown", this.#onKeydown);
+    // Not for a pointer that happens to be where the pill comes up.
+    let pill = this.#overlay.querySelector(".zen-vim-pill");
+    pill.addEventListener("mousemove", event =>
+      event.currentTarget.parentNode.toggleAttribute("pointed", true)
+    );
+    this.#overlay.addEventListener("mouseout", event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) {
+        event.currentTarget.removeAttribute("pointed");
+      }
+    });
     browser.closest(".browserStack").append(fragment);
     this.#showIntro();
   }

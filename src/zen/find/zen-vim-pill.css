@@ -181,7 +181,7 @@
     height: var(--zen-space-10);
   }
 
-  .zen-vim-overlay:not([leaving]):is([intro], :hover, :has(:focus-visible)) > & {
+  .zen-vim-overlay:not([leaving]):is([intro], [pointed], :has(:focus-visible)) > & {
     visibility: visible;
     opacity: 1;
     transform: none;

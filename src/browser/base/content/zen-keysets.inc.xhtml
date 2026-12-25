@@ -36,8 +36,14 @@
 
   <key id="zen-toggle-sidebar" command="cmd_zenToggleSidebar"/>
   <key id="zen-library-toggle" key="L" modifiers="alt,shift" command="cmd_zenToggleLibrary"/>
-  <key id="zen-quick-find" key="/" modifiers="accel" command="cmd_zenQuickFind"/>
-  <key id="zen-vim-navigation" key=";" modifiers="accel" command="cmd_zenVimNavigation"/>
+#ifdef XP_MACOSX
+#define ZEN_FIND_MODIFIER accel
+#else
+# GTK's text fields use Ctrl+/ themselves.
+#define ZEN_FIND_MODIFIER alt
+#endif
+#expand  <key id="zen-quick-find" key="/" modifiers="__ZEN_FIND_MODIFIER__" command="cmd_zenQuickFind"/>
+#expand  <key id="zen-vim-navigation" key=";" modifiers="__ZEN_FIND_MODIFIER__" command="cmd_zenVimNavigation"/>
   <key id="zen-glance-expand" key="O" modifiers="accel" command="cmd_zenExpand"/>
   <key id="zen-toggle-pin-tab" key="D" modifiers="accel,shift" command="cmd_zenTogglePinTab"/>
   <key id="zen-pinned-tab-reset-shortcut" command="cmd_zenPinnedTabReset"/>
