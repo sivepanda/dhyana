@@ -246,6 +246,55 @@
   }
 }
 
+.zen-newtab-menu-container-row {
+  position: relative;
+  flex: none;
+}
+
+.zen-newtab-menu-side {
+  appearance: none;
+  position: absolute;
+  inset-block: 3px;
+  inset-inline-end: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  padding: 0;
+  border: none;
+  border-radius: calc(var(--border-radius-medium) - 4px);
+  background: transparent;
+  color: inherit;
+  opacity: 0.35;
+  transition:
+    background-color 0.1s ease,
+    opacity 0.1s ease;
+
+  & .zen-newtab-menu-icon {
+    background-image: url("chrome://browser/skin/zen-icons/engine-blink.svg");
+  }
+
+  .zen-newtab-menu-container-row:is(:hover, :focus-within) & {
+    opacity: 0.8;
+  }
+
+  .zen-newtab-menu-container-row &:is(:hover, :focus) {
+    outline: none;
+    opacity: 1;
+    background-color: color-mix(in srgb, currentColor 14%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-outline-color);
+    outline-offset: -2px;
+  }
+}
+
+/* Room for the button at the end. */
+.zen-newtab-menu-container-row:has(.zen-newtab-menu-side) .zen-newtab-menu-item {
+  padding-inline-end: 32px;
+}
+
 .zen-newtab-menu-engines {
   flex: none;
   display: grid;

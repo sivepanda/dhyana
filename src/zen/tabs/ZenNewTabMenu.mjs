@@ -362,6 +362,9 @@ class nsZenNewTabMenu {
       "zen-newtab-menu-containers"
     );
     group.setAttribute("role", "group");
+    const manager = lazy.gZenEngineManager;
+    const hasChromium =
+      manager.getBackend("blink") && manager.isAvailable("blink", false);
     const add = (userContextId, ...l10n) => {
       const item = this.#closingItem(
         "container",
@@ -370,7 +373,13 @@ class nsZenNewTabMenu {
         l10n[1]
       );
       item.dataset.usercontextid = userContextId;
-      group.append(item);
+      const row = this.#element("div", "zen-newtab-menu-container-row");
+      row.setAttribute("role", "none");
+      row.append(item);
+      if (hasChromium) {
+        row.append(this.#createChromiumButton(userContextId));
+      }
+      group.append(row);
       return item;
     };
     // In a space with a container of its own, "New Tab" already uses that one.
@@ -385,6 +394,30 @@ class nsZenNewTabMenu {
       style.fill = service.getContainerColorCode(color);
     }
     return group;
+  }
+
+  /** At the end of a container's row: the same container, in Chromium. */
+  #createChromiumButton(userContextId) {
+    const button = this.#element(
+      "button",
+      "zen-newtab-menu-side",
+      "zen-newtab-menu-container-blink"
+    );
+    button.setAttribute("role", "menuitem");
+    button.tabIndex = -1;
+    button.append(this.#element("span", "zen-newtab-menu-icon"));
+    button.addEventListener("click", event => {
+      event.stopPropagation();
+      this.close();
+      gBrowser.selectedTab = lazy.gZenEngineRouter.openTab(
+        window,
+        "about:blank",
+        "blink",
+        { userContextId }
+      );
+      gURLBar.focus();
+    });
+    return button;
   }
 
   #createOthers() {
@@ -631,7 +664,9 @@ class nsZenNewTabMenu {
     menu.addEventListener(
       "mousemove",
       event => {
-        const item = event.target.closest(".zen-newtab-menu-item");
+        const item = event.target.closest(
+          ".zen-newtab-menu-item, .zen-newtab-menu-side"
+        );
         if (item && !item.disabled && document.activeElement !== item) {
           item.focus({ focusVisible: false, preventScroll: true });
         }
@@ -649,7 +684,8 @@ class nsZenNewTabMenu {
   #onKey(event) {
     const items = this.#items;
     const current = document.activeElement;
-    const index = items.indexOf(current);
+    const row = current?.closest(".zen-newtab-menu-container-row");
+    const index = items.indexOf(row?.firstElementChild ?? current);
     const step = by => {
       const next =
         index < 0 ? (by > 0 ? 0 : items.length - 1) : index + by + items.length;
@@ -682,6 +718,11 @@ class nsZenNewTabMenu {
           items
             .find(item => item.dataset.engine === other)
             ?.focus({ focusVisible: true });
+        } else if (row) {
+          const toEnd = (event.key === "ArrowRight") !== window.RTL_UI;
+          (toEnd ? row.lastElementChild : row.firstElementChild).focus({
+            focusVisible: true,
+          });
         } else if (current?.hasAttribute("aria-expanded")) {
           const wanted = (event.key === "ArrowRight") !== window.RTL_UI;
           if ((current.getAttribute("aria-expanded") === "true") !== wanted) {

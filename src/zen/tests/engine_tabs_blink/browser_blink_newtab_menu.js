@@ -58,6 +58,52 @@ add_task(async function test_next_tab_engine() {
   void rule;
 });
 
+add_task(async function test_container_in_chromium() {
+  if (!blinkAvailable()) {
+    return;
+  }
+  const [{ userContextId }] = ContextualIdentityService.getPublicIdentities();
+  engineItem("blink");
+  const row = gZenUIManager.newTabMenu.element.querySelector(
+    `.container[data-usercontextid="${userContextId}"]`
+  );
+  row.focus();
+  EventUtils.synthesizeKey("KEY_ArrowRight");
+  Assert.ok(
+    document.activeElement.matches(".zen-newtab-menu-side"),
+    "The right arrow goes to the container's Chromium button"
+  );
+  const opened = BrowserTestUtils.waitForEvent(window, "TabOpen");
+  EventUtils.synthesizeKey("KEY_Enter");
+  const { target: tab } = await opened;
+  Assert.equal(tab.userContextId, userContextId, "The tab is in the container");
+  await TestUtils.waitForCondition(
+    () => tab.linkedBrowser.zenEngine === "blink",
+    "and in Chromium"
+  );
+  tab.linkedBrowser.fixupAndLoadURIString(BLINK_PAGE_1, {
+    triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+  });
+  await TestUtils.waitForCondition(
+    () => tab.linkedBrowser.currentURI.spec === BLINK_PAGE_1,
+    "A page opens in it"
+  );
+  Assert.equal(tab.linkedBrowser.zenEngine, "blink", "It's still Chromium");
+  Assert.equal(tab.linkedBrowser.userContextId, userContextId, "as before");
+  const loaded = BrowserTestUtils.browserLoaded(
+    gZenEngineRouter.reopenIn(tab, "gecko"),
+    false,
+    BLINK_PAGE_1
+  );
+  await loaded;
+  Assert.equal(
+    tab.linkedBrowser.contentPrincipal.userContextId,
+    userContextId,
+    "Reopened in Firefox it keeps its container"
+  );
+  await removeTab(tab);
+});
+
 add_task(async function test_with_new_tab_bar() {
   if (!blinkAvailable()) {
     return;
