@@ -1,0 +1,131 @@
+<?xml version="1.0"?>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+
+<?csp default-src chrome: resource:; img-src chrome: data:; object-src 'none';
+?>
+
+<window
+  xmlns:html="http://www.w3.org/1999/xhtml"
+  xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
+  id="zen-site-search-window"
+  data-l10n-id="zen-site-search-dialog-add"
+>
+  <dialog
+    id="zen-site-search-dialog"
+    buttons="accept,cancel,extra1"
+    data-l10n-id="zen-site-search-dialog-buttons"
+    data-l10n-attrs="buttonlabelaccept, buttonlabelextra1"
+  >
+    <linkset>
+      <html:link rel="stylesheet" href="chrome://global/skin/global.css" />
+      <html:link
+        rel="stylesheet"
+        href="chrome://browser/content/zen-styles/zen-theme.css"
+      />
+      <html:link
+        rel="stylesheet"
+        href="chrome://browser/content/zen-styles/zen-site-search-dialog.css"
+      />
+      <html:link rel="localization" href="browser/zen-site-search.ftl" />
+    </linkset>
+
+    <html:form id="zen-site-search-form">
+      <html:h1
+        id="zen-site-search-heading"
+        data-l10n-id="zen-site-search-dialog-add-heading"
+      />
+
+      <html:div id="zen-site-search-url-field" class="zen-site-search-field">
+        <html:label
+          for="zen-site-search-url"
+          data-l10n-id="zen-site-search-dialog-url"
+        />
+        <html:input
+          id="zen-site-search-url"
+          type="text"
+          dir="ltr"
+          inputmode="url"
+          spellcheck="false"
+          autocomplete="off"
+          aria-describedby="zen-site-search-url-status"
+          data-l10n-id="zen-site-search-dialog-url-input"
+        />
+        <html:div id="zen-site-search-url-details">
+          <html:p
+            id="zen-site-search-url-status"
+            class="zen-site-search-status"
+            role="status"
+          />
+          <html:fieldset id="zen-site-search-parts" hidden="hidden">
+            <html:legend data-l10n-id="zen-site-search-dialog-parts" />
+            <html:div id="zen-site-search-parts-list" />
+          </html:fieldset>
+          <html:p id="zen-site-search-preview" hidden="hidden">
+            <html:span data-l10n-id="zen-site-search-dialog-preview" />
+            <html:bdi id="zen-site-search-preview-url" dir="ltr" />
+          </html:p>
+        </html:div>
+      </html:div>
+
+      <html:div id="zen-site-search-names">
+        <html:div id="zen-site-search-name-field" class="zen-site-search-field">
+          <html:label
+            for="zen-site-search-name"
+            data-l10n-id="zen-site-search-dialog-name"
+          />
+          <html:input
+            id="zen-site-search-name"
+            type="text"
+            maxlength="60"
+            autocomplete="off"
+            aria-describedby="zen-site-search-name-status"
+          />
+        </html:div>
+        <html:div class="zen-site-search-field">
+          <html:label
+            for="zen-site-search-keywords"
+            data-l10n-id="zen-site-search-dialog-keywords"
+          />
+          <html:div id="zen-site-search-keywords-box" dir="ltr">
+            <html:span aria-hidden="true">@</html:span>
+            <html:input
+              id="zen-site-search-keywords"
+              type="text"
+              spellcheck="false"
+              autocomplete="off"
+              aria-describedby="zen-site-search-keywords-status"
+            />
+          </html:div>
+        </html:div>
+        <html:p
+          id="zen-site-search-name-status"
+          class="zen-site-search-status"
+          role="status"
+        />
+        <html:p
+          id="zen-site-search-keywords-status"
+          class="zen-site-search-status"
+          role="status"
+        />
+      </html:div>
+
+      <html:label id="zen-site-search-engine-field">
+        <html:input id="zen-site-search-engine" type="checkbox" />
+        <html:span>
+          <html:span data-l10n-id="zen-site-search-dialog-engine" />
+          <html:span
+            class="zen-site-search-status"
+            data-l10n-id="zen-site-search-dialog-engine-description"
+          />
+        </html:span>
+      </html:label>
+    </html:form>
+
+    <html:script
+      type="module"
+      src="chrome://browser/content/zen-components/windows/zen-site-search-dialog.mjs"
+    />
+  </dialog>
+</window>

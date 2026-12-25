@@ -1,0 +1,273 @@
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ */
+
+:root {
+  --zen-site-search-width: 520px;
+  /* Room for the parts and the preview, so the dialog keeps its size. */
+  --zen-site-search-details-height: 146px;
+  --zen-site-search-two-lines: 2lh;
+  --zen-site-search-muted-color: color-mix(in srgb, currentColor 65%, transparent);
+  --zen-site-search-field-background: light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.07));
+  --zen-site-search-hover-background: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.13));
+  --zen-site-search-selected-background: color-mix(in srgb, AccentColor 16%, transparent);
+  --zen-site-search-border-color: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.12));
+  --zen-site-search-error-color: light-dark(#c4001f, #ff8a94);
+}
+
+#zen-site-search-window [hidden] {
+  display: none !important;
+}
+
+#zen-site-search-form {
+  box-sizing: border-box;
+  min-width: var(--zen-site-search-width);
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--zen-space-16);
+  padding: var(--zen-space-8) var(--zen-space-12) var(--zen-space-14);
+  font: message-box;
+
+  & p,
+  & fieldset,
+  & legend,
+  & label {
+    margin: 0;
+    padding: 0;
+    border: none;
+  }
+}
+
+#zen-site-search-heading {
+  margin: 0;
+  font-size: var(--zen-font-size-16);
+  font-weight: var(--font-weight-bold);
+}
+
+.zen-site-search-field {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--zen-space-6);
+
+  & > label {
+    font-weight: var(--font-weight-semibold);
+  }
+}
+
+#zen-site-search-form input:not([type]),
+#zen-site-search-form input[type="text"] {
+  appearance: none;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--zen-size-34);
+  margin: 0;
+  padding: 0 var(--zen-space-10);
+  border: 1px solid var(--zen-site-search-border-color);
+  border-radius: var(--zen-border-radius-8);
+  background: var(--zen-site-search-field-background);
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+
+  &::placeholder {
+    color: var(--zen-site-search-muted-color);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: -1px;
+  }
+
+  &:disabled {
+    opacity: var(--zen-opacity-60);
+  }
+
+  &[aria-invalid="true"] {
+    border-color: var(--zen-site-search-error-color);
+  }
+}
+
+.zen-site-search-status {
+  color: var(--zen-site-search-muted-color);
+  font-size: smaller;
+  text-wrap: pretty;
+
+  &[data-error] {
+    color: var(--zen-site-search-error-color);
+  }
+}
+
+/* The address */
+
+#zen-site-search-url-details {
+  height: var(--zen-site-search-details-height);
+  display: flex;
+  flex-direction: column;
+  gap: var(--zen-space-10);
+
+  &[data-compact] {
+    height: calc(var(--zen-site-search-details-height) / 3);
+    overflow-y: auto;
+  }
+
+  & > * {
+    flex: none;
+  }
+}
+
+#zen-site-search-parts {
+  min-width: 0;
+
+  & > legend {
+    margin-bottom: var(--zen-space-6);
+    color: var(--zen-site-search-muted-color);
+    font-size: smaller;
+  }
+}
+
+#zen-site-search-parts-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--zen-space-6);
+  /* Two rows, the rest scrolls. */
+  max-height: calc(2 * var(--zen-size-26) + var(--zen-space-6));
+  overflow-y: auto;
+}
+
+.zen-site-search-part {
+  position: relative;
+  max-width: 100%;
+  display: flex;
+
+  & > input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+  }
+
+  & > bdi {
+    box-sizing: border-box;
+    height: var(--zen-size-26);
+    padding: 0 var(--zen-space-10);
+    overflow: hidden;
+    border: 1px solid var(--zen-site-search-border-color);
+    border-radius: var(--zen-border-radius-pill);
+    background: var(--zen-site-search-field-background);
+    line-height: calc(var(--zen-size-26) - 2px);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition:
+      background-color 0.15s,
+      border-color 0.15s;
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
+
+  &:hover > bdi {
+    background: var(--zen-site-search-hover-background);
+  }
+
+  & > :checked + bdi {
+    border-color: AccentColor;
+    background: var(--zen-site-search-selected-background);
+  }
+
+  & > :focus-visible + bdi {
+    outline: var(--focus-outline);
+    outline-offset: -1px;
+  }
+
+  & .zen-site-search-part-key {
+    color: var(--zen-site-search-muted-color);
+  }
+}
+
+#zen-site-search-preview {
+  display: flex;
+  gap: var(--zen-space-6);
+  align-items: baseline;
+  color: var(--zen-site-search-muted-color);
+  font-size: smaller;
+
+  & > span {
+    flex: none;
+  }
+
+  & > bdi {
+    overflow-wrap: anywhere;
+    max-height: var(--zen-site-search-two-lines);
+    overflow-y: auto;
+  }
+
+  & .zen-site-search-preview-host {
+    color: var(--text-color);
+  }
+
+  & mark {
+    padding: 0 var(--zen-space-4);
+    border-radius: var(--zen-border-radius-4);
+    background: var(--zen-site-search-selected-background);
+    color: var(--text-color);
+    white-space: nowrap;
+  }
+}
+
+/* Name and shortcut */
+
+#zen-site-search-names {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--zen-space-6) var(--zen-space-12);
+
+  & > .zen-site-search-status {
+    /* Two lines, so the dialog keeps its size. */
+    min-height: var(--zen-site-search-two-lines);
+
+    &[hidden] {
+      display: block !important;
+      visibility: hidden;
+    }
+  }
+}
+
+#zen-site-search-keywords-box {
+  position: relative;
+
+  & > span {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: var(--zen-space-10);
+    display: flex;
+    align-items: center;
+    color: var(--zen-site-search-muted-color);
+    pointer-events: none;
+  }
+
+  #zen-site-search-form & > input {
+    padding-inline-start: var(--zen-space-26);
+  }
+}
+
+#zen-site-search-form > #zen-site-search-engine-field {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--zen-space-8);
+
+  & > input {
+    flex: none;
+    margin: var(--zen-space-2) 0 0;
+  }
+
+  & > span {
+    display: flex;
+    flex-direction: column;
+    gap: var(--zen-space-2);
+  }
+}

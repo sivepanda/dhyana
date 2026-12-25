@@ -535,13 +535,25 @@ export class nsZenUrlbarController {
       "keydown",
       event => {
         const { selectionEnd, value } = gURLBar.inputField;
+        if (event.isComposing || selectionEnd != value.length) {
+          return;
+        }
+        // "@yt" and "!yt" can't mean anything else, so Space and Enter start
+        // the search without having to be turned on.
+        const isShortcut = lazy.ZenSiteSearch.isShortcut(
+          this.#typedValue.trim()
+        );
         if (
-          event.key == " " &&
-          !event.isComposing &&
-          Services.prefs.getBoolPref(SITE_SEARCH_SPACE_KEY_PREF, false) &&
-          selectionEnd == value.length
+          event.key == " "
+            ? isShortcut ||
+              Services.prefs.getBoolPref(SITE_SEARCH_SPACE_KEY_PREF, false)
+            : event.key == "Enter" &&
+              isShortcut &&
+              gURLBar.view.selectedRowIndex <= 0
         ) {
-          this.maybeEnterSiteSearch(event, true);
+          if (this.maybeEnterSiteSearch(event, true)) {
+            event.stopImmediatePropagation();
+          }
         }
       },
       true
@@ -555,6 +567,24 @@ export class nsZenUrlbarController {
     gURLBar.addEventListener("searchmodechanged", () =>
       this.#syncSiteSearchMode()
     );
+
+    // The site that is being searched could be changed, turned off or removed.
+    const observer = () => this.#syncSiteSearchMode();
+    const { CHANGED_TOPIC } = lazy.ZenSiteSearch;
+    Services.obs.addObserver(observer, CHANGED_TOPIC);
+    window.addEventListener(
+      "unload",
+      () => Services.obs.removeObserver(observer, CHANGED_TOPIC),
+      { once: true }
+    );
+  }
+
+  /** What the user typed, without what was filled in after it. */
+  get #typedValue() {
+    const { value } = gURLBar;
+    return gURLBar._autofillPlaceholder
+      ? value.slice(0, gURLBar.inputField.selectionStart)
+      : value;
   }
 
   /**
@@ -570,13 +600,7 @@ export class nsZenUrlbarController {
     ) {
       return null;
     }
-    const value = gURLBar.value;
-    return lazy.ZenSiteSearch.match(
-      gURLBar._autofillPlaceholder
-        ? value.slice(0, gURLBar.inputField.selectionStart)
-        : value,
-      value
-    );
+    return lazy.ZenSiteSearch.match(this.#typedValue, gURLBar.value);
   }
 
   #updateSiteSearchHint() {
@@ -591,12 +615,11 @@ export class nsZenUrlbarController {
         });
       }
       const key = this.#siteSearchHint.lastElementChild;
-      const keyId = Services.prefs.getBoolPref(
-        SITE_SEARCH_SPACE_KEY_PREF,
-        false
-      )
-        ? "zen-site-search-hint-key-or-space"
-        : "zen-site-search-hint-key";
+      const keyId =
+        lazy.ZenSiteSearch.isShortcut(this.#typedValue.trim()) ||
+        Services.prefs.getBoolPref(SITE_SEARCH_SPACE_KEY_PREF, false)
+          ? "zen-site-search-hint-key-or-space"
+          : "zen-site-search-hint-key";
       if (key.dataset.l10nId !== keyId) {
         document.l10n.setAttributes(key, keyId);
       }
@@ -612,16 +635,7 @@ export class nsZenUrlbarController {
       return;
     }
     if (site) {
-      gURLBar.style.setProperty("--zen-primary-color", site.color);
-      const picker = window.gZenThemePicker;
-      if (picker) {
-        gURLBar.style.setProperty(
-          "--zen-theme-shaded-dark",
-          picker.toolbarTextStyles(picker.hexToRgb(site.color), false)[
-            "--zen-theme-shaded-dark"
-          ]
-        );
-      }
+      this.#setSiteSearchColor(site.color);
       gURLBar._searchModeIndicatorTitle.textContent = site.name;
       document.l10n.setAttributes(
         gURLBar.inputField,
@@ -629,10 +643,48 @@ export class nsZenUrlbarController {
         { name: site.name }
       );
     } else {
+      this.#setSiteSearchColor(null);
+    }
+    this.#updateSiteSearchHint();
+  }
+
+  /**
+   * @param {?string} color - The user's own sites have none, and keep the
+   *   accent of the space.
+   */
+  #setSiteSearchColor(color) {
+    if (color) {
+      gURLBar.style.setProperty("--zen-primary-color", color);
+      const picker = window.gZenThemePicker;
+      if (picker) {
+        gURLBar.style.setProperty(
+          "--zen-theme-shaded-dark",
+          picker.toolbarTextStyles(picker.hexToRgb(color), false)[
+            "--zen-theme-shaded-dark"
+          ]
+        );
+      }
+    } else {
       gURLBar.style.removeProperty("--zen-primary-color");
       gURLBar.style.removeProperty("--zen-theme-shaded-dark");
     }
-    this.#updateSiteSearchHint();
+  }
+
+  /**
+   * The search mode a row of the list for "@" or "!" stands for.
+   *
+   * @param {UrlbarResult} result
+   * @returns {?object}
+   */
+  siteSearchModeFor(result) {
+    if (
+      result.source != UrlbarShared.RESULT_SOURCE.ZEN_SITE_SEARCH ||
+      !result.payload.providesSearchMode
+    ) {
+      return null;
+    }
+    const site = lazy.ZenSiteSearch.match(result.payload.keyword, "");
+    return site?.id ? { source: result.source, zenSiteSearch: site.id } : null;
   }
 
   #enterSiteSearch(site, event) {

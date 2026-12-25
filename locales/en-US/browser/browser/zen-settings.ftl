@@ -188,20 +188,34 @@ zen-settings-window-search-engine = Default search engine
 zen-settings-window-search-suggestions = Show search suggestions
 zen-settings-window-search-suggestions-private = Show search suggestions in private windows
 zen-settings-window-site-search-key = Key that starts searching a site
-zen-settings-window-site-search-key-description = Press it after typing a site or its keyword in the address bar.
+zen-settings-window-site-search-key-description = Press it after typing a site or its shortcut without @ in the address bar.
 zen-settings-window-site-search-key-tab =
     .label = Tab
 zen-settings-window-site-search-key-tab-or-space =
     .label = Tab or Space
-zen-settings-window-search-engines-header = Search Engines
-zen-settings-window-search-engines-description = Type an engine’s keyword in the address bar to search with it. Turn an engine off to hide it from search.
-zen-settings-window-search-keyword =
-    .placeholder = Keyword
-    .aria-label = Keyword
-zen-settings-window-search-engine-remove =
+# "!yt cats" is an example of what to type. Keep "!yt" as it is.
+zen-settings-window-site-search-bangs = Search with bangs
+zen-settings-window-site-search-bangs-description = Type !yt cats or cats !yt to search YouTube. An unknown bang is searched as typed.
+zen-settings-window-searches-header = Site Searches and Engines
+# "@yt cats" is an example of what to type. Keep "@yt" as it is.
+zen-settings-window-searches-description = Type @ and a shortcut in the address bar to search there directly, such as @yt cats.
+zen-settings-window-searches-default = Default search engine
+# Variables:
+#   $keyword (String) - A shortcut, e.g. "@yt".
+#   $name (String) - The search that has it, e.g. "YouTube".
+zen-settings-window-searches-conflict = { $keyword } searches { $name } instead
+zen-settings-window-searches-edit =
+    .title = Edit
+zen-settings-window-searches-reset =
+    .title = Reset to Default
+zen-settings-window-searches-remove =
     .title = Remove
-zen-settings-window-search-add = Add Search Engine…
+zen-settings-window-search-add = Add Search…
 zen-settings-window-search-restore = Restore Defaults
+zen-settings-window-search-restore-title = Restore the default searches?
+zen-settings-window-search-restore-body = This brings back the search engines and sites that come with { -brand-short-name } the way they were. The ones you added stay.
+zen-settings-window-search-restore-confirm = Restore
+zen-settings-window-search-restore-cancel = Cancel
 
 ## Language
 

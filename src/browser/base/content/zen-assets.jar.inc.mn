@@ -28,3 +28,4 @@
 #include ../../../zen/migration/jar.inc.mn
 #include ../../../zen/engine-tabs/jar.inc.mn
 #include ../../../zen/extensions-toolbar/jar.inc.mn
+#include ../../../zen/urlbar/jar.inc.mn

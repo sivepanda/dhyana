@@ -16,6 +16,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "resource:///modules/zen/enginetabs/ZenEngineExtensionsUI.sys.mjs",
   gZenEngineRouter:
     "resource:///modules/zen/enginetabs/ZenEngineRouter.sys.mjs",
+  ZenSiteSearchUI: "resource:///modules/ZenSiteSearchUI.sys.mjs",
   FeatureCallout: "resource:///modules/asrouter/FeatureCallout.sys.mjs",
   gZenBoostsManager: "resource:///modules/zen/boosts/ZenBoostsManager.sys.mjs",
   isDeveloperModeAllowed:
@@ -213,11 +214,29 @@ export class nsZenSiteDataPanel {
         const { BrowserCommands } = this.window;
         BrowserCommands.pageInfo(null, "permTab");
       },
+      context_zenSiteSearch: () => {
+        this.unifiedPanel.hidePopup();
+        lazy.ZenSiteSearchUI.openForPage(this.window);
+      },
     };
 
     for (let [id, handler] of Object.entries(kCommands)) {
       this.document.getElementById(id).addEventListener("command", handler);
     }
+
+    this.document
+      .getElementById("zenSiteDataActions")
+      .addEventListener("popupshowing", () => {
+        const item = this.document.getElementById("context_zenSiteSearch");
+        const action = lazy.ZenSiteSearchUI.getPageAction(this.window);
+        item.hidden = !action;
+        this.document.l10n.setAttributes(
+          item,
+          action?.edits
+            ? "zen-site-data-edit-search"
+            : "zen-site-data-add-search"
+        );
+      });
   }
 
   #initUnifiedExtensionsManageHook() {

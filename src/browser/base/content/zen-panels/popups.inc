@@ -76,6 +76,7 @@
   <menuitem command="Tools:Addons" data-l10n-id="zen-site-data-manage-addons"/>
   <menuitem id="context_zenOpenGetAddons" data-l10n-id="zen-site-data-get-addons"/>
   <menuseparator />
+  <menuitem id="context_zenSiteSearch" data-l10n-id="zen-site-data-add-search"/>
   <menuitem id="context_zenOpenSiteSettings" data-l10n-id="zen-site-data-site-settings"/>
 </menupopup>
 

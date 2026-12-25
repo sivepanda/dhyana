@@ -10,14 +10,25 @@ ChromeUtils.defineESModuleGetters(lazy, {
   CustomizableUI:
     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
+  UserSearchEngine:
+    "moz-src:///toolkit/components/search/UserSearchEngine.sys.mjs",
+  ZenSiteSearch: "resource:///modules/ZenSiteSearch.sys.mjs",
+  ZenSiteSearchUI: "resource:///modules/ZenSiteSearchUI.sys.mjs",
+  SITE_SEARCH_DIALOG_URL: "resource:///modules/ZenSiteSearchUI.sys.mjs",
 });
 
 const kSearchEngineTopic = "browser-search-engine-modified";
 const kSuggestionsPref = "browser.search.suggest.enabled";
 const kUrlbarSuggestionsPref = "browser.urlbar.suggest.searches";
+const kSiteSearchTopic = "zen-site-search-changed";
+const kBangsPref = "zen.urlbar.site-search.bangs";
 const kAddEngineDialogURL = "chrome://browser/content/search/addEngine.xhtml";
 
 export class ZenSettingsSearch {
+  /** What each row was made from, by the row's id. */
+  #rowStates = new Map();
+  #isUpdating = false;
+
   constructor(settings) {
     this.settings = settings;
     this.#initSuggestions();
@@ -26,11 +37,24 @@ export class ZenSettingsSearch {
 
   get actions() {
     return {
-      "search-add-engine": () =>
-        this.settings.openDialog(kAddEngineDialogURL, { mode: "NEW" }),
-      "search-restore-defaults": () =>
-        lazy.SearchService.restoreDefaultEngines(),
+      "search-add": () =>
+        this.settings.openDialog(lazy.SITE_SEARCH_DIALOG_URL, {}),
+      "search-restore-defaults": () => this.#restoreDefaults(),
     };
+  }
+
+  async #restoreDefaults() {
+    const [title, body, confirmLabel, cancelLabel] =
+      await document.l10n.formatValues([
+        "zen-settings-window-search-restore-title",
+        "zen-settings-window-search-restore-body",
+        "zen-settings-window-search-restore-confirm",
+        "zen-settings-window-search-restore-cancel",
+      ]);
+    if (this.settings.confirm(title, body, confirmLabel, cancelLabel)) {
+      lazy.ZenSiteSearch.resetAll();
+      await lazy.SearchService.restoreDefaultEngines();
+    }
   }
 
   #initSuggestions() {
@@ -69,61 +93,84 @@ export class ZenSettingsSearch {
       }
     });
 
-    const engines = document.getElementById("zen-settings-search-engines");
-    engines.addEventListener("toggle", event => {
-      const engine = this.#engineForEvent(event);
-      if (engine) {
+    const searches = document.getElementById("zen-settings-searches");
+    searches.addEventListener("toggle", event => {
+      const { site, engine } = this.#searchForEvent(event);
+      if (site) {
+        lazy.ZenSiteSearch.setEnabled(site.id, event.target.pressed);
+      } else if (engine) {
         engine.hidden = !event.target.pressed;
       }
     });
-    engines.addEventListener("change", event => {
-      const engine = this.#engineForEvent(event);
-      if (engine && event.target.localName == "input") {
-        this.#setEngineKeyword(engine, event.target);
-      }
-    });
-    engines.addEventListener("click", event => {
-      const engine = this.#engineForEvent(event);
-      if (engine && event.target.closest(".zen-settings-row-remove")) {
-        lazy.SearchService.removeEngine(
-          engine,
-          lazy.SearchService.CHANGE_REASON.USER
-        );
+    searches.addEventListener("click", event => {
+      const button = event.target.closest(".zen-settings-icon-button");
+      if (button) {
+        this.#onButton(button.dataset.command, this.#searchForEvent(event));
       }
     });
     document.getElementById("zen-settings-search-add").hidden =
       !Services.policies.isAllowed("installSearchEngine");
 
     this.settings.watchTopics([kSearchEngineTopic], () =>
-      this.#updateSearchEngines()
+      this.#updateEngines()
     );
-    this.#updateSearchEngines();
+    this.settings.watchTopics([kSiteSearchTopic], () => this.#updateRows());
+    this.settings.watchPrefs([kBangsPref], () => this.#updateRows());
+    this.#updateEngines();
   }
 
-  #engineForEvent(event) {
-    const row = event.target.closest(".zen-settings-engine");
-    return row ? lazy.SearchService.getEngineById(row.dataset.id) : null;
-  }
-
-  async #setEngineKeyword(engine, input) {
-    const keyword = input.value.trim();
-    if (keyword) {
-      const taken = (await lazy.SearchService.getEngines()).some(
-        other =>
-          other.id != engine.id &&
-          [other.alias, ...other.aliases].includes(keyword)
-      );
-      if (taken) {
-        input.value = engine.alias ?? "";
-        return;
-      }
+  #searchForEvent(event) {
+    const row = event.target.closest(".zen-settings-search");
+    if (!row) {
+      return {};
     }
-    engine.alias = keyword;
+    return row.classList.contains("zen-settings-engine")
+      ? { engine: lazy.SearchService.getEngineById(row.dataset.id) }
+      : {
+          site: lazy.ZenSiteSearch.getAll().find(
+            site => site.id == row.dataset.id
+          ),
+        };
   }
 
-  async #updateSearchEngines() {
+  #onButton(command, { site, engine }) {
+    switch (command) {
+      case "edit":
+        if (site) {
+          this.settings.openDialog(lazy.SITE_SEARCH_DIALOG_URL, { site });
+        } else if (
+          engine instanceof lazy.UserSearchEngine &&
+          engine.getSubmission("a").postData
+        ) {
+          // Only Firefox's own dialog can edit what is sent to these.
+          this.settings.openDialog(kAddEngineDialogURL, {
+            mode: "EDIT",
+            engine,
+          });
+        } else if (engine) {
+          this.settings.openDialog(lazy.SITE_SEARCH_DIALOG_URL, {
+            engineName: engine.name,
+          });
+        }
+        break;
+      case "reset":
+        lazy.ZenSiteSearch.reset(site.id);
+        break;
+      case "remove":
+        if (site) {
+          lazy.ZenSiteSearch.remove(site.id);
+        } else if (engine) {
+          lazy.SearchService.removeEngine(
+            engine,
+            lazy.SearchService.CHANGE_REASON.USER
+          );
+        }
+        break;
+    }
+  }
+
+  async #updateEngines() {
     const list = document.getElementById("zen-settings-search-engine");
-    const rows = document.getElementById("zen-settings-search-engines");
     let engines, current, icons;
     try {
       engines = await lazy.SearchService.getEngines();
@@ -140,63 +187,258 @@ export class ZenSettingsSearch {
     }
 
     list.removeAllItems();
-    const fragment = document.createDocumentFragment();
     for (const [index, engine] of engines.entries()) {
-      const icon =
-        icons[index] ?? "chrome://global/skin/icons/search-glass.svg";
       if (!engine.hidden) {
         const item = list.appendItem(engine.name, engine.id);
         item.className = "menuitem-iconic";
-        item.setAttribute("image", icon);
+        item.setAttribute(
+          "image",
+          icons[index] ?? "chrome://global/skin/icons/search-glass.svg"
+        );
       }
-      fragment.append(this.#createEngineRow(engine, icon, engine == current));
     }
     list.value = current?.id ?? "";
-    rows.replaceChildren(fragment);
+    this.#updateRows();
   }
 
-  #createEngineRow(engine, iconURL, isDefault) {
-    const row = document.createElement("div");
-    row.className = "zen-settings-row zen-settings-engine";
-    row.dataset.id = engine.id;
+  /* The list */
 
-    const icon = document.createElement("img");
-    icon.className = "zen-settings-row-icon";
-    icon.src = iconURL;
-    icon.alt = "";
+  /** Brings the rows up to date, once for changes that come together. */
+  #updateRows() {
+    if (this.#isUpdating) {
+      return;
+    }
+    this.#isUpdating = true;
+    Promise.resolve().then(async () => {
+      let engines, current;
+      try {
+        // Shortcuts of engines that were just changed count as well.
+        await lazy.ZenSiteSearch.promiseEngines();
+        engines = await lazy.SearchService.getEngines();
+        current = await lazy.SearchService.getDefault();
+      } catch (ex) {
+        console.error("Failed to list the search engines", ex);
+        engines = [];
+      } finally {
+        this.#isUpdating = false;
+      }
+      const sites = lazy.ZenSiteSearch.getAll();
+      const [own, engineRows, builtIn] = await Promise.all([
+        this.#describeSites(sites.filter(site => !site.builtIn)),
+        this.#describeEngines(engines, current),
+        this.#describeSites(sites.filter(site => site.builtIn)),
+      ]);
+      if (window.closed) {
+        return;
+      }
+      this.#renderList("zen-settings-own-searches", own);
+      this.#renderList("zen-settings-search-engines", engineRows);
+      this.#renderList("zen-settings-site-searches", builtIn);
+    });
+  }
 
-    const label = document.createElement("span");
-    label.className = "zen-settings-row-text";
-    label.textContent = engine.name;
-
-    const keyword = document.createElement("input");
-    keyword.type = "text";
-    keyword.className = "zen-settings-input";
-    keyword.value = engine.alias ?? "";
-    document.l10n.setAttributes(keyword, "zen-settings-window-search-keyword");
-
-    const remove = this.settings.createIconButton(
-      "trash",
-      "zen-settings-window-search-engine-remove"
+  #describeSites(sites) {
+    return Promise.all(
+      sites.map(async site => {
+        const { host } = new URL(lazy.ZenSiteSearch.urlFor(site, ""));
+        const domain = host.replace(/^www\./, "");
+        return {
+          id: site.id,
+          name: site.name,
+          description: domain,
+          icon: await lazy.ZenSiteSearchUI.getIcon(domain),
+          color: site.color,
+          keywords: site.keywords,
+          conflict: this.#conflictOf(site.enabled, site.keywords, {
+            id: site.id,
+          }),
+          enabled: site.enabled,
+          command:
+            (!site.builtIn && "remove") || (site.modified && "reset") || null,
+        };
+      })
     );
-    remove.classList.add("zen-settings-row-remove");
-    remove.hidden = engine instanceof lazy.AppProvidedConfigEngine;
+  }
+
+  #describeEngines(engines, current) {
+    return Promise.all(
+      engines.map(async engine => {
+        const keywords = [
+          ...new Set(
+            engine.aliases
+              .filter(Boolean)
+              .map(alias => alias.replace(/^@/, "").toLowerCase())
+          ),
+        ];
+        return {
+          id: engine.id,
+          isEngine: true,
+          name: engine.name,
+          descriptionId:
+            engine == current ? "zen-settings-window-searches-default" : null,
+          description: engine == current ? null : engine.searchUrlDomain,
+          icon:
+            (await engine.getIconURL(32).catch(() => null)) ??
+            "chrome://global/skin/icons/search-glass.svg",
+          keywords,
+          conflict: this.#conflictOf(!engine.hidden, keywords, {
+            engineName: engine.name,
+          }),
+          enabled: !engine.hidden,
+          isLocked: engine == current,
+          command:
+            engine instanceof lazy.AppProvidedConfigEngine ? null : "remove",
+        };
+      })
+    );
+  }
+
+  // The first shortcut that leads to another search, and that search.
+  #conflictOf(enabled, keywords, except) {
+    if (!enabled) {
+      return null;
+    }
+    for (const keyword of keywords) {
+      const target = lazy.ZenSiteSearch.match(`@${keyword}`, "");
+      const isOwn = except.id
+        ? target?.id == except.id
+        : target?.engineName == except.engineName;
+      if (target && !isOwn) {
+        return {
+          // Isolated, so "@" stays in front in right-to-left text.
+          keyword: `\u2066@${keyword}\u2069`,
+          name: target.name ?? target.engineName,
+        };
+      }
+    }
+    return null;
+  }
+
+  // Replaces only the rows that changed, so the others keep their state.
+  #renderList(listId, entries) {
+    const list = document.getElementById(listId);
+    const bangs = lazy.ZenSiteSearch.bangsEnabled;
+    const rows = new Map([...list.children].map(row => [row.dataset.id, row]));
+    const isFirstTime = !list.hasAttribute("data-ready");
+    const { activeElement } = document;
+    const focusedRow = activeElement?.closest(".zen-settings-search");
+    const focusedPart = activeElement?.dataset.command;
+    const position = [...list.children].indexOf(focusedRow);
+
+    list.replaceChildren(
+      ...entries.map(entry => {
+        const { enabled, isLocked, ...rest } = entry;
+        const state = JSON.stringify([rest, bangs]);
+        let row = rows.get(entry.id);
+        if (!row || this.#rowStates.get(entry.id) != state) {
+          const isNew = !row && !isFirstTime;
+          row = this.#createRow(entry, bangs);
+          row.toggleAttribute("data-new", isNew);
+          this.#rowStates.set(entry.id, state);
+        }
+        const toggle = row.querySelector("moz-toggle");
+        toggle.pressed = enabled;
+        toggle.disabled = !!isLocked;
+        row.toggleAttribute("data-off", !enabled);
+        return row;
+      })
+    );
+    list.setAttribute("data-ready", "");
+
+    if (position >= 0 && !list.contains(document.activeElement)) {
+      const row =
+        [...list.children].find(
+          child => child.dataset.id == focusedRow.dataset.id
+        ) ?? list.children[Math.min(position, list.children.length - 1)];
+      (
+        row?.querySelector(`[data-command="${focusedPart}"]`) ??
+        row?.querySelector('[data-command="edit"]')
+      )?.focus();
+    }
+  }
+
+  #createRow(entry, bangs) {
+    const row = document.createElement("div");
+    row.className = "zen-settings-row zen-settings-search";
+    row.classList.toggle("zen-settings-engine", !!entry.isEngine);
+    row.dataset.id = entry.id;
+    row.role = "group";
+    row.ariaLabel = entry.name;
+
+    let icon;
+    if (entry.icon) {
+      icon = document.createElement("img");
+      icon.src = entry.icon;
+      icon.alt = "";
+    } else {
+      // Nothing is fetched for a site that was never visited.
+      icon = document.createElement("span");
+      icon.className = "zen-settings-search-initial";
+      icon.textContent = [...entry.name][0].toUpperCase();
+      icon.ariaHidden = "true";
+      if (entry.color) {
+        icon.style.setProperty("--zen-settings-search-color", entry.color);
+      }
+    }
+    icon.classList.add("zen-settings-row-icon");
+
+    const text = document.createElement("span");
+    text.className = "zen-settings-row-text";
+    const title = document.createElement("span");
+    title.textContent = entry.name;
+    const description = document.createElement("span");
+    description.className = "zen-settings-row-description";
+    if (entry.conflict) {
+      description.setAttribute("data-warning", "");
+      document.l10n.setAttributes(
+        description,
+        "zen-settings-window-searches-conflict",
+        entry.conflict
+      );
+    } else if (entry.descriptionId) {
+      document.l10n.setAttributes(description, entry.descriptionId);
+    } else {
+      description.textContent = entry.description;
+    }
+    text.append(title, description);
+
+    const shortcuts = document.createElement("span");
+    shortcuts.className = "zen-settings-search-shortcuts";
+    shortcuts.dir = "ltr";
+    // Two fit. With bangs, that's the shortest one both ways.
+    const shown = bangs
+      ? entry.keywords.toSorted((a, b) => a.length - b.length).slice(0, 1)
+      : entry.keywords.slice(0, 2);
+    for (const keyword of shown) {
+      for (const prefix of bangs ? "@!" : "@") {
+        const shortcut = document.createElement("kbd");
+        shortcut.textContent = prefix + keyword;
+        shortcuts.append(shortcut);
+      }
+    }
+
+    const command = this.settings.createIconButton(
+      entry.command == "reset" ? "arrow-rotate-anticlockwise" : "trash",
+      `zen-settings-window-searches-${entry.command ?? "remove"}`
+    );
+    command.dataset.command = entry.command ?? "";
+    // Its place stays, so what is next to it lines up.
+    command.classList.toggle("zen-settings-search-no-command", !entry.command);
+    if (entry.command == "remove") {
+      command.classList.add("zen-settings-row-remove");
+    }
+    const edit = this.settings.createIconButton(
+      "settings",
+      "zen-settings-window-searches-edit"
+    );
+    edit.dataset.command = "edit";
 
     const toggle = document.createElement("moz-toggle");
     toggle.className = "zen-settings-toggle";
-    toggle.pressed = !engine.hidden;
-    toggle.ariaLabel = engine.name;
-    toggle.disabled = isDefault;
+    toggle.dataset.command = "toggle";
+    toggle.ariaLabel = entry.name;
 
-    row.append(icon, label);
-    const builtInKeyword = engine.aliases.find(alias => alias != engine.alias);
-    if (builtInKeyword) {
-      const builtIn = document.createElement("span");
-      builtIn.className = "zen-settings-row-description";
-      builtIn.textContent = builtInKeyword;
-      row.append(builtIn);
-    }
-    row.append(keyword, remove, toggle);
+    row.append(icon, text, shortcuts, command, edit, toggle);
     return row;
   }
 }

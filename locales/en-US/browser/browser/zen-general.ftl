@@ -121,6 +121,21 @@ zen-site-search-hint-key-or-space = Press Tab or Space
 #   $name (String) - The name of the website, e.g. "YouTube".
 #   $query (String) - What the user typed.
 zen-site-search-result = Search { $name } for “{ $query }”
+
+zen-context-add-site-search =
+    .label = Add Search for This Site…
+    .accesskey = S
+zen-site-data-add-search =
+    .label = Add Search for This Site…
+zen-site-data-edit-search =
+    .label = Edit Search for This Site…
+# Variables:
+#   $name (String) - The name of the website, e.g. "YouTube".
+zen-site-search-saved-toast = { $name } saved
+# Variables:
+#   $keyword (String) - The shortcut that searches it, e.g. "@yt".
+zen-site-search-saved-toast-description = Type { $keyword } in the address bar to search it.
+
 zen-site-data-settings = Settings
 
 zen-generic-manage = Manage

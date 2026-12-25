@@ -56,3 +56,8 @@
 
 - name: zen.urlbar.site-search.space-key
   value: false
+
+# "!yt cats" and "cats !yt" search the site. Off: it changes what typed text
+# means, also for people whose search engine has bangs of its own.
+- name: zen.urlbar.site-search.bangs
+  value: false

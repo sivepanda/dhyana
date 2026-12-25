@@ -24,6 +24,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   gZenEngineExtensions:
     "resource:///modules/zen/enginetabs/ZenEngineExtensions.sys.mjs",
+  ZenSiteSearchUI: "resource:///modules/ZenSiteSearchUI.sys.mjs",
   gZenEngineRouter: "resource:///modules/zen/enginetabs/ZenEngineRouter.sys.mjs",
 });
 
@@ -80,6 +81,8 @@ const ITEMS = [
   { id: "delete", when: m => m.isEditable, enabled: m => m.canDelete, command: "delete" },
   "-",
   { id: "select-all", when: m => m.isEditable || (!m.isLink && !m.isImage), enabled: m => !m.isEditable || m.canSelectAll, command: "selectAll" },
+  // The engine doesn't say what a text field is for, so every one offers it.
+  { id: "site-search", when: (m, b) => m.isEditable && !!siteSearchAction(b), run: (m, b) => lazy.ZenSiteSearchUI.openForPage(b.documentGlobal) },
   { id: "search", when: m => m.isSelection && !!m.selectionText.trim(), run: (m, b) => search(b, m) },
   "-",
   { id: "view-source", when: m => !m.isEditable && !m.isLink && !m.isImage, run: (m, b) => viewSource(b, m) },
@@ -87,6 +90,14 @@ const ITEMS = [
   "-",
   { id: "inspect", when: (m, b) => !!b.canShowDevTools, run: (m, b) => b.showDevTools({ x: m.x, y: m.y }) },
 ];
+
+/** What can be done with the site's search, if its tab is the selected one. */
+function siteSearchAction(browser) {
+  let win = browser.documentGlobal;
+  return win.gBrowser?.selectedBrowser === browser
+    ? lazy.ZenSiteSearchUI.getPageAction(win)
+    : null;
+}
 
 function copyString(text) {
   if (!text) {
@@ -350,7 +361,10 @@ class EngineContextMenu {
       if (!entry.when(menu, browser)) {
         continue;
       }
-      let item = this.#item(entry.id);
+      let item =
+        entry.id === "site-search" && siteSearchAction(browser).edits
+          ? this.#item(entry.id, "zen-engine-context-site-search-edit")
+          : this.#item(entry.id);
       item.disabled = entry.enabled ? !entry.enabled(menu, browser) : false;
       item.dataset.entry = entry.id;
       append(item);

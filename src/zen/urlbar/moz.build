@@ -6,6 +6,8 @@ EXTRA_JS_MODULES += [
   "ZenNewTabPreload.sys.mjs",
   "ZenSiteDataPanel.sys.mjs",
   "ZenSiteSearch.sys.mjs",
+  "ZenSiteSearchUI.sys.mjs",
+  "ZenSiteSearchURL.sys.mjs",
   "ZenUBActionsProvider.sys.mjs",
   "ZenUBGlobalActions.sys.mjs",
   "ZenUBProvider.sys.mjs",

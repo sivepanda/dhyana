@@ -788,6 +788,10 @@ class nsZenUIManager {
     return this.#urlbar.maybeEnterSiteSearch(event, executeAction);
   }
 
+  siteSearchModeFor(result) {
+    return this.#urlbar.siteSearchModeFor(result);
+  }
+
   showUrlbarNotification(options) {
     return this.#urlbar.showNotification(options);
   }

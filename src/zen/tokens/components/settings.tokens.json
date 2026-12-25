@@ -27,7 +27,8 @@
     "--zen-settings-muted-color": { "external": true },
     "--zen-settings-success-color": { "external": true },
     "--zen-settings-warning-color": { "external": true },
-    "--zen-settings-win-card-border": { "external": true }
+    "--zen-settings-win-card-border": { "external": true },
+    "--zen-settings-search-color": { "external": true }
   },
   "box-shadow": {
     "--zen-settings-drop-before-shadow": { "external": true },

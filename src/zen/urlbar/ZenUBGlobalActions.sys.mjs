@@ -27,6 +27,7 @@ ChromeUtils.defineLazyGetter(lazy, "l10n", () => {
 ChromeUtils.defineESModuleGetters(lazy, {
   SessionStore:
     "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
+  ZenSiteSearchUI: "resource:///modules/ZenSiteSearchUI.sys.mjs",
 });
 
 function isNotEmptyTab(window) {
@@ -309,6 +310,22 @@ const globalActionsTemplate = [
     isAvailable: window => {
       return isNotEmptyTab(window);
     },
+  },
+  {
+    l10nId: "zen-action-add-site-search",
+    command: window => lazy.ZenSiteSearchUI.openForPage(window),
+    icon: "chrome://browser/skin/zen-icons/search-glass.svg",
+    isAvailable: window =>
+      isNotEmptyTab(window) &&
+      lazy.ZenSiteSearchUI.getPageAction(window)?.edits === false,
+  },
+  {
+    l10nId: "zen-action-edit-site-search",
+    command: window => lazy.ZenSiteSearchUI.openForPage(window),
+    icon: "chrome://browser/skin/zen-icons/search-glass.svg",
+    isAvailable: window =>
+      isNotEmptyTab(window) &&
+      lazy.ZenSiteSearchUI.getPageAction(window)?.edits === true,
   },
   {
     l10nId: "zen-action-manage-extensions",

@@ -1,0 +1,21 @@
+{
+  "background-color": {
+    "--zen-site-search-field-background": { "external": true },
+    "--zen-site-search-hover-background": { "external": true },
+    "--zen-site-search-selected-background": { "external": true }
+  },
+  "border-color": {
+    "--zen-site-search-border-color": { "external": true }
+  },
+  "text-color": {
+    "--zen-site-search-muted-color": { "external": true }
+  },
+  "size": {
+    "--zen-site-search-width": { "external": true },
+    "--zen-site-search-details-height": { "external": true },
+    "--zen-site-search-two-lines": { "external": true }
+  },
+  "versatile-color": {
+    "--zen-site-search-error-color": { "external": true }
+  }
+}

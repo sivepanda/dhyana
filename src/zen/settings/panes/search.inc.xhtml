@@ -29,6 +29,13 @@
                   <radio value="true" data-l10n-id="zen-settings-window-site-search-key-tab-or-space"/>
                 </radiogroup>
               </html:div>
+              <html:div class="zen-settings-row zen-settings-toggle-row">
+                <html:span class="zen-settings-row-text">
+                  <html:span data-l10n-id="zen-settings-window-site-search-bangs"/>
+                  <html:span class="zen-settings-row-description" data-l10n-id="zen-settings-window-site-search-bangs-description"/>
+                </html:span>
+                <html:moz-toggle class="zen-settings-toggle" data-pref="zen.urlbar.site-search.bangs"/>
+              </html:div>
             </html:div>
             <html:div class="zen-settings-actions">
               <html:button class="zen-settings-button" data-action="open-search-settings" data-l10n-id="zen-settings-window-more-settings"/>
@@ -36,11 +43,15 @@
           </html:div>
 
           <html:div class="zen-settings-group">
-            <html:h2 data-l10n-id="zen-settings-window-search-engines-header"/>
-            <html:p class="zen-settings-note" data-l10n-id="zen-settings-window-search-engines-description"/>
-            <html:div id="zen-settings-search-engines" class="zen-settings-card"/>
+            <html:h2 data-l10n-id="zen-settings-window-searches-header"/>
+            <html:p class="zen-settings-note" data-l10n-id="zen-settings-window-searches-description"/>
+            <html:div id="zen-settings-searches" class="zen-settings-card">
+              <html:div id="zen-settings-own-searches" class="zen-settings-search-list"/>
+              <html:div id="zen-settings-search-engines" class="zen-settings-search-list"/>
+              <html:div id="zen-settings-site-searches" class="zen-settings-search-list"/>
+            </html:div>
             <html:div class="zen-settings-actions">
-              <html:button id="zen-settings-search-add" class="zen-settings-button" data-action="search-add-engine" data-l10n-id="zen-settings-window-search-add"/>
+              <html:button id="zen-settings-search-add" class="zen-settings-button zen-settings-button-primary" data-action="search-add" data-l10n-id="zen-settings-window-search-add"/>
               <html:button class="zen-settings-button" data-action="search-restore-defaults" data-l10n-id="zen-settings-window-search-restore"/>
             </html:div>
           </html:div>

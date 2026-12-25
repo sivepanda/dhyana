@@ -849,6 +849,102 @@
   }
 }
 
+/* Searches */
+
+/* The lists look like one. */
+.zen-settings-search-list {
+  display: contents;
+
+  .zen-settings-search-list:not(:empty) ~ & > .zen-settings-row:first-child::before {
+    content: "";
+    position: absolute;
+    inset: 0 var(--zen-space-12) auto;
+    height: 1px;
+    background: var(--zen-settings-separator-color);
+  }
+}
+
+.zen-settings-search {
+  gap: var(--zen-space-8);
+
+  & > .zen-settings-row-text {
+    margin-inline-start: var(--zen-space-4);
+
+    & > span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  & > .zen-settings-row-text > [data-warning] {
+    color: var(--zen-settings-warning-color);
+    white-space: normal;
+  }
+
+  & > .zen-settings-row-icon,
+  & > .zen-settings-row-text,
+  & > .zen-settings-search-shortcuts {
+    transition: opacity 0.15s;
+  }
+
+  &[data-off] > :is(.zen-settings-row-icon, .zen-settings-row-text, .zen-settings-search-shortcuts) {
+    opacity: var(--zen-opacity-50);
+  }
+
+  & > .zen-settings-toggle {
+    margin-inline-start: var(--zen-space-4);
+  }
+
+  @media not (prefers-reduced-motion: reduce) {
+    &[data-new] {
+      animation: zen-settings-search-enter 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+  }
+}
+
+@keyframes zen-settings-search-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+.zen-settings-search-initial {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--zen-settings-search-color, var(--zen-settings-muted-color));
+  color: white;
+  font-size: var(--zen-font-size-11);
+  font-weight: var(--font-weight-bold);
+  line-height: 1;
+}
+
+.zen-settings-search-shortcuts {
+  flex: none;
+  display: flex;
+  gap: var(--zen-space-4);
+  max-width: 45%;
+  overflow: hidden;
+
+  & > kbd {
+    padding: var(--zen-space-2) var(--zen-space-6);
+    border-radius: var(--zen-border-radius-6);
+    background: var(--zen-settings-button-background);
+    color: var(--zen-settings-subtitle-color);
+    font: inherit;
+    font-size: var(--zen-settings-font-size-small);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.zen-settings-search-no-command {
+  visibility: hidden;
+}
+
 /* Layout picker */
 
 #zen-settings-layout {

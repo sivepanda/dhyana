@@ -1,8 +1,16 @@
 diff --git a/browser/base/content/nsContextMenu.sys.mjs b/browser/base/content/nsContextMenu.sys.mjs
-index a9173d534626f18adcbfe570cbcdc0cd929cc31d..e09340242048a21ce6b3bd4d26bedc606354235e 100644
+index 78158d0e07d04827f0f2e843367fb4c92633cf85..3d6390b10f832880b3e9afe0f9af6d5f0ecf6e8c 100644
 --- a/browser/base/content/nsContextMenu.sys.mjs
 +++ b/browser/base/content/nsContextMenu.sys.mjs
-@@ -373,6 +373,9 @@ export class nsContextMenu {
+@@ -37,6 +37,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   TranslationsUtils:
+     "chrome://global/content/translations/TranslationsUtils.mjs",
+   WebsiteFilter: "resource:///modules/policies/WebsiteFilter.sys.mjs",
++  ZenSiteSearchUI: "resource:///modules/ZenSiteSearchUI.sys.mjs",
+ });
+ 
+ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+@@ -413,6 +414,9 @@ export class nsContextMenu {
      this.initTextFragmentItems();
      this.pdfjsContextMenu.initItems();
  
@@ -12,3 +20,32 @@ index a9173d534626f18adcbfe570cbcdc0cd929cc31d..e09340242048a21ce6b3bd4d26bedc60
      this.showHideSeparators(aXulMenu);
      if (!aXulMenu.showHideSeparators) {
        // Set the showHideSeparators function on the menu itself so that
+@@ -931,6 +935,10 @@ export class nsContextMenu {
+         this.onPlainTextLink
+     );
+     this.showItem("context-add-engine", this.shouldShowAddEngine());
++    this.document.l10n.setAttributes(
++      this.document.getElementById("context-add-engine"),
++      "zen-context-add-site-search"
++    );
+     this.showItem("frame", this.inFrame);
+ 
+     if (this.inFrame) {
+@@ -2382,6 +2390,17 @@ export class nsContextMenu {
+       }
+     }
+ 
++    if (
++      await lazy.ZenSiteSearchUI.openForForm(this.window, {
++        url,
++        formData,
++        charset,
++        method,
++      })
++    ) {
++      return;
++    }
++
+     let { engineInfo } = await this.window.gDialogBox.open(
+       "chrome://browser/content/search/addEngine.xhtml",
+       {
