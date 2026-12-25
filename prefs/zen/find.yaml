@@ -5,3 +5,16 @@
 # "/" and "?" search as in vim: Enter keeps the match, "n" and "N" go on.
 - name: zen.find.vim-keys
   value: true
+
+# Enter also begins vim navigation: h j k l, d u, gg G move the page until
+# Escape. Needs zen.find.vim-keys.
+- name: zen.find.vim-mode
+  value: true
+
+# How often it still shows all its keys by itself.
+- name: zen.find.vim-mode.intros-left
+  value: 3
+
+# "/" (and "?") open quick find even where a website uses them itself.
+- name: zen.find.override-websites
+  value: false

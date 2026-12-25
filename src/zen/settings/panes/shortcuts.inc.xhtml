@@ -10,12 +10,29 @@
             </html:label>
             <html:div id="zen-settings-shortcuts-list"/>
             <html:p id="zen-settings-shortcuts-empty" class="zen-settings-note" hidden="hidden"/>
-            <html:div id="zen-settings-vim-find" class="zen-settings-row zen-settings-toggle-row">
-              <html:span class="zen-settings-row-text">
-                <html:span data-l10n-id="zen-settings-window-vim-find"/>
-                <html:span class="zen-settings-row-description" data-l10n-id="zen-settings-window-vim-find-description"/>
-              </html:span>
-              <html:moz-toggle class="zen-settings-toggle" data-pref="zen.find.vim-keys"/>
+            <!-- Moves into the list, below the shortcuts for quick find. -->
+            <html:div id="zen-settings-vim-find" hidden="hidden">
+              <html:div class="zen-settings-row zen-settings-toggle-row">
+                <html:span class="zen-settings-row-text">
+                  <html:span data-l10n-id="zen-settings-window-vim-find"/>
+                  <html:span class="zen-settings-row-description" data-l10n-id="zen-settings-window-vim-find-description"/>
+                </html:span>
+                <html:moz-toggle class="zen-settings-toggle" data-pref="zen.find.vim-keys"/>
+              </html:div>
+              <html:div class="zen-settings-row zen-settings-toggle-row" data-depends-on="zen.find.vim-keys">
+                <html:span class="zen-settings-row-text">
+                  <html:span data-l10n-id="zen-settings-window-vim-mode"/>
+                  <html:span class="zen-settings-row-description" data-l10n-id="zen-settings-window-vim-mode-description"/>
+                </html:span>
+                <html:moz-toggle class="zen-settings-toggle" data-pref="zen.find.vim-mode"/>
+              </html:div>
+              <html:div class="zen-settings-row zen-settings-toggle-row">
+                <html:span class="zen-settings-row-text">
+                  <html:span data-l10n-id="zen-settings-window-find-override"/>
+                  <html:span class="zen-settings-row-description" data-l10n-id="zen-settings-window-find-override-description"/>
+                </html:span>
+                <html:moz-toggle class="zen-settings-toggle" data-pref="zen.find.override-websites"/>
+              </html:div>
             </html:div>
           </html:div>
           <html:aside id="zen-settings-shortcuts-aside">

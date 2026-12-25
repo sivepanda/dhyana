@@ -9,8 +9,11 @@
  * page didn't use (keyUnhandled), and Gecko then handles it as usual.
  *
  * "/" and "?" come back the same way and open quick find. So does what is
- * typed right after them, while the page still has the focus.
+ * typed right after them, while the page still has the focus. With
+ * zen.find.override-websites the page doesn't get those two.
  */
+
+import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -18,6 +21,24 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ZenKeyboardShortcuts:
     "resource:///modules/zen/kbs/ZenKeyboardShortcuts.sys.mjs",
 });
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "overridesWebsites",
+  "zen.find.override-websites",
+  false
+);
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "vimKeys",
+  "zen.find.vim-keys",
+  false
+);
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "manualFind",
+  "accessibility.typeaheadfind.manual",
+  true
+);
 
 /** Open quick find, as in toolkit's FindBarChild. "'" finds links only, which
  * engines can't. The host has the same list (HostUI::TextSent). */
@@ -125,7 +146,13 @@ export const gZenEngineKeys = {
     let sent = this._sent.get(browser) || [];
     let now = ChromeUtils.now();
     let isAfterFindKey = sent.some(e => e.text && now - e.at < TEXT_WAIT_MS);
-    if (this._opening.has(browser) && !isAfterFindKey) {
+    let isOurs =
+      lazy.overridesWebsites &&
+      lazy.manualFind &&
+      (key === "/" || (key === "?" && lazy.vimKeys)) &&
+      !repeat &&
+      browser.currentURI.spec !== "about:blank";
+    if ((this._opening.has(browser) || isOurs) && !isAfterFindKey) {
       this._find(browser, key).catch(console.error);
       return true;
     }
@@ -161,6 +188,13 @@ export const gZenEngineKeys = {
     } finally {
       browser.replayingKey = false;
     }
+  },
+
+  /** Vim navigation: letters are for this <select> now. */
+  navigateField(browser) {
+    browser.dispatchEvent(
+      new browser.documentGlobal.CustomEvent("ZenVimNavigationField")
+    );
   },
 
   async _find(browser, key) {

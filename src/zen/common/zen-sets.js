@@ -18,6 +18,7 @@
       "resource:///modules/zen/littlewindow/ZenLittleWindow.sys.mjs",
     ZenLiveFoldersManager:
       "resource:///modules/zen/ZenLiveFoldersManager.sys.mjs",
+    ZenVimFind: "resource:///modules/zen/find/ZenVimFind.sys.mjs",
   });
 
   const ZEN_LIBRARY_TARGETS = {
@@ -174,6 +175,10 @@
       }
     },
     cmd_zenToggleLibrary: () => lazy.ZenLibrary.toggle(),
+
+    // Quick find
+    cmd_zenQuickFind: () => lazy.ZenVimFind.toggle(window),
+    cmd_zenVimNavigation: () => lazy.ZenVimFind.toggleNavigation(window),
   };
 
   function handleZenCommand(event) {

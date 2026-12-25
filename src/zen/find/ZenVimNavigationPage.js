@@ -7,11 +7,12 @@
 // dhyana-cef-helper (NavigationRenderer.cpp) in an isolated world of
 // Chromium's. ASCII only, for the helper.
 //
-// The value of this file is a function: main(win, send) returns
+// The value of this file is a function, also left on `this` for Gecko, whose
+// loadSubScript() returns nothing. main(win, send) returns
 // command(json), which returns whether this frame did it. If not, the frame
 // around it gets the command. send(type) tells the browser something.
 /* eslint-env browser */
-(function main(win, send) {
+this.zenVimNavigation = function main(win, send) {
   "use strict";
 
   const LINE = 60;
@@ -21,10 +22,18 @@
   const SNAP_REPEAT_MS = 250;
 
   const doc = win.document;
-  const NOT_TEXT = new Set(
-    ("button checkbox color file hidden image radio range reset submit")
-      .split(" ")
-  );
+  const NOT_TEXT = new Set([
+    "button",
+    "checkbox",
+    "color",
+    "file",
+    "hidden",
+    "image",
+    "radio",
+    "range",
+    "reset",
+    "submit",
+  ]);
 
   let active = false;
   /** Where the user last did something: what is around it scrolls. */
@@ -71,10 +80,20 @@
   };
 
   const NAMES = {
-    x: { position: "scrollLeft", size: "scrollWidth", view: "clientWidth",
-         overflow: "overflowX", to: "left" },
-    y: { position: "scrollTop", size: "scrollHeight", view: "clientHeight",
-         overflow: "overflowY", to: "top" },
+    x: {
+      position: "scrollLeft",
+      size: "scrollWidth",
+      view: "clientWidth",
+      overflow: "overflowX",
+      to: "left",
+    },
+    y: {
+      position: "scrollTop",
+      size: "scrollHeight",
+      view: "clientHeight",
+      overflow: "overflowY",
+      to: "top",
+    },
   };
 
   /** [first, last] position that el can scroll to, or null if it can't. */
@@ -100,15 +119,18 @@
     const isReversed =
       axis === "x"
         ? style.direction === "rtl"
-        : /flex/.test(style.display) && style.flexDirection === "column-reverse";
+        : /flex/.test(style.display) &&
+          style.flexDirection === "column-reverse";
     return isReversed ? [-length, 0] : [0, length];
   };
 
   const isOnScreen = el => {
     const rect = el.getBoundingClientRect();
     return (
-      rect.bottom > 0 && rect.right > 0 &&
-      rect.top < win.innerHeight && rect.left < win.innerWidth
+      rect.bottom > 0 &&
+      rect.right > 0 &&
+      rect.top < win.innerHeight &&
+      rect.left < win.innerWidth
     );
   };
 
@@ -118,15 +140,23 @@
     const found = [];
     const climb = from => {
       for (let el = from; el; el = parentOf(el)) {
-        if (el !== root && el !== doc.body && !found.includes(el) &&
-            rangeOf(el, axis) && isOnScreen(el)) {
+        if (
+          el !== root &&
+          el !== doc.body &&
+          !found.includes(el) &&
+          rangeOf(el, axis) &&
+          isOnScreen(el)
+        ) {
           found.push(el);
         }
       }
     };
     let start = focused();
     // The focus in a frame says nothing here but this.
-    if (!/^(i?frame|object|embed)$/.test(start?.localName) && anchor?.isConnected) {
+    if (
+      !/^(i?frame|object|embed)$/.test(start?.localName) &&
+      anchor?.isConnected
+    ) {
       start = anchor;
     }
     if (start && start !== doc.body && start !== doc.documentElement) {
@@ -136,7 +166,11 @@
       found.push(root);
     } else {
       // An app that fills the window and scrolls a part of it.
-      for (const [x, y] of [[0.5, 0.5], [0.7, 0.5], [0.3, 0.5]]) {
+      for (const [x, y] of [
+        [0.5, 0.5],
+        [0.7, 0.5],
+        [0.3, 0.5],
+      ]) {
         climb(elementAt(win.innerWidth * x, win.innerHeight * y));
       }
     }
@@ -174,7 +208,8 @@
     }
     const passed = Math.min(Math.max(now - glide.time, 1), 64);
     glide.time = now;
-    glide.position += (target - glide.position) * (1 - Math.exp(-passed / GLIDE_MS));
+    glide.position +=
+      (target - glide.position) * (1 - Math.exp(-passed / GLIDE_MS));
     const isThere = Math.abs(target - glide.position) < 0.5;
     set(el, axis, isThere ? target : glide.position);
     if (isThere) {
@@ -200,8 +235,14 @@
       set(glide.el, glide.axis, glide.target);
     }
     const position = el[NAMES[axis].position];
-    glide = { el, axis, target, position, seen: position,
-              time: win.performance.now() };
+    glide = {
+      el,
+      axis,
+      target,
+      position,
+      seen: position,
+      time: win.performance.now(),
+    };
     if (!isRunning) {
       win.requestAnimationFrame(step);
     }
@@ -214,8 +255,11 @@
       return by < 0 ? position > first + 1 : position < end - 1;
     };
     // At its end a held key stops; the next press goes on with what is around.
-    const isHeld = repeat && last?.axis === axis && last.el.isConnected &&
-                   rangeOf(last.el, axis);
+    const isHeld =
+      repeat &&
+      last?.axis === axis &&
+      last.el.isConnected &&
+      rangeOf(last.el, axis);
     const el = isHeld ? last.el : scrollersOf(axis).find(canMove);
     if (!el) {
       return false;
@@ -227,8 +271,10 @@
       const now = win.performance.now();
       if (!repeat || now - lastSnap > SNAP_REPEAT_MS) {
         lastSnap = now;
-        el.scrollBy({ [NAMES[axis].to]: distance,
-                      behavior: smooth ? "smooth" : "instant" });
+        el.scrollBy({
+          [NAMES[axis].to]: distance,
+          behavior: smooth ? "smooth" : "instant",
+        });
       }
       return true;
     }
@@ -297,4 +343,4 @@
     const command = JSON.parse(json);
     return !!COMMANDS[command.op]?.(command);
   };
-});
+};

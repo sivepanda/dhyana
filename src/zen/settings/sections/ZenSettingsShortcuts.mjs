@@ -20,6 +20,7 @@ const kDeny = Ci.nsIPermissionManager.DENY_ACTION;
 const kLittleWindowKey = "zen-new-little-window";
 const kGlobalShortcutsPref = "zen.keyboard.global-shortcuts.enabled";
 const kLittleWindowRoute = "little-window";
+const kQuickFindKey = "zen-quick-find";
 const kMostRecentSpaceRoute = "most-recent-space";
 const kModifierSymbols = "⌃⌥⇧⌘";
 
@@ -30,6 +31,8 @@ export class ZenSettingsShortcuts {
   #recording = null;
   #shortcutsBuild = 0;
   #selectedShortcut = null;
+  /** The switches for quick find, which the list shows with its shortcuts. */
+  #quickFind = document.getElementById("zen-settings-vim-find");
 
   constructor(settings) {
     this.settings = settings;
@@ -268,14 +271,17 @@ export class ZenSettingsShortcuts {
       ...categories.map(category => ({
         label: category.label,
         keys: category.keys.filter(key => !key.isCustomized),
+        switches: category.keys.some(key => key.id == kQuickFindKey)
+          ? this.#quickFind
+          : null,
       })),
     ];
 
     const scrollTop = list.scrollTop;
     const wasInView = this.#isShortcutInView(this.#selectedShortcutRow);
     const fragment = document.createDocumentFragment();
-    for (const { l10nId, label, keys } of sections) {
-      if (!keys.length) {
+    for (const { l10nId, label, keys, switches } of sections) {
+      if (!keys.length && !switches) {
         continue;
       }
       const section = document.createElement("section");
@@ -289,6 +295,10 @@ export class ZenSettingsShortcuts {
       section.append(heading);
       for (const key of keys) {
         section.append(this.#createShortcutRow(key));
+      }
+      if (switches) {
+        switches.hidden = false;
+        section.append(switches);
       }
       fragment.append(section);
     }
@@ -374,6 +384,12 @@ export class ZenSettingsShortcuts {
           !query ||
           row.dataset.label.toLowerCase().includes(query) ||
           row.dataset.shortcut.toLowerCase().includes(query);
+        row.hidden = !matches;
+        sectionMatches ||= matches;
+      }
+      for (const row of section.querySelectorAll(".zen-settings-toggle-row")) {
+        const matches =
+          !query || row.textContent.trim().toLowerCase().includes(query);
         row.hidden = !matches;
         sectionMatches ||= matches;
       }

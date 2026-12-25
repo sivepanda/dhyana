@@ -76,16 +76,38 @@ add_task(async function test_shortcuts_pane() {
     allRows().length,
     "Searching hides the other shortcuts"
   );
-  const vimKeys = doc.querySelector("#zen-settings-vim-find moz-toggle");
-  ok(vimKeys.pressed, "Quick find has vim's keys");
-  const clickVimKeys = async () => {
-    const toggled = BrowserTestUtils.waitForEvent(vimKeys, "toggle");
-    vimKeys.click();
+  const quickFind = doc.getElementById("zen-settings-vim-find");
+  is(
+    sectionOf(quickFind),
+    sectionOf(list.querySelector('[data-id="zen-quick-find"]')),
+    "Quick find's switches are with its shortcut"
+  );
+  search.value = "every website";
+  search.dispatchEvent(new win.Event("input", { bubbles: true }));
+  const switchRows = [...quickFind.children];
+  is(switchRows.filter(r => !r.hidden).length, 1, "The search finds one");
+  search.value = "quick find";
+  search.dispatchEvent(new win.Event("input", { bubbles: true }));
+  const [vimKeys, vimMode, override] = quickFind.querySelectorAll("moz-toggle");
+  const click = async toggle => {
+    toggle.scrollIntoView();
+    const toggled = BrowserTestUtils.waitForEvent(toggle, "toggle");
+    toggle.click();
     await toggled;
   };
-  await clickVimKeys();
+  ok(vimKeys.pressed, "Quick find has vim's keys");
+  ok(vimMode.pressed, "And navigation");
+  ok(!override.pressed, "Websites keep their /");
+  await click(override);
+  ok(Services.prefs.getBoolPref("zen.find.override-websites"), "Or not");
+  await click(override);
+  await click(vimMode);
+  ok(!Services.prefs.getBoolPref("zen.find.vim-mode"), "Navigation is off");
+  await click(vimMode);
+  await click(vimKeys);
   ok(!Services.prefs.getBoolPref("zen.find.vim-keys"), "They can be off");
-  await clickVimKeys();
+  ok(vimMode.closest(".zen-settings-row").inert, "Navigation needs them");
+  await click(vimKeys);
   ok(Services.prefs.getBoolPref("zen.find.vim-keys"), "And on again");
 
   search.value = "no shortcut is called this";

@@ -33,6 +33,7 @@ const HANDLERS = {
   textInput: ["ZenEngineIME", "gZenEngineIME"],
   imeRange: ["ZenEngineIME", "gZenEngineIME"],
   keyUnhandled: ["ZenEngineKeys", "gZenEngineKeys"],
+  navigateField: ["ZenEngineKeys", "gZenEngineKeys"],
   dragStart: ["ZenEngineDrag", "gZenEngineDrag"],
   dragCursor: ["ZenEngineDrag", "gZenEngineDrag"],
   tooltip: ["ZenEngineTooltip", "gZenEngineTooltip"],

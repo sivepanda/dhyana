@@ -305,3 +305,39 @@ zen-little-window-download-source =
 zen-find-hint-next = Next
 zen-find-hint-previous = Previous
 zen-find-hint-done = Done
+
+## Vim navigation: a pill at the bottom of the page while it is on
+
+zen-vim-pill =
+    .aria-label = Vim navigation
+zen-vim-name = Navigate
+# Read by screen readers as it begins.
+zen-vim-announcement = Vim navigation is on. Press Escape to leave.
+
+# Tooltips of the keys in the pill.
+zen-vim-key-down =
+    .title = Scroll down
+    .aria-label = Scroll down
+zen-vim-key-up =
+    .title = Scroll up
+    .aria-label = Scroll up
+zen-vim-key-find =
+    .title = Find in page
+    .aria-label = Find in page
+zen-vim-key-next =
+    .title = Next match
+    .aria-label = Next match
+zen-vim-key-previous =
+    .title = Previous match
+    .aria-label = Previous match
+zen-vim-key-leave =
+    .title = Leave
+    .aria-label = Leave
+
+# Next to the keys: h j k l, d u, gg G, / ?, n N, Esc.
+zen-vim-help-scroll = Scroll
+zen-vim-help-half = Half a page down, up
+zen-vim-help-ends = Top, bottom
+zen-vim-help-find = Find, backwards
+zen-vim-help-matches = Next, previous match
+zen-vim-help-leave = Leave

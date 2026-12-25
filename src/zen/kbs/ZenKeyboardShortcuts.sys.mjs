@@ -110,6 +110,13 @@ const CONFLICT_DEFAULT_BY_ID = new Map(
  */
 const ZEN_KEY_CATEGORIES = [
   {
+    l10nId: "zenCKSOption-group-zen-find",
+    keys: [
+      ["zen-quick-find", "zen-quick-find-shortcut"],
+      ["zen-vim-navigation", "zen-vim-navigation-shortcut"],
+    ],
+  },
+  {
     l10nId: "zenCKSOption-group-zen-workspace",
     menuId: "zen-spaces-menubar",
     keys: [

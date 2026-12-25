@@ -221,6 +221,7 @@ zenCKSOption-group-zen-workspace = Spaces
 zenCKSOption-group-zen-tabs = Tabs
 zenCKSOption-group-zen-split-view = Split View
 zenCKSOption-group-zen-layout = Layout
+zenCKSOption-group-zen-find = Quick Find
 
 zen-text-action-copy-url-shortcut = Copy current URL
 zen-text-action-copy-url-markdown-shortcut = Copy current URL as Markdown
@@ -243,6 +244,8 @@ zen-workspace-shortcut-switch-10 = Switch to Workspace 10
 zen-workspace-shortcut-create = Create New Workspace
 zen-sidebar-shortcut-toggle = Toggle Sidebar's Width
 zen-library-shortcut-toggle = Toggle Library
+zen-quick-find-shortcut = Quick Find
+zen-vim-navigation-shortcut = Toggle Vim Navigation
 zen-pinned-tab-shortcut-reset = Reset Pinned Tab to Pinned URL
 zen-split-view-shortcut-grid = Toggle Split View Grid
 zen-split-view-shortcut-vertical = Toggle Split View Vertical

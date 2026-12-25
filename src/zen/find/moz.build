@@ -4,9 +4,19 @@
 
 EXTRA_JS_MODULES.zen.find += [
     "ZenVimFind.sys.mjs",
+    "ZenVimNavigation.sys.mjs",
+    "ZenVimPill.sys.mjs",
 ]
 
-# Loaded into a window with its first quick find.
+# Loaded when they are first used. dhyana-cef-helper has a copy of the script.
 FINAL_TARGET_FILES.modules.zen.find += [
     "zen-vim-find.css",
+    "zen-vim-pill.css",
+    "ZenVimNavigationPage.js",
+]
+
+FINAL_TARGET_FILES.actors += [
+    "actors/ZenFindOverrideChild.sys.mjs",
+    "actors/ZenVimNavigationChild.sys.mjs",
+    "actors/ZenVimNavigationParent.sys.mjs",
 ]

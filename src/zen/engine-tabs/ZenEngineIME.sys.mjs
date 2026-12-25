@@ -24,9 +24,6 @@ export const gZenEngineIME = {
       if (document.activeElement === page) {
         field.focus({ preventScroll: true });
       }
-      browser.dispatchEvent(
-        new browser.documentGlobal.CustomEvent("ZenEngineTextInput")
-      );
     } else {
       let field = browser.imeTarget;
       browser.imeTarget = null;
@@ -34,6 +31,11 @@ export const gZenEngineIME = {
         page.focus({ preventScroll: true });
       }
     }
+    browser.dispatchEvent(
+      new browser.documentGlobal.CustomEvent("ZenEngineTextInput", {
+        detail: { on },
+      })
+    );
   },
 
   /** Puts the IME's window at the text that is being composed. */

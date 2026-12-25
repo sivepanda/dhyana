@@ -54,6 +54,9 @@ in either direction, so a tab keeps its position, space, folder and pin.
   window with its first engine tab.
 - `/` and `?` open quick find when the page doesn't use them (`ZenEngineKeys`), as in Gecko tabs. What
   Enter, `n`, `N` and Escape do from there is in `src/zen/find/` for both (pref `zen.find.vim-keys`).
+  With `zen.find.override-websites` the page doesn't get the two keys. Vim navigation (`h j k l`, `d u`,
+  `gg G`, pref `zen.find.vim-mode`) moves the page through the host's `navigate` command, with the script
+  that Gecko tabs run too (`src/zen/find/ZenVimNavigationPage.js`).
 - Chrome extensions, if they are turned on: a button in the URL bar on Chrome Web Store pages,
   buttons in the site panel of Blink tabs, and **Settings → Chrome Extensions**. An extension only
   runs once the user agreed to its permissions, and not in private windows unless allowed there.

@@ -41,6 +41,22 @@ findbar[zen-vim-find] {
     color: inherit;
   }
 
+  /* Vim navigation's pill says it instead (ZenVimPill): the bar goes the way
+     findbar[hidden] does. */
+  &[zen-vim-mode] {
+    margin-bottom: calc(-1 * var(--findbar-height));
+    visibility: collapse;
+    transition-delay: 0s, 150ms;
+
+    & > :is(.findbar-container, .findbar-closebutton) {
+      opacity: 0;
+    }
+
+    @media (prefers-reduced-motion) {
+      transition-delay: 0s;
+    }
+  }
+
   & .found-matches {
     font-variant-numeric: tabular-nums;
   }

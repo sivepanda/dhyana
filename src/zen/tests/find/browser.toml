@@ -6,8 +6,11 @@
 support-files = [
   "find_frame.html",
   "find_page.html",
+  "navigation_page.html",
 ]
 
 ["browser_find_shrunk_frame.js"]
 
 ["browser_vim_find.js"]
+
+["browser_vim_navigation.js"]

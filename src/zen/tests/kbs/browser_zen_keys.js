@@ -40,6 +40,16 @@ add_task(function test_zen_keys_have_defaults() {
       modifiers: "alt,shift",
       command: "cmd_zenToggleLibrary",
     },
+    "zen-quick-find": {
+      key: "/",
+      modifiers: "accel",
+      command: "cmd_zenQuickFind",
+    },
+    "zen-vim-navigation": {
+      key: ";",
+      modifiers: "accel",
+      command: "cmd_zenVimNavigation",
+    },
   };
   for (const [id, attributes] of Object.entries(expected)) {
     const keyEl = document.getElementById(id);

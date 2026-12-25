@@ -642,9 +642,9 @@
   overflow-y: auto;
 }
 
-#zen-settings-vim-find {
-  flex: none;
-  padding-block: var(--zen-space-8);
+/* The switches in the list, below the shortcuts they belong to. */
+#zen-settings-vim-find > .zen-settings-row {
+  padding: var(--zen-space-8) var(--zen-space-16);
   border-top: 1px solid var(--zen-settings-separator-color);
 
   &::before {

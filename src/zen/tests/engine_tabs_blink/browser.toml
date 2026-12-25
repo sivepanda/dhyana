@@ -14,6 +14,7 @@ support-files = [
   "blink_menu.html",
   "blink_eme.html",
   "blink_media.html",
+  "blink_navigation.html",
   "blink_long.html",
   "blink_readback.html",
   "blink_anim.html",
@@ -67,6 +68,8 @@ prefs = [
 ["browser_blink_find.js"]
 
 ["browser_blink_vim_find.js"]
+
+["browser_blink_vim_navigation.js"]
 
 ["browser_blink_fullscreen.js"]
 

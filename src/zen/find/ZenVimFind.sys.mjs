@@ -7,13 +7,24 @@
  * search as you type, Enter goes back to the page and keeps the match, then
  * "n" and "N" go through the matches until Escape.
  *
- * Opening it is Firefox's own business (FindBarChild; ZenEngineKeys in engine
- * tabs), so a page that uses these keys itself keeps them. This changes what
- * one window's find bar (toolkit/content/widgets/findbar.js) does from there,
- * and only while such a search is on.
+ * With zen.find.vim-mode, Enter begins vim navigation: "j", "k" and others move
+ * the page too (ZenVimNavigation), the find bar folds away and a pill says what
+ * is on (ZenVimPill). It can also begin without a search, from its shortcut.
+ *
+ * Opening quick find is Firefox's own business (FindBarChild; ZenEngineKeys in
+ * engine tabs), so a page that uses these keys itself keeps them, unless
+ * zen.find.override-websites is on (ZenFindOverrideChild). This changes what
+ * one tab's find bar (toolkit/content/widgets/findbar.js) does from there, and
+ * only while such a search or navigation is on.
  */
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+
+import {
+  ZenVimKeys,
+  ZenVimPage,
+} from "resource:///modules/zen/find/ZenVimNavigation.sys.mjs";
+import { ZenVimPill } from "resource:///modules/zen/find/ZenVimPill.sys.mjs";
 
 const { FIND_NOTFOUND } = Ci.nsITypeAheadFind;
 const { IME_STATUS_ENABLED, IME_STATUS_PASSWORD } = Ci.nsIDOMWindowUtils;
@@ -49,17 +60,14 @@ XPCOMUtils.defineLazyPreferenceGetter(
   "zen.find.vim-keys",
   false
 );
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "navigationEnabled",
+  "zen.find.vim-mode",
+  false
+);
 
-/** The command for a key, whatever the keyboard layout's script is. */
-function commandFor({ key, code, shiftKey }) {
-  if (key === "Escape" || key === "n" || key === "N") {
-    return key;
-  }
-  if (code === "KeyN" && key.length === 1 && key.charCodeAt(0) > 127) {
-    return shiftKey ? "N" : "n";
-  }
-  return null;
-}
+const canNavigate = () => lazy.enabled && lazy.navigationEnabled;
 
 class VimFind {
   #bar;
@@ -67,12 +75,25 @@ class VimFind {
   /** The methods of the find bar that this one stands in front of. */
   #original = {};
 
-  /** null: not a search of ours. "typing" in the field, or "accepted". */
+  /**
+   * null: nothing of ours. "typing" in the field, or "accepted": the page has
+   * the focus and this one its keys.
+   */
   #phase = null;
+  /** Whether those are all of vim navigation's keys, or just find's. */
+  #isNavigating = false;
+  /** Whether there is a search. Navigation goes without. */
+  #hasSearch = false;
+  #keys = new ZenVimKeys();
+  /** The page, from "accepted" on. */
+  #page = null;
+  #pill;
   #backwards = false;
   /** The browser this search is in. */
   #browser = null;
   #acceptedAt = 0;
+  /** The last result of onMatchesCountResult() that means something. */
+  #count = null;
   /** Whether the page's IME state is known to be the page's own. */
   #focusSettled = false;
   /** When the last "n" or "N" was that has no result yet. */
@@ -99,6 +120,10 @@ class VimFind {
   constructor(bar) {
     this.#bar = bar;
     this.#window = bar.documentGlobal;
+    this.#pill = new ZenVimPill(this.#window, {
+      command: command => this.#run(command),
+      keydown: event => this.#onPillKeydown(event),
+    });
     for (let [name, method] of Object.entries({
       _onBrowserKeypress: event => this.#onBrowserKeypress(event),
       _setFindCloseTimeout: () => this.#setFindCloseTimeout(),
@@ -212,11 +237,16 @@ class VimFind {
   #close(noAnim) {
     if (this.#phase) {
       let browser = this.#browser;
-      let hadFocus = this.#bar.contains(this.#bar.ownerDocument.activeElement);
+      let hadSearch = this.#hasSearch;
+      let { activeElement } = this.#bar.ownerDocument;
+      let hadFocus =
+        this.#bar.contains(activeElement) || this.#pill.contains(activeElement);
       this.#leave();
       if (this.#bar.browser === browser) {
-        browser.finder.removeSelection();
-        this.#original.onMatchesCountResult({ total: 0 });
+        if (hadSearch) {
+          browser.finder.removeSelection();
+          this.#original.onMatchesCountResult({ total: 0 });
+        }
         if (hadFocus) {
           // Not finder.focusContent(): it can go to a text field with a match,
           // where the next "/" would be typed.
@@ -247,6 +277,7 @@ class VimFind {
     // "Not found" and "continued from top", which quick find leaves out.
     this.#bar._findStatusDesc.hidden = false;
     if (data.result === FIND_NOTFOUND) {
+      this.#setCount({ total: 0, current: 0 });
       this.#onIdle();
       return;
     }
@@ -286,9 +317,21 @@ class VimFind {
 
   #onMatchesCountResult(result) {
     this.#original.onMatchesCountResult(result);
-    if (this.#phase === "accepted" && result.total > 0) {
-      this.#announce(result);
+    if (!this.#phase) {
+      return;
     }
+    // 0 also comes with an empty field; #onFindResult knows the difference.
+    if (result.total) {
+      this.#setCount(result);
+      if (this.#phase === "accepted") {
+        this.#announce(result);
+      }
+    }
+  }
+
+  #setCount(result) {
+    this.#count = result;
+    this.#pill.setCount(result);
   }
 
   // The search
@@ -302,52 +345,143 @@ class VimFind {
     return status === IME_STATUS_ENABLED || status === IME_STATUS_PASSWORD;
   }
 
-  #start(backwards) {
+  /** Opens quick find from its shortcut, or closes it. */
+  toggle() {
+    let bar = this.#bar;
+    let wasTyping =
+      !bar.hidden &&
+      bar._findField === bar.ownerDocument.activeElement &&
+      bar.findMode !== bar.FIND_NORMAL;
+    if (!bar.hidden && this.#phase !== "accepted") {
+      bar.close(true);
+    }
+    if (wasTyping) {
+      return;
+    }
+    // The shortcut works even where "/" is turned off.
+    let isManual = bar._manualFAYT;
+    bar._manualFAYT = true;
+    try {
+      bar._onBrowserKeypress({
+        type: "keypress",
+        cancelable: true,
+        charCode: "/".charCodeAt(0),
+        keyCode: 0,
+      });
+    } finally {
+      bar._manualFAYT = isManual;
+    }
+  }
+
+  /** Vim navigation without a search, from its shortcut, or the end of it. */
+  toggleNavigation() {
+    if (this.#phase === "accepted") {
+      this.#bar.close();
+      return;
+    }
+    if (!canNavigate()) {
+      return;
+    }
+    if (this.#phase === "typing") {
+      this.#accept();
+      return;
+    }
+    if (!this.#bar.hidden) {
+      this.#bar.close(true);
+    }
+    this.#begin(false);
+    this.#accept();
+  }
+
+  #begin(hasSearch) {
     if (this.#phase) {
       this.#leave();
     }
+    this.#hasSearch = hasSearch;
     this.#phase = "typing";
-    this.#backwards = backwards;
-    this.#lastRect = null;
+    this.#setCount(null);
     this.#browser = this.#bar.browser;
+    this.#page = new ZenVimPage(this.#browser);
     this.#browser.addEventListener("keydown", this, true);
     this.#browser.addEventListener("ZenEngineTextInput", this);
+    this.#browser.addEventListener("ZenVimNavigationField", this);
     this.#bar.addEventListener("blur", this, true);
     this.#bar.addEventListener("keydown", this, true);
     this.#bar.addEventListener("keyup", this, true);
+    this.#window.addEventListener("focusin", this);
     this.#window.addEventListener("TabSelect", this);
     this.#window.addEventListener("TabRemotenessChange", this);
+    this.#window.gBrowser.addTabsProgressListener(this);
+  }
+
+  #start(backwards) {
+    this.#begin(true);
+    this.#backwards = backwards;
+    this.#lastRect = null;
     this.#createUI();
     this.#bar.setAttribute("zen-vim-find", "typing");
     this.#bar.toggleAttribute("zen-vim-find-backwards", backwards);
   }
 
-  /** Back to the page, with the match. */
-  #accept() {
-    if (!this.#bar._findField.value) {
+  /**
+   * Back to the page, with the match.
+   *
+   * @param {boolean} isClick The user clicked something there. Otherwise a
+   *   text field that had the focus before (the shortcuts work there) gives it
+   *   up.
+   */
+  #accept(isClick = false) {
+    let query = this.#hasSearch ? this.#bar._findField.value : "";
+    if (!query && (isClick || !canNavigate())) {
       this.#bar.close();
       return;
     }
     this.#phase = "accepted";
+    this.#isNavigating = canNavigate();
     this.#acceptedAt = ChromeUtils.now();
-    this.#focusSettled = !!this.#browser.zenEngine;
-    this.#bar.setAttribute("zen-vim-find", "accepted");
-    this.#hints.hidden = false;
+    this.#keys.reset();
+    if (this.#hasSearch) {
+      this.#hasSearch = !!query;
+      this.#bar.setAttribute("zen-vim-find", "accepted");
+      this.#bar.toggleAttribute("zen-vim-mode", this.#isNavigating);
+      this.#hints.hidden = this.#isNavigating;
+    }
+    this.#focusSettled = false;
+    let hasStarted = this.#page.start(!isClick);
     if (!this.#hasPageFocus) {
       this.#focusPage(this.#browser);
     }
-    if (!this.#focusSettled) {
-      this.#waitForFocus();
+    if (this.#isNavigating) {
+      this.#pill.show(this.#browser);
+      this.#pill.setSearch(
+        query ? { query, backwards: this.#backwards } : null
+      );
+      this.#pill.setCount(this.#count);
+      if (!query) {
+        this.#window.A11yUtils?.announce({ id: "zen-vim-announcement" });
+      }
     }
+    this.#waitForFocus(hasStarted);
   }
 
   /**
    * The find field's IME state lasts until the page's process has the focus
-   * and sets its own, which it has done when it answers.
+   * and sets its own, which it has done when it answers. An engine tells when
+   * a text field has lost the focus.
    */
-  async #waitForFocus() {
+  async #waitForFocus(hasStarted) {
     let acceptedAt = this.#acceptedAt;
-    let answer = this.#browser.finder.getInitialSelection();
+    let browser = this.#browser;
+    let answer;
+    if (!browser.zenEngine) {
+      answer = hasStarted.then(() => browser.finder.getInitialSelection());
+    } else if (browser.imeTarget) {
+      answer = new Promise(resolve =>
+        browser.addEventListener("ZenEngineTextInput", resolve, { once: true })
+      );
+    } else {
+      answer = Promise.resolve();
+    }
     await Promise.race([
       answer.catch(() => {}),
       new Promise(resolve => this.#window.setTimeout(resolve, FOCUS_SETTLE_MS)),
@@ -371,21 +505,35 @@ class VimFind {
 
   /** The find bar is Firefox's again. */
   #leave() {
+    if (this.#phase === "accepted") {
+      this.#page.stop();
+    }
     this.#phase = null;
+    this.#acceptedAt = 0;
+    this.#isNavigating = false;
+    this.#hasSearch = false;
+    this.#page = null;
+    this.#pill.hide();
     this.#typedAt = 0;
     this.#typedMore = false;
     this.#againLater = [];
     this.#foundField = false;
     this.#browser.removeEventListener("keydown", this, true);
     this.#browser.removeEventListener("ZenEngineTextInput", this);
+    this.#browser.removeEventListener("ZenVimNavigationField", this);
     this.#bar.removeEventListener("blur", this, true);
     this.#bar.removeEventListener("keydown", this, true);
     this.#bar.removeEventListener("keyup", this, true);
+    this.#window.gBrowser.removeTabsProgressListener(this);
+    this.#window.removeEventListener("focusin", this);
     this.#window.removeEventListener("TabSelect", this);
     this.#window.removeEventListener("TabRemotenessChange", this);
     this.#bar.removeAttribute("zen-vim-find");
     this.#bar.removeAttribute("zen-vim-find-backwards");
-    this.#hints.hidden = true;
+    this.#bar.removeAttribute("zen-vim-mode");
+    if (this.#hints) {
+      this.#hints.hidden = true;
+    }
     if (this.#marksAll && this.#bar.browser === this.#browser) {
       this.#browser.finder.onHighlightAllChange(this.#bar._highlightAll);
     }
@@ -407,11 +555,47 @@ class VimFind {
     }
   }
 
-  #run(command) {
-    if (command === "Escape") {
+  #run(command, repeat = false) {
+    this.#pill.setPending(command === "g");
+    switch (command) {
+      case "Escape":
+        this.#bar.close();
+        return;
+      case "/":
+      case "?":
+        this.#bar._onBrowserKeypress({
+          type: "keypress",
+          cancelable: true,
+          charCode: command.charCodeAt(0),
+          keyCode: 0,
+        });
+        return;
+      case "n":
+      case "N":
+        // Gecko mixes up searches that overlap at the end of the page.
+        if (
+          this.#hasSearch &&
+          (!repeat || ChromeUtils.now() - this.#askedAt > REPEAT_WAIT_MS)
+        ) {
+          this.#again(command === "N");
+        }
+        break;
+      default:
+        if (ZenVimPage.isMove(command)) {
+          this.#page.move(command, { repeat });
+        }
+    }
+    this.#pill.endIntro();
+  }
+
+  /** A new page in the tab, for the find bar's own closing needs a search. */
+  onLocationChange(browser, webProgress, request, location, flags) {
+    if (
+      browser === this.#browser &&
+      webProgress.isTopLevel &&
+      !(flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT)
+    ) {
       this.#bar.close();
-    } else {
-      this.#again(command === "N");
     }
   }
 
@@ -438,9 +622,17 @@ class VimFind {
         }
         break;
       case "ZenEngineTextInput":
-        if (this.#phase === "accepted") {
+        if (!event.detail.on) {
+          break;
+        }
+      // Falls through.
+      case "ZenVimNavigationField":
+        if (this.#phase === "accepted" && this.#focusSettled) {
           this.#bar.close();
         }
+        break;
+      case "focusin":
+        this.#onFocusin(event.composedTarget);
         break;
       case "TabSelect":
       case "TabRemotenessChange":
@@ -460,7 +652,29 @@ class VimFind {
   /** The user clicked the page instead of pressing Enter. */
   #onFieldLeft() {
     if (this.#phase === "typing" && this.#hasPageFocus) {
-      this.#accept();
+      this.#accept(true);
+    }
+  }
+
+  /** The URL bar, or another text field of the browser. */
+  #onFocusin(target) {
+    if (
+      this.#phase === "accepted" &&
+      ["input", "textarea"].includes(target.localName) &&
+      !this.#browser.contains(target) &&
+      !this.#bar.contains(target)
+    ) {
+      this.#bar.close();
+    }
+  }
+
+  /** The keys work in the pill too, but for those that press its buttons. */
+  #onPillKeydown(event) {
+    let command = this.#keys.commandFor(event, this.#isNavigating);
+    if (command) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.#run(command, event.repeat);
     }
   }
 
@@ -482,8 +696,7 @@ class VimFind {
       this.#bar.close();
       return;
     }
-    let command =
-      event.ctrlKey || event.altKey || event.metaKey ? null : commandFor(event);
+    let command = this.#keys.commandFor(event, this.#isNavigating);
     if (
       this.#focusSettled &&
       this.#isPageEditing &&
@@ -494,15 +707,13 @@ class VimFind {
       return;
     }
     if (!command) {
+      this.#pill.setPending(false);
       return;
     }
     event.preventDefault();
     event.stopPropagation();
     this.#swallowKeyup(event.code);
-    // Gecko mixes up searches that overlap at the end of the page.
-    if (!event.repeat || ChromeUtils.now() - this.#askedAt > REPEAT_WAIT_MS) {
-      this.#run(command);
-    }
+    this.#run(command, event.repeat);
   }
 
   /** A page shouldn't see a key go up that never went down. */
@@ -574,13 +785,35 @@ class VimFind {
 }
 
 export const ZenVimFind = {
-  _bars: new WeakSet(),
+  /** find bar -> VimFind */
+  _bars: new WeakMap(),
 
   /** Called for each find bar as it is made. */
   attach(bar) {
     if (bar && !this._bars.has(bar)) {
-      this._bars.add(bar);
-      new VimFind(bar);
+      this._bars.set(bar, new VimFind(bar));
     }
+    return this._bars.get(bar);
+  },
+
+  /** The shortcut for quick find: works on every page, and from text fields. */
+  async toggle(win) {
+    (await this._forSelectedTab(win))?.toggle();
+  },
+
+  /** The shortcut for vim navigation. */
+  async toggleNavigation(win) {
+    if (canNavigate()) {
+      (await this._forSelectedTab(win))?.toggleNavigation();
+    }
+  },
+
+  async _forSelectedTab({ gBrowser }) {
+    let tab = gBrowser.selectedTab;
+    if (tab.hasAttribute("zen-empty-tab")) {
+      return null;
+    }
+    let bar = await gBrowser.getFindBar(tab);
+    return bar && gBrowser.selectedTab === tab ? this.attach(bar) : null;
   },
 };

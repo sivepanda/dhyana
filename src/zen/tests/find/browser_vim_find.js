@@ -15,6 +15,8 @@ add_setup(async function () {
       // Would close the bar if anything still let it.
       ["accessibility.typeaheadfind.timeout", 500],
       ["accessibility.typeaheadfind.flashBar", 0],
+      // browser_vim_navigation.js has the rest.
+      ["zen.find.vim-mode", false],
     ],
   });
 });

@@ -86,6 +86,21 @@ let JSWINDOWACTORS = {
     safeForUntrustedWebProcess: true,
     enablePreference: "zen.view.drag-window-from-content",
   },
+  // "/" for quick find before the page gets it.
+  ZenFindOverride: {
+    child: {
+      esModuleURI: "resource:///actors/ZenFindOverrideChild.sys.mjs",
+      events: {
+        keydown: {
+          capture: true,
+        },
+      },
+    },
+    allFrames: true,
+    messageManagerGroups: ["browsers"],
+    safeForUntrustedWebProcess: true,
+    enablePreference: "zen.find.override-websites",
+  },
 };
 
 if (!Services.appinfo.inSafeMode) {
