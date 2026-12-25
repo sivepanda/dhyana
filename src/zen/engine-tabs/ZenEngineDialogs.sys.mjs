@@ -183,17 +183,17 @@ export const gZenEngineDialogs = {
   },
 
   async beforeUnload(browser, { id, closing }) {
-    // The user is being asked, so the page isn't hung.
-    for (let check of this._checks.values()) {
-      if (closing && check.browser === browser) {
-        lazy.clearTimeout(check.timer);
-      }
-    }
     if (
       Services.prefs.getBoolPref("dom.disable_beforeunload", false)
     ) {
       lazy.gZenEngineUI.reply(browser, id, { ok: true });
       return;
+    }
+    // The user is being asked, so the page isn't hung.
+    for (let check of this._checks.values()) {
+      if (closing && check.browser === browser) {
+        lazy.clearTimeout(check.timer);
+      }
     }
     let string = name => lazy.domStrings.GetStringFromName(name);
     let args = await this.openTabDialog(
@@ -209,22 +209,38 @@ export const gZenEngineDialogs = {
       },
       id
     );
-    lazy.gZenEngineUI.reply(browser, id, { ok: args.buttonNumClicked === 0 });
+    let ok = args.buttonNumClicked === 0;
+    lazy.gZenEngineUI.reply(browser, id, { ok });
+    // The page's last word comes from the engine, which may hang after the
+    // question. The user's own answer counts then.
+    if (closing) {
+      for (let [checkId, check] of this._checks) {
+        if (check.browser === browser) {
+          this._startTimer(checkId, check, ok);
+        }
+      }
+    }
   },
 
   /** @returns {Promise<boolean>} whether the tab may close */
   checkUnload(browser, prompt) {
     let checkId = this._nextCheck++;
     return new Promise(resolve => {
-      let timer = lazy.setTimeout(
-        () => this._endCheck(checkId, true),
-        CLOSE_CHECK_TIMEOUT_MS
-      );
-      this._checks.set(checkId, { browser, resolve, timer });
+      let check = { browser, resolve };
+      this._checks.set(checkId, check);
+      this._startTimer(checkId, check, true);
       if (!browser.sendUIMessage("closeCheck", { checkId, prompt })) {
         this._endCheck(checkId, true);
       }
     });
+  },
+
+  _startTimer(checkId, check, permit) {
+    lazy.clearTimeout(check.timer);
+    check.timer = lazy.setTimeout(
+      () => this._endCheck(checkId, permit),
+      CLOSE_CHECK_TIMEOUT_MS
+    );
   },
 
   _endCheck(checkId, permit) {

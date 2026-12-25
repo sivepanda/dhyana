@@ -126,6 +126,47 @@ add_task(async function test_beforeunload() {
   Assert.ok(!tab.isConnected || tab.closing, "“Leave” closes it");
 });
 
+// removeTab() waits for the engine in a nested event loop. An engine that
+// hangs after "Leave page?" was answered must not keep it there.
+add_task(async function test_beforeunload_host_hangs_after_answer() {
+  if (!blinkAvailable()) {
+    return;
+  }
+  let host = blinkBackend().hostPid;
+  let resume = () => sh(`kill -CONT ${host} 2>/dev/null`);
+  registerCleanupFunction(resume);
+  for (let leave of [false, true]) {
+    let tab = await openBlinkTab(BLINK_UI);
+    let browser = tab.linkedBrowser;
+    host = blinkBackend().hostPid;
+    await runAction(browser, "beforeunload");
+    await waitForTitle(browser, "guarded");
+
+    let returned = false;
+    executeSoon(() => {
+      gBrowser.removeTab(tab);
+      returned = true;
+    });
+    await waitForTabDialog(browser);
+    await sh(`kill -STOP ${host}`);
+    await answerTabDialog(browser, leave);
+    await TestUtils.waitForCondition(
+      () => returned,
+      `removeTab() returns, though the host hangs (leave: ${leave})`
+    );
+    Assert.equal(
+      !tab.isConnected || tab.closing,
+      leave,
+      `The tab does what the user said (leave: ${leave})`
+    );
+    await resume();
+    if (!leave) {
+      answerTabDialog(browser, true);
+      await removeTab(tab);
+    }
+  }
+});
+
 add_task(async function test_close_without_handler() {
   if (!blinkAvailable()) {
     return;
