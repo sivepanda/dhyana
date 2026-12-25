@@ -15,6 +15,9 @@
 
 #include <fcntl.h>
 
+#include <fstream>
+#include <string>
+
 #include "CefFrameChecks.h"
 #include "CefHost.h"
 #include "CefHostChannel.h"
@@ -1082,6 +1085,28 @@ TEST(ZenCefHost, ShmFramesAreCopiedAndAcked)
   // An old generation's frame is acked but not shown.
   DhyanaFrameShm stale{0, 4, 0, 0};
   ASSERT_TRUE(HostMessage(DHYANA_MSG_FRAME_SHM, 9).Struct(stale).Send(fd));
+  ASSERT_TRUE(ReadFromGecko(fd, h, r, buf));
+  EXPECT_EQ(h.type, uint32_t(DHYANA_MSG_FRAME_ACK));
+  NS_ProcessPendingEvents(nullptr);
+  EXPECT_FALSE(host->TakeFrame(9, 0));
+
+  // Hiding the view unmaps the frames, though it stays open: they are big,
+  // and there can be many hidden tabs. Late frames are still acked.
+  auto framesMapped = [] {
+    std::ifstream maps("/proc/self/maps");
+    std::string line;
+    while (std::getline(maps, line)) {
+      if (line.find("memfd:dhyana-frame") != std::string::npos) {
+        return true;
+      }
+    }
+    return false;
+  };
+  EXPECT_TRUE(framesMapped());
+  host->TrimHiddenView(9);
+  EXPECT_FALSE(framesMapped());
+  DhyanaFrameShm late{0, 5, 1, 0};
+  ASSERT_TRUE(HostMessage(DHYANA_MSG_FRAME_SHM, 9).Struct(late).Send(fd));
   ASSERT_TRUE(ReadFromGecko(fd, h, r, buf));
   EXPECT_EQ(h.type, uint32_t(DHYANA_MSG_FRAME_ACK));
   NS_ProcessPendingEvents(nullptr);

@@ -86,6 +86,13 @@ class CefHost final : public CefHostChannel::Listener {
   /** Drops the frame buffers of a closed view. Main thread. */
   void ForgetView(uint32_t aViewId);
 
+  /**
+   * A view was hidden: the host freed its page's and popup's buffers and
+   * starts new ones with the next frame, so let go of them here too. What is
+   * shown or waits to be shown keeps its own buffer. Main thread.
+   */
+  void TrimHiddenView(uint32_t aViewId);
+
   /** The newest frame of a view's layer, if one arrived since the last
    * call. Main thread. */
   mozilla::Maybe<CefFrame> TakeFrame(uint32_t aViewId, uint32_t aLayer);

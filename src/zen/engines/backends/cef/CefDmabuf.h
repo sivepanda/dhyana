@@ -70,6 +70,13 @@ class CefDmabufRing final {
   /** Nothing uses the slot's buffer any more. Main thread. */
   bool IsReleased(uint32_t aSlot);
 
+  /**
+   * Lets go of all buffers but slot aSlot's (-1: of all), once the host gave
+   * the ring up and won't write to it again. Images made from it keep theirs.
+   * Main thread.
+   */
+  void KeepOnly(int32_t aSlot);
+
   /** Whether dmabufs can be imported in this process at all. */
   static bool CanImport();
 

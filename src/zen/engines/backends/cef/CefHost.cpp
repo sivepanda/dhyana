@@ -189,6 +189,28 @@ void CefHost::ForgetView(uint32_t aViewId) {
   mPending.Remove(aViewId);
 }
 
+void CefHost::TrimHiddenView(uint32_t aViewId) {
+  MutexAutoLock lock(mFrameLock);
+  PendingFrames* pending = mPending.Get(aViewId);
+  // Not picture-in-picture or the media artwork: those outlive hiding.
+  for (uint32_t layer : {cefhost::kLayerMain, cefhost::kLayerPopup}) {
+    // Frames of these generations that are still on their way are acked and
+    // dropped from now on. The mapping and its surfaces go with the last
+    // reference; the frame shown holds its own surface or buffer.
+    mShm.Remove(ShmKey(aViewId, layer));
+    RefPtr<CefDmabufRing> ring;
+    mDmabuf.Remove(ShmKey(aViewId, layer), &ring);
+    if (!ring) {
+      continue;
+    }
+    const Maybe<CefFrame>* waiting =
+        pending ? &pending->mLayers[layer] : nullptr;
+    ring->KeepOnly(waiting && *waiting && (*waiting)->mDmabuf == ring
+                       ? (*waiting)->mDmabufSlot
+                       : -1);
+  }
+}
+
 Maybe<CefFrame> CefHost::TakeFrame(uint32_t aViewId, uint32_t aLayer) {
   MutexAutoLock lock(mFrameLock);
   PendingFrames* entry = mPending.Get(aViewId);

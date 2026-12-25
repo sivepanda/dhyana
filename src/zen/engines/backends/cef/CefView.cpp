@@ -435,6 +435,9 @@ CefView::SetActive(bool aActive) {
   if (aActive != mActive) {
     mActive = aActive;
     Send(cefhost::SetActive(mId, aActive));
+    if (!aActive) {
+      mBackend->ViewHidden(this);
+    }
     ArmFirstFrameTimer();
     UpdateVsync();
     if (mAccessibility) {

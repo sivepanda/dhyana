@@ -163,4 +163,16 @@ bool CefDmabufRing::IsReleased(uint32_t aSlot) {
   return !mSlots[aSlot].mSurface->IsGlobalRefSet();
 }
 
+void CefDmabufRing::KeepOnly(int32_t aSlot) {
+  MOZ_ASSERT(NS_IsMainThread());
+  MutexAutoLock lock(mLock);
+  for (uint32_t i = 0; i < mRingSize; ++i) {
+    if (int32_t(i) != aSlot) {
+      mSlots[i].mFds.Clear();
+      mSlots[i].mPlanes.Clear();
+      mSlots[i].mSurface = nullptr;
+    }
+  }
+}
+
 }  // namespace zen

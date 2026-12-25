@@ -81,6 +81,8 @@ class CefBackend final : public nsIZenEngineBackend,
   // From CefView, main thread.
   void Send(cefhost::OutMessage&& aMsg);
   void ViewClosed(CefView* aView);
+  /** See CefHost::TrimHiddenView. */
+  void ViewHidden(CefView* aView);
   /** Sends CREATE_VIEW for aView's current id, size and context. */
   void SendCreateView(CefView* aView, const nsACString& aURL,
                       bool aWantsShared, uint32_t aFrameRate);

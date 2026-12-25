@@ -469,6 +469,12 @@ void CefBackend::ViewClosed(CefView* aView) {
   }
 }
 
+void CefBackend::ViewHidden(CefView* aView) {
+  if (mHost) {
+    mHost->TrimHiddenView(aView->Id());
+  }
+}
+
 void CefBackend::OnHostMessage(CefHost* aHost, cefhost::InMessage& aMsg) {
   if (aHost != mHost) {
     return;
