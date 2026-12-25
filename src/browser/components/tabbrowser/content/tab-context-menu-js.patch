@@ -1,8 +1,17 @@
 diff --git a/browser/components/tabbrowser/content/tab-context-menu.js b/browser/components/tabbrowser/content/tab-context-menu.js
-index 4a7cb33a4d9067d469bbe09d4cd8844581642f7a..d7f75471a207cccac6ca3dec49037ac30dd76163 100644
+index 068b070c96b090b496068a69157eb00ddfd14132..dd0af0ef5cde9e34144a6e147944c940a8a36b3d 100644
 --- a/browser/components/tabbrowser/content/tab-context-menu.js
 +++ b/browser/components/tabbrowser/content/tab-context-menu.js
-@@ -839,13 +839,16 @@ var TabContextMenu = {
+@@ -405,7 +405,7 @@ var TabContextMenu = {
+     // MenuSectionLayout throws if the markup and layout disagree and a menuitem is unaccounted for.
+     // Catch these exceptions and log them out.
+     try {
+-      new this.MenuSectionLayout(layout, {
++      new this.MenuSectionLayout(ChromeUtils.importESModule("resource:///modules/zen/ZenTabMenuLayout.sys.mjs").withZenItems(layout, aPopupMenu, this.DYNAMIC_MENU_ITEM_SELECTORS), {
+         dynamicItemSelectors: this.DYNAMIC_MENU_ITEM_SELECTORS,
+       }).arrange(aPopupMenu);
+       this._hideUnusedSectionItems(layout);
+@@ -896,13 +896,16 @@ var TabContextMenu = {
      );
      contextUnpinSelectedTabs.hidden =
        !this.contextTab.pinned || !this.multiselected;

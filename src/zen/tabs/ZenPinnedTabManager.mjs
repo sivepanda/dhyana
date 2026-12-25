@@ -792,13 +792,13 @@ class nsZenPinnedTabManager extends nsZenDOMOperatedFeature {
                       data-lazy-l10n-id="tab-context-zen-remove-essential"
                       hidden="true"
                       command="cmd_contextZenRemoveFromEssentials"/>
-            <menuseparator/>
+            <menuseparator id="context_zen-edit-separator"/>
             <menuitem id="context_zen-edit-tab-title"
                       data-lazy-l10n-id="tab-context-zen-edit-title"
                       hidden="true"/>
             <menuitem id="context_zen-edit-tab-icon"
                       data-lazy-l10n-id="tab-context-zen-edit-icon"/>
-            <menuseparator/>
+            <menuseparator id="context_zen-pin-separator"/>
         `);
 
     document.getElementById("context_pinTab")?.before(element);
