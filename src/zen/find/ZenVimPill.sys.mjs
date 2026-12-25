@@ -87,6 +87,10 @@ export class ZenVimPill {
     this.#onKeydown = keydown;
   }
 
+  get isShown() {
+    return !!this.#overlay;
+  }
+
   show(browser) {
     this.hide();
     let { MozXULElement, windowUtils } = this.#window;
@@ -166,6 +170,10 @@ export class ZenVimPill {
       return;
     }
     overlay.toggleAttribute("search", !!search);
+    this.#window.document.l10n.setAttributes(
+      overlay.querySelector('[data-command="Escape"]'),
+      search ? "zen-vim-key-end-search" : "zen-vim-key-leave"
+    );
     overlay.querySelector(".zen-vim-query").textContent = search
       ? (search.backwards ? "?" : "/") + search.query
       : "";

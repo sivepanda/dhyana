@@ -250,6 +250,46 @@ add_task(async function test_with_search() {
   });
 });
 
+add_task(async function test_escape_in_two_steps() {
+  await withPage("", async browser => {
+    browser.focus();
+    let bar = await openQuickFind("/", SHORTCUT);
+    EventUtils.sendString("needle", window);
+    await TestUtils.waitForCondition(() => !bar._foundMatches.hidden, "Found");
+    key("KEY_Enter");
+    let shown = pill();
+    Assert.ok(shown.hasAttribute("search"), "A search in navigation");
+    key("KEY_Escape");
+    Assert.ok(pill(), "Escape ends only the search");
+    Assert.equal(pill(), shown, "The pill stays where it is");
+    Assert.ok(!pill().hasAttribute("search"), "It shows no search");
+    Assert.ok(bar.hidden, "The find bar is gone");
+    key("j");
+    // Gecko scrolls the box that the match was in.
+    await TestUtils.waitForCondition(
+      () => /^(60 0|0 60) 0 \[\]$/.test(browser.contentTitle),
+      "It still scrolls"
+    );
+
+    // While a new one is typed, by "/" and by the shortcut.
+    await openQuickFind("/");
+    EventUtils.sendString("need", window);
+    key("KEY_Escape");
+    Assert.ok(bar.hidden && pill(), "Escape goes back to navigation");
+    key("k");
+    await waitForState(browser, "0 0 0 []", "which works");
+    await openQuickFind("/", SHORTCUT);
+    key("/", SHORTCUT);
+    await TestUtils.waitForCondition(() => pill(), "So does the shortcut");
+
+    key("KEY_Escape");
+    assertEnded("The next Escape leaves");
+    await openQuickFind("/", SHORTCUT);
+    key("KEY_Escape");
+    Assert.ok(bar.hidden && !pill(), "From the page it leads back there");
+  });
+});
+
 add_task(async function test_shortcut_in_field() {
   await withPage("", async browser => {
     await clickIn(browser, 50, 160);

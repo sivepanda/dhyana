@@ -10,6 +10,7 @@
  * With zen.find.vim-mode, Enter begins vim navigation: "j", "k" and others move
  * the page too (ZenVimNavigation), the find bar folds away and a pill says what
  * is on (ZenVimPill). It can also begin without a search, from its shortcut.
+ * There, Escape ends a search first, and navigation the next time.
  *
  * Opening quick find is Firefox's own business (FindBarChild; ZenEngineKeys in
  * engine tabs), so a page that uses these keys itself keeps them, unless
@@ -82,12 +83,16 @@ class VimFind {
   #phase = null;
   /** Whether those are all of vim navigation's keys, or just find's. */
   #isNavigating = false;
+  /** Whether "typing" began in vim navigation, where its end leads back. */
+  #cameFromNavigation = false;
   /** Whether there is a search. Navigation goes without. */
   #hasSearch = false;
   #keys = new ZenVimKeys();
   /** The page, from "accepted" on. */
   #page = null;
   #pill;
+  /** For a moment, while navigation goes on without its search. */
+  #keepsPill = false;
   #backwards = false;
   /** The browser this search is in. */
   #browser = null;
@@ -352,10 +357,14 @@ class VimFind {
       !bar.hidden &&
       bar._findField === bar.ownerDocument.activeElement &&
       bar.findMode !== bar.FIND_NORMAL;
+    let cameFromNavigation = this.#cameFromNavigation;
     if (!bar.hidden && this.#phase !== "accepted") {
       bar.close(true);
     }
     if (wasTyping) {
+      if (cameFromNavigation) {
+        this.toggleNavigation();
+      }
       return;
     }
     // The shortcut works even where "/" is turned off.
@@ -393,6 +402,22 @@ class VimFind {
     this.#accept();
   }
 
+  /** Escape: the search ends if there is one, or else everything. */
+  #escape() {
+    let goesOn =
+      canNavigate() &&
+      (this.#cameFromNavigation || (this.#isNavigating && this.#hasSearch));
+    this.#keepsPill = goesOn;
+    try {
+      this.#bar.close(goesOn);
+      if (goesOn) {
+        this.toggleNavigation();
+      }
+    } finally {
+      this.#keepsPill = false;
+    }
+  }
+
   #begin(hasSearch) {
     if (this.#phase) {
       this.#leave();
@@ -415,7 +440,9 @@ class VimFind {
   }
 
   #start(backwards) {
+    let cameFromNavigation = this.#isNavigating;
     this.#begin(true);
+    this.#cameFromNavigation = cameFromNavigation;
     this.#backwards = backwards;
     this.#lastRect = null;
     this.#createUI();
@@ -437,6 +464,7 @@ class VimFind {
       return;
     }
     this.#phase = "accepted";
+    this.#cameFromNavigation = false;
     this.#isNavigating = canNavigate();
     this.#acceptedAt = ChromeUtils.now();
     this.#keys.reset();
@@ -452,7 +480,9 @@ class VimFind {
       this.#focusPage(this.#browser);
     }
     if (this.#isNavigating) {
-      this.#pill.show(this.#browser);
+      if (!this.#pill.isShown) {
+        this.#pill.show(this.#browser);
+      }
       this.#pill.setSearch(
         query ? { query, backwards: this.#backwards } : null
       );
@@ -511,9 +541,12 @@ class VimFind {
     this.#phase = null;
     this.#acceptedAt = 0;
     this.#isNavigating = false;
+    this.#cameFromNavigation = false;
     this.#hasSearch = false;
     this.#page = null;
-    this.#pill.hide();
+    if (!this.#keepsPill) {
+      this.#pill.hide();
+    }
     this.#typedAt = 0;
     this.#typedMore = false;
     this.#againLater = [];
@@ -559,7 +592,7 @@ class VimFind {
     this.#pill.setPending(command === "g");
     switch (command) {
       case "Escape":
-        this.#bar.close();
+        this.#escape();
         return;
       case "/":
       case "?":
@@ -607,6 +640,15 @@ class VimFind {
       case "keydown":
         if (event.currentTarget === this.#bar) {
           this.#barKey = event.code;
+          if (
+            event.key === "Escape" &&
+            this.#cameFromNavigation &&
+            !event.isComposing
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+            this.#escape();
+          }
         } else {
           this.#onKeydown(event);
         }
