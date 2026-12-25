@@ -1,0 +1,16 @@
+diff --git a/toolkit/modules/FinderHighlighter.sys.mjs b/toolkit/modules/FinderHighlighter.sys.mjs
+index 81987f9cd0ff191737003ee7519f3e39b942be37..b6a3acbbcc8f3d6490d53898d6be1a3eeb0c6500 100644
+--- a/toolkit/modules/FinderHighlighter.sys.mjs
++++ b/toolkit/modules/FinderHighlighter.sys.mjs
+@@ -597,6 +597,11 @@ FinderHighlighter.prototype = {
+ 
+     let marks = new Set(); // Use a set so duplicate values are removed.
+     let window = this.finder._getWindow();
++    // dhyana: a frame that shrank to nothing has none. Its next resize comes
++    // back here, so the listener stays.
++    if (!this.finder._getSelectionController(window)) {
++      return;
++    }
+     // Show the marks on the horizontal scrollbar for vertical writing modes.
+     let onHorizontalScrollbar = !window
+       .getComputedStyle(window.document.body || window.document.documentElement)
