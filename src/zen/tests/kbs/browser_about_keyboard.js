@@ -5,18 +5,20 @@
 
 add_task(async function test_zen_keys_are_listed() {
   const l10n = new Localization(["browser/preferences/zen-preferences.ftl"]);
-  const [layoutTitle, toggleLabel, tabsTitle, copyURLLabel] =
+  const [layoutTitle, toggleLabel, tabsTitle, copyURLLabel, findTitle] =
     await l10n.formatValues([
       { id: "zenCKSOption-group-zen-layout" },
       { id: "zen-compact-mode-shortcut-toggle" },
       { id: "zenCKSOption-group-zen-tabs" },
       { id: "zen-text-action-copy-url-shortcut" },
+      { id: "zenCKSOption-group-zen-find" },
     ]);
   const expected = {
     layoutTitle,
     toggleLabel,
     tabsTitle,
     copyURLLabel,
+    findTitle,
     copyURLShortcut: ShortcutUtils.prettifyShortcut(
       document.getElementById("zen-copy-url")
     ),
@@ -46,8 +48,8 @@ add_task(async function test_zen_keys_are_listed() {
       ok(headings.includes(args.tabsTitle), "Tab shortcuts are listed");
       ok(headings.includes(args.spacesTitle), "Spaces menu is listed");
       Assert.deepEqual(
-        headings.slice(0, 2),
-        [args.spacesTitle, args.tabsTitle],
+        headings.slice(0, 3),
+        [args.findTitle, args.spacesTitle, args.tabsTitle],
         "Zen's groups come first"
       );
 
