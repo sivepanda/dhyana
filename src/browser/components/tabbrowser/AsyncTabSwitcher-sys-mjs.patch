@@ -1,8 +1,18 @@
 diff --git a/browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs b/browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs
-index 577e27598597de27116153be1ad149facd721e41..eeca455aad8323ef24957af076f131cb70d66e7d 100644
+index 294ee4fa7ca9575d18959bb006cf5ba7b9c97b2c..07d4674a154b92a62fd04eb9d79aa6d30500b838 100644
 --- a/browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs
 +++ b/browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs
-@@ -938,6 +938,7 @@ export class AsyncTabSwitcher {
+@@ -346,7 +346,8 @@ export class AsyncTabSwitcher {
+     // constructing BrowserChild's, layer trees, etc, by showing a blank
+     // tab instead and focusing it immediately.
+     let shouldBeBlank = false;
+-    if (requestedBrowser.isRemoteBrowser) {
++    // dhyana: an engine tab has no RemoteTab, and paints without one.
++    if (requestedBrowser.isRemoteBrowser && !requestedBrowser.isZenEngineBrowser) {
+       // If a tab is remote and the window is not minimized, we can show a
+       // blank tab instead of a spinner in the following cases:
+       //
+@@ -944,6 +945,7 @@ export class AsyncTabSwitcher {
        this.tabbrowser._printPreviewBrowsers.has(browser) ||
        this.tabbrowser.splitViewBrowsers.includes(browser) ||
        lazy.PictureInPicture.isOriginatingBrowser(browser)

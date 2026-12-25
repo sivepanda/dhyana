@@ -55,6 +55,24 @@ add_task(async function test_switching_between_two_engine_tabs() {
   await removeTab(two);
 });
 
+add_task(async function test_not_taken_for_a_blank_tab() {
+  let geckoTab = gBrowser.selectedTab;
+  let tab = await openMockTab(MOCK_URL_1, { select: false });
+  let wasBlank = false;
+  let observer = new MutationObserver(() => (wasBlank = true));
+  observer.observe(tab.linkedBrowser, { attributeFilter: ["blank"] });
+
+  let done = BrowserTestUtils.waitForEvent(gBrowser, "TabSwitchDone");
+  await BrowserTestUtils.switchTab(gBrowser, tab);
+  await done;
+  await BrowserTestUtils.switchTab(gBrowser, geckoTab);
+  observer.disconnect();
+  // The switcher's finish() asserts that none is left.
+  Assert.ok(!wasBlank, "The tab switcher shows the engine's page");
+
+  await removeTab(tab);
+});
+
 add_task(async function test_input_is_forwarded() {
   let tab = await openMockTab(MOCK_URL_1);
   let browser = tab.linkedBrowser;
