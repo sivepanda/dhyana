@@ -11,6 +11,7 @@ SOURCES += [
     "AutofillRenderer.cpp",
     "DhyanaCefHelper.cpp",
     "HelperMedia.cpp",
+    "NavigationRenderer.cpp",
 ]
 
 # The page script of passwords and autofill, as a string constant.
@@ -18,6 +19,14 @@ GeneratedFile(
     "AutofillContentScript.h",
     script="embed_script.py",
     inputs=["AutofillContent.js"],
+)
+
+# Vim navigation's, which Gecko tabs run too.
+GeneratedFile(
+    "NavigationContentScript.h",
+    script="embed_script.py",
+    inputs=["/zen/find/ZenVimNavigationPage.js"],
+    flags=["kNavigationContentScript"],
 )
 
 cef_dir = CONFIG["ZEN_CEF_DIR"]

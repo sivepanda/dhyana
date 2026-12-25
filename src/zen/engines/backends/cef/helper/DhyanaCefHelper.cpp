@@ -12,6 +12,7 @@
 
 #include "AutofillRenderer.h"
 #include "HelperMedia.h"
+#include "NavigationRenderer.h"
 #include "include/cef_app.h"
 #include "include/cef_render_process_handler.h"
 
@@ -22,7 +23,8 @@ class HelperApp final : public CefApp, public CefRenderProcessHandler {
  public:
   HelperApp() {
     Add(dhyana::CreateMediaApp());
-    Add(dhyana::CreateAutofillApp());  // null without our CEF patch
+    Add(dhyana::CreateAutofillApp());    // null without our CEF patch
+    Add(dhyana::CreateNavigationApp());  // the same
   }
 
   CefRefPtr<CefRenderProcessHandler> GetRenderProcessHandler() override {

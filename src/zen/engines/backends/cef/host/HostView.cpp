@@ -621,6 +621,7 @@ bool HostView::OnProcessMessageReceived(CefRefPtr<CefBrowser>,
                                         CefRefPtr<CefProcessMessage> aMessage) {
   if (HandleAutofillMessage(*this, aFrame, aSource, aMessage)) return true;
   if (!Live() || mInspectedId) return false;
+  if (mUI->NavigationMessage(aFrame, aSource, aMessage)) return true;
   return HandleMediaProcessMessage(mViewId, aFrame, aMessage);
 }
 

@@ -368,6 +368,7 @@ most 16 MiB. viewId 0 is the process itself (downloads outlive their view).
 | `pageSaved` | saveId, ok |
 | `keyUnhandled` | key, code, text?. A Ctrl, Alt, Meta or function key, or Escape, that the page didn't use: Gecko runs its shortcut. With `text` (true): `/` or `?` outside of a text field, which open quick find, or a character typed after them before Gecko took the focus |
 | `textInput` | on. A text field got or lost the focus; Gecko turns its IME on or off |
+| `navigateField` | during vim navigation a `<select>` got the focus, which uses letters itself |
 | `imeRange` | x, y, width, height (CSS px in the view) of the text being composed |
 | `dragStart` | dragId, ops, text?, html?, url?, title?, fileName? (an image, see `dragFile`), image? (PNG, base64), imageX, imageY. Gecko runs the drag and ends it with `dragEnd` |
 | `dragCursor` | op: what dropping here would do (0 none, 1 copy, 2 link, 16 move) |
@@ -388,6 +389,7 @@ most 16 MiB. viewId 0 is the process itself (downloads outlive their view).
 | `find` | findId, text, forward, matchCase, again. Always marks all matches |
 | `stopFind` | keepSelection: the active match becomes the selection |
 | `getSelection` | |
+| `navigate` | command, everywhere. Vim navigation: JSON for `src/zen/find/ZenVimNavigationPage.js`, which `dhyana-cef-helper` runs in an isolated world. For the focused frame, then the ones around it until one does it; with `everywhere` for all of them |
 | `dragEnter` | x, y, ops, shift, ctrl, alt, and dragId (a drag that a Blink page started) or text?, html?, url?, title?, files? (paths) |
 | `dragOver`, `drop` | x, y, ops, shift, ctrl, alt |
 | `dragLeave` | |

@@ -20,6 +20,7 @@ SOURCES += [
     "HostFrames.cpp",
     "HostKeys.cpp",
     "HostMedia.cpp",
+    "HostNavigation.cpp",
     "HostNotifications.cpp",
     "HostPolicy.cpp",
     "HostPrivacy.cpp",

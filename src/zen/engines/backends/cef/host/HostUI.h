@@ -132,6 +132,10 @@ class HostUI final : public CefJSDialogHandler,
     if (CanAsk()) SendUI(Id(), "dragCursor", body);
   }
   void ImeRange(int aX, int aY, int aW, int aH);
+  // Vim navigation's answers from the page's processes (HostNavigation.cpp).
+  // False if it isn't one.
+  bool NavigationMessage(CefRefPtr<CefFrame> aFrame, CefProcessId aSource,
+                         CefRefPtr<CefProcessMessage> aMessage);
 
   // CefFindHandler
   void OnFindResult(CefRefPtr<CefBrowser>, int, int aCount, const CefRect&,
@@ -187,6 +191,11 @@ class HostUI final : public CefJSDialogHandler,
   // Text is for quick find until then (TextSent).
   std::chrono::steady_clock::time_point mFindTextUntil;
   bool mTextInput = false;
+
+  // Runs a command in the focused frame, or in every one.
+  void Navigate(const CefString& aJson, bool aEverywhere);
+  // Those a frame may still refuse: id, JSON.
+  std::deque<std::pair<int, CefString>> mNavigations;
 
   bool mWheelZoomPending = false;
   std::string mTooltip;

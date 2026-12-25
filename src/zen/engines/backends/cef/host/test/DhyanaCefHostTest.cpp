@@ -2281,6 +2281,85 @@ void TestFindKeys(const std::string& aHost, const std::string& aRoot,
         took);
 }
 
+// Vim navigation: `navigate` scrolls what the user last clicked, the frame
+// around a frame that can't scroll, and reports a focused <select>.
+void TestNavigation(const std::string& aHost, const std::string& aRoot,
+                    const char* aOzone) {
+  const uint32_t V = 1;
+  PageServer pages;
+  if (!Check(pages.Start({}), "navigation: page server")) return;
+  pages.Set("/navigation.html",
+            "<title>navigation</title><style>body{margin:0;height:3000px}"
+            "#box{width:200px;height:100px;overflow:auto}#box div{height:400px}"
+            "iframe{display:block;height:100px;border:0}</style>"
+            "<div id=box><div>box</div></div>"
+            "<iframe src=/frame.html></iframe><select id=s><option>a</select>"
+            "<script>let show=()=>document.title=`${Math.round(box.scrollTop)} "
+            "${Math.round(scrollY)} ${document.activeElement.localName}`;"
+            "addEventListener('scroll',show,true);"
+            "addEventListener('keydown',()=>s.focus())</script>");
+  pages.Set("/frame.html", "<body>frame");
+  Client c;
+  if (!Check(c.Spawn(aHost, aRoot, aOzone), "navigation: spawn host")) return;
+  c.Send(DHYANA_MSG_HELLO, 0, [&](DhyanaWriter& w) {
+    DhyanaHello hello{DHYANA_HOST_PROTOCOL_VERSION, uint32_t(getpid())};
+    dhyana_write_struct(&w, &hello);
+    dhyana_write_cstr(&w, "navigation-test");
+    dhyana_write_u32(&w, DHYANA_GECKO_UI);
+  });
+  if (!Check(c.WaitFor([&] { return c.mHello; }, 30, "HelloReply (navigation)"),
+             "navigation: HelloReply")) {
+    return;
+  }
+  c.CreateView(V, pages.Url("/navigation.html"), 600, 400, 1.0, 0, 0, false);
+  c.WaitFor(
+      [&] { return c.View(V).title == "navigation" && !c.View(V).loading; }, 20,
+      "navigation page");
+  c.SendStruct(DHYANA_MSG_SET_FOCUS, V, DhyanaBool{1});
+  c.Drain(0.5);
+  auto run = [&](const std::string& aCommand, const char* aTitle,
+                 const char* aWhat, bool aEverywhere = false) {
+    std::string json;
+    for (char ch : aCommand) json += ch == '\'' ? "\\\"" : std::string(1, ch);
+    c.SendUICommand(V, "{\"type\":\"navigate\",\"everywhere\":" +
+                           std::string(aEverywhere ? "true" : "false") +
+                           ",\"command\":\"" + json + "\"}");
+    if (!aTitle) return;
+    c.WaitFor([&] { return c.View(V).title == aTitle; }, 5, aWhat);
+    c.Drain(0.3);
+    Check(c.View(V).title == aTitle, "%s (\"%s\")", aWhat,
+          c.View(V).title.c_str());
+  };
+  const std::string down =
+      "{'op':'scroll','axis':'y','by':1,'unit':'line','smooth':false}";
+  run(down, "0 60 body", "a line down the page");
+  run("{'op':'edge','end':false,'smooth':false}", "0 0 body", "to its start");
+  c.Click(V, 50, 50);
+  c.Drain(0.5);
+  run(down, "60 0 body", "what was clicked scrolls");
+  run("{'op':'edge','end':true,'smooth':true}", "300 0 body",
+      "smoothly to its end");
+  run(down, "300 60 body", "then the page around it");
+  run("{'op':'edge','end':false,'smooth':false}", "0 60 body", "back");
+  c.Click(V, 50, 70);  // the frame, 60 px further up now
+  c.Drain(0.5);
+  run(down, "0 120 iframe", "a frame that can't scroll hands it on");
+  size_t from = c.mUIEvents.size();
+  run("{'op':'start','blur':true}", nullptr, "start", true);
+  c.Drain(0.3);
+  Check(c.UIEvent(V, {"navigateField"}, from).empty(), "no field yet");
+  run("{'op':'edge','end':false,'smooth':false}", "0 0 iframe", "to the top");
+  c.Click(V, 300, 50);
+  c.Key(V, DHYANA_KEY_DOWN, "x", "KeyX", 88, "x");
+  Check(!c.WaitUI(V, {"\"navigateField\""}, from).empty(),
+        "a <select> with the focus is reported");
+  c.Send(DHYANA_MSG_SHUTDOWN, 0);
+  double took = 0;
+  int code = WaitExit(c.Pid(), 15, &took);
+  Check(code == 0, "navigation: host exits after Shutdown (%d, %.1f s)", code,
+        took);
+}
+
 // Chrome extensions, with one of our own from a store on this machine.
 void TestExtensions(const std::string& aHost, const std::string& aRoot,
                     const char* aOzone) {
@@ -2598,6 +2677,7 @@ int main(int argc, char* argv[]) {
   bool shared = false, offline = false, fences = false;
   bool codecsOnly = false, onlyAx = false, onlyTrackers = false;
   bool onlyFindKeys = false;
+  bool onlyNavigation = false;
   bool onlyFingerprinting = false;
   bool onlyExtensions = false;
   std::string mediaDir;  // Firefox's dom/media/test
@@ -2612,6 +2692,8 @@ int main(int argc, char* argv[]) {
     else if (!strcmp(argv[i], "--accessibility")) onlyAx = true;
     else if (!strcmp(argv[i], "--find-keys"))
       onlyFindKeys = true;
+    else if (!strcmp(argv[i], "--navigation"))
+      onlyNavigation = true;
     else if (!strcmp(argv[i], "--trackers")) onlyTrackers = true;
     else if (!strcmp(argv[i], "--fingerprinting")) onlyFingerprinting = true;
     else if (!strcmp(argv[i], "--extensions")) onlyExtensions = true;
@@ -2635,9 +2717,10 @@ int main(int argc, char* argv[]) {
 
   // The host only takes extensions from this machine with this set.
   setenv("DHYANA_CEF_HOST_TEST_EXTENSIONS", "1", 1);
-  if (onlyExtensions || onlyFindKeys) {
+  if (onlyExtensions || onlyFindKeys || onlyNavigation) {
     if (onlyExtensions) TestExtensions(host, root, ozone);
     if (onlyFindKeys) TestFindKeys(host, root, ozone);
+    if (onlyNavigation) TestNavigation(host, root, ozone);
     printf("\n%d/%d checks passed\n", gChecks - gFailures, gChecks);
     return gFailures ? 1 : 0;
   }
@@ -3684,6 +3767,7 @@ int main(int argc, char* argv[]) {
   TestTrackers(host, root + "-trackers", ozone);
   TestFingerprinting(host, root + "-fingerprinting", ozone);
   TestFindKeys(host, root + "-find-keys", ozone);
+  TestNavigation(host, root + "-navigation", ozone);
   TestExtensions(host, root + "-extensions", ozone);
 
   // 13. EOF: Gecko going away takes the host with it.

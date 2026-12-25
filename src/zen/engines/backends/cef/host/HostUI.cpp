@@ -179,6 +179,8 @@ void HostUI::Command(const std::string& aType, UIDict aMsg) {
     if (CefRefPtr<CefBrowserHost> host = Host()) {
       host->StopFinding(!aMsg->GetBool("keepSelection"));
     }
+  } else if (aType == "navigate") {
+    Navigate(aMsg->GetString("command"), aMsg->GetBool("everywhere"));
   } else if (aType == "savePage") {
     SavePage(aMsg);
   } else if (aType == "getSelection") {
