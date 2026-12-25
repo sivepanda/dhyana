@@ -80,6 +80,15 @@ add_task(async function test_keyboard_and_others() {
   );
   EventUtils.synthesizeKey("KEY_ArrowDown");
   ok(document.activeElement.classList.contains("private"), "then Private");
+  const containers = ContextualIdentityService.getPublicIdentities();
+  for (const { userContextId } of containers) {
+    EventUtils.synthesizeKey("KEY_ArrowDown");
+    is(
+      document.activeElement.dataset.usercontextid,
+      String(userContextId),
+      "then the containers"
+    );
+  }
   EventUtils.synthesizeKey("KEY_ArrowDown");
   const others = document.activeElement;
   ok(others.classList.contains("others"), "then Others");
@@ -100,6 +109,43 @@ add_task(async function test_keyboard_and_others() {
     !document.documentElement.hasAttribute("zen-newtab-menu-open"),
     "and so is the sidebar"
   );
+});
+
+add_task(async function test_containers() {
+  const space = gZenWorkspaces.getActiveWorkspaceFromCache();
+  const [{ userContextId }] = ContextualIdentityService.getPublicIdentities();
+  const itemFor = (menu, id) =>
+    menu.querySelector(`.container[data-usercontextid="${id}"]`);
+
+  let menu = await openMenu();
+  const item = itemFor(menu, userContextId);
+  await TestUtils.waitForCondition(() => item.textContent, "It has its name");
+  is(
+    item.textContent,
+    ContextualIdentityService.getUserContextLabel(userContextId)
+  );
+  ok(BrowserTestUtils.isVisible(item), "Containers show without unfolding");
+  ok(!itemFor(menu, 0), "New Tab is the one without a container");
+  let opened = BrowserTestUtils.waitForEvent(window, "TabOpen");
+  item.click();
+  let { target: tab } = await opened;
+  is(tab.userContextId, userContextId, "The new tab is in the container");
+  BrowserTestUtils.removeTab(tab);
+  await waitForClose();
+
+  const before = space.containerTabId;
+  space.containerTabId = userContextId;
+  try {
+    menu = await openMenu();
+    opened = BrowserTestUtils.waitForEvent(window, "TabOpen");
+    itemFor(menu, 0).click();
+    ({ target: tab } = await opened);
+    is(tab.userContextId, 0, "In a space with one, a tab without can be had");
+    BrowserTestUtils.removeTab(tab);
+  } finally {
+    space.containerTabId = before;
+  }
+  await waitForClose();
 });
 
 add_task(async function test_click_outside_and_reopen() {

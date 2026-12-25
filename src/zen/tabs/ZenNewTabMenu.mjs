@@ -323,6 +323,10 @@ class nsZenNewTabMenu {
         )
       );
     }
+    const containers = this.#createContainers();
+    if (containers) {
+      parts.push(containers);
+    }
     parts.push(this.#createOthers());
     const engines = this.#createEngines();
     if (engines) {
@@ -339,6 +343,48 @@ class nsZenNewTabMenu {
       button.getBoundingClientRect().width < MIN_MENU_WIDTH / 2
     );
     return menu;
+  }
+
+  /** Personal, Work and so on. Null where there are none. */
+  #createContainers() {
+    const service = lazy.ContextualIdentityService;
+    const identities =
+      lazy.containersEnabled &&
+      !lazy.PrivateBrowsingUtils.isWindowPrivate(window)
+        ? service.getPublicIdentities()
+        : [];
+    if (!identities.length) {
+      return null;
+    }
+    const group = this.#element(
+      "div",
+      "zen-newtab-menu-containers",
+      "zen-newtab-menu-containers"
+    );
+    group.setAttribute("role", "group");
+    const add = (userContextId, ...l10n) => {
+      const item = this.#closingItem(
+        "container",
+        l10n[0],
+        () => openTrustedLinkIn(BROWSER_NEW_TAB_URL, "tab", { userContextId }),
+        l10n[1]
+      );
+      item.dataset.usercontextid = userContextId;
+      group.append(item);
+      return item;
+    };
+    // In a space with a container of its own, "New Tab" already uses that one.
+    if (gZenWorkspaces.getActiveWorkspaceFromCache()?.containerTabId) {
+      add(0, "zen-newtab-menu-container-none");
+    }
+    for (const { userContextId, color, icon } of identities) {
+      const { style } = add(userContextId, "zen-newtab-menu-container", {
+        name: service.getUserContextLabel(userContextId),
+      }).querySelector(".zen-newtab-menu-icon");
+      style.backgroundImage = `url("${service.getContainerIconURL(icon)}")`;
+      style.fill = service.getContainerColorCode(color);
+    }
+    return group;
   }
 
   #createOthers() {
@@ -367,21 +413,18 @@ class nsZenNewTabMenu {
       lazy.containersEnabled &&
       !lazy.PrivateBrowsingUtils.isWindowPrivate(window)
     ) {
-      for (const identity of lazy.ContextualIdentityService.getPublicIdentities()) {
-        const { userContextId, color } = identity;
-        const item = this.#closingItem(
-          `container identity-color-${color}`,
-          "zen-newtab-menu-container",
-          () =>
-            openTrustedLinkIn(BROWSER_NEW_TAB_URL, "tab", { userContextId }),
-          {
-            name: lazy.ContextualIdentityService.getUserContextLabel(
-              userContextId
-            ),
-          }
-        );
-        list.append(item);
-      }
+      list.append(
+        this.#closingItem(
+          "add-container",
+          "zen-newtab-menu-add-container",
+          () => ContainerCreationPanel.open(window, "new_tab_button")
+        ),
+        this.#closingItem(
+          "manage-containers",
+          "zen-newtab-menu-manage-containers",
+          () => openPreferences("paneContainers")
+        )
+      );
     }
     group.append(toggle, list);
     return group;

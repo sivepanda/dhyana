@@ -72,8 +72,16 @@ zen-newtab-menu-split = Split View
 zen-newtab-menu-folder = Folder
 zen-newtab-menu-space = Space
 zen-newtab-menu-little = Little { -brand-short-name }
+# Next to "Folder" and "Space", which it's like. There's little room.
+zen-newtab-menu-add-container = Container
+    .title = New container
+zen-newtab-menu-manage-containers = Manage…
+    .title = Manage containers
+zen-newtab-menu-containers =
+    .aria-label = New tab in a container
 # Variables:
 #   $name (string) - The name of the container the new tab will be in.
 zen-newtab-menu-container = { $name }
+zen-newtab-menu-container-none = No Container
 zen-newtab-menu-gecko = Firefox
 zen-newtab-menu-blink = Chromium

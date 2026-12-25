@@ -220,12 +220,30 @@
   background-image: url("chrome://browser/skin/zen-icons/window.svg");
 }
 
-.zen-newtab-menu-item.container .zen-newtab-menu-icon {
-  width: 8px;
-  height: 8px;
-  margin-inline: 4px;
-  border-radius: 50%;
-  background: var(--identity-tab-color, currentColor);
+.add-container .zen-newtab-menu-icon {
+  background-image: url("chrome://browser/skin/zen-icons/container-tab.svg");
+}
+
+.manage-containers .zen-newtab-menu-icon {
+  background-image: url("chrome://browser/skin/zen-icons/settings.svg");
+}
+
+.zen-newtab-menu-containers {
+  /* About six; the others scroll. */
+  max-height: 198px;
+  min-height: 62px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden auto;
+  scrollbar-width: none;
+
+  & .zen-newtab-menu-item {
+    min-height: 32px;
+  }
+
+  & .zen-newtab-menu-icon {
+    background-image: url("chrome://browser/skin/zen-icons/container-tab.svg");
+  }
 }
 
 .zen-newtab-menu-engines {
