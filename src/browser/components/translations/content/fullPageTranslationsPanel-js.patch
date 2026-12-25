@@ -1,0 +1,13 @@
+diff --git a/browser/components/translations/content/fullPageTranslationsPanel.js b/browser/components/translations/content/fullPageTranslationsPanel.js
+index b7c04c46106f884dc36af5cb5826ca6ebead00e1..6f6f3db17bce79a0338b4ebfed7400b3751ef715 100644
+--- a/browser/components/translations/content/fullPageTranslationsPanel.js
++++ b/browser/components/translations/content/fullPageTranslationsPanel.js
+@@ -1594,7 +1594,7 @@ var FullPageTranslationsPanel = new (class {
+         const { actor, reason } = event.detail;
+ 
+         const innerWindowId =
+-          gBrowser.selectedBrowser.browsingContext.top.embedderElement
++          gBrowser.selectedBrowser.browsingContext?.top.embedderElement // dhyana: engine tabs
+             .innerWindowID;
+ 
+         this.console?.debug("TranslationsParent:LanguageState", {

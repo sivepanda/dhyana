@@ -14,6 +14,7 @@
  *
  * Differences from <browser> that callers must expect:
  * - browsingContext, docShell, contentWindow and messageManager are null.
+ *   webProgress.browsingContext is a stub without an embedderElement.
  * - frameLoader is a stub whose remoteTab is null.
  * - Until engine frames are composited, the content area shows a
  *   placeholder (engine name and URL). Input is still forwarded.
@@ -130,9 +131,13 @@ class ZenEngineWebProgress {
     return 0;
   }
 
-  get browsingContext() {
-    return null;
-  }
+  /**
+   * dhyana: listeners take the <browser> from here to ask its content process
+   * (reader view, picture-in-picture, translations), and stop if there is none.
+   * The element's own browsingContext stays null: code tests that, or hands it
+   * to Gecko.
+   */
+  browsingContext = Object.freeze({ embedderElement: null });
 
   get DOMWindow() {
     return null;
@@ -369,6 +374,7 @@ class nsZenEngineBrowser extends MozXULElement {
     this.#resizeObserver.observe(this.#content);
     nsZenEngineBrowser.#installDevToolsKeys(this.documentGlobal);
     nsZenEngineBrowser.#closeViewsWith(this.documentGlobal);
+    nsZenEngineBrowser.#hideGeckoButtonsIn(this.documentGlobal);
     if (!this.#deferred) {
       this.#ensureView();
     }
@@ -866,6 +872,44 @@ class nsZenEngineBrowser extends MozXULElement {
       },
       { once: true }
     );
+  }
+
+  static #buttonWindows = new WeakSet();
+
+  /** dhyana: see #hideGeckoButtons. */
+  static #hideGeckoButtonsIn(win) {
+    if (nsZenEngineBrowser.#buttonWindows.has(win) || !win.gBrowser) {
+      return;
+    }
+    nsZenEngineBrowser.#buttonWindows.add(win);
+    win.gBrowser.tabContainer.addEventListener("TabSelect", () => {
+      let browser = win.gBrowser.selectedBrowser;
+      if (browser.isZenEngineBrowser) {
+        browser.#hideGeckoButtons();
+      }
+    });
+  }
+
+  /**
+   * dhyana: the URL bar's buttons for things only Gecko pages have. Gecko
+   * updates them by asking the page, so those of the tab before would stay.
+   */
+  #hideGeckoButtons() {
+    let doc = this.ownerDocument;
+    for (let id of [
+      "reader-mode-button",
+      "menu_readerModeItem",
+      "picture-in-picture-button",
+      "translations-button",
+    ]) {
+      let element = doc.getElementById(id);
+      if (element) {
+        element.hidden = true;
+      }
+    }
+    doc
+      .getElementById("key_toggleReaderMode")
+      ?.toggleAttribute("disabled", true);
   }
 
   static #installDevToolsKeys(win) {
@@ -1389,6 +1433,9 @@ class nsZenEngineBrowser extends MozXULElement {
     let flags = isSameDocument ? LOCATION_CHANGE_SAME_DOCUMENT : 0;
     let request = isSameDocument ? null : this.#makeRequest(uri.spec);
     this.#webProgress.notify("onLocationChange", request, uri, flags);
+    if (this.documentGlobal.gBrowser?.selectedBrowser === this) {
+      this.#hideGeckoButtons(); // dhyana: it may have taken a Gecko tab's place
+    }
     this.#updatePlaceholder();
     this.#updateBackForwardCommands();
     this.#history.persist(); // dhyana

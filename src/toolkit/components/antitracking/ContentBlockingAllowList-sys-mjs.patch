@@ -1,0 +1,13 @@
+diff --git a/toolkit/components/antitracking/ContentBlockingAllowList.sys.mjs b/toolkit/components/antitracking/ContentBlockingAllowList.sys.mjs
+index 7efb0e78105b8c63f1e2b1fdc1637fa0bc34f304..5a85791c7ada07728a627763915e9e866190aad8 100644
+--- a/toolkit/components/antitracking/ContentBlockingAllowList.sys.mjs
++++ b/toolkit/components/antitracking/ContentBlockingAllowList.sys.mjs
+@@ -39,7 +39,7 @@ export const ContentBlockingAllowList = {
+ 
+   _basePrincipalForAntiTrackingCommon(browser) {
+     let principal =
+-      browser.browsingContext.currentWindowGlobal
++      browser.browsingContext?.currentWindowGlobal // dhyana: engine tabs
+         ?.contentBlockingAllowListPrincipal;
+     // We can only use content principals for this purpose.
+     if (!principal || !principal.isContentPrincipal) {

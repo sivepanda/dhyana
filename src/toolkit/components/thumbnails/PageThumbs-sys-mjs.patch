@@ -1,0 +1,13 @@
+diff --git a/toolkit/components/thumbnails/PageThumbs.sys.mjs b/toolkit/components/thumbnails/PageThumbs.sys.mjs
+index 5b979324827022103d2707efdb81323e88127878..8f62acc2e6b22582f3b0b2678f20b819cc07bb3c 100644
+--- a/toolkit/components/thumbnails/PageThumbs.sys.mjs
++++ b/toolkit/components/thumbnails/PageThumbs.sys.mjs
+@@ -260,7 +260,7 @@ export var PageThumbs = {
+       return false;
+     }
+     if (aBrowser.isRemoteBrowser) {
+-      if (aBrowser.browsingContext.currentWindowGlobal) {
++      if (aBrowser.browsingContext?.currentWindowGlobal) { // dhyana: engine tabs
+         let thumbnailsActor =
+           aBrowser.browsingContext.currentWindowGlobal.getActor("Thumbnails");
+         return thumbnailsActor

@@ -28,6 +28,8 @@ prefs = [
 
 ["browser_engine_tabs_manager.js"]
 
+["browser_engine_tabs_page_ui.js"]
+
 ["browser_engine_tabs_reopen_in.js"]
 
 ["browser_engine_tabs_routing.js"]

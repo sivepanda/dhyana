@@ -30,6 +30,8 @@ All small, in existing patches:
   - `zenSetTabBrowser()`, which updates the private tab ↔ browser map and the selected browser;
   - `browsingContext?.` in `TabProgressListener.onStateChange`;
   - `reloadWithFlags` sends engine tabs straight to the engine.
+- `browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs`: engine tabs, which have no `remoteTab`, don't count as blank.
+- `browsingContext?.` in `ContentBlockingAllowList.sys.mjs`, `PageThumbs.sys.mjs` and `fullPageTranslationsPanel.js`.
 - `browser/components/tabbrowser/content/tab-context-menu.js`: one call to `gZenEngineRouter.updateTabContextMenu()`.
 - `toolkit/components/passwordmgr/LoginManagerParent.sys.mjs`: `showDoorhanger` takes the frame from `zenFrameContext` if the actor has one.
 - `browser/components/urlbar/content/UrlbarInputBase.mjs`: `browsingContext?.` in `#isOpenedPageInBlankTargetLoading`.
