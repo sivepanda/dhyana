@@ -1,8 +1,16 @@
 diff --git a/browser/components/urlbar/UrlbarValueFormatter.sys.mjs b/browser/components/urlbar/UrlbarValueFormatter.sys.mjs
-index c43395720b7381c25c2ab6450e2e9374c499162f..0441b9c4d9d86798da813613bfe1ae897edacb5d 100644
+index c43395720b7381c25c2ab6450e2e9374c499162f..40420444e8436eda4ec628f9a726b0cf0938281a 100644
 --- a/browser/components/urlbar/UrlbarValueFormatter.sys.mjs
 +++ b/browser/components/urlbar/UrlbarValueFormatter.sys.mjs
-@@ -133,6 +133,18 @@ export class UrlbarValueFormatter {
+@@ -5,6 +5,7 @@
+ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+ 
+ const lazy = XPCOMUtils.declareLazy({
++  ZenSiteSearch: "resource:///modules/ZenSiteSearch.sys.mjs",
+   BrowserUIUtils: "resource:///modules/BrowserUIUtils.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
+@@ -133,6 +134,18 @@ export class UrlbarValueFormatter {
    }
  
    #ensureFormattedHostVisible(urlMetaData) {
@@ -21,3 +29,12 @@ index c43395720b7381c25c2ab6450e2e9374c499162f..0441b9c4d9d86798da813613bfe1ae89
      // Make sure the host is always visible. Since it is aligned on
      // the first strong directional character, we set scrollLeft
      // appropriately to ensure the domain stays visible in case of an
+@@ -565,7 +578,7 @@ export class UrlbarValueFormatter {
+     let trimmedValue = value.trim();
+ 
+     if (
+-      !trimmedValue.startsWith("@") ||
++      !trimmedValue.startsWith(lazy.ZenSiteSearch.symbol) ||
+       this.#urlbarInput.view.oneOffSearchButtons.selectedButton
+     ) {
+       return false;

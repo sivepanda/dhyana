@@ -57,7 +57,8 @@
 - name: zen.urlbar.site-search.space-key
   value: false
 
-# "!yt cats" and "cats !yt" search the site. Off: it changes what typed text
-# means, also for people whose search engine has bangs of its own.
-- name: zen.urlbar.site-search.bangs
-  value: false
+# What the shortcuts of searches start with: "at" for "@yt cats", "exclamation"
+# for "!yt cats". Anything else means "at". In words, as a value that starts
+# with "@" is written to the pref file without quotes.
+- name: zen.urlbar.site-search.symbol
+  value: at

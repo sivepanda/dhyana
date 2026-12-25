@@ -1,8 +1,16 @@
 diff --git a/browser/components/urlbar/content/UrlbarView.mjs b/browser/components/urlbar/content/UrlbarView.mjs
-index 82852e1a20700ae1d737f0481f28883d3d01c173..dc620e8ed6de8a4c3b9244dd772394b205327ff6 100644
+index 82852e1a20700ae1d737f0481f28883d3d01c173..e97434e4d967564850ea7f2b703c0c56b953dff2 100644
 --- a/browser/components/urlbar/content/UrlbarView.mjs
 +++ b/browser/components/urlbar/content/UrlbarView.mjs
-@@ -180,7 +180,7 @@ export class UrlbarView {
+@@ -20,6 +20,7 @@ const { XPCOMUtils } =
+ const lazy = XPCOMUtils?.declareLazy({
+   UrlbarSearchOneOffs:
+     "moz-src:///browser/components/urlbar/UrlbarSearchOneOffs.sys.mjs",
++  ZenSiteSearch: "resource:///modules/ZenSiteSearch.sys.mjs",
+ });
+ 
+ // Query selector for selectable elements in results.
+@@ -180,7 +181,7 @@ export class UrlbarView {
  
    get allowEmptySelection() {
      let { heuristicResult } = this.#queryContext || {};
@@ -11,7 +19,7 @@ index 82852e1a20700ae1d737f0481f28883d3d01c173..dc620e8ed6de8a4c3b9244dd772394b2
    }
  
    get selectedRowIndex() {
-@@ -846,7 +846,7 @@ export class UrlbarView {
+@@ -846,7 +847,7 @@ export class UrlbarView {
        !this.input.value ||
        this.input.getAttribute("pageproxystate") == "valid"
      ) {
@@ -20,7 +28,7 @@ index 82852e1a20700ae1d737f0481f28883d3d01c173..dc620e8ed6de8a4c3b9244dd772394b2
          // Try to reuse the cached top-sites context. If it's not cached, then
          // there will be a gap of time between when the input is focused and
          // when the view opens that can be perceived as flicker.
-@@ -1006,10 +1006,6 @@ export class UrlbarView {
+@@ -1006,10 +1007,6 @@ export class UrlbarView {
      }
  
      // If search mode isn't active, close the view.
@@ -31,7 +39,27 @@ index 82852e1a20700ae1d737f0481f28883d3d01c173..dc620e8ed6de8a4c3b9244dd772394b2
  
      // Search mode is active. Without results the view has nothing to show but
      // the one-offs, so open it only when they will show.
-@@ -1101,6 +1097,7 @@ export class UrlbarView {
+@@ -1070,7 +1067,8 @@ export class UrlbarView {
+       this.oneOffSearchButtons?.enable(
+         (firstResult.providerName != "UrlbarProviderSearchTips" ||
+           queryContext.trimmedSearchString) &&
+-          queryContext.trimmedSearchString[0] != "@" &&
++          queryContext.trimmedSearchString[0] !=
++            (lazy?.ZenSiteSearch.symbol ?? "@") &&
+           (queryContext.trimmedSearchString[0] !=
+             UrlbarShared.RESTRICT_TOKENS.SEARCH ||
+             queryContext.trimmedSearchString.length != 1)
+@@ -1093,7 +1091,8 @@ export class UrlbarView {
+         }
+       } else if (
+         firstResult.payload.providesSearchMode &&
+-        queryContext.trimmedSearchString != "@"
++        queryContext.trimmedSearchString !=
++          (lazy?.ZenSiteSearch.symbol ?? "@")
+       ) {
+         // Filtered keyword offer results can be in the first position but not
+         // be heuristic results. We do this so the user can press Tab to select
+@@ -1101,6 +1100,7 @@ export class UrlbarView {
          // still associated with the first result.
          this.input.setResultForCurrentValue(firstResult);
        }
@@ -39,7 +67,26 @@ index 82852e1a20700ae1d737f0481f28883d3d01c173..dc620e8ed6de8a4c3b9244dd772394b2
      }
  
      // Announce tab-to-search results to screen readers as the user types.
-@@ -3356,6 +3353,23 @@ export class UrlbarView {
+@@ -2745,6 +2745,18 @@ export class UrlbarView {
+         isRowSelectable = false;
+         break;
+       case UrlbarShared.RESULT_TYPE.URL:
++        if (
++          result.source == UrlbarShared.RESULT_SOURCE.ZEN_SITE_SEARCH &&
++          result.payload.provider
++        ) {
++          actionSetter = () => {
++            this.#l10nCache.setElementL10n(action, {
++              id: "urlbar-result-action-search-w-engine",
++              args: { engine: result.payload.provider },
++            });
++          };
++          break;
++        }
+         if (result.providerName == "UrlbarProviderClipboard") {
+           isVisitAction = true;
+           actionSetter = () => {
+@@ -3356,6 +3368,23 @@ export class UrlbarView {
      return row && !row.hasAttribute("hidden");
    }
  
@@ -63,7 +110,7 @@ index 82852e1a20700ae1d737f0481f28883d3d01c173..dc620e8ed6de8a4c3b9244dd772394b2
    #removeStaleRows() {
      let row = this.#rows.lastElementChild;
      while (row) {
-@@ -3368,6 +3382,7 @@ export class UrlbarView {
+@@ -3368,6 +3397,7 @@ export class UrlbarView {
        row = next;
      }
      this.#updateIndices();
@@ -71,7 +118,7 @@ index 82852e1a20700ae1d737f0481f28883d3d01c173..dc620e8ed6de8a4c3b9244dd772394b2
  
      // Reset actionmode if we left the actions search mode.
      // We do this after updating the result rows to ensure the attribute stays
-@@ -3428,6 +3443,8 @@ export class UrlbarView {
+@@ -3428,6 +3458,8 @@ export class UrlbarView {
        if (row?.hasAttribute("row-selectable")) {
          row?.toggleAttribute("selected", true);
        }
@@ -80,7 +127,7 @@ index 82852e1a20700ae1d737f0481f28883d3d01c173..dc620e8ed6de8a4c3b9244dd772394b2
        if (element != row) {
          row?.toggleAttribute("descendant-selected", true);
        }
-@@ -3447,7 +3464,7 @@ export class UrlbarView {
+@@ -3447,7 +3479,7 @@ export class UrlbarView {
      this.#setAccessibleFocus(setAccessibleFocus && element);
      this.#rawSelectedElement = element;
  
@@ -89,7 +136,18 @@ index 82852e1a20700ae1d737f0481f28883d3d01c173..dc620e8ed6de8a4c3b9244dd772394b2
        let urlOverride = null;
        if (element?.classList?.contains("urlbarView-button")) {
          // Clear the input when a button is selected.
-@@ -3736,8 +3753,9 @@ export class UrlbarView {
+@@ -3724,8 +3756,9 @@ export class UrlbarView {
+       if (result.type == UrlbarShared.RESULT_TYPE.RESTRICT) {
+         let localSearchMode =
+           result.payload.l10nRestrictKeywords[0].toLowerCase();
++        let symbol = lazy?.ZenSiteSearch.symbol ?? "@";
+         let keywords = result.payload.l10nRestrictKeywords
+-          .map(keyword => `@${keyword.toLowerCase()}`)
++          .map(keyword => symbol + keyword.toLowerCase())
+           .join(", ");
+ 
+         this.#l10nCache.setElementL10n(titleNode, {
+@@ -3736,8 +3769,9 @@ export class UrlbarView {
            },
          });
        } else if (
@@ -101,7 +159,7 @@ index 82852e1a20700ae1d737f0481f28883d3d01c173..dc620e8ed6de8a4c3b9244dd772394b2
        ) {
          this.#l10nCache.setElementL10n(titleNode, {
            id: "urlbar-result-search-with-engine-keywords",
-@@ -4103,7 +4121,7 @@ export class UrlbarView {
+@@ -4103,7 +4137,7 @@ export class UrlbarView {
    }
  
    #enableOrDisableRowWrap() {
@@ -110,7 +168,7 @@ index 82852e1a20700ae1d737f0481f28883d3d01c173..dc620e8ed6de8a4c3b9244dd772394b2
      this.#rows.toggleAttribute("wrap", wrap);
      this.oneOffSearchButtons?.container.toggleAttribute("wrap", wrap);
    }
-@@ -4746,6 +4764,13 @@ export class UrlbarView {
+@@ -4746,6 +4780,13 @@ export class UrlbarView {
    }
  
    on_blur() {

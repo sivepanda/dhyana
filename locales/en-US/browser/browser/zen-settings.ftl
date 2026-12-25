@@ -188,17 +188,28 @@ zen-settings-window-search-engine = Default search engine
 zen-settings-window-search-suggestions = Show search suggestions
 zen-settings-window-search-suggestions-private = Show search suggestions in private windows
 zen-settings-window-site-search-key = Key that starts searching a site
-zen-settings-window-site-search-key-description = Press it after typing a site or its shortcut without @ in the address bar.
+# Variables:
+#   $symbol (String) - What shortcuts start with, "@" or "!".
+zen-settings-window-site-search-key-description = Press it after typing a site or its shortcut without { $symbol } in the address bar.
 zen-settings-window-site-search-key-tab =
     .label = Tab
 zen-settings-window-site-search-key-tab-or-space =
     .label = Tab or Space
-# "!yt cats" is an example of what to type. Keep "!yt" as it is.
-zen-settings-window-site-search-bangs = Search with bangs
-zen-settings-window-site-search-bangs-description = Type !yt cats or cats !yt to search YouTube. An unknown bang is searched as typed.
+zen-settings-window-site-search-symbol = Shortcuts start with
+# Variables:
+#   $shortcut (String) - A shortcut with the chosen symbol, "@yt" or "!yt".
+zen-settings-window-site-search-symbol-description = Type { $shortcut } cats or cats { $shortcut } in the address bar to search YouTube. An unknown shortcut is searched as typed.
+# The names of these two are read by screen readers, only the symbols are shown.
+zen-settings-window-site-search-symbol-at =
+    .label = @
+    .aria-label = @, at sign
+zen-settings-window-site-search-symbol-exclamation =
+    .label = !
+    .aria-label = !, exclamation mark
 zen-settings-window-searches-header = Site Searches and Engines
-# "@yt cats" is an example of what to type. Keep "@yt" as it is.
-zen-settings-window-searches-description = Type @ and a shortcut in the address bar to search there directly, such as @yt cats.
+# Variables:
+#   $symbol (String) - What shortcuts start with, "@" or "!".
+zen-settings-window-searches-description = Type { $symbol } in the address bar to see all of them.
 zen-settings-window-searches-default = Default search engine
 # Variables:
 #   $keyword (String) - A shortcut, e.g. "@yt".

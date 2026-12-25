@@ -538,8 +538,8 @@ export class nsZenUrlbarController {
         if (event.isComposing || selectionEnd != value.length) {
           return;
         }
-        // "@yt" and "!yt" can't mean anything else, so Space and Enter start
-        // the search without having to be turned on.
+        // "@yt" can't mean anything else, so Space and Enter start the search
+        // without having to be turned on.
         const isShortcut = lazy.ZenSiteSearch.isShortcut(
           this.#typedValue.trim()
         );
@@ -671,7 +671,7 @@ export class nsZenUrlbarController {
   }
 
   /**
-   * The search mode a row of the list for "@" or "!" stands for.
+   * The search mode a row of the list of shortcuts stands for.
    *
    * @param {UrlbarResult} result
    * @returns {?object}

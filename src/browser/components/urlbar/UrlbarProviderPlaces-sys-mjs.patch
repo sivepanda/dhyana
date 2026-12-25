@@ -1,0 +1,35 @@
+diff --git a/browser/components/urlbar/UrlbarProviderPlaces.sys.mjs b/browser/components/urlbar/UrlbarProviderPlaces.sys.mjs
+index 016a86b2781e661d1e60511844b3289774fa57f2..c99ca594ec24525e7071da329c470befc7db2fb9 100644
+--- a/browser/components/urlbar/UrlbarProviderPlaces.sys.mjs
++++ b/browser/components/urlbar/UrlbarProviderPlaces.sys.mjs
+@@ -95,6 +95,7 @@ import {
+ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+ 
+ const lazy = XPCOMUtils.declareLazy({
++  ZenSiteSearch: "resource:///modules/ZenSiteSearch.sys.mjs",
+   KeywordUtils: "resource://gre/modules/KeywordUtils.sys.mjs",
+   ObjectUtils: "resource://gre/modules/ObjectUtils.sys.mjs",
+   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
+@@ -685,7 +686,10 @@ class Search {
+     // If the query is simply "@" and we have tokenAliasEngines then return
+     // early. UrlbarProviderTokenAliasEngines will add engine results.
+     let tokenAliasEngines = await lazy.UrlbarSearchUtils.tokenAliasEngines();
+-    if (this.#trimmedOriginalSearchString == "@" && tokenAliasEngines.length) {
++    if (
++      this.#trimmedOriginalSearchString == lazy.ZenSiteSearch.symbol &&
++      tokenAliasEngines.length
++    ) {
+       this.#provider.finishSearch(true);
+       return;
+     }
+@@ -710,7 +714,9 @@ class Search {
+       if (
+         emptySearchRestriction ||
+         (tokenAliasEngines.length &&
+-          this.#trimmedOriginalSearchString.startsWith("@")) ||
++          this.#trimmedOriginalSearchString.startsWith(
++            lazy.ZenSiteSearch.symbol
++          )) ||
+         (this.hasBehavior("search") && this.hasBehavior("restrict"))
+       ) {
+         this.#provider.finishSearch(true);

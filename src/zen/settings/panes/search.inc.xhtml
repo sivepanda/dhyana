@@ -21,20 +21,23 @@
               </html:div>
               <html:div class="zen-settings-row">
                 <html:div class="zen-settings-row-text">
+                  <html:span id="zen-settings-site-search-symbol-label" data-l10n-id="zen-settings-window-site-search-symbol"/>
+                  <html:span id="zen-settings-site-search-symbol-description" class="zen-settings-row-description"/>
+                </html:div>
+                <radiogroup id="zen-settings-site-search-symbol" orient="horizontal" data-pref="zen.urlbar.site-search.symbol" aria-labelledby="zen-settings-site-search-symbol-label">
+                  <radio value="at" data-l10n-id="zen-settings-window-site-search-symbol-at"/>
+                  <radio value="exclamation" data-l10n-id="zen-settings-window-site-search-symbol-exclamation"/>
+                </radiogroup>
+              </html:div>
+              <html:div class="zen-settings-row">
+                <html:div class="zen-settings-row-text">
                   <html:span id="zen-settings-site-search-key-label" data-l10n-id="zen-settings-window-site-search-key"/>
-                  <html:span class="zen-settings-row-description" data-l10n-id="zen-settings-window-site-search-key-description"/>
+                  <html:span id="zen-settings-site-search-key-description" class="zen-settings-row-description"/>
                 </html:div>
                 <radiogroup id="zen-settings-site-search-key" orient="horizontal" data-pref="zen.urlbar.site-search.space-key" aria-labelledby="zen-settings-site-search-key-label">
                   <radio value="false" data-l10n-id="zen-settings-window-site-search-key-tab"/>
                   <radio value="true" data-l10n-id="zen-settings-window-site-search-key-tab-or-space"/>
                 </radiogroup>
-              </html:div>
-              <html:div class="zen-settings-row zen-settings-toggle-row">
-                <html:span class="zen-settings-row-text">
-                  <html:span data-l10n-id="zen-settings-window-site-search-bangs"/>
-                  <html:span class="zen-settings-row-description" data-l10n-id="zen-settings-window-site-search-bangs-description"/>
-                </html:span>
-                <html:moz-toggle class="zen-settings-toggle" data-pref="zen.urlbar.site-search.bangs"/>
               </html:div>
             </html:div>
             <html:div class="zen-settings-actions">
@@ -44,7 +47,7 @@
 
           <html:div class="zen-settings-group">
             <html:h2 data-l10n-id="zen-settings-window-searches-header"/>
-            <html:p class="zen-settings-note" data-l10n-id="zen-settings-window-searches-description"/>
+            <html:p id="zen-settings-searches-description" class="zen-settings-note"/>
             <html:div id="zen-settings-searches" class="zen-settings-card">
               <html:div id="zen-settings-own-searches" class="zen-settings-search-list"/>
               <html:div id="zen-settings-search-engines" class="zen-settings-search-list"/>

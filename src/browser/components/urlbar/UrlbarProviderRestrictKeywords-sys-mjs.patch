@@ -1,0 +1,21 @@
+diff --git a/browser/components/urlbar/UrlbarProviderRestrictKeywords.sys.mjs b/browser/components/urlbar/UrlbarProviderRestrictKeywords.sys.mjs
+index c84d3e393ad5cad7067316cf8094c77e34fb7446..fda4b5eff2a97af039e8369f057858ed3e7001e8 100644
+--- a/browser/components/urlbar/UrlbarProviderRestrictKeywords.sys.mjs
++++ b/browser/components/urlbar/UrlbarProviderRestrictKeywords.sys.mjs
+@@ -10,6 +10,7 @@ import { UrlbarProvider } from "moz-src:///browser/components/urlbar/UrlbarUtils
+ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+ 
+ const lazy = XPCOMUtils.declareLazy({
++  ZenSiteSearch: "resource:///modules/ZenSiteSearch.sys.mjs",
+   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
+   UrlbarResult: "chrome://browser/content/urlbar/UrlbarResult.mjs",
+   UrlbarShared: "chrome://browser/content/urlbar/UrlbarShared.mjs",
+@@ -45,7 +46,7 @@ export class UrlbarProviderRestrictKeywords extends UrlbarProvider {
+ 
+     return (
+       !queryContext.restrictInSearchMode() &&
+-      queryContext.trimmedSearchString == "@"
++      queryContext.trimmedSearchString == lazy.ZenSiteSearch.symbol
+     );
+   }
+ 

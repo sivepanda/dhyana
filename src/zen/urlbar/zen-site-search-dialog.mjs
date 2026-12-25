@@ -20,7 +20,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SearchUtils: "moz-src:///toolkit/components/search/SearchUtils.sys.mjs",
   UserSearchEngine:
     "moz-src:///toolkit/components/search/UserSearchEngine.sys.mjs",
-  ZenSiteSearch: "resource:///modules/ZenSiteSearch.sys.mjs",
 });
 
 const {
@@ -32,14 +31,16 @@ const {
   searchUrlHost,
   SEARCH_TERMS,
 } = ChromeUtils.importESModule("resource:///modules/ZenSiteSearchURL.sys.mjs");
-const { parseKeywords } = ChromeUtils.importESModule(
+const { parseKeywords, ZenSiteSearch } = ChromeUtils.importESModule(
   "resource:///modules/ZenSiteSearch.sys.mjs"
 );
 
 const L10N_PREFIX = "zen-site-search-dialog-";
 
-// Keeps "@" in front of a shortcut in text that runs from right to left.
-const isolate = shortcut => `\u2066${shortcut}\u2069`;
+const { symbol } = ZenSiteSearch;
+
+// Keeps the symbol in front of a shortcut in text that runs from right to left.
+const isolate = keyword => `\u2066${symbol}${keyword}\u2069`;
 
 /**
  * @param {UserSearchEngine} engine
@@ -70,13 +71,14 @@ class nsZenSiteSearchDialog {
   #written = new Set();
 
   async init() {
+    document.getElementById("zen-site-search-symbol").textContent = symbol;
     if (document.readyState != "complete") {
       // The <dialog> makes its buttons once the document is there.
       await new Promise(resolve =>
         window.addEventListener("load", resolve, { once: true })
       );
     }
-    await lazy.ZenSiteSearch.promiseEngines();
+    await ZenSiteSearch.promiseEngines();
     const { site, engineName, url } = this.#args;
     if (engineName) {
       this.#engine = lazy.SearchService.getEngineByName(engineName);
@@ -123,7 +125,7 @@ class nsZenSiteSearchDialog {
   #initEngine() {
     const engine = this.#engine;
     this.#name.value = engine.name;
-    this.#keywords.value = (engine.alias ?? "").replace(/^@/, "");
+    this.#keywords.value = ZenSiteSearch.getEngineShortcut(engine);
     const isOwn = engine instanceof lazy.UserSearchEngine;
     document.getElementById("zen-site-search-url-field").hidden = !isOwn;
     // The engines that come with the browser keep their name.
@@ -185,7 +187,7 @@ class nsZenSiteSearchDialog {
       this.#save();
     });
     document.addEventListener("dialogextra1", () => {
-      lazy.ZenSiteSearch.reset(this.#args.site.id);
+      ZenSiteSearch.reset(this.#args.site.id);
       window.close();
     });
   }
@@ -216,7 +218,7 @@ class nsZenSiteSearchDialog {
     }
     if (!this.#written.has(this.#keywords)) {
       const [keyword] = parseKeywords(hostName.replaceAll(" ", "")).keywords;
-      const isFree = keyword && !lazy.ZenSiteSearch.keywordOwner(keyword);
+      const isFree = keyword && !ZenSiteSearch.keywordOwner(keyword);
       this.#keywords.value = isFree ? keyword : "";
     }
   }
@@ -322,7 +324,7 @@ class nsZenSiteSearchDialog {
       return { id: "keywords-single" };
     }
     for (const keyword of keywords) {
-      const owner = lazy.ZenSiteSearch.keywordOwner(keyword, {
+      const owner = ZenSiteSearch.keywordOwner(keyword, {
         id: this.#args.site?.id,
         engineName: this.#engine?.name,
       });
@@ -330,7 +332,7 @@ class nsZenSiteSearchDialog {
         // This can't be right however it goes on, so it shows at once.
         return {
           id: "keywords-taken",
-          args: { keyword: isolate(`@${keyword}`), name: owner },
+          args: { keyword: isolate(keyword), name: owner },
           isUrgent: true,
         };
       }
@@ -369,20 +371,18 @@ class nsZenSiteSearchDialog {
     this.#showProblem(this.#name, nameProblem, null);
 
     const [keyword] = parseKeywords(this.#keywords.value).keywords;
-    const bangs = lazy.ZenSiteSearch.bangsEnabled;
-    const others = (this.#engine?.aliases ?? []).filter(
-      alias => alias && alias != this.#engine.alias
-    );
+    const others = this.#engine
+      ? ZenSiteSearch.getEngineKeywords(this.#engine).filter(
+          other => other != ZenSiteSearch.getEngineShortcut(this.#engine)
+        )
+      : [];
     this.#showProblem(
       this.#keywords,
       keywordsProblem,
       keyword
         ? {
-            id: bangs ? "keywords-example-bang" : "keywords-example",
-            args: {
-              keyword: isolate(`@${keyword}`),
-              bang: isolate(`!${keyword}`),
-            },
+            id: "keywords-example",
+            args: { keyword: isolate(keyword) },
           }
         : others.length && {
             id: "keywords-others",
@@ -413,7 +413,7 @@ class nsZenSiteSearchDialog {
     if (this.#savesEngine) {
       await this.#saveEngine(newName, keywords[0] ?? "", searchUrl);
     } else {
-      lazy.ZenSiteSearch.save({
+      ZenSiteSearch.save({
         id: this.#args.site?.id,
         name: newName,
         keywords,
@@ -422,7 +422,7 @@ class nsZenSiteSearchDialog {
     }
     this.#args.onSaved?.({
       name: newName,
-      keyword: keywords.length ? `@${keywords[0]}` : null,
+      keyword: keywords.length ? `${symbol}${keywords[0]}` : null,
     });
     window.close();
   }
@@ -437,13 +437,7 @@ class nsZenSiteSearchDialog {
       return;
     }
     const engine = this.#engine;
-    // An alias without "@" also searches when it's typed on its own. Which
-    // kind it is was the user's choice.
-    const isToken = !engine.alias || engine.alias.startsWith("@");
-    const alias = keyword && (isToken ? `@${keyword}` : keyword);
-    if (alias != (engine.alias ?? "")) {
-      engine.alias = alias;
-    }
+    ZenSiteSearch.setEngineShortcut(engine, keyword);
     if (engine instanceof lazy.UserSearchEngine) {
       engine.rename(newName);
       if (url != engineTemplate(engine)) {

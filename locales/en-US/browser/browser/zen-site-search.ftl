@@ -43,11 +43,7 @@ zen-site-search-dialog-name-taken = There already is a search engine called “{
 zen-site-search-dialog-keywords = Shortcut
 # Variables:
 #   $keyword (String) - A shortcut, e.g. "@yt".
-zen-site-search-dialog-keywords-example = Type { $keyword } cats in the address bar.
-# Variables:
-#   $keyword (String) - A shortcut, e.g. "@yt".
-#   $bang (String) - The same shortcut as a bang, e.g. "!yt".
-zen-site-search-dialog-keywords-example-bang = Type { $keyword } cats or { $bang } cats in the address bar.
+zen-site-search-dialog-keywords-example = Type { $keyword } cats or cats { $keyword } in the address bar.
 # Variables:
 #   $keywords (String) - Shortcuts that come with the engine, e.g. "@ddg".
 zen-site-search-dialog-keywords-others = { $keywords } already works. You can add your own.

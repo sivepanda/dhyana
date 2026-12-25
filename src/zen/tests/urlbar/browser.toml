@@ -23,14 +23,14 @@ support-files = [
 
 ["browser_site_search.js"]
 
-["browser_site_search_bangs.js"]
-
 ["browser_site_search_page.js"]
 support-files = [
   "site_search_form.html",
 ]
 
 ["browser_site_search_storage.js"]
+
+["browser_site_search_symbol.js"]
 
 ["browser_site_search_urls.js"]
 

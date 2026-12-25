@@ -1,0 +1,51 @@
+diff --git a/browser/components/urlbar/UrlbarProviderTokenAliasEngines.sys.mjs b/browser/components/urlbar/UrlbarProviderTokenAliasEngines.sys.mjs
+index 6eadd70d3344738ea50e1ae1772b1b3363c0a0f2..66a2ec6b87da537398aeeed77349c9174f67b89d 100644
+--- a/browser/components/urlbar/UrlbarProviderTokenAliasEngines.sys.mjs
++++ b/browser/components/urlbar/UrlbarProviderTokenAliasEngines.sys.mjs
+@@ -13,6 +13,7 @@ import {
+ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+ 
+ const lazy = XPCOMUtils.declareLazy({
++  ZenSiteSearch: "resource:///modules/ZenSiteSearch.sys.mjs",
+   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
+   UrlbarResult: "chrome://browser/content/urlbar/UrlbarResult.mjs",
+   UrlbarShared: "chrome://browser/content/urlbar/UrlbarShared.mjs",
+@@ -61,7 +62,7 @@ export class UrlbarProviderTokenAliasEngines extends UrlbarProvider {
+     // Once the user starts typing a search string after the token, we hand off
+     // suggestions to UrlbarProviderSearchSuggestions.
+     if (
+-      !queryContext.searchString.startsWith("@") ||
++      !queryContext.searchString.startsWith(lazy.ZenSiteSearch.symbol) ||
+       queryContext.tokens.length != 1
+     ) {
+       return false;
+@@ -82,12 +83,16 @@ export class UrlbarProviderTokenAliasEngines extends UrlbarProvider {
+       return false;
+     }
+ 
+-    if (queryContext.trimmedSearchString == "@") {
++    if (queryContext.trimmedSearchString == lazy.ZenSiteSearch.symbol) {
+       return true;
+     }
+ 
+     // If the user is typing a potential engine name, autofill it.
+-    if (lazy.UrlbarPrefs.get("autoFill") && queryContext.allowAutofill) {
++    if (
++      lazy.UrlbarPrefs.get("autoFill") &&
++      queryContext.allowAutofill &&
++      !lazy.ZenSiteSearch.match(queryContext.searchString, "")?.id
++    ) {
+       let result = await this._getAutofillResult(queryContext, controller);
+       if (result && instance == this.queryInstance) {
+         this._autofillData = { result, instance };
+@@ -121,7 +126,9 @@ export class UrlbarProviderTokenAliasEngines extends UrlbarProvider {
+     let instance = this.queryInstance;
+     for (let { engine, tokenAliases } of this._engines) {
+       if (
+-        tokenAliases[0].startsWith(queryContext.trimmedSearchString) &&
++        tokenAliases.some(a =>
++          a.startsWith(queryContext.trimmedSearchString)
++        ) &&
+         engine.name != this._autofillData?.result.payload.engine
+       ) {
+         let result = new lazy.UrlbarResult({

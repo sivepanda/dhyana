@@ -1,5 +1,5 @@
 diff --git a/browser/components/urlbar/UrlbarParentController.sys.mjs b/browser/components/urlbar/UrlbarParentController.sys.mjs
-index 04de145f9bb419558c1f10d100e507390756ae81..4ec156c7ce20e338875d514ebaba4d0017e9b12b 100644
+index 04de145f9bb419558c1f10d100e507390756ae81..e26733968eecde71d2cb31cfcd6baf164314fde4 100644
 --- a/browser/components/urlbar/UrlbarParentController.sys.mjs
 +++ b/browser/components/urlbar/UrlbarParentController.sys.mjs
 @@ -210,7 +210,15 @@ export class UrlbarParentController {
@@ -19,3 +19,11 @@ index 04de145f9bb419558c1f10d100e507390756ae81..4ec156c7ce20e338875d514ebaba4d00
    }
  
    /**
+@@ -322,6 +330,7 @@ export class UrlbarParentController {
+           "UrlbarProviderAliasEngines",
+           "UrlbarProviderBookmarkKeywords",
+           "UrlbarProviderHeuristicFallback",
++          "ZenUrlbarProviderSiteSearch",
+         ],
+       };
+       if (searchMode) {

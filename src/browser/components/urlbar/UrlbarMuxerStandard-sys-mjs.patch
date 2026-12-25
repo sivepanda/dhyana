@@ -1,8 +1,30 @@
 diff --git a/browser/components/urlbar/UrlbarMuxerStandard.sys.mjs b/browser/components/urlbar/UrlbarMuxerStandard.sys.mjs
-index c584ece50d19bbbf0922a84e94227e0402b210eb..bf0d32e3c678d3bb897d7462db47ccb1da6e5d21 100644
+index 950e6e4bb15c2ae5fa5eaa45d9a2854347880e1d..72188f840e17663036dbe6b8286c6ec7b213c88e 100644
 --- a/browser/components/urlbar/UrlbarMuxerStandard.sys.mjs
 +++ b/browser/components/urlbar/UrlbarMuxerStandard.sys.mjs
-@@ -928,11 +928,16 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
+@@ -13,6 +13,7 @@ import {
+ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+ 
+ const lazy = XPCOMUtils.declareLazy({
++  ZenSiteSearch: "resource:///modules/ZenSiteSearch.sys.mjs",
+   QuickSuggest: "moz-src:///browser/components/urlbar/QuickSuggest.sys.mjs",
+   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
+   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
+@@ -214,6 +215,13 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
+         "temporal.zeroPrefixMaxRichResults"
+       );
+     }
++    if (context.trimmedSearchString == lazy.ZenSiteSearch.symbol) {
++      // The list of searches is of use only when it's complete.
++      context.maxResultsActual = Math.max(
++        context.maxResults,
++        unsortedResults.length
++      );
++    }
+     state.availableResultSpan = context.maxResultsActual;
+ 
+     // More than one tab-to-search result may be present but only one will be
+@@ -952,11 +960,16 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
        state.context.heuristicResult &&
        state.context.heuristicResult.providerName !=
          "UrlbarProviderHeuristicFallback"
@@ -19,7 +41,7 @@ index c584ece50d19bbbf0922a84e94227e0402b210eb..bf0d32e3c678d3bb897d7462db47ccb1
        // Discard the result if a tab-to-search result was added already.
        if (!state.canAddTabToSearch) {
          return false;
-@@ -1614,7 +1619,9 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
+@@ -1642,7 +1655,9 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
        usedLimits.maxResultCount++;
      }
  

@@ -117,10 +117,6 @@ urlbar-search-mode-workspaces = Spaces
 zen-site-search-hint = Search { $name }
 zen-site-search-hint-key = Press Tab
 zen-site-search-hint-key-or-space = Press Tab or Space
-# Variables:
-#   $name (String) - The name of the website, e.g. "YouTube".
-#   $query (String) - What the user typed.
-zen-site-search-result = Search { $name } for “{ $query }”
 
 zen-context-add-site-search =
     .label = Add Search for This Site…

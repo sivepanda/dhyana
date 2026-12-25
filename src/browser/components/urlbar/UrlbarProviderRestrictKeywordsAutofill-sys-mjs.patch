@@ -1,0 +1,51 @@
+diff --git a/browser/components/urlbar/UrlbarProviderRestrictKeywordsAutofill.sys.mjs b/browser/components/urlbar/UrlbarProviderRestrictKeywordsAutofill.sys.mjs
+index 5f7500c36aefddecb680b0795f9380274c4bbbc4..9701cd2ac4c337c162d4aa3d32d90367f5a0f11a 100644
+--- a/browser/components/urlbar/UrlbarProviderRestrictKeywordsAutofill.sys.mjs
++++ b/browser/components/urlbar/UrlbarProviderRestrictKeywordsAutofill.sys.mjs
+@@ -11,6 +11,7 @@ import { UrlbarProvider } from "moz-src:///browser/components/urlbar/UrlbarUtils
+ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+ 
+ const lazy = XPCOMUtils.declareLazy({
++  ZenSiteSearch: "resource:///modules/ZenSiteSearch.sys.mjs",
+   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
+   UrlbarResult: "chrome://browser/content/urlbar/UrlbarResult.mjs",
+   UrlbarShared: "chrome://browser/content/urlbar/UrlbarShared.mjs",
+@@ -58,7 +59,7 @@ export class UrlbarProviderRestrictKeywordsAutofill extends UrlbarProvider {
+   async #getKeywordAliases() {
+     return Array.from(await this.#lowerCaseTokenToKeywords.values())
+       .flat()
+-      .map(keyword => "@" + keyword);
++      .map(keyword => lazy.ZenSiteSearch.symbol + keyword);
+   }
+ 
+   async isActive(queryContext) {
+@@ -73,7 +74,8 @@ export class UrlbarProviderRestrictKeywordsAutofill extends UrlbarProvider {
+       queryContext.tokens.length != 1 ||
+       queryContext.searchString.length == 1 ||
+       queryContext.restrictSource ||
+-      !queryContext.searchString.startsWith("@")
++      !lazy.ZenSiteSearch.isShortcut(queryContext.trimmedSearchString) ||
++      lazy.ZenSiteSearch.match(queryContext.searchString, "")
+     ) {
+       return false;
+     }
+@@ -135,7 +137,7 @@ export class UrlbarProviderRestrictKeywordsAutofill extends UrlbarProvider {
+     for (let [token, keywords] of tokenToKeywords) {
+       if (keywords.includes(typedKeywordTrimmed)) {
+         restrictSymbol = token;
+-        aliasKeyword = "@" + typedKeywordTrimmed + " ";
++        aliasKeyword = lazy.ZenSiteSearch.symbol + typedKeywordTrimmed + " ";
+         break;
+       }
+     }
+@@ -168,7 +170,9 @@ export class UrlbarProviderRestrictKeywordsAutofill extends UrlbarProvider {
+     let { lowerCaseSearchString } = queryContext;
+ 
+     for (let [token, l10nRestrictKeywords] of tokenToKeywords.entries()) {
+-      let keywords = [...l10nRestrictKeywords].map(keyword => `@${keyword}`);
++      let keywords = [...l10nRestrictKeywords].map(
++        keyword => lazy.ZenSiteSearch.symbol + keyword
++      );
+       let autofillKeyword = keywords.find(keyword =>
+         keyword.startsWith(lowerCaseSearchString)
+       );

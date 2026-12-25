@@ -7,7 +7,7 @@ const { ZenSiteSearch } = ChromeUtils.importESModule(
   "resource:///modules/ZenSiteSearch.sys.mjs"
 );
 
-const BANGS_PREF = "zen.urlbar.site-search.bangs";
+const SYMBOL_PREF = "zen.urlbar.site-search.symbol";
 
 const own = () => ZenSiteSearch.getAll().filter(site => !site.builtIn);
 const get = id => ZenSiteSearch.getAll().find(site => site.id == id);
@@ -32,7 +32,7 @@ async function openSearchSettings() {
 registerCleanupFunction(() => {
   own().forEach(site => ZenSiteSearch.remove(site.id));
   ZenSiteSearch.resetAll();
-  Services.prefs.clearUserPref(BANGS_PREF);
+  Services.prefs.clearUserPref(SYMBOL_PREF);
 });
 
 add_task(async function test_add_from_a_results_page() {
@@ -229,18 +229,119 @@ add_task(async function test_add_as_search_engine() {
   await BrowserTestUtils.closeWindow(win);
 });
 
-add_task(async function test_bangs_setting() {
+add_task(async function test_symbol_setting() {
   const win = await openSearchSettings();
-  Assert.deepEqual(
-    shortcutsOf(rowOf(win, "github")),
-    ["@gh", "@github"],
-    "Only @"
+  const { document: doc } = win;
+  const group = doc.getElementById("zen-settings-site-search-symbol");
+  const argsOf = id => doc.l10n.getAttributes(doc.getElementById(id)).args;
+  is(group.value, "at", "It's @ by default");
+  Assert.deepEqual(shortcutsOf(rowOf(win, "github")), ["@gh", "@github"]);
+
+  group.scrollIntoView();
+  EventUtils.synthesizeMouseAtCenter(
+    group.querySelector('radio[value="exclamation"]'),
+    {},
+    win
   );
-  await clickToggle(toggleFor(win, BANGS_PREF));
-  ok(Services.prefs.getBoolPref(BANGS_PREF), "The toggle sets the pref");
+  is(
+    Services.prefs.getStringPref(SYMBOL_PREF),
+    "exclamation",
+    "The choice is stored"
+  );
   await TestUtils.waitForCondition(
-    () => shortcutsOf(rowOf(win, "github")).includes("!gh"),
-    "The list shows the bangs"
+    () => shortcutsOf(rowOf(win, "github"))[0] == "!gh",
+    "The list follows"
   );
+  Assert.deepEqual(
+    [...doc.querySelectorAll(".zen-settings-search-shortcuts kbd")]
+      .map(shortcut => shortcut.textContent)
+      .filter(text => !text.startsWith("!")),
+    [],
+    "Everywhere, and in one way only"
+  );
+  is(
+    argsOf("zen-settings-site-search-symbol-description").shortcut,
+    "\u2066!yt\u2069",
+    "So does the example"
+  );
+  is(
+    argsOf("zen-settings-site-search-key-description").symbol,
+    "!",
+    "And this"
+  );
+  is(argsOf("zen-settings-searches-description").symbol, "!", "And that");
+
+  button(win, "github", "edit").click();
+  const dialog = await searchDialog(win);
+  is(
+    dialog.document.getElementById("zen-site-search-symbol").textContent,
+    "!",
+    "The dialog shows the symbol in front of the shortcut"
+  );
+  is(
+    dialog.document.l10n.getAttributes(status(dialog, "keywords")).args.keyword,
+    "\u2066!gh\u2069",
+    "And in its example"
+  );
+  await cancelDialog(dialog);
+
+  Services.prefs.setStringPref(SYMBOL_PREF, "!");
+  await TestUtils.waitForCondition(
+    () => shortcutsOf(rowOf(win, "github"))[0] == "@gh",
+    "Anything else means @"
+  );
+  is(group.value, "at", "And shows as that");
+  Services.prefs.clearUserPref(SYMBOL_PREF);
+  await BrowserTestUtils.closeWindow(win);
+});
+
+add_task(async function test_short_shortcut_of_an_engine() {
+  const engine = (await SearchService.getEngines()).find(
+    ({ id }) => id == "google"
+  );
+  ok(engine, "The browser comes with Google");
+  const win = await openSearchSettings();
+  const waitForShortcuts = (expected, message) =>
+    TestUtils.waitForCondition(
+      () => shortcutsOf(rowOf(win, engine.id)).join() == expected,
+      message
+    );
+  const edit = async keyword => {
+    button(win, engine.id, "edit").click();
+    const dialog = await searchDialog(win);
+    const shown = value(dialog, "keywords");
+    typeIn(dialog, "keywords", keyword);
+    ok(!isAcceptDisabled(dialog), `"${keyword}" can be saved`);
+    await acceptDialog(dialog);
+    return shown;
+  };
+
+  await waitForShortcuts("@g,@google", "The short one is listed");
+  is(await edit("goo"), "g", "And can be changed");
+  await waitForShortcuts("@goo,@google", "The new one replaces it");
+  is(engine.alias, "@goo", "The engine has it");
+  is(await edit(""), "goo", "It can be taken away");
+  await waitForShortcuts("@google", "None comes back");
+  is(await edit("g"), "", "Or be given again");
+  await waitForShortcuts("@g,@google", "It works like before");
+  is(engine.alias, "", "Without an alias");
+
+  const site = ZenSiteSearch.save({
+    name: "Mine",
+    keywords: "g",
+    searchUrl: "https://example.org/g?q={searchTerms}",
+  });
+  await waitForShortcuts("@google", "The user's own search takes it");
+  ok(
+    !rowOf(win, engine.id).querySelector("[data-warning]"),
+    "Which is nothing to warn about"
+  );
+  ZenSiteSearch.remove(site.id);
+  await waitForShortcuts("@g,@google", "Until it's gone");
+
+  is(await edit(""), "g", "Taken away once more");
+  await waitForShortcuts("@google", "It's gone");
+  ZenSiteSearch.resetAll();
+  await waitForShortcuts("@g,@google", "Restoring the defaults brings it back");
   await BrowserTestUtils.closeWindow(win);
 });

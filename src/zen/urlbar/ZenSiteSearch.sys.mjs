@@ -7,7 +7,6 @@ import {
   isValidSearchUrl,
   searchUrlHost,
 } from "resource:///modules/ZenSiteSearchURL.sys.mjs";
-import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = {};
 
@@ -16,21 +15,25 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
 });
 
-XPCOMUtils.defineLazyPreferenceGetter(
-  lazy,
-  "bangsEnabled",
-  "zen.urlbar.site-search.bangs",
-  false
-);
-
 const DUMP_URL = "resource:///modules/zen/urlbar/ZenSiteSearchDump.json";
 const FILE_NAME = "zen-site-searches.json";
+const SYMBOL_PREF = "zen.urlbar.site-search.symbol";
 const CHANGED_TOPIC = "zen-site-search-changed";
 const CUSTOM_ID_PREFIX = "custom-";
 const MAX_NAME_LENGTH = 60;
 const MAX_KEYWORD_LENGTH = 30;
 // Short ones people know from bangs, which the dump doesn't have.
 const EXTRA_KEYWORDS = { wikipedia: ["w"] };
+// The same for the engines that come with the browser, by the engine's id. They
+// give way to everything else that has the shortcut.
+const ENGINE_SHORTCUTS = {
+  bing: "b",
+  ddg: "d",
+  ecosia: "e",
+  google: "g",
+  qwant: "q",
+  startpage: "s",
+};
 const VALID_KEYWORD = /^[\p{L}\p{N}][\p{L}\p{N}_.+#-]*$/u;
 
 /**
@@ -49,8 +52,19 @@ const VALID_KEYWORD = /^[\p{L}\p{N}][\p{L}\p{N}_.+#-]*$/u;
 /**
  * @typedef {object} ZenSearchEngineMatch
  * @property {string} engineName - An installed search engine.
- * @property {string[]} keywords - What it can be searched with, without "@".
+ * @property {string[]} keywords - Its shortcuts, without the symbol.
  */
+
+// A shortcut of an engine is stored with "@", whichever symbol is chosen.
+function aliasesOf(engine) {
+  const aliases = engine.aliases
+    .filter(Boolean)
+    .map(alias => alias.replace(/^@/, "").toLowerCase());
+  // The user's own is the first one. The engine's come in any order.
+  const own = engine.alias ? aliases.splice(0, 1) : [];
+  aliases.sort((a, b) => a.length - b.length);
+  return [...new Set([...own, ...aliases])];
+}
 
 function isValidDumpSite(site) {
   return (
@@ -125,6 +139,8 @@ class nsZenSiteSearch {
   #byDomain = new Map();
 
   #enginesPromise = null;
+  #visibleEngines = [];
+  /** @type {ZenSearchEngineMatch[]} */
   #engines = [];
   #engineByKeyword = new Map();
   #engineByDomain = new Map();
@@ -138,8 +154,15 @@ class nsZenSiteSearch {
     return CHANGED_TOPIC;
   }
 
-  get bangsEnabled() {
-    return lazy.bangsEnabled;
+  /** What shortcuts start with in the address bar, "@" or "!". */
+  get symbol() {
+    return Services.prefs.getStringPref(SYMBOL_PREF, "at") == "exclamation"
+      ? "!"
+      : "@";
+  }
+
+  get SYMBOL_PREF() {
+    return SYMBOL_PREF;
   }
 
   /* Search engines */
@@ -160,34 +183,104 @@ class nsZenSiteSearch {
   }
 
   async #refreshEngines() {
-    const engines = [];
-    const byKeyword = new Map();
-    const byDomain = new Map();
-    let visible = [];
     try {
-      visible = await lazy.SearchService.getVisibleEngines();
+      const engines = await lazy.SearchService.getVisibleEngines();
+      this.#visibleEngines = engines.filter(engine => !engine.hideOneOffButton);
     } catch (e) {
       console.error("Could not list the search engines:", e);
+      this.#visibleEngines = [];
     }
-    for (const engine of visible) {
-      if (engine.hideOneOffButton) {
-        continue;
-      }
-      const aliases = [...new Set(engine.aliases.filter(Boolean))];
+    this.#sites = null;
+  }
+
+  #loadEngines() {
+    this.#engineByKeyword.clear();
+    this.#engineByDomain.clear();
+    this.#engines = this.#visibleEngines.map(engine => {
       const match = {
         engineName: engine.name,
-        keywords: aliases.map(alias => alias.replace(/^@/, "").toLowerCase()),
-        hasToken: aliases.some(alias => alias.startsWith("@")),
+        keywords: this.#keywordsOf(engine),
       };
-      engines.push(match);
-      for (const keyword of [engine.name.toLowerCase(), ...match.keywords]) {
-        byKeyword.set(keyword, match);
+      // Without the symbol, a single letter is only the start of a word.
+      for (const keyword of [engine.name.toLowerCase(), ...aliasesOf(engine)]) {
+        this.#engineByKeyword.set(keyword, match);
       }
-      byDomain.set(normalizeDomain(engine.searchUrlDomain), match);
+      this.#engineByDomain.set(normalizeDomain(engine.searchUrlDomain), match);
+      return match;
+    });
+  }
+
+  #keywordsOf(engine) {
+    const aliases = aliasesOf(engine);
+    const shortcut = ENGINE_SHORTCUTS[engine.id];
+    const isOffered =
+      shortcut &&
+      !engine.alias &&
+      this.#data.engines[engine.id]?.shortcut !== false &&
+      !this.#byKeyword.has(shortcut) &&
+      !this.#visibleEngines.some(other => aliasesOf(other).includes(shortcut));
+    return isOffered ? [shortcut, ...aliases] : aliases;
+  }
+
+  /**
+   * @param {SearchEngine} engine - Also one that is hidden.
+   * @returns {string[]} The shortcuts that search with it, without the symbol.
+   *   The one the user can change comes first, if there is one.
+   */
+  getEngineKeywords(engine) {
+    this.#ensureLoaded();
+    return this.#keywordsOf(engine);
+  }
+
+  /**
+   * What Firefox knows an engine by, in its list for "@" and in "@google cats".
+   *
+   * @param {SearchEngine} engine
+   * @returns {string[]} With the symbol. Without those a site has.
+   */
+  getTokenAliases(engine) {
+    return this.getEngineKeywords(engine)
+      .filter(keyword => !this.#byKeyword.has(keyword))
+      .map(keyword => this.symbol + keyword);
+  }
+
+  /**
+   * @param {SearchEngine} engine
+   * @returns {string} The shortcut the user can change, or "".
+   */
+  getEngineShortcut(engine) {
+    const [keyword] = this.getEngineKeywords(engine);
+    return engine.alias || keyword == ENGINE_SHORTCUTS[engine.id]
+      ? (keyword ?? "")
+      : "";
+  }
+
+  /**
+   * Changes the shortcut of an engine. Those it comes with stay as well.
+   *
+   * @param {SearchEngine} engine
+   * @param {string} keyword - Without the symbol. "" for none.
+   */
+  setEngineShortcut(engine, keyword) {
+    if (keyword == this.getEngineShortcut(engine)) {
+      return;
     }
-    this.#engines = engines;
-    this.#engineByKeyword = byKeyword;
-    this.#engineByDomain = byDomain;
+    const original = ENGINE_SHORTCUTS[engine.id];
+    const isOriginal = !!original && keyword == original;
+    if (original) {
+      const { engines } = this.#data;
+      if (isOriginal) {
+        delete engines[engine.id];
+      } else {
+        engines[engine.id] = { shortcut: false };
+      }
+    }
+    // An alias without "@" also searches when it's typed on its own. Which
+    // kind it is was the user's choice.
+    const isToken = !engine.alias || engine.alias.startsWith("@");
+    engine.alias =
+      isOriginal || !keyword ? "" : `${isToken ? "@" : ""}${keyword}`;
+    this.#changed();
   }
 
   /* Storage */
@@ -200,6 +293,7 @@ class nsZenSiteSearch {
           version: 1,
           custom: Array.isArray(data?.custom) ? data.custom : [],
           builtIn: isObject(data?.builtIn) ? data.builtIn : {},
+          engines: isObject(data?.engines) ? data.engines : {},
         }),
       });
       this.#file.ensureDataReady();
@@ -324,6 +418,7 @@ class nsZenSiteSearch {
         this.#byDomain.getOrInsert(domain, site);
       }
     }
+    this.#loadEngines();
   }
 
   #changed() {
@@ -373,7 +468,8 @@ class nsZenSiteSearch {
   }
 
   /**
-   * Says who a shortcut belongs to, among the searches that are turned on.
+   * Says who a shortcut belongs to, among the searches that are turned on. The
+   * ones of ENGINE_SHORTCUTS are free to take.
    *
    * @param {string} keyword
    * @param {object} [except] - The search that is allowed to have it.
@@ -389,10 +485,9 @@ class nsZenSiteSearch {
     );
     return (
       site?.name ??
-      this.#engines.find(
-        other =>
-          other.engineName != engineName && other.keywords.includes(keyword)
-      )?.engineName ??
+      this.#visibleEngines.find(
+        other => other.name != engineName && aliasesOf(other).includes(keyword)
+      )?.name ??
       null
     );
   }
@@ -490,9 +585,10 @@ class nsZenSiteSearch {
     this.#changed();
   }
 
-  /** Brings all built-in sites back as they were. The user's own stay. */
+  /** Brings all built-in searches back as they were. The user's own stay. */
   resetAll() {
     this.#data.builtIn = {};
+    this.#data.engines = {};
     this.#changed();
   }
 
@@ -508,7 +604,7 @@ class nsZenSiteSearch {
   match(typed, value) {
     typed = typed.trim().toLowerCase();
     if (this.isShortcut(typed)) {
-      return this.#findKeyword(typed.slice(1));
+      return this.findByKeyword(typed.slice(1));
     }
     this.#ensureLoaded();
     this.promiseEngines();
@@ -527,20 +623,32 @@ class nsZenSiteSearch {
    * @returns {boolean} Whether it's a single word that starts like a shortcut.
    */
   isShortcut(text) {
-    return /^@\S*$/.test(text) || (lazy.bangsEnabled && /^!\S*$/.test(text));
+    return text.startsWith(this.symbol) && !/\s/.test(text);
   }
 
-  #findKeyword(keyword) {
+  /**
+   * @param {string} keyword - Without the symbol.
+   * @returns {?(ZenSite|ZenSearchEngineMatch)} What it searches.
+   */
+  findByKeyword(keyword) {
     this.#ensureLoaded();
     this.promiseEngines();
     keyword = keyword.toLowerCase();
     return (
-      this.#byKeyword.get(keyword) ?? this.#engineByKeyword.get(keyword) ?? null
+      this.#byKeyword.get(keyword) ??
+      this.#engines.find(({ keywords }) => keywords.includes(keyword)) ??
+      null
     );
   }
 
+  #findWord(word) {
+    return this.isShortcut(word) ? this.findByKeyword(word.slice(1)) : null;
+  }
+
   /**
-   * Reads "@yt cats" and, with bangs turned on, "!yt cats" and "cats !yt".
+   * Reads "@yt cats" and "cats @yt". Only a word of its own that is exactly a
+   * shortcut counts, so handles and e-mail addresses are just text. "@google
+   * cats" is Firefox's own.
    *
    * @param {string} text
    * @returns {?{target: (ZenSite|ZenSearchEngineMatch), query: string}} Null
@@ -548,24 +656,25 @@ class nsZenSiteSearch {
    */
   resolve(text) {
     text = text.trim();
-    const start = text.match(/^([@!])(\S+)\s+(\S.*)$/su);
-    if (start && (start[1] == "@" || lazy.bangsEnabled)) {
-      const target = this.#findKeyword(start[2]);
-      if (target) {
-        return { target, query: start[3] };
-      }
+    const [, first, afterFirst] = text.match(/^(\S+)\s+(\S.*)$/su) ?? [];
+    if (!first) {
+      return null;
     }
-    const end = lazy.bangsEnabled && text.match(/^(.*\S)\s+!(\S+)$/su);
-    const target = end && this.#findKeyword(end[2]);
-    return target ? { target, query: end[1] } : null;
+    let target = this.#findWord(first);
+    if (target) {
+      return target.engineName ? null : { target, query: afterFirst };
+    }
+    const [, beforeLast, last] = text.match(/^(.*\S)\s+(\S+)$/su);
+    target = this.#findWord(last);
+    return target ? { target, query: beforeLast } : null;
   }
 
   /**
-   * Lists the searches a started shortcut could become.
+   * Lists the sites a started shortcut could become.
    *
-   * @param {string} text - E.g. "@", "@y" or "!y".
-   * @returns {{target: (ZenSite|ZenSearchEngineMatch), keywords: string[]}[]}
-   *   The searches, each with the keywords that lead to it.
+   * @param {string} text - E.g. "@" or "@y".
+   * @returns {{site: ZenSite, keywords: string[]}[]} The sites, each with the
+   *   keywords that lead to it.
    */
   complete(text) {
     text = text.trim().toLowerCase();
@@ -573,17 +682,13 @@ class nsZenSiteSearch {
       return [];
     }
     this.#ensureLoaded();
-    this.promiseEngines();
     const typed = text.slice(1);
-    const targets = [
-      ...this.#sites.filter(site => site.enabled),
-      // Firefox lists the engines with an "@" keyword for "@" itself.
-      ...this.#engines.filter(({ hasToken }) => text[0] == "!" || !hasToken),
-    ]
-      .map(target => ({
-        target,
-        keywords: target.keywords.filter(
-          keyword => this.#findKeyword(keyword) == target
+    const matches = this.#sites
+      .filter(site => site.enabled)
+      .map(site => ({
+        site,
+        keywords: site.keywords.filter(
+          keyword => this.#byKeyword.get(keyword) == site
         ),
       }))
       .filter(({ keywords }) =>
@@ -591,8 +696,8 @@ class nsZenSiteSearch {
       );
     const isExact = ({ keywords }) => keywords.includes(typed);
     return [
-      ...targets.filter(isExact),
-      ...targets.filter(entry => !isExact(entry)),
+      ...matches.filter(isExact),
+      ...matches.filter(entry => !isExact(entry)),
     ];
   }
 

@@ -12,15 +12,13 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ZenSiteSearch: "resource:///modules/ZenSiteSearch.sys.mjs",
 });
 
-ChromeUtils.defineLazyGetter(lazy, "l10n", () => {
-  return new Localization(["browser/zen-general.ftl"], true);
-});
-
 const { RESULT_SOURCE, RESULT_TYPE } = UrlbarShared;
 
 /**
- * Answers the site search mode, "@yt cats" and bangs with the site's own
- * results page, and lists the searches for "@" and "!".
+ * Answers the site search mode, "@yt cats" and "cats @yt" with the site's own
+ * results page, and adds the sites to Firefox's list for "@". The search engines
+ * in it, "@history" and "@google cats" are Firefox's own. The symbol can be "!"
+ * instead, for all of them.
  */
 export class ZenUrlbarProviderSiteSearch extends UrlbarProvider {
   get name() {
@@ -51,7 +49,7 @@ export class ZenUrlbarProviderSiteSearch extends UrlbarProvider {
     if (queryContext.searchMode) {
       return !!this.#modeSite(queryContext);
     }
-    if (!/(^|\s)[@!]/.test(queryContext.searchString)) {
+    if (!queryContext.searchString.includes(lazy.ZenSiteSearch.symbol)) {
       return false;
     }
     await lazy.ZenSiteSearch.promiseEngines();
@@ -67,7 +65,7 @@ export class ZenUrlbarProviderSiteSearch extends UrlbarProvider {
     }
     // Once a shortcut names the site, nothing else may see the text: another
     // provider would ask the default search engine for suggestions. A started
-    // shortcut shares the list with Firefox's "@" keywords.
+    // shortcut shares the list with Firefox's own, such as "@history".
     return this.#resolve(queryContext) ? 10 : 1;
   }
 
@@ -88,15 +86,15 @@ export class ZenUrlbarProviderSiteSearch extends UrlbarProvider {
       );
       return;
     }
-    const token = queryContext.searchString.trim()[0];
-    for (const { target, keywords } of lazy.ZenSiteSearch.complete(
+    const { symbol } = lazy.ZenSiteSearch;
+    for (const { site: offered, keywords } of lazy.ZenSiteSearch.complete(
       queryContext.searchString
     )) {
       addCallback(
         this,
         this.#offerResult(
-          target,
-          keywords.map(keyword => token + keyword)
+          offered,
+          keywords.map(keyword => symbol + keyword)
         )
       );
     }
@@ -111,12 +109,9 @@ export class ZenUrlbarProviderSiteSearch extends UrlbarProvider {
       heuristic: true,
       payload: {
         url,
-        title: query
-          ? lazy.l10n.formatValueSync("zen-site-search-result", {
-              name: site.name,
-              query,
-            })
-          : site.name,
+        title: query || site.name,
+        // The row says "Search with YouTube", as it does for engines.
+        ...(query && { provider: site.name }),
         icon: UrlbarShared.getIconForUrl(url),
       },
     });
@@ -136,22 +131,18 @@ export class ZenUrlbarProviderSiteSearch extends UrlbarProvider {
     });
   }
 
-  // A row that starts searching with a site or an engine when it's picked.
-  #offerResult(target, keywords) {
+  // A row that starts searching the site when it's picked.
+  #offerResult(site, keywords) {
     return new lazy.UrlbarResult({
       type: RESULT_TYPE.SEARCH,
-      source: target.engineName
-        ? RESULT_SOURCE.SEARCH
-        : RESULT_SOURCE.ZEN_SITE_SEARCH,
+      source: RESULT_SOURCE.ZEN_SITE_SEARCH,
       hideRowLabel: true,
       payload: {
-        engine: target.engineName ?? target.name,
+        engine: site.name,
         keyword: keywords[0],
         keywords: keywords.join(", "),
         query: "",
-        icon: target.engineName
-          ? UrlbarShared.ICON.SEARCH_GLASS
-          : UrlbarShared.getIconForUrl(lazy.ZenSiteSearch.urlFor(target, "")),
+        icon: UrlbarShared.getIconForUrl(lazy.ZenSiteSearch.urlFor(site, "")),
         providesSearchMode: true,
       },
     });

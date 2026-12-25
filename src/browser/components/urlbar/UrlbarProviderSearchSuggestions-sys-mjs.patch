@@ -1,0 +1,30 @@
+diff --git a/browser/components/urlbar/UrlbarProviderSearchSuggestions.sys.mjs b/browser/components/urlbar/UrlbarProviderSearchSuggestions.sys.mjs
+index b7865b0c41a8b3d305de4a1972e30bfb0a1a559d..11bcea32db6faee80723f75f94b2dd0b154d04f1 100644
+--- a/browser/components/urlbar/UrlbarProviderSearchSuggestions.sys.mjs
++++ b/browser/components/urlbar/UrlbarProviderSearchSuggestions.sys.mjs
+@@ -14,6 +14,7 @@ import {
+ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+ 
+ const lazy = XPCOMUtils.declareLazy({
++  ZenSiteSearch: "resource:///modules/ZenSiteSearch.sys.mjs",
+   DEFAULT_FORM_HISTORY_PARAM:
+     "moz-src:///toolkit/components/search/SearchSuggestionController.sys.mjs",
+   FormHistory: "resource://gre/modules/FormHistory.sys.mjs",
+@@ -136,7 +137,7 @@ export class UrlbarProviderSearchSuggestions extends UrlbarProvider {
+    */
+   _isTokenOrRestrictionPresent(queryContext) {
+     return (
+-      queryContext.searchString.startsWith("@") ||
++      queryContext.searchString.startsWith(lazy.ZenSiteSearch.symbol) ||
+       (queryContext.restrictSource &&
+         queryContext.restrictSource ==
+           lazy.UrlbarShared.RESULT_SOURCE.SEARCH) ||
+@@ -248,7 +249,7 @@ export class UrlbarProviderSearchSuggestions extends UrlbarProvider {
+       // engine results. We don't want to mix search suggestions with those
+       // engine results, so we return early. See bug 1551049 comment 1 for
+       // discussion on how to improve this behavior.
+-      if (queryContext.searchString.startsWith("@")) {
++      if (queryContext.searchString.startsWith(lazy.ZenSiteSearch.symbol)) {
+         return;
+       }
+     }

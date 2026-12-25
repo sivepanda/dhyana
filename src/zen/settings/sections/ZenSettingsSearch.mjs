@@ -21,7 +21,6 @@ const kSearchEngineTopic = "browser-search-engine-modified";
 const kSuggestionsPref = "browser.search.suggest.enabled";
 const kUrlbarSuggestionsPref = "browser.urlbar.suggest.searches";
 const kSiteSearchTopic = "zen-site-search-changed";
-const kBangsPref = "zen.urlbar.site-search.bangs";
 const kAddEngineDialogURL = "chrome://browser/content/search/addEngine.xhtml";
 
 export class ZenSettingsSearch {
@@ -115,8 +114,39 @@ export class ZenSettingsSearch {
       this.#updateEngines()
     );
     this.settings.watchTopics([kSiteSearchTopic], () => this.#updateRows());
-    this.settings.watchPrefs([kBangsPref], () => this.#updateRows());
+    this.settings.watchPrefs([lazy.ZenSiteSearch.SYMBOL_PREF], () => {
+      this.#updateSymbol();
+      this.#updateRows();
+    });
     this.#updateEngines();
+  }
+
+  // The texts that show what to type follow the symbol.
+  #updateSymbol() {
+    const { symbol } = lazy.ZenSiteSearch;
+    // Also when the pref holds something else.
+    document.getElementById("zen-settings-site-search-symbol").value =
+      symbol == "!" ? "exclamation" : "at";
+    for (const [id, l10nId, args] of [
+      [
+        "zen-settings-site-search-symbol-description",
+        "zen-settings-window-site-search-symbol-description",
+        // Isolated, so the symbol stays in front in right-to-left text.
+        { shortcut: `\u2066${symbol}yt\u2069` },
+      ],
+      [
+        "zen-settings-site-search-key-description",
+        "zen-settings-window-site-search-key-description",
+        { symbol },
+      ],
+      [
+        "zen-settings-searches-description",
+        "zen-settings-window-searches-description",
+        { symbol },
+      ],
+    ]) {
+      document.l10n.setAttributes(document.getElementById(id), l10nId, args);
+    }
   }
 
   #searchForEvent(event) {
@@ -263,13 +293,7 @@ export class ZenSettingsSearch {
   #describeEngines(engines, current) {
     return Promise.all(
       engines.map(async engine => {
-        const keywords = [
-          ...new Set(
-            engine.aliases
-              .filter(Boolean)
-              .map(alias => alias.replace(/^@/, "").toLowerCase())
-          ),
-        ];
+        const keywords = lazy.ZenSiteSearch.getEngineKeywords(engine);
         return {
           id: engine.id,
           isEngine: true,
@@ -299,14 +323,13 @@ export class ZenSettingsSearch {
       return null;
     }
     for (const keyword of keywords) {
-      const target = lazy.ZenSiteSearch.match(`@${keyword}`, "");
+      const target = lazy.ZenSiteSearch.findByKeyword(keyword);
       const isOwn = except.id
         ? target?.id == except.id
         : target?.engineName == except.engineName;
       if (target && !isOwn) {
         return {
-          // Isolated, so "@" stays in front in right-to-left text.
-          keyword: `\u2066@${keyword}\u2069`,
+          keyword: `\u2066${lazy.ZenSiteSearch.symbol}${keyword}\u2069`,
           name: target.name ?? target.engineName,
         };
       }
@@ -317,7 +340,7 @@ export class ZenSettingsSearch {
   // Replaces only the rows that changed, so the others keep their state.
   #renderList(listId, entries) {
     const list = document.getElementById(listId);
-    const bangs = lazy.ZenSiteSearch.bangsEnabled;
+    const { symbol } = lazy.ZenSiteSearch;
     const rows = new Map([...list.children].map(row => [row.dataset.id, row]));
     const isFirstTime = !list.hasAttribute("data-ready");
     const { activeElement } = document;
@@ -328,11 +351,11 @@ export class ZenSettingsSearch {
     list.replaceChildren(
       ...entries.map(entry => {
         const { enabled, isLocked, ...rest } = entry;
-        const state = JSON.stringify([rest, bangs]);
+        const state = JSON.stringify([rest, symbol]);
         let row = rows.get(entry.id);
         if (!row || this.#rowStates.get(entry.id) != state) {
           const isNew = !row && !isFirstTime;
-          row = this.#createRow(entry, bangs);
+          row = this.#createRow(entry, symbol);
           row.toggleAttribute("data-new", isNew);
           this.#rowStates.set(entry.id, state);
         }
@@ -357,7 +380,7 @@ export class ZenSettingsSearch {
     }
   }
 
-  #createRow(entry, bangs) {
+  #createRow(entry, symbol) {
     const row = document.createElement("div");
     row.className = "zen-settings-row zen-settings-search";
     row.classList.toggle("zen-settings-engine", !!entry.isEngine);
@@ -405,16 +428,11 @@ export class ZenSettingsSearch {
     const shortcuts = document.createElement("span");
     shortcuts.className = "zen-settings-search-shortcuts";
     shortcuts.dir = "ltr";
-    // Two fit. With bangs, that's the shortest one both ways.
-    const shown = bangs
-      ? entry.keywords.toSorted((a, b) => a.length - b.length).slice(0, 1)
-      : entry.keywords.slice(0, 2);
-    for (const keyword of shown) {
-      for (const prefix of bangs ? "@!" : "@") {
-        const shortcut = document.createElement("kbd");
-        shortcut.textContent = prefix + keyword;
-        shortcuts.append(shortcut);
-      }
+    // Two fit.
+    for (const keyword of entry.keywords.slice(0, 2)) {
+      const shortcut = document.createElement("kbd");
+      shortcut.textContent = symbol + keyword;
+      shortcuts.append(shortcut);
     }
 
     const command = this.settings.createIconButton(
