@@ -22,7 +22,8 @@ export class nsZenToastManager {
   /**
    * @param {string} messageId - Fluent id of the toast label.
    * @param {object} [options]
-   * @param {object} [options.l10nArgs] - Fluent args for the label.
+   * @param {object} [options.l10nArgs] - Fluent args for the label and the
+   *   description.
    * @param {string} [options.descriptionId] - Fluent id of a second line.
    * @param {number} [options.timeout] - Auto-hide delay in milliseconds.
    * @param {{id: string, command: Function, l10nId: ?string}} [options.button] - Action button.
@@ -138,6 +139,14 @@ export class nsZenToastManager {
         messageId,
         options.l10nArgs
       );
+      const description = child.querySelector(".description");
+      if (description && options.descriptionId) {
+        document.l10n.setAttributes(
+          description,
+          options.descriptionId,
+          options.l10nArgs ?? options
+        );
+      }
       child.removeAttribute("button");
       if (options.button) {
         child.querySelector("toolbarbutton")?.remove();
@@ -155,7 +164,11 @@ export class nsZenToastManager {
     if (options.descriptionId) {
       const description = document.createXULElement("label");
       description.classList.add("description");
-      document.l10n.setAttributes(description, options.descriptionId, options);
+      document.l10n.setAttributes(
+        description,
+        options.descriptionId,
+        options.l10nArgs ?? options
+      );
       element.appendChild(description);
     }
     wrapper.appendChild(element);
