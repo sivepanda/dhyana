@@ -19,6 +19,8 @@ support-files = [
 
 ["browser_settings_search.js"]
 
+["browser_settings_site_searches.js"]
+
 ["browser_settings_shortcuts.js"]
 
 ["browser_settings_window.js"]

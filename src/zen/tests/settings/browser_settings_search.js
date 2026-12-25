@@ -44,28 +44,28 @@ add_task(async function test_search_engines() {
     () => rowFor(engine).querySelector("moz-toggle").pressed,
     "The row shows the engine as on"
   );
-  const keyword = rowFor(engine).querySelector("input");
-  keyword.value = "zensettingstest";
-  keyword.dispatchEvent(new win.Event("change", { bubbles: true }));
-  await TestUtils.waitForCondition(
-    () => engine.alias == "zensettingstest",
-    "Typing a keyword sets it on the engine"
+  const openDialog = async row => {
+    row.querySelector('[data-command="edit"]').click();
+    return searchDialog(win);
+  };
+  let dialog = await openDialog(rowFor(engine));
+  ok(
+    dialog.document.getElementById("zen-site-search-url-field").hidden,
+    "Only the shortcut of an engine that comes with the browser can change"
   );
+  typeIn(dialog, "keywords", "zensettingstest");
+  await acceptDialog(dialog);
+  await TestUtils.waitForCondition(
+    () => shortcutsOf(rowFor(engine)).includes("@zensettingstest"),
+    "The new shortcut shows"
+  );
+  is(engine.alias, "@zensettingstest", "And was set on the engine");
 
   const other = engines.find(e => e != engine);
-  await TestUtils.waitForCondition(
-    () => rowFor(other)?.isConnected,
-    "The rows are back after the change"
-  );
-  const otherKeyword = rowFor(other).querySelector("input");
-  const otherAlias = other.alias;
-  otherKeyword.value = "zensettingstest";
-  otherKeyword.dispatchEvent(new win.Event("change", { bubbles: true }));
-  await TestUtils.waitForCondition(
-    () => otherKeyword.value == (otherAlias ?? ""),
-    "A keyword another engine uses is refused"
-  );
-  is(other.alias, otherAlias, "The other engine keeps its keyword");
+  dialog = await openDialog(rowFor(other));
+  typeIn(dialog, "keywords", "zensettingstest");
+  ok(isAcceptDisabled(dialog), "A shortcut another engine has is refused");
+  await cancelDialog(dialog);
 
   await BrowserTestUtils.closeWindow(win);
 });
