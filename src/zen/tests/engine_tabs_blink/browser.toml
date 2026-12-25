@@ -103,6 +103,8 @@ prefs = [
 
 ["browser_blink_session_restore.js"]
 
+["browser_blink_site_search.js"]
+
 ["browser_blink_unload.js"]
 
 ["browser_blink_tooltip.js"]
