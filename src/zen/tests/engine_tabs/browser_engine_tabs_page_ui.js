@@ -46,6 +46,24 @@ add_task(async function test_no_errors() {
   });
 });
 
+add_task(async function test_site_identity() {
+  await BrowserTestUtils.withNewTab(GECKO_URL, async () => {
+    let icon = document.getElementById("identity-icon");
+    let box = document.getElementById("identity-box");
+    Assert.ok(icon.getAttribute("tooltiptext"), "Gecko names the verifier");
+
+    let tab = await openMockTab(MOCK_URL_1);
+    Assert.ok(box.classList.contains("verifiedDomain"), "A secure page");
+    Assert.equal(
+      icon.getAttribute("tooltiptext"),
+      "",
+      "Without a certificate, no verifier, and nothing left from before"
+    );
+    await removeTab(tab);
+    Assert.ok(icon.getAttribute("tooltiptext"), "Gecko's is back");
+  });
+});
+
 add_task(async function test_buttons_of_the_tab_before() {
   await BrowserTestUtils.withNewTab(GECKO_URL, async () => {
     let geckoTab = gBrowser.selectedTab;

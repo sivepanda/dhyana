@@ -1,8 +1,8 @@
 diff --git a/browser/base/content/browser-siteIdentity.js b/browser/base/content/browser-siteIdentity.js
-index c6d060853cd3dab9d5c02bdc8de707b8fbde4b6d..bb3856be183f815f105a1175b71ee9b3a61c2f65 100644
+index b46cbaae7bb16497eeaf4ccb1c71a9082bf28db3..82f548e7c97d2c53153d17bd566cd5874070ebb0 100644
 --- a/browser/base/content/browser-siteIdentity.js
 +++ b/browser/base/content/browser-siteIdentity.js
-@@ -464,11 +464,6 @@ var gIdentityHandler = {
+@@ -469,11 +469,6 @@ var gIdentityHandler = {
      // avoid a pretty ugly transition. Also hide it even
      // if the update resulted in no site data, to keep the
      // illusion that clicking the button had an effect.
@@ -14,7 +14,7 @@ index c6d060853cd3dab9d5c02bdc8de707b8fbde4b6d..bb3856be183f815f105a1175b71ee9b3
  
      let baseDomain = SiteDataManager.getBaseDomainFromHost(this._uri.host);
      if (SiteDataManager.promptSiteDataRemoval(window, [baseDomain])) {
-@@ -860,7 +855,7 @@ var gIdentityHandler = {
+@@ -865,7 +860,7 @@ var gIdentityHandler = {
        // This is a secure internal Firefox page.
        this._identityBox.className = "chromeUI";
        let brandBundle = document.getElementById("bundle_brand");
@@ -23,7 +23,16 @@ index c6d060853cd3dab9d5c02bdc8de707b8fbde4b6d..bb3856be183f815f105a1175b71ee9b3
      } else if (this._pageExtensionPolicy) {
        // This is a WebExtension page.
        this._identityBox.className = "extensionPage";
-@@ -1198,6 +1193,12 @@ var gIdentityHandler = {
+@@ -880,7 +875,7 @@ var gIdentityHandler = {
+       if (this._isMixedActiveContentBlocked) {
+         this._identityBox.classList.add("mixedActiveBlocked");
+       }
+-      if (!this._isCertUserOverridden) {
++      if (!this._isCertUserOverridden && this._secInfo) { // dhyana: engine tabs have no certificate to show
+         // It's a normal cert, verifier is the CA Org.
+         tooltip = gNavigatorBundle.getFormattedString(
+           "identity.identified.verifier",
+@@ -1203,6 +1198,12 @@ var gIdentityHandler = {
        }
      }
  
