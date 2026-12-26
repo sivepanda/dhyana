@@ -13,6 +13,7 @@ BROWSER_CHROME_MANIFESTS += [
     "find/browser.toml",
     "folders/browser.toml",
     "glance/browser.toml",
+    "import/browser.toml",
     "integrations/browser.toml",
     "kbs/browser.toml",
     "library/browser.toml",
