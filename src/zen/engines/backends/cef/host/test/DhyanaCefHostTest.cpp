@@ -15,7 +15,6 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <ftw.h>
 #include <limits.h>
 #include <poll.h>
 #include <signal.h>
@@ -2713,10 +2712,19 @@ int main(int argc, char* argv[]) {
   // Each run's profiles take 150 MB, often of memory.
   struct RemoveRoot {
     std::string mPath;
-    ~RemoveRoot() {
-      auto removeOne = [](const char* aPath, const struct stat*, int,
-                          struct FTW*) { return remove(aPath); };
-      nftw(mPath.c_str(), removeOne, 16, FTW_DEPTH | FTW_PHYS);
+    ~RemoveRoot() { RemoveAll(mPath); }
+    static void RemoveAll(const std::string& aPath) {
+      struct stat info;
+      if (!lstat(aPath.c_str(), &info) && S_ISDIR(info.st_mode)) {
+        if (DIR* dir = opendir(aPath.c_str())) {
+          while (dirent* entry = readdir(dir)) {
+            std::string name = entry->d_name;
+            if (name != "." && name != "..") RemoveAll(aPath + "/" + name);
+          }
+          closedir(dir);
+        }
+      }
+      remove(aPath.c_str());
     }
   } removeRoot{root};
   root += "/engines/blink";
