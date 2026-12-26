@@ -1,0 +1,38 @@
+diff --git a/toolkit/xre/nsAppRunner.cpp b/toolkit/xre/nsAppRunner.cpp
+index 6c033f07fcb7d587ef087c5a0edbb99cd0ea58cc..c804460827c57ae59c0d1d753e4ca4177e1d368e 100644
+--- a/toolkit/xre/nsAppRunner.cpp
++++ b/toolkit/xre/nsAppRunner.cpp
+@@ -47,6 +47,7 @@
+ 
+ #include "nsAppRunner.h"
+ #include "mozilla/XREAppData.h"
++#include "mozilla/ZenProfileSwap.h"
+ #include "mozilla/Bootstrap.h"
+ #if defined(MOZ_UPDATER) && !defined(MOZ_WIDGET_ANDROID)
+ #  include "nsUpdateDriver.h"
+@@ -5972,6 +5973,16 @@ int XREMain::XRE_mainStartup(bool* aExitFlag) {
+ 
+   gProfileLock = mProfileLock;
+ 
++  // The profile is ours now, and nothing has read a file of it yet. This is
++  // the moment to put an imported profile in its place.
++  bool profileSwapped = false;
++#ifdef MOZ_BACKGROUNDTASKS
++  if (!BackgroundTasks::IsBackgroundTaskMode())
++#endif
++  {
++    profileSwapped = zen::ZenProfileSwap::MaybeApply(mProfD);
++  }
++
+   nsAutoCString version;
+   BuildVersion(version);
+ 
+@@ -6002,7 +6013,7 @@ int XREMain::XRE_mainStartup(bool* aExitFlag) {
+       CheckCompatibility(mProfD, version, osABI, mDirProvider.GetGREDir(),
+                          mAppData->directory, flagFile);
+ 
+-  bool cachesOK = compatResult.cachesOK;
++  bool cachesOK = compatResult.cachesOK && !profileSwapped;
+ 
+   gLastAppVersion = compatResult.lastAppVersion;
+   gLastAppBuildID = compatResult.lastAppBuildID;

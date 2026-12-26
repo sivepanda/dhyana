@@ -1,0 +1,28 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "nsISupports.idl"
+
+interface nsIFile;
+
+/**
+ * The parts of importing a whole profile that JavaScript can't do.
+ */
+[scriptable, uuid(3f0b7c0e-52b4-4f4c-9d7a-0f6b1f5a9c21)]
+interface nsIZenProfileSwap : nsISupports {
+  /**
+   * Whether a browser has this profile open. Only looks: unlike taking the
+   * profile's lock, it changes nothing in the folder.
+   */
+  boolean isInUse(in nsIFile aProfileDir);
+
+  /**
+   * Does what startup does for a profile folder: puts a prepared import in
+   * place, carries on with an interrupted one, or goes back to the old data
+   * when the new one never got as far as a window.
+   *
+   * @returns whether the profile's files were replaced.
+   */
+  boolean applyPending(in nsIFile aProfileDir);
+};

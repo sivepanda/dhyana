@@ -16,6 +16,7 @@ DIRS += [
     "extensions-toolbar",
     "find",
     "glance",
+    "import",
     "integrations",
     "kbs",
     "library",
