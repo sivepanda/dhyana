@@ -1,0 +1,14 @@
+diff --git a/build/clang-plugin/ThirdPartyPaths.py b/build/clang-plugin/ThirdPartyPaths.py
+index 1e20805510f95be520879ba452fa8bf9721ad453..850a96bbc87059fa84e1b3104c83f1eee0d4de5b 100644
+--- a/build/clang-plugin/ThirdPartyPaths.py
++++ b/build/clang-plugin/ThirdPartyPaths.py
+@@ -12,6 +12,9 @@ topsrcdir = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+ 
+ FORCE_LIST = ("fmt", "function2", "rlbox/rlbox_sandbox.hpp", "unicode", "mozpkix")
+ 
++# dhyana: CEF's headers and wrapper are fetched to a folder next to topsrcdir.
++FORCE_LIST += ("engine-deps/cef",)
++
+ 
+ def generate(output, *input_paths):
+     """
