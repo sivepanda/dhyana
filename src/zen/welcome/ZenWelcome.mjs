@@ -11,6 +11,7 @@
       "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
     AddonRepository: "resource://gre/modules/addons/AddonRepository.sys.mjs",
     SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
+    ZenProfileImport: "resource:///modules/zen/ZenProfileImport.sys.mjs",
   });
 
   const kZenElementsToIgnore = [
@@ -36,6 +37,8 @@
     setDefaultBrowser: false,
     essentials: new Set(),
     blockAds: true,
+    /** The Zen profile to bring over as a whole, which makes the rest moot. */
+    zenProfile: null,
   };
 
   let _adBlocker;
@@ -106,6 +109,7 @@
     window.MozXULElement.insertFTLIfNeeded("browser/zen-welcome.ftl");
     window.MozXULElement.insertFTLIfNeeded("browser/migrationWizard.ftl");
     window.MozXULElement.insertFTLIfNeeded("browser/zen-migration.ftl");
+    window.MozXULElement.insertFTLIfNeeded("browser/zen-import.ftl");
   }
 
   var _iconToData = {};
@@ -316,6 +320,11 @@
           continue;
         }
         element.setAttribute("exiting", "");
+        // The page may be shown again before this copy of it is gone, and the
+        // new labels have to find the new inputs.
+        for (const input of element.querySelectorAll("input[id]")) {
+          input.removeAttribute("id");
+        }
         animate(element, { opacity: [1, 0], ...keyframes }, kExit).then(() =>
           element.remove()
         );
@@ -588,6 +597,58 @@
   }
 
   /**
+   * Zen's entry in the list of browsers, whose profiles are brought over with
+   * everything in them.
+   *
+   * @returns {Promise<?object>} Null when there is no Zen on this computer.
+   */
+  async function getZenSource() {
+    try {
+      const profiles = await lazy.ZenProfileImport.getProfiles();
+      if (profiles.length) {
+        return {
+          isZen: true,
+          l10n: "zen-import-source",
+          image: "chrome://branding/content/icon128.png",
+          profiles,
+        };
+      }
+    } catch (ex) {
+      console.error("Could not look for Zen profiles", ex);
+    }
+    return null;
+  }
+
+  /** The last row of Zen's profiles, for one that is somewhere else. */
+  function createFolderButton(source, index, container) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className =
+      "zen-welcome-import-profile zen-welcome-import-choose-folder";
+    document.l10n.setAttributes(button, "zen-import-choose-folder");
+    button.addEventListener("click", async () => {
+      const picked = await lazy.ZenProfileImport.pickFolder(window);
+      if (picked && container.isConnected) {
+        const profiles = [
+          ...picked,
+          ...source.profiles.filter(
+            ({ path }) => !picked.some(profile => profile.path === path)
+          ),
+        ];
+        const replacement = createImportSource({ ...source, profiles }, index);
+        replacement.querySelector("input").checked = true;
+        replacement.toggleAttribute("expanded", true);
+        container.closest(".zen-welcome-page").importSources[index] = {
+          ...source,
+          profiles,
+        };
+        container.replaceWith(replacement);
+      }
+    });
+    return button;
+  }
+
+  /**
    * A browser's card on the import page, followed by its profiles to pick
    * from when it has more than one.
    *
@@ -601,11 +662,12 @@
       id: "zen-welcome-import-" + index,
       group: "zen-welcome-import",
       text: source.name,
+      l10n: source.l10n,
       extra: createIconWrapper(source.image),
     });
     option.querySelector("input").dataset.sourceIndex = index;
     container.appendChild(option);
-    if (source.profiles.length > 1) {
+    if (source.profiles.length > 1 || source.isZen) {
       const profiles = document.createElement("div");
       profiles.className = "zen-welcome-import-profiles";
       const list = document.createElement("div");
@@ -626,6 +688,9 @@
         row.append(input, check, text);
         list.appendChild(row);
       });
+      if (source.isZen) {
+        list.appendChild(createFolderButton(source, index, container));
+      }
       profiles.appendChild(list);
       container.appendChild(profiles);
     }
@@ -656,6 +721,132 @@
     }
   }
 
+  /** The page that brings over a Zen profile and restarts the browser. */
+  function createZenImportPage() {
+    let controller = null;
+    let error = null;
+    let isReady = false;
+
+    const start = async (content, pages) => {
+      const status = content.querySelector(".zen-welcome-zen-import-status");
+      const percent = content.querySelector(".zen-welcome-zen-import-percent");
+      const bar = content.querySelector("progress");
+      const showStatus = (...l10n) => {
+        if (status.dataset.l10nId !== l10n[0] || l10n[1]) {
+          document.l10n.setAttributes(status, ...l10n);
+        }
+      };
+      error = null;
+      isReady = false;
+      controller = new AbortController();
+      const { signal } = controller;
+      content.removeAttribute("failed");
+      pages.updateButtons();
+      try {
+        await lazy.ZenProfileImport.import({
+          ...gChoices.zenProfile,
+          isFresh: true,
+          signal,
+          onProgress({ phase, progress }) {
+            content.toggleAttribute("waiting", phase === "waiting");
+            bar.value = progress;
+            document.l10n.setAttributes(
+              percent,
+              "zen-import-progress-percent",
+              { percent: progress }
+            );
+            showStatus(
+              phase === "ready"
+                ? "zen-import-progress-restarting"
+                : `zen-import-progress-${phase}`
+            );
+          },
+        });
+        isReady = true;
+        pages.updateButtons();
+        lazy.ZenProfileImport.restart();
+      } catch (ex) {
+        if (ex.code === "cancelled") {
+          return;
+        }
+        error = ex;
+        content.removeAttribute("waiting");
+        content.setAttribute("failed", "");
+        showStatus(...lazy.ZenProfileImport.getErrorL10n(ex));
+        pages.updateButtons();
+      }
+    };
+
+    return {
+      id: "zen-import",
+      title: "zen-import-page-title",
+      descriptions: ["zen-import-page-description"],
+      get buttons() {
+        const cancel = {
+          l10n: "zen-import-cancel",
+          onclick(pages) {
+            pages.back();
+            return false;
+          },
+        };
+        if (isReady) {
+          return [
+            {
+              l10n: "zen-import-restart",
+              primary: true,
+              onclick() {
+                lazy.ZenProfileImport.restart();
+                return false;
+              },
+            },
+          ];
+        }
+        if (!error) {
+          return [cancel];
+        }
+        return [
+          {
+            l10n: "zen-import-try-again",
+            primary: true,
+            onclick(pages) {
+              start(pages.content, pages);
+              return false;
+            },
+          },
+          cancel,
+        ];
+      },
+      skip() {
+        return !gChoices.zenProfile;
+      },
+      render(content, pages) {
+        const card = document.createElement("div");
+        card.className = "zen-welcome-zen-import-card";
+        const icon = document.createElement("img");
+        icon.src = "chrome://branding/content/icon128.png";
+        icon.alt = "";
+        const line = document.createElement("div");
+        line.className = "zen-welcome-zen-import-line";
+        const status = document.createElement("span");
+        status.className = "zen-welcome-zen-import-status";
+        status.setAttribute("role", "status");
+        const percent = document.createElement("span");
+        percent.className = "zen-welcome-zen-import-percent";
+        line.append(status, percent);
+        const bar = document.createElement("progress");
+        bar.max = 1;
+        bar.value = 0;
+        document.l10n.setAttributes(bar, "zen-import-progress-bar");
+        card.append(icon, line, bar);
+        content.appendChild(card);
+        start(content, pages);
+      },
+      leave() {
+        controller?.abort();
+      },
+    };
+  }
+
   function getWelcomePages() {
     return [
       {
@@ -672,13 +863,22 @@
               checked: true,
             })
           );
-          const sources = await getImportableBrowsers();
+          const [zenSource, browsers] = await Promise.all([
+            getZenSource(),
+            getImportableBrowsers(),
+          ]);
           if (!content.isConnected) {
             return;
           }
+          const sources = zenSource ? [zenSource, ...browsers] : browsers;
           content.importSources = sources;
           sources.forEach((source, index) => {
-            content.appendChild(createImportSource(source, index));
+            const element = createImportSource(source, index);
+            if (source.isZen) {
+              content.prepend(element);
+            } else {
+              content.appendChild(element);
+            }
           });
           content.addEventListener("change", event => {
             if (event.target.name === "zen-welcome-import") {
@@ -692,6 +892,7 @@
             "input[name='zen-welcome-import']:checked"
           );
           const source = content.importSources?.[checked?.dataset.sourceIndex];
+          gChoices.zenProfile = null;
           if (!source) {
             return;
           }
@@ -700,6 +901,10 @@
               .closest(".zen-welcome-import-source")
               .querySelector("input[type='radio'][value]:checked")?.value ?? 0;
           const profile = source.profiles[profileIndex];
+          if (source.isZen) {
+            gChoices.zenProfile = profile;
+            return;
+          }
           MigrationUtils.showMigrationWizard(window, {
             entrypoint: MigrationUtils.MIGRATION_ENTRYPOINTS.FIRSTRUN,
             isStartupMigration: true,
@@ -708,6 +913,7 @@
           });
         },
       },
+      createZenImportPage(),
       {
         id: "colors",
         title: "zen-welcome-workspace-colors-title",

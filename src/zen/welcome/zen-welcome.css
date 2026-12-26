@@ -370,6 +370,20 @@
           text-overflow: ellipsis;
         }
 
+        &.zen-welcome-import-choose-folder {
+          appearance: none;
+          margin: 0;
+          border: none;
+          background: none;
+          font-family: inherit;
+          color: var(--zen-welcome-accent);
+
+          &:focus-visible {
+            outline: var(--focus-outline);
+            outline-offset: var(--focus-outline-inset);
+          }
+        }
+
         .zen-welcome-import-profile-check {
           position: relative;
           flex-shrink: 0;
@@ -414,6 +428,67 @@
         width: var(--zen-size-42);
         height: var(--zen-size-42);
       }
+    }
+  }
+
+  .zen-welcome-zen-import-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: calc(1.8 * var(--space-large));
+    width: 100%;
+    max-width: var(--zen-welcome-option-max-width);
+    padding: calc(3 * var(--space-large)) calc(2.5 * var(--space-large));
+    box-sizing: border-box;
+    border-radius: var(--zen-border-radius-24);
+    border: 1px solid var(--zen-welcome-border);
+    background: var(--zen-welcome-surface-bg);
+    box-shadow: var(--zen-welcome-surface-shadow);
+    font-size: var(--zen-welcome-import-profile-font-size);
+
+    & > img {
+      width: calc(2 * var(--zen-size-42));
+      height: calc(2 * var(--zen-size-42));
+    }
+
+    & > progress {
+      appearance: none;
+      width: 100%;
+      height: var(--zen-size-8);
+      border: none;
+      border-radius: var(--zen-border-radius-4);
+      background: var(--zen-welcome-tile-bg);
+      overflow: hidden;
+
+      &::-moz-progress-bar {
+        border-radius: inherit;
+        background: var(--zen-welcome-accent);
+      }
+    }
+  }
+
+  .zen-welcome-zen-import-line {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-large);
+    width: 100%;
+    line-height: 1.5;
+  }
+
+  .zen-welcome-zen-import-percent {
+    color: var(--zen-welcome-text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .zen-welcome-page:is([waiting], [failed]) {
+    .zen-welcome-zen-import-line {
+      justify-content: center;
+      text-align: center;
+    }
+
+    .zen-welcome-zen-import-percent,
+    .zen-welcome-zen-import-card > progress {
+      display: none;
     }
   }
 
