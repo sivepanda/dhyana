@@ -18,7 +18,7 @@ namespace dhyana {
 namespace {
 
 // Shown by Gecko and not closed, by our own number.
-std::map<int, CefRefPtr<CefNotification>> gShown;
+HOST_GLOBAL std::map<int, CefRefPtr<CefNotification>> gShown;
 int gNextKey = 0;
 
 // Desktops show icons at 32 to 96 px.

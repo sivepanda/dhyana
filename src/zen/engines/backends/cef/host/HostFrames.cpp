@@ -460,7 +460,7 @@ struct SrcImage {
   GLuint tex;
   uint64_t lastUse;
 };
-std::vector<SrcImage> gSrcCache;
+HOST_GLOBAL std::vector<SrcImage> gSrcCache;
 uint64_t gUseCounter = 0;
 
 void DropSrcImage(SrcImage& aImg) {
@@ -555,9 +555,9 @@ bool GpuInitImpl() {
   char path[64];
   for (int i = 128; i < 136 && !g.gbm; ++i) {
     if (node) {
-      snprintf(path, sizeof path, "%s", node);
+      Format(path, "%s", node);
     } else {
-      snprintf(path, sizeof path, "/dev/dri/renderD%d", i);
+      Format(path, "/dev/dri/renderD%d", i);
     }
     g.drmFd = open(path, O_RDWR | O_CLOEXEC);
     if (g.drmFd >= 0) {

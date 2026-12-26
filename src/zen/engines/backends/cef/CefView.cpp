@@ -1391,9 +1391,10 @@ void CefView::HandleMediaSession(const cefhost::MediaState& aState) {
     if (!aState.mControllable) {
       return;
     }
-    // The view owns mMedia, which drops the callback when it goes.
+    // Not a strong reference, which would be a cycle: the view owns mMedia,
+    // which drops the callback when it goes.
     mMedia = std::make_unique<CefMedia>(
-        [this](const CefMedia::Action& aAction) { OnMediaAction(aAction); });
+        std::bind_front(&CefView::OnMediaAction, this));
   }
   bool isPrivate = false;
   mContext->GetIsPrivate(&isPrivate);

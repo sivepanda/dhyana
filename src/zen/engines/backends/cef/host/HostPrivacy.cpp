@@ -13,6 +13,7 @@
 #include <map>
 #include <set>
 
+#include "HostCommon.h"
 #include "HostExtensions.h"
 #include "HostPolicy.h"
 #include "HostTrackers.h"
@@ -34,7 +35,7 @@ namespace {
 // --- Request checks
 
 // Unanswered checks, by request id. UI thread.
-std::map<uint32_t, std::function<void(bool)>> gChecks;
+HOST_GLOBAL std::map<uint32_t, std::function<void(bool)>> gChecks;
 uint32_t gNextCheck = 0;
 bool gStopped = false;
 
@@ -150,7 +151,7 @@ class Checker final : public CefResourceRequestHandler {
 // --- Clearing data
 
 // Origins visited since the host started, with the last time (ms).
-std::map<std::string, double> gVisited;
+HOST_GLOBAL std::map<std::string, double> gVisited;
 
 double NowMs() {
   struct timespec t;

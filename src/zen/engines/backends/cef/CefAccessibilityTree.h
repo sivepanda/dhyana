@@ -125,9 +125,7 @@ struct AxNode {
 struct AxPoint {
   uint64_t mId = 0;
   int32_t mOffset = -1;  // -1: nowhere
-  bool operator==(const AxPoint& aOther) const {
-    return mId == aOther.mId && mOffset == aOther.mOffset;
-  }
+  bool operator==(const AxPoint& aOther) const = default;
 };
 
 struct AxDocument {

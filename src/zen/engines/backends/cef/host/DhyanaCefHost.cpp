@@ -55,7 +55,7 @@
 
 namespace dhyana {
 
-HostConfig gConfig;
+HOST_GLOBAL HostConfig gConfig;
 
 namespace {
 
@@ -71,8 +71,8 @@ struct Outgoing {
 };
 
 std::mutex gOutLock;
-std::condition_variable gOutCv;
-std::deque<Outgoing> gOut;
+HOST_GLOBAL std::condition_variable gOutCv;
+HOST_GLOBAL std::deque<Outgoing> gOut;
 bool gOutClosed = false;
 
 void WriterThread() {
@@ -193,8 +193,8 @@ void HandleMessage(const DhyanaMsgHeader& aHeader, DhyanaReader& r) {
     Log(1, "hello from Gecko pid %u (%s), protocol %u, flags %#x", hello.geckoPid,
         app.c_str(), hello.protocolVersion, geckoFlags);
     char chromium[64];
-    snprintf(chromium, sizeof chromium, "%d.%d.%d.%d", CHROME_VERSION_MAJOR,
-             CHROME_VERSION_MINOR, CHROME_VERSION_BUILD, CHROME_VERSION_PATCH);
+    Format(chromium, "%d.%d.%d.%d", CHROME_VERSION_MAJOR, CHROME_VERSION_MINOR,
+           CHROME_VERSION_BUILD, CHROME_VERSION_PATCH);
     DhyanaHelloReply reply{DHYANA_HOST_PROTOCOL_VERSION,
                            uint32_t(gConfig.sharedTextureSupported),
                            uint32_t(getpid())};
@@ -428,7 +428,7 @@ void HandleMessage(const DhyanaMsgHeader& aHeader, DhyanaReader& r) {
 // Reads HELLO, and PRIVACY_POLICY if HELLO announces it, before Chromium
 // starts: its background requests begin at once and must already go through
 // Zen's proxy. The messages are kept for HandleMessage. False: don't start.
-std::vector<CefRefPtr<CefTask>> gEarlyMessages;
+HOST_GLOBAL std::vector<CefRefPtr<CefTask>> gEarlyMessages;
 
 bool ReadStartupMessages() {
   std::vector<uint8_t> buf(DHYANA_MAX_MESSAGE);
@@ -524,7 +524,7 @@ class HostApp final : public CefApp, public CefBrowserProcessHandler {
     static const std::string key = [] {
       std::random_device random;
       char hex[17];
-      snprintf(hex, sizeof(hex), "%08x%08x", random(), random() | 1u);
+      Format(hex, "%08x%08x", random(), random() | 1u);
       return std::string(hex);
     }();
     aCommandLine->AppendSwitchWithValue("private-window-noise", key);
@@ -605,9 +605,10 @@ bool TakeSwitch(const char* aArg, const char* aSwitch, std::string& aOut) {
 void Log(int aLevel, const char* aFmt, ...) {
   if (aLevel > 0 && !gVerbose) return;
   char buf[2048];
+  char* out = buf;
   va_list ap;
   va_start(ap, aFmt);
-  vsnprintf(buf, sizeof buf, aFmt, ap);
+  vsnprintf(out, sizeof buf, aFmt, ap);
   va_end(ap);
   struct timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);

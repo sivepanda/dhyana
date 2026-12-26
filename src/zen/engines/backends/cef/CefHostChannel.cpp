@@ -13,6 +13,7 @@
 
 #include "mozilla/Logging.h"
 #include "mozilla/UniquePtr.h"
+#include "nsCOMPtr.h"
 
 namespace zen {
 
@@ -37,13 +38,13 @@ already_AddRefed<CefHostChannel> CefHostChannel::Open(UniqueFileHandle aSocket,
   }
   RefPtr<CefHostChannel> channel =
       new CefHostChannel(std::move(aSocket), wake, aListener);
-  // The thread holds a reference until it ends (released in ThreadMain).
-  channel->AddRef();
-  channel->mThread = PR_CreateThread(
-      PR_USER_THREAD, ThreadMain, channel.get(), PR_PRIORITY_NORMAL,
-      PR_GLOBAL_THREAD, PR_JOINABLE_THREAD, 256 * 1024);
+  // The thread holds a reference until it ends (taken over in ThreadMain).
+  CefHostChannel* threadRef = do_AddRef(channel).take();
+  channel->mThread =
+      PR_CreateThread(PR_USER_THREAD, ThreadMain, threadRef, PR_PRIORITY_NORMAL,
+                      PR_GLOBAL_THREAD, PR_JOINABLE_THREAD, 256 * 1024);
   if (!channel->mThread) {
-    channel->Release();
+    RefPtr<CefHostChannel> dropped = dont_AddRef(threadRef);
     return nullptr;
   }
   return channel.forget();
@@ -60,9 +61,8 @@ CefHostChannel::~CefHostChannel() {
 
 void CefHostChannel::ThreadMain(void* aArg) {
   PR_SetCurrentThreadName("ZenCefHostIO");
-  auto* self = static_cast<CefHostChannel*>(aArg);
+  RefPtr<CefHostChannel> self = dont_AddRef(static_cast<CefHostChannel*>(aArg));
   self->Run();
-  self->Release();
 }
 
 void CefHostChannel::Wake() {

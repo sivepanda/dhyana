@@ -26,9 +26,9 @@ constexpr size_t kMaxUrl = 32768;
 constexpr size_t kMaxOrigin = 2048;
 
 std::atomic<bool> gCheckNormal{false}, gCheckPrivate{false};
-TrackerVerdicts gVerdicts{std::random_device{}()};
+HOST_GLOBAL TrackerVerdicts gVerdicts{std::random_device{}()};
 bool gStopped = false;
-std::map<uint32_t, Clock::time_point> gAskedAt;  // for the log
+HOST_GLOBAL std::map<uint32_t, Clock::time_point> gAskedAt;  // for the log
 
 void NoAnswer(uint32_t aRequestId) {
   if (gVerdicts.Fail(aRequestId)) {

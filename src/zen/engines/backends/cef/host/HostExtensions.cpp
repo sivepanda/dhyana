@@ -66,7 +66,7 @@ struct Wanted {
   std::optional<std::set<std::string>> approved;
   std::string updateUrl = kStoreUpdateUrl;
 };
-std::map<std::string, Wanted> gWanted;
+HOST_GLOBAL std::map<std::string, Wanted> gWanted;
 
 void ReadWanted() {
   gWanted.clear();
@@ -145,10 +145,10 @@ struct TabInfo {
   int windowId = -1, index = -1;
   bool active = false, pinned = false;
 };
-std::map<int, TabInfo> gTabs;  // by browser id
+HOST_GLOBAL std::map<int, TabInfo> gTabs;  // by browser id
 int gFocusedWindow = -1;
 // Commands that came before the view's browser, by view id.
-std::map<uint32_t, UIDict> gEarlyTabs;
+HOST_GLOBAL std::map<uint32_t, UIDict> gEarlyTabs;
 
 // Each context Gecko opened a view in. The private ones share the extensions
 // of the normal ones, but have their own tabs.
@@ -158,7 +158,7 @@ struct Watched {
   uint32_t id;
   bool isPrivate;
 };
-std::vector<Watched> gContexts;
+HOST_GLOBAL std::vector<Watched> gContexts;
 
 Watched* FindWatched(CefRefPtr<CefRequestContext> aContext) {
   for (Watched& w : gContexts) {
@@ -172,11 +172,11 @@ struct NewTab {
   CefRefPtr<CefExtensionTabCallback> callback;
   uint32_t viewId = 0;
 };
-std::map<int, NewTab> gNewTabs;
+HOST_GLOBAL std::map<int, NewTab> gNewTabs;
 int gNextRequest = 0;
 
 // The last button state sent for a tab, by browser and extension.
-std::map<std::pair<int, std::string>, std::string> gSentActions;
+HOST_GLOBAL std::map<std::pair<int, std::string>, std::string> gSentActions;
 
 void SendAction(HostView* aView, const std::string& aId) {
   CefRefPtr<CefBrowser> browser = aView->Browser();
@@ -193,7 +193,8 @@ void SendAction(HostView* aView, const std::string& aId) {
 }
 
 // Changes come in bursts (an icon for each size, a badge for each request).
-std::set<std::pair<int, std::string>> gDirtyActions;  // browser id, 0 for all
+HOST_GLOBAL std::set<std::pair<int, std::string>>
+    gDirtyActions;  // browser id, 0 for all
 
 void SendDirtyActions() {
   auto dirty = std::move(gDirtyActions);

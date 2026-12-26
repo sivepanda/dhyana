@@ -22,14 +22,14 @@ struct Download {
   bool interrupted = false;
   bool cancelWanted = false;
 };
-std::map<int, Download> gDownloads;
+HOST_GLOBAL std::map<int, Download> gDownloads;
 
 struct Started {
   int browserId;
   std::string url;
   int token;
 };
-std::list<Started> gStarted;
+HOST_GLOBAL std::list<Started> gStarted;
 
 void SendState(int aId, const char* aState, UIDict aBody = nullptr) {
   UIDict body = aBody ? aBody : CefDictionaryValue::Create();

@@ -58,7 +58,9 @@ class CefAccessibility final : public EngineDocument {
   bool IsShown() const override;
   void GetDocumentURL(nsACString& aURL) const override;
   void RestoreFocus() override;
-  void TakeFocus(uint64_t aID) override;
+  // Focusing the owner can run script. This keeps itself alive meanwhile, and
+  // callers don't use it afterwards.
+  MOZ_CAN_RUN_SCRIPT_BOUNDARY void TakeFocus(uint64_t aID) override;
   void DoAction(uint64_t aID) override;
   void ScrollTo(uint64_t aID, uint32_t aScrollType) override;
   void SetNumericValue(uint64_t aID, double aValue) override;

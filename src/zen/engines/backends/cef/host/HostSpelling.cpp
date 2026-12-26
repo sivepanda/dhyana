@@ -19,7 +19,7 @@ namespace dhyana {
 
 namespace {
 
-std::string gLanguage;
+HOST_GLOBAL std::string gLanguage;
 
 // "en-US" for "en-US-10-2.bdic": Chromium's names end in a version.
 std::string LanguageOf(const std::string& aFile) {

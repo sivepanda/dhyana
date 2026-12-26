@@ -15,7 +15,7 @@ namespace dhyana {
 
 namespace {
 
-std::string gPolicy;
+HOST_GLOBAL std::string gPolicy;
 
 struct Pref {
   std::string name;

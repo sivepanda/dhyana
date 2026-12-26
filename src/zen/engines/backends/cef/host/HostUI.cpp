@@ -24,7 +24,7 @@ namespace dhyana {
 namespace {
 
 // Commands whose last piece hasn't come yet, by view.
-std::map<uint32_t, std::string> gPieces;
+HOST_GLOBAL std::map<uint32_t, std::string> gPieces;
 
 void RunCommand(uint32_t aViewId, const std::string& aText) {
   CefRefPtr<CefValue> value =

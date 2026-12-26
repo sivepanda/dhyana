@@ -32,15 +32,16 @@ namespace dhyana {
 
 namespace {
 
-std::map<uint32_t, CefRefPtr<HostView>> gViews;
+HOST_GLOBAL std::map<uint32_t, CefRefPtr<HostView>> gViews;
 // Closed views whose browser is still downloading, by browser id.
-std::map<int, CefRefPtr<HostView>> gLingering;
+HOST_GLOBAL std::map<int, CefRefPtr<HostView>> gLingering;
 // Browsers created or being created and not yet closed.
 size_t gLiveBrowsers = 0;
 bool gShuttingDown = false;
 
 // Request contexts: key = contextId, private flag.
-std::map<std::pair<uint32_t, bool>, CefRefPtr<CefRequestContext>> gContexts;
+HOST_GLOBAL std::map<std::pair<uint32_t, bool>, CefRefPtr<CefRequestContext>>
+    gContexts;
 
 struct PendingRequest {
   uint32_t openerId = 0;
@@ -50,12 +51,13 @@ struct PendingRequest {
   CefRefPtr<CefRequestContext> context;
   CefRefPtr<HostView> popup;  // the hidden new window, if CEF made one
 };
-std::map<uint32_t, PendingRequest> gRequests;
+HOST_GLOBAL std::map<uint32_t, PendingRequest> gRequests;
 uint32_t gNextRequestId = 0;
 
 // What waits for a context that Chromium is still creating. Its settings can't
 // be set before that, and no page may load without them.
-std::map<CefRequestContext*, std::vector<std::function<void()>>> gNotReady;
+HOST_GLOBAL std::map<CefRequestContext*, std::vector<std::function<void()>>>
+    gNotReady;
 
 class ContextReady final : public CefRequestContextHandler {
  public:
@@ -112,7 +114,7 @@ class ContextReady final : public CefRequestContextHandler {
 };
 
 // Site settings from Gecko, by (private, origin, type).
-std::map<std::tuple<bool, std::string, int>, int> gSiteSettings;
+HOST_GLOBAL std::map<std::tuple<bool, std::string, int>, int> gSiteSettings;
 
 void ApplySiteSetting(CefRefPtr<CefRequestContext> aContext,
                       const std::string& aUrl, int aType, int aValue) {

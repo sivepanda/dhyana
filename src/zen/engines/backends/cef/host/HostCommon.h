@@ -7,7 +7,10 @@
 #ifndef DhyanaHostCommon_h
 #define DhyanaHostCommon_h
 
+#include <stdarg.h>
+#include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include <memory>
 #include <string>
@@ -15,7 +18,28 @@
 
 #include "DhyanaHostIpc.h"
 
+// For globals with a constructor or destructor. Firefox's static analysis,
+// which production builds run, wants them marked (MOZ_RUNINIT, which isn't
+// available here). They cost this process nothing that matters.
+#ifdef __clang__
+#define HOST_GLOBAL __attribute__((annotate("moz_global_var")))
+#else
+#define HOST_GLOBAL
+#endif
+
 namespace dhyana {
+
+// snprintf that knows the array's size.
+template <size_t N>
+__attribute__((format(printf, 2, 3))) int Format(char (&aBuf)[N],
+                                                 const char* aFmt, ...) {
+  char* out = aBuf;
+  va_list ap;
+  va_start(ap, aFmt);
+  int length = vsnprintf(out, N, aFmt, ap);
+  va_end(ap);
+  return length;
+}
 
 // stderr, prefixed. Level 0 always, 1 with DHYANA_CEF_HOST_LOG=1.
 void Log(int aLevel, const char* aFmt, ...) __attribute__((format(printf, 2, 3)));
