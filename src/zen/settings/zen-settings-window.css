@@ -1179,6 +1179,55 @@
   }
 }
 
+#zen-settings-import-dialog {
+  &[data-step="choose"] [data-for-step="progress"],
+  &[data-step="progress"] [data-for-step="choose"] {
+    display: none;
+  }
+
+  & input[type="radio"] {
+    flex: none;
+    margin: 0;
+  }
+}
+
+.zen-settings-import-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#zen-settings-import-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--zen-space-12);
+}
+
+#zen-settings-import-bar {
+  appearance: none;
+  width: 100%;
+  height: var(--zen-size-8);
+  border: none;
+  border-radius: var(--zen-border-radius-4);
+  background: var(--zen-settings-button-background);
+  overflow: hidden;
+
+  &::-moz-progress-bar {
+    border-radius: inherit;
+    background: AccentColor;
+  }
+
+  /* Waiting: there is no progress to show. */
+  &:indeterminate::-moz-progress-bar {
+    background: transparent;
+  }
+}
+
+#zen-settings-import-error {
+  margin: 0;
+  color: var(--zen-settings-warning-color);
+}
+
 /* browser.css styles the dialog classes for tab dialogs, so they are scoped
  * to the stack here to win over it. */
 #zen-settings-dialog-stack {

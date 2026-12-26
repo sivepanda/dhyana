@@ -1,0 +1,48 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+    <html:dialog id="zen-settings-import-dialog" class="zen-settings-dialog" data-step="choose" aria-labelledby="zen-settings-import-dialog-title">
+      <html:h1 id="zen-settings-import-dialog-title" data-l10n-id="zen-settings-import-dialog-title"/>
+
+      <html:div class="zen-settings-group" data-for-step="choose">
+        <html:div class="zen-settings-card">
+          <html:div id="zen-settings-import-profiles" role="radiogroup" data-l10n-id="zen-settings-import-profiles"/>
+          <html:div class="zen-settings-row">
+            <html:span class="zen-settings-row-text">
+              <html:span id="zen-settings-import-none" class="zen-settings-note" data-l10n-id="zen-settings-import-none"/>
+            </html:span>
+            <html:button class="zen-settings-button" data-action="import-choose-folder" data-l10n-id="zen-settings-import-folder-button"/>
+          </html:div>
+        </html:div>
+        <html:div class="zen-settings-card" role="radiogroup" data-l10n-id="zen-settings-import-target">
+          <html:label class="zen-settings-row">
+            <html:input type="radio" name="zen-settings-import-target" value="replace" checked="checked"/>
+            <html:span class="zen-settings-row-text">
+              <html:span data-l10n-id="zen-settings-import-replace"/>
+              <html:span class="zen-settings-row-description" data-l10n-id="zen-settings-import-replace-description"/>
+            </html:span>
+          </html:label>
+          <html:label class="zen-settings-row">
+            <html:input type="radio" name="zen-settings-import-target" value="new"/>
+            <html:span class="zen-settings-row-text">
+              <html:span data-l10n-id="zen-settings-import-new-profile"/>
+              <html:span class="zen-settings-row-description" data-l10n-id="zen-settings-import-new-profile-description"/>
+            </html:span>
+          </html:label>
+        </html:div>
+        <html:p class="zen-settings-note" data-l10n-id="zen-settings-import-note"/>
+      </html:div>
+
+      <html:div id="zen-settings-import-progress" data-for-step="progress">
+        <html:span id="zen-settings-import-status" role="status"/>
+        <html:progress id="zen-settings-import-bar" max="1" value="0" data-l10n-id="zen-import-progress-bar"/>
+      </html:div>
+
+      <html:p id="zen-settings-import-error" role="alert" hidden="hidden"/>
+
+      <html:div class="zen-settings-actions">
+        <html:button class="zen-settings-button" data-action="import-close-dialog" data-l10n-id="zen-import-cancel"/>
+        <html:button id="zen-settings-import-start" class="zen-settings-button zen-settings-button-primary" data-action="import-start" data-l10n-id="zen-settings-import-start"/>
+      </html:div>
+    </html:dialog>

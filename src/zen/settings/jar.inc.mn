@@ -10,6 +10,7 @@
         content/browser/zen-components/windows/settings/sections/ZenSettingsExtensions.mjs      (../../zen/settings/sections/ZenSettingsExtensions.mjs)
         content/browser/zen-components/windows/settings/sections/ZenSettingsFilter.mjs          (../../zen/settings/sections/ZenSettingsFilter.mjs)
         content/browser/zen-components/windows/settings/sections/ZenSettingsGeneral.mjs         (../../zen/settings/sections/ZenSettingsGeneral.mjs)
+        content/browser/zen-components/windows/settings/sections/ZenSettingsImport.mjs          (../../zen/settings/sections/ZenSettingsImport.mjs)
         content/browser/zen-components/windows/settings/sections/ZenSettingsLanguage.mjs        (../../zen/settings/sections/ZenSettingsLanguage.mjs)
         content/browser/zen-components/windows/settings/sections/ZenSettingsLinks.mjs           (../../zen/settings/sections/ZenSettingsLinks.mjs)
         content/browser/zen-components/windows/settings/sections/ZenSettingsSearch.mjs          (../../zen/settings/sections/ZenSettingsSearch.mjs)
