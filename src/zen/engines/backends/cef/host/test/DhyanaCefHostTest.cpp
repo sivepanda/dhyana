@@ -15,6 +15,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <ftw.h>
 #include <limits.h>
 #include <poll.h>
 #include <signal.h>
@@ -2709,6 +2710,15 @@ int main(int argc, char* argv[]) {
   mkdir(gOut.c_str(), 0755);
   char rootTmpl[] = "/tmp/dhyana-cef-host-test-XXXXXX";
   std::string root = mkdtemp(rootTmpl);
+  // Each run's profiles take 150 MB, often of memory.
+  struct RemoveRoot {
+    std::string mPath;
+    ~RemoveRoot() {
+      auto removeOne = [](const char* aPath, const struct stat*, int,
+                          struct FTW*) { return remove(aPath); };
+      nftw(mPath.c_str(), removeOne, 16, FTW_DEPTH | FTW_PHYS);
+    }
+  } removeRoot{root};
   root += "/engines/blink";
   const char* display = getenv("DISPLAY");
   const char* ozone = display && *display ? "x11" : "headless";
