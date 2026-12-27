@@ -91,6 +91,14 @@ already_AddRefed<CefHost> CefHost::Launch(CefBackend* aOwner,
                  PromiseFlatCString(aRootCache).get());
   argv.push_back(std::string("--ozone=") +
                  mozilla::zen::ZenCefRuntime::OzonePlatform());
+  nsAutoCString renderNode;
+  mozilla::zen::ZenCefRuntime::GetRenderNode(renderNode);
+  if (!renderNode.IsEmpty()) {
+    argv.push_back(std::string("--render-node=") + renderNode.get());
+    if (mozilla::zen::ZenCefRuntime::UseHardwareVideo()) {
+      argv.push_back("--hardware-video=1");
+    }
+  }
   if (!locale.IsEmpty()) {
     argv.push_back(std::string("--locale=") + locale.get());
   }

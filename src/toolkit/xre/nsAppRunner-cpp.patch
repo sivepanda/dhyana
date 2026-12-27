@@ -1,16 +1,19 @@
 diff --git a/toolkit/xre/nsAppRunner.cpp b/toolkit/xre/nsAppRunner.cpp
-index 6c033f07fcb7d587ef087c5a0edbb99cd0ea58cc..c804460827c57ae59c0d1d753e4ca4177e1d368e 100644
+index 6c033f07fcb7d587ef087c5a0edbb99cd0ea58cc..0cb05cdc7f0000074e16890ba7ebba0ccf150a02 100644
 --- a/toolkit/xre/nsAppRunner.cpp
 +++ b/toolkit/xre/nsAppRunner.cpp
-@@ -47,6 +47,7 @@
+@@ -47,6 +47,10 @@
  
  #include "nsAppRunner.h"
  #include "mozilla/XREAppData.h"
 +#include "mozilla/ZenProfileSwap.h"
++#ifdef MOZ_WIDGET_GTK
++#  include "mozilla/zen/GpuGuard.h"
++#endif
  #include "mozilla/Bootstrap.h"
  #if defined(MOZ_UPDATER) && !defined(MOZ_WIDGET_ANDROID)
  #  include "nsUpdateDriver.h"
-@@ -5972,6 +5973,16 @@ int XREMain::XRE_mainStartup(bool* aExitFlag) {
+@@ -5972,6 +5976,16 @@ int XREMain::XRE_mainStartup(bool* aExitFlag) {
  
    gProfileLock = mProfileLock;
  
@@ -27,7 +30,7 @@ index 6c033f07fcb7d587ef087c5a0edbb99cd0ea58cc..c804460827c57ae59c0d1d753e4ca417
    nsAutoCString version;
    BuildVersion(version);
  
-@@ -6002,7 +6013,7 @@ int XREMain::XRE_mainStartup(bool* aExitFlag) {
+@@ -6002,7 +6016,7 @@ int XREMain::XRE_mainStartup(bool* aExitFlag) {
        CheckCompatibility(mProfD, version, osABI, mDirProvider.GetGREDir(),
                           mAppData->directory, flagFile);
  
@@ -36,3 +39,14 @@ index 6c033f07fcb7d587ef087c5a0edbb99cd0ea58cc..c804460827c57ae59c0d1d753e4ca417
  
    gLastAppVersion = compatResult.lastAppVersion;
    gLastAppBuildID = compatResult.lastAppBuildID;
+@@ -6809,6 +6823,10 @@ static already_AddRefed<nsIFile> GreOmniPath(int argc, char** argv) {
+ int XREMain::XRE_main(int argc, char* argv[], const BootstrapConfig& aConfig) {
+   gArgc = argc;
+   gArgv = argv;
++#ifdef MOZ_WIDGET_GTK
++  // Before the first thread, and before anything loads a graphics driver.
++  dhyana::KeepNvidiaOutIfUnused();
++#endif
+   ScopedLogging log;
+ 
+   mozilla::LogModule::Init(gArgc, gArgv);

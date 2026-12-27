@@ -18,6 +18,7 @@ EXPORTS.mozilla += [
 ]
 
 EXPORTS.mozilla.zen += [
+    "backends/cef/host/GpuGuard.h",
     "EngineDocument.h",
 ]
 

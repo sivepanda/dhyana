@@ -79,6 +79,10 @@ struct HostConfig {
   std::string ozone;  // "x11" or "headless"
   std::string locale;
   std::string exeDir;
+  // The DRM render node Gecko draws with: the only card anything here may
+  // open. Empty if Gecko has none.
+  std::string renderNode;
+  bool hardwareVideo = false;  // decode video on renderNode
   bool sharedTextureSupported = false;
   uint32_t geckoFlags = 0;  // DHYANA_GECKO_*, from HELLO
 };

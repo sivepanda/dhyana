@@ -43,6 +43,7 @@
 
 #include "../DhyanaHostAccessibility.h"
 #include "../DhyanaHostIpc.h"
+#include "../GpuGuard.h"
 #include "../TrackerVerdicts.h"
 #include "TestExtension.h"
 
@@ -413,8 +414,11 @@ class Client {
       std::string a2 = std::string(DHYANA_SWITCH_ROOT_CACHE) + aRoot;
       std::string a3 = std::string(DHYANA_SWITCH_OZONE) + aOzone;
       std::string a4 = std::string(DHYANA_SWITCH_LOCALE) + aLocale;
+      const char* node = getenv("DHYANA_CEF_RENDER_NODE");
+      std::string a5 =
+          std::string(DHYANA_SWITCH_RENDER_NODE) + (node ? node : "");
       execl(aHost.c_str(), aHost.c_str(), a1.c_str(), a2.c_str(), a3.c_str(),
-            a4.c_str(), (char*)nullptr);
+            a4.c_str(), a5.c_str(), (char*)nullptr);
       perror("exec dhyana-cef-host");
       _exit(127);
     }
@@ -2672,6 +2676,89 @@ void TestExtensions(const std::string& aHost, const std::string& aRoot,
 
 }  // namespace
 
+std::string ReadProc(pid_t aPid, const char* aFile) {
+  std::string path = "/proc/" + std::to_string(aPid) + "/" + aFile, out;
+  if (FILE* f = fopen(path.c_str(), "re")) {
+    char buf[65536];
+    while (size_t n = fread(buf, 1, sizeof buf, f)) out.append(buf, n);
+    fclose(f);
+  }
+  return out;
+}
+
+// The vendor files that keep NVIDIA's libraries from being loaded.
+void TestVendorFiles(const std::string& aRoot) {
+  std::string dir = aRoot + "/vendors";
+  mkdir(dir.c_str(), 0755);
+  auto write = [&](const char* aName, const char* aText) {
+    if (FILE* f = fopen((dir + "/" + aName).c_str(), "w")) {
+      fputs(aText, f);
+      fclose(f);
+    }
+  };
+  write("10_nvidia.json", "{\"library_path\": \"libEGL_nvidia.so.0\"}");
+  write("20_other.json", "{\"library_path\": \"libGLX_nvidia.so.0\"}");
+  write("60_b.json", "{\"library_path\": \"libb.so\"}");
+  write("50_mesa.json", "{\"library_path\": \"libEGL_mesa.so.0\"}");
+  write("readme.txt", "no");
+  std::string files =
+      dhyana::VendorFilesWithoutNvidia({"/nonexistent", dir});
+  Check(files == dir + "/50_mesa.json:" + dir + "/60_b.json",
+        "vendor files without NVIDIA's: %s", files.c_str());
+  Check(dhyana::VendorFilesWithoutNvidia({"/nonexistent"}).empty(),
+        "no vendor files where there are none");
+  Check(dhyana::DrmDriver("").empty() && dhyana::DrmDriver("/dev/null").empty(),
+        "no driver without a card");
+}
+
+// The host opens the card it was told to use and no other, and it and its
+// helpers stay clear of NVIDIA's libraries unless that card is NVIDIA's.
+void TestOnlyNamedCard(pid_t aHost) {
+  const char* env = getenv("DHYANA_CEF_RENDER_NODE");
+  const std::string node = env ? env : "";
+  const bool nvidia = dhyana::DrmDriver(node.c_str()) == "nvidia";
+  int looked = 0;
+  std::string wrong;
+  DIR* proc = opendir("/proc");
+  while (dirent* e = proc ? readdir(proc) : nullptr) {
+    pid_t pid = atoi(e->d_name);
+    if (pid <= 0) continue;
+    std::string stat = ReadProc(pid, "stat");
+    size_t paren = stat.rfind(')');
+    int parent = 0;
+    if (paren != std::string::npos) {
+      sscanf(stat.c_str() + paren + 1, " %*c %d", &parent);
+    }
+    if (pid != aHost && parent != aHost) continue;
+    std::string fds = "/proc/" + std::to_string(pid) + "/fd";
+    DIR* d = opendir(fds.c_str());
+    while (dirent* fd = d ? readdir(d) : nullptr) {
+      char target[PATH_MAX];
+      ssize_t n = readlink((fds + "/" + fd->d_name).c_str(), target,
+                           sizeof target - 1);
+      std::string file(target, n > 0 ? size_t(n) : 0);
+      bool card = file.rfind("/dev/dri/", 0) == 0;
+      bool nvidiaFile = file.rfind("/dev/nvidia", 0) == 0;
+      if ((card && file != node) || (nvidiaFile && !nvidia)) {
+        wrong += " " + file;
+      }
+    }
+    if (d) closedir(d);
+    // Empty for the sandboxed helpers.
+    std::string maps = ReadProc(pid, "maps");
+    looked += !maps.empty();
+    for (const char* lib : {"libEGL_nvidia", "libGLX_nvidia", "libnvidia-"}) {
+      if (!nvidia && maps.find(lib) != std::string::npos) {
+        wrong += std::string(" ") + lib;
+      }
+    }
+  }
+  if (proc) closedir(proc);
+  Check(looked > 0 && wrong.empty(),
+        "%d processes use card '%s' and nothing of another:%s", looked,
+        node.c_str(), wrong.c_str());
+}
+
 int main(int argc, char* argv[]) {
   std::string host;
   bool shared = false, offline = false, fences = false;
@@ -2781,6 +2868,8 @@ int main(int argc, char* argv[]) {
     return 1;
   }
 
+  TestVendorFiles(gOut);
+
   Client c;
   double t0 = Now();
   if (!Check(c.Spawn(host, root, ozone), "spawn host")) return 1;
@@ -2795,6 +2884,7 @@ int main(int argc, char* argv[]) {
   CHECK_AFTER(c.WaitFor([&] { return c.mHello; }, 30, "HelloReply"),
         "HelloReply after %.0f ms", (Now() - t0) * 1000);
   if (!c.mHello) return 1;
+  TestOnlyNamedCard(c.Pid());
   if (shared && !c.mShared) Say("host has no shared texture support; CPU path only");
   bool useShared = shared && c.mShared;
 

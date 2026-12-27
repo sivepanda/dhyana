@@ -14,6 +14,11 @@
 - name: zen.engines.blink.block-trackers
   value: true
 
+# Decode video in Blink tabs on the graphics card, where Gecko does so itself and
+# on the same card. Takes effect when the Blink process next starts.
+- name: zen.engines.blink.hardware-video
+  value: true
+
 # Sites that need DRM and so open in a Gecko tab: "host" (with subdomains) or
 # "host/path". A routing rule for the site wins over this list.
 - name: zen.engines.drm.gecko-sites

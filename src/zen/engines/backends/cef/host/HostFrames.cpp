@@ -506,6 +506,10 @@ bool GpuInitImpl() {
     Log(0, "shared textures disabled by DHYANA_CEF_DISABLE_SHARED");
     return false;
   }
+  if (gConfig.renderNode.empty()) {
+    Log(0, "shared textures off: Gecko named no render node");
+    return false;
+  }
   Gpu& g = gGpu;
   g.libEgl = dlopen("libEGL.so.1", RTLD_NOW | RTLD_LOCAL);
   g.libGbm = dlopen("libgbm.so.1", RTLD_NOW | RTLD_LOCAL);
@@ -551,26 +555,16 @@ bool GpuInitImpl() {
     return false;
   }
 
-  const char* node = getenv("DHYANA_CEF_RENDER_NODE");
-  char path[64];
-  for (int i = 128; i < 136 && !g.gbm; ++i) {
-    if (node) {
-      Format(path, "%s", node);
-    } else {
-      Format(path, "/dev/dri/renderD%d", i);
-    }
-    g.drmFd = open(path, O_RDWR | O_CLOEXEC);
-    if (g.drmFd >= 0) {
-      g.gbm = g.gbm_create_device(g.drmFd);
-      if (!g.gbm) {
-        close(g.drmFd);
-        g.drmFd = -1;
-      }
-    }
-    if (node) break;
+  // Never look for another one: a second card may be broken (GpuGuard.h).
+  const char* path = gConfig.renderNode.c_str();
+  g.drmFd = open(path, O_RDWR | O_CLOEXEC);
+  if (g.drmFd >= 0) {
+    g.gbm = g.gbm_create_device(g.drmFd);
   }
   if (!g.gbm) {
-    Log(0, "shared textures off: no usable DRM render node");
+    Log(0, "shared textures off: can't use render node '%s'", path);
+    if (g.drmFd >= 0) close(g.drmFd);
+    g.drmFd = -1;
     return false;
   }
   g.dpy = g.eglGetPlatformDisplayEXT(kEglPlatformGbm, g.gbm, nullptr);

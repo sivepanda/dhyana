@@ -39,14 +39,22 @@ class ZenCefRuntime final {
   // Whether the host can deliver dmabuf frames (OzonePlatform() == "x11").
   static bool SupportsSharedTexture();
 
+  // The DRM render node Gecko draws with; the host opens no other card.
+  // DHYANA_CEF_RENDER_NODE overrides it. Empty if Gecko has none, or
+  // without an X display. Main thread.
+  static void GetRenderNode(nsACString& aNode);
+
+  // Whether Blink tabs decode video on that node: where Gecko does so itself,
+  // unless zen.engines.blink.hardware-video is off.
+  static bool UseHardwareVideo();
+
   // The frame rate CEF renders a view at: aDisplayHz (the refresh rate of
   // the view's screen) if known, else the primary screen's, else 60.
   // DHYANA_CEF_FRAME_RATE overrides it. Clamped to 30..240.
   static uint32_t FrameRate(double aDisplayHz);
 
   // Where GPU (dmabuf) frames are known to work, for their default: Gecko on
-  // Wayland, a Mesa driver, and a single DRM render node (so Gecko and CEF
-  // can't end up on different GPUs). Otherwise sets aWhyNot.
+  // Wayland and a Mesa driver. Otherwise sets aWhyNot.
   static bool IsTestedForSharedTextures(const char** aWhyNot);
 };
 

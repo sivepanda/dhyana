@@ -13,8 +13,15 @@ this file in the same commit as both sides.
 - **Gecko parent** (`CefBackend` / `CefView` in libxul, `backends/cef/`) spawns
   the host lazily on the first Blink tab: `engines/blink/dhyana-cef-host`, with
   `--ipc-fd=<n>` (one end of a `socketpair(AF_UNIX, SOCK_SEQPACKET)`),
-  `--root-cache=<profile>/engines/blink`, `--ozone=x11|headless`, and
-  `--locale=<app locale>`.
+  `--root-cache=<profile>/engines/blink`, `--ozone=x11|headless`,
+  `--locale=<app locale>`, `--render-node=</dev/dri/renderD…>` (the card Gecko
+  draws with) and `--hardware-video=1` (decode video on it).
+  - The host and Chromium must never look for another card: on a laptop with two,
+    one may be broken with its driver blocked. Without a node there are no GPU
+    frames and no hardware decoding. NVIDIA cards get no hardware decoding
+    either, which costs more CPU than it saves. Unless the node is NVIDIA's,
+    `GpuGuard.h` keeps NVIDIA's EGL, Vulkan and VA-API libraries out of all
+    processes.
 - **dhyana-cef-host** owns `CefInitialize`, the `CefApp` and `CefClient`, every
   OSR browser, and CEF's own message loop (`CefRunMessageLoop`, or
   `multi_threaded_message_loop` if that works better). It reads the socket on its

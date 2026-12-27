@@ -51,6 +51,11 @@
 #define DHYANA_SWITCH_ROOT_CACHE "--root-cache="
 #define DHYANA_SWITCH_OZONE "--ozone=" /* "x11" or "headless" */
 #define DHYANA_SWITCH_LOCALE "--locale="
+// The DRM render node Gecko draws with. The host and Chromium open no other
+// card; without it there are no GPU frames and no hardware video decoding.
+#define DHYANA_SWITCH_RENDER_NODE "--render-node="
+// "1": Chromium may decode video on that node (VA-API).
+#define DHYANA_SWITCH_HARDWARE_VIDEO "--hardware-video="
 
 #ifdef __cplusplus
 extern "C" {

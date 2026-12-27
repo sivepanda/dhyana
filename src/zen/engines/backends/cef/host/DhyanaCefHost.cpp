@@ -35,6 +35,7 @@
 #include <string>
 #include <thread>
 
+#include "GpuGuard.h"
 #include "HostAutofill.h"
 #include "HostCommon.h"
 #include "HostExtensions.h"
@@ -486,6 +487,22 @@ void WaitForPreviousHost() {
 
 // --- CefApp
 
+// Names the card to Chromium. By itself it takes the one that isn't Intel's on
+// a machine with two, also when that one is switched off, and then finds no
+// device to decode video with.
+void AppendGpuSwitches(CefRefPtr<CefCommandLine> aCommandLine) {
+  if (!gConfig.renderNode.empty()) {
+    aCommandLine->AppendSwitchWithValue("render-node-override",
+                                        gConfig.renderNode);
+  }
+  if (gConfig.hardwareVideo) {
+    aCommandLine->AppendSwitchWithValue("hardware-video-device-path",
+                                        gConfig.renderNode);
+  } else {
+    aCommandLine->AppendSwitch("disable-accelerated-video-decode");
+  }
+}
+
 class HostApp final : public CefApp, public CefBrowserProcessHandler {
  public:
   CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override {
@@ -552,6 +569,7 @@ class HostApp final : public CefApp, public CefBrowserProcessHandler {
         // process that fails on X and restarts.
         aCommandLine->AppendSwitchWithValue("use-angle", "swiftshader");
       }
+      AppendGpuSwitches(aCommandLine);
       if (kDeviceChoosersSupported) {
         // Web Bluetooth is a stable Blink feature everywhere but Linux.
         aCommandLine->AppendSwitchWithValue("enable-blink-features",
@@ -658,17 +676,21 @@ int main(int argc, char* argv[]) {
   gVerbose = getenv("DHYANA_CEF_HOST_LOG") && *getenv("DHYANA_CEF_HOST_LOG") &&
              strcmp(getenv("DHYANA_CEF_HOST_LOG"), "0") != 0;
 
-  std::string ipcFd;
+  std::string ipcFd, hardwareVideo;
   for (int i = 1; i < argc; ++i) {
     TakeSwitch(argv[i], DHYANA_SWITCH_IPC_FD, ipcFd) ||
         TakeSwitch(argv[i], DHYANA_SWITCH_ROOT_CACHE, gConfig.rootCache) ||
         TakeSwitch(argv[i], DHYANA_SWITCH_OZONE, gConfig.ozone) ||
+        TakeSwitch(argv[i], DHYANA_SWITCH_RENDER_NODE, gConfig.renderNode) ||
+        TakeSwitch(argv[i], DHYANA_SWITCH_HARDWARE_VIDEO, hardwareVideo) ||
         TakeSwitch(argv[i], DHYANA_SWITCH_LOCALE, gConfig.locale);
   }
+  gConfig.hardwareVideo = hardwareVideo == "1" && !gConfig.renderNode.empty();
   if (ipcFd.empty() || gConfig.rootCache.empty()) {
     fprintf(stderr,
             "usage: dhyana-cef-host --ipc-fd=<n> --root-cache=<dir> "
-            "[--ozone=x11|headless] [--locale=<l>]\n"
+            "[--ozone=x11|headless] [--locale=<l>] "
+            "[--render-node=<path>] [--hardware-video=1]\n"
             "Started by Dhyana for Blink tabs; see HOST_PROTOCOL.md.\n");
     return 2;
   }
@@ -694,6 +716,18 @@ int main(int argc, char* argv[]) {
     Log(0, "cannot create %s: %s", gConfig.rootCache.c_str(), strerror(errno));
     return 3;
   }
+
+  // Before the first thread and graphics library; the helpers inherit it.
+  const std::string driver = DrmDriver(gConfig.renderNode.c_str());
+  if (driver == "nvidia") {
+    // Chromium leaves it off there too: the VA-API driver copies every frame,
+    // which takes more CPU than decoding (RTX 4070, 1080p60: 112% against 71%).
+    gConfig.hardwareVideo = false;
+  } else {
+    KeepNvidiaOut();
+  }
+  Log(1, "render node '%s' (%s), hardware video %s", gConfig.renderNode.c_str(),
+      driver.c_str(), gConfig.hardwareVideo ? "on" : "off");
 
   // The GPU copy context must live on the main thread, which is CEF's UI
   // thread; dmabufs only come with ozone x11.

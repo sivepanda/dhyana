@@ -11,10 +11,11 @@
 #include <string.h>
 
 #include "gfxPlatform.h"
-#include <dirent.h>
 
 #include "mozilla/Components.h"
+#include "mozilla/Preferences.h"
 #include "mozilla/WidgetUtilsGtk.h"
+#include "mozilla/gfx/gfxVars.h"
 #include "mozilla/widget/Screen.h"
 #include "nsIGfxInfo.h"
 #include "mozilla/widget/ScreenManager.h"
@@ -89,17 +90,31 @@ bool ZenCefRuntime::SupportsSharedTexture() {
   return !strcmp(OzonePlatform(), "x11");
 }
 
-static uint32_t CountRenderNodes() {
-  uint32_t count = 0;
-  if (DIR* dir = opendir("/dev/dri")) {
-    while (struct dirent* e = readdir(dir)) {
-      if (!strncmp(e->d_name, "renderD", 7)) {
-        ++count;
-      }
-    }
-    closedir(dir);
+void ZenCefRuntime::GetRenderNode(nsACString& aNode) {
+  aNode.Truncate();
+  // Headless, also on a Wayland desktop without Xwayland, Chromium can't share
+  // pictures with the card and loses its context when it tries.
+  if (strcmp(OzonePlatform(), "x11") != 0) {
+    return;
   }
-  return count;
+  // As DMABufDevice does.
+  for (const char* var : {"DHYANA_CEF_RENDER_NODE", "MOZ_DRM_DEVICE"}) {
+    if (const char* env = getenv(var); env && *env) {
+      aNode.Assign(env);
+      return;
+    }
+  }
+  gfxPlatform::GetPlatform();  // sets gfxVars
+  aNode.Assign(gfx::gfxVars::DrmRenderDevice());
+}
+
+bool ZenCefRuntime::UseHardwareVideo() {
+  if (strcmp(OzonePlatform(), "x11") != 0 ||
+      !Preferences::GetBool("zen.engines.blink.hardware-video", true)) {
+    return false;
+  }
+  gfxPlatform::GetPlatform();
+  return gfx::gfxVars::CanUseHardwareVideoDecoding();
 }
 
 bool ZenCefRuntime::IsTestedForSharedTextures(const char** aWhyNot) {
@@ -113,10 +128,6 @@ bool ZenCefRuntime::IsTestedForSharedTextures(const char** aWhyNot) {
   }
   if (vendor.Find(u"mesa"_ns) == kNotFound) {
     *aWhyNot = "not tested outside Mesa drivers";
-    return false;
-  }
-  if (CountRenderNodes() != 1) {
-    *aWhyNot = "not tested with several GPUs";
     return false;
   }
   return true;
