@@ -369,7 +369,7 @@ TEST(ZenCefHost, PrivacyCodec)
   EXPECT_STREQ(nsCString(s, n).get(), "a=1\nb=2");
 
   HostMessage check(DHYANA_MSG_CHECK_NAVIGATION, 7);
-  check.Struct(DhyanaPrivacy{9, 1}).Str("https://a.test/");
+  check.Struct(DhyanaPrivacy{9, 1}).Str("\nhttps://a.test/");
   uint32_t len = dhyana_writer_finish(&check.mW, 1);
   cefhost::InMessage in;
   ASSERT_TRUE(cefhost::Decode(check.mBuf, len, {}, in));
@@ -378,7 +378,7 @@ TEST(ZenCefHost, PrivacyCodec)
   EXPECT_EQ(in.mViewId, 7u);
   EXPECT_EQ(in.mRequestId, 9u);
   EXPECT_EQ(in.mPrivacyValue, 1u);
-  EXPECT_STREQ(in.mURL.get(), "https://a.test/");
+  EXPECT_STREQ(in.mURL.get(), "\nhttps://a.test/");
 
   // Trackers: a worker of a page Chromium doesn't know, in container 5.
   const uint32_t value = DHYANA_TRACKER_IMAGE_OR_MEDIA | DHYANA_TRACKER_PRIVATE |

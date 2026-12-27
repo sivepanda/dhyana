@@ -23,7 +23,7 @@ interface nsIZenCefPrivacyDelegate : nsISupports {
  * @brief How ZenEnginePrivacy.sys.mjs applies Zen's privacy settings to the
  * Blink backend, which implements this.
  */
-[scriptable, builtinclass, uuid(c2d84e17-7a3b-4b0a-8d26-5e9f03b1a7c4)]
+[scriptable, builtinclass, uuid(0f6c2b7e-94d1-4a35-b8e0-6d1a7c39f452)]
 interface nsIZenCefPrivacy : nsISupports {
   attribute nsIZenCefPrivacyDelegate privacyDelegate;
 
@@ -47,6 +47,12 @@ interface nsIZenCefPrivacy : nsISupports {
    * Firefox doesn't hide fonts on this system, which Blink can't do.
    */
   readonly attribute boolean canProtectPrivateWindows;
+
+  /**
+   * @brief Whether this CEF can give pages in normal windows the same canvas
+   * noise and processor count (policy "fingerprinting=1").
+   */
+  readonly attribute boolean canProtectNormalWindows;
 
   /** @brief Starts the host if it isn't running, without a view. */
   void startHost();

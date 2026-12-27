@@ -2,7 +2,7 @@ diff --git a/include/internal/cef_types.h b/include/internal/cef_types.h
 index 83fa672..adc4a19 100644
 --- a/include/internal/cef_types.h
 +++ b/include/internal/cef_types.h
-@@ -95,6 +95,14 @@ typedef uint32_t cef_color_t;
+@@ -95,6 +95,20 @@ typedef uint32_t cef_color_t;
  extern "C" {
  #endif
  
@@ -12,6 +12,12 @@ index 83fa672..adc4a19 100644
 +/// fingerprinting, given the private-window-noise switch.
 +///
 +#define CEF_HAS_PRIVATE_FINGERPRINTING 1
++
++///
++/// Defined when renderers of other contexts do the same, given the
++/// normal-window-noise switch.
++///
++#define CEF_HAS_NORMAL_WINDOW_FINGERPRINTING 1
 +#endif
 +
  ///
@@ -27,7 +33,7 @@ index bf9fbb4..1b4b34d 100644
    },
 +  {
 +    # Dhyana: canvas noise and a rounded navigator.hardwareConcurrency in
-+    # off-the-record renderers.
++    # renderers that have a switch for it.
 +    'name': 'private_window_fingerprinting',
 +  },
    {
@@ -38,7 +44,7 @@ new file mode 100644
 index 0000000..caba779
 --- /dev/null
 +++ b/patch/patches/private_window_fingerprinting.patch
-@@ -0,0 +1,411 @@
+@@ -0,0 +1,410 @@
 +diff --git chrome/renderer/chrome_render_thread_observer.cc chrome/renderer/chrome_render_thread_observer.cc
 +index e8a78b8..979b07d 100644
 +--- chrome/renderer/chrome_render_thread_observer.cc
@@ -59,19 +65,18 @@ index 0000000..caba779
 + #include "third_party/blink/public/common/associated_interfaces/associated_interface_registry.h"
 + #include "third_party/blink/public/common/features.h"
 + #include "third_party/blink/public/platform/web_string.h"
-+@@ -198,6 +200,16 @@ void ChromeRenderThreadObserver::SetInitialConfiguration(
++@@ -198,6 +200,15 @@ void ChromeRenderThreadObserver::SetInitialConfiguration(
 +   if (content_settings_manager)
 +     content_settings_manager_.Bind(std::move(content_settings_manager));
 +   process_state::SetIsIncognitoProcess(is_incognito_process);
-++  if (is_incognito_process) {
-++    // The client gives every renderer the same key for one session.
-++    uint64_t key = 0;
-++    if (base::HexStringToUInt64(
-++            base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
-++                "private-window-noise"),
-++            &key)) {
-++      blink::g_private_window_noise = key;
-++    }
+++  // The client gives every renderer the same key for one session.
+++  uint64_t key = 0;
+++  if (base::HexStringToUInt64(
+++          base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
+++              is_incognito_process ? "private-window-noise"
+++                                   : "normal-window-noise"),
+++          &key)) {
+++    blink::g_window_noise = key;
 ++  }
 + #if BUILDFLAG(IS_CHROMEOS)
 +   if (chromeos_listener_receiver) {
@@ -92,11 +97,11 @@ index 0000000..caba779
 + 
 + namespace blink {
 + 
-++// Set once, before any page runs, in the renderers of private windows. While
+++// Set once, before any page runs, in the renderers that get noise. While
 ++// it isn't 0, navigator.hardwareConcurrency is 4 or 8, as in Firefox's private
 ++// windows, and what pages read back from a canvas gets a little noise. Firefox
 ++// only does that in its stricter mode; by default it just marks exported PNGs.
-++inline std::atomic<uint64_t> g_private_window_noise{0};
+++inline std::atomic<uint64_t> g_window_noise{0};
 ++
 + // A wrapper class for a uint64_t noise token.
 + class BLINK_COMMON_EXPORT NoiseToken final {
@@ -176,7 +181,7 @@ index 0000000..caba779
 ++                            size_t elements_per_group,
 ++                            size_t bytes_per_element,
 ++                            bool skip_last) {
-++  const uint64_t key = g_private_window_noise.load(std::memory_order_relaxed);
+++  const uint64_t key = g_window_noise.load(std::memory_order_relaxed);
 ++  if (!key || !context || !elements_per_group || !bytes_per_element) {
 ++    return;
 ++  }
@@ -207,7 +212,7 @@ index 0000000..caba779
 ++
 ++void MaybeRandomizePixmap(const ExecutionContext* context,
 ++                          const SkPixmap& pixmap) {
-++  if (!g_private_window_noise.load(std::memory_order_relaxed) ||
+++  if (!g_window_noise.load(std::memory_order_relaxed) ||
 ++      !pixmap.addr()) {
 ++    return;
 ++  }
@@ -223,7 +228,7 @@ index 0000000..caba779
 ++scoped_refptr<StaticBitmapImage> MaybeRandomizeImage(
 ++    const ExecutionContext* context,
 ++    scoped_refptr<StaticBitmapImage> image) {
-++  if (!g_private_window_noise.load(std::memory_order_relaxed) || !image) {
+++  if (!g_window_noise.load(std::memory_order_relaxed) || !image) {
 ++    return image;
 ++  }
 ++  PaintImage paint_image = image->PaintImageForCurrentFrame();
@@ -278,7 +283,7 @@ index 0000000..caba779
 ++class ExecutionContext;
 ++class StaticBitmapImage;
 ++
-++// Noise for private windows; these do nothing elsewhere. Same method as
+++// Noise for windows that want it; these do nothing elsewhere. Same method as
 ++// Firefox's nsRFPService::RandomizeElements: the lowest bits of 20 to 255
 ++// elements change. Which ones depends on the data, the session and the
 ++// top-level site, so reading the same thing twice gives the same answer.
@@ -315,7 +320,7 @@ index 0000000..caba779
 + unsigned int NavigatorBase::hardwareConcurrency() const {
 +   unsigned int hardware_concurrency =
 +       NavigatorConcurrentHardware::hardwareConcurrency();
-++  if (g_private_window_noise.load(std::memory_order_relaxed)) {
+++  if (g_window_noise.load(std::memory_order_relaxed)) {
 ++    hardware_concurrency = hardware_concurrency >= 8 ? 8 : 4;
 ++  }
 + 

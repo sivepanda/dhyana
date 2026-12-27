@@ -22,7 +22,8 @@ void HandlePrivacyMessage(uint32_t aType, const DhyanaPrivacy& aBody,
 
 // Holds a request until Gecko has checked it: page and frame navigations
 // against Safe Browsing, third-party requests against the tracker lists. Null
-// if nothing has to be checked. aView null: a worker. IO thread.
+// if nothing has to be checked. Gecko may give a page another URL, without its
+// link tracking parameters. aView null: a worker. IO thread.
 CefRefPtr<CefResourceRequestHandler> RequestChecker(
     CefRefPtr<HostView> aView, CefRefPtr<CefRequest> aRequest, bool aNavigation,
     uint32_t aContainer, bool aPrivate);

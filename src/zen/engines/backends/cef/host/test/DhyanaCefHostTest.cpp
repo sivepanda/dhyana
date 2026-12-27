@@ -587,6 +587,11 @@ class Client {
   std::vector<std::string> mTrackerChecks;
   std::vector<uint32_t> mTrackerValues;
   bool mAnswerTrackers = true;
+  struct NavigationCheck {
+    uint32_t value;
+    std::string source, url;
+  };
+  std::vector<NavigationCheck> mNavigationChecks;
 
   size_t TrackerChecks(const char* aPart) const {
     size_t n = 0;
@@ -732,7 +737,20 @@ class Client {
       case DHYANA_MSG_CHECK_NAVIGATION: {
         DhyanaPrivacy p;
         dhyana_read_struct(&r, &p, sizeof p);
-        SendPrivacy(DHYANA_MSG_NAVIGATION_VERDICT, p.requestId, 1);
+        std::string text = Str(r);
+        size_t line = text.find('\n');
+        if (!Check(!r.error && line != text.npos, "CHECK_NAVIGATION is well formed")) {
+          break;
+        }
+        mNavigationChecks.push_back({p.value, text.substr(0, line), text.substr(line + 1)});
+        // As Gecko would strip a parameter named "id", but not from /to/, so
+        // that a redirect can have it.
+        std::string url = text.substr(line + 1);
+        size_t at = p.value & DHYANA_NAVIGATION_STRIP && url.find("/to/") == url.npos
+                        ? url.find("id=1&")
+                        : url.npos;
+        SendPrivacy(DHYANA_MSG_NAVIGATION_VERDICT, p.requestId, 1,
+                    at == url.npos ? "" : url.erase(at, 5));
         break;
       }
       case DHYANA_MSG_CHECK_TRACKER: {
@@ -2001,6 +2019,149 @@ void TestTrackers(const std::string& aHost, const std::string& aRoot,
         "trackers: stopping the host lets nothing go");
 }
 
+// Link tracking parameters: Gecko gives a page another URL.
+void TestStripping(const std::string& aHost, const std::string& aRoot, const char* aOzone) {
+  PageServer pages;
+  const char* page = "<script>document.title = 'at ' + location.search</script>";
+  if (!Check(pages.Start({{"/s/page", page},
+                          {"/s/post", page},
+                          {"/s/frame", ""},
+                          {"/s/frames", "<iframe src='/s/frame?id=1&f'></iframe>"
+                                        "<script>onload = () => document.title = 'framed'"
+                                        "</script>"},
+                          {"/s/form", "<form method=post><input name=a value=b></form><script>"
+                                      "const form = document.forms[0];"
+                                      "form.action = `http://two.localhost:${location.port}"
+                                      "/s/post?id=1&p`; form.submit()</script>"},
+                          {"/s/link", "<script>location.href = "
+                                      "`http://two.localhost:${location.port}/s/page?id=1&l`"
+                                      "</script>"},
+                          {"/s/quiet", "<meta name=referrer content=no-referrer><script>"
+                                       "location.href = `http://two.localhost:${location.port}"
+                                       "/s/page?id=1&q`</script>"}}),
+             "stripping: page server")) {
+    return;
+  }
+  const std::string base = "proxy.mode=direct\ndoh.mode=off\n";
+  Client c;
+  if (!StartWithPolicy(c, aHost, aRoot + "-strip", aOzone, base + "strip-queries=1")) return;
+  auto load = [&](uint32_t aView, const std::string& aUrl, const char* aTitle) {
+    c.mNavigationChecks.clear();
+    c.View(aView).title.clear();
+    if (c.View(aView).created) {
+      c.SendStr(DHYANA_MSG_LOAD_URI, aView, aUrl);
+    } else {
+      c.CreateView(aView, aUrl, 400, 300, 1.0, aView == 2 ? 3 : 0,
+                   aView == 3 ? DHYANA_CONTEXT_PRIVATE : 0, false);
+    }
+    return c.WaitFor([&] { return c.View(aView).title == aTitle; }, 20, aTitle);
+  };
+  auto source = [&](const char* aUrlPart) -> std::string {
+    for (auto& check : c.mNavigationChecks) {
+      if (Contains(check.url, aUrlPart)) return check.source;
+    }
+    return "not asked";
+  };
+  const uint32_t kMain = DHYANA_NAVIGATION_MAIN_FRAME | DHYANA_NAVIGATION_STRIP;
+
+  Check(load(1, pages.Url("one", "/s/page?id=1&a"), "at ?a"), "stripping: Gecko's own load");
+  Check(pages.Requests("/s/page?id=1&a").empty(), "stripping: the server never sees it");
+  Check(source("id=1") == "", "stripping: it comes from nowhere (%s)",
+        source("id=1").c_str());
+  Check(!c.mNavigationChecks.empty() && c.mNavigationChecks[0].value == kMain,
+        "stripping: asked for a page");
+
+  Check(load(1, pages.Url("one", "/s/link"), "at ?l"), "stripping: a page's own navigation");
+  Check(source("id=1&l") == pages.Url("one", "/"), "stripping: it comes from the page (%s)",
+        source("id=1&l").c_str());
+
+  Check(load(1, pages.Url("one", "/s/quiet"), "at ?q") &&
+            source("id=1&q") == pages.Url("one", "/s/quiet"),
+        "stripping: also without a referrer (%s)", source("id=1&q").c_str());
+  Check(load(1, pages.Url("one", "/s/page?own"), "at ?own") && source("?own") == "",
+        "stripping: Gecko's load isn't the page's");
+
+  Check(load(1, pages.Url("one", "/to/two/s/page?id=1&r"), "at ?r"), "stripping: a redirect");
+  Check(pages.Requests("/s/page?id=1&r").empty(), "stripping: the redirect's server neither");
+  Check(source("two.localhost") == pages.Url("one", "/to/two/s/page?id=1&r"),
+        "stripping: it comes from the URL before (%s)", source("two.localhost").c_str());
+
+  Check(load(1, pages.Url("one", "/s/form"), "at ?p"), "stripping: a form");
+  std::vector<std::string> posts = pages.Requests("/s/post?p");
+  Check(posts.size() == 1 && posts[0].rfind("POST ", 0) == 0 && Contains(posts[0], "a=b"),
+        "stripping: the form is still posted, once");
+
+  Check(load(1, pages.Url("one", "/s/frames"), "framed"), "stripping: a page with a frame");
+  Check(pages.Requests("/s/frame?id=1&f").size() == 1 && source("/s/frame") == "not asked",
+        "stripping: frames keep their URL");
+
+  Check(load(2, pages.Url("one", "/s/page?id=1&c"), "at ?c") &&
+            c.mNavigationChecks[0].value == (kMain | 3u << DHYANA_NAVIGATION_CONTAINER_SHIFT),
+        "stripping: a container is named");
+  Check(load(3, pages.Url("one", "/s/page?id=1&s"), "at ?id=1&s") && c.mNavigationChecks.empty(),
+        "stripping: not in private windows unless Gecko wants it");
+  c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0, base + "strip-queries.private=1");
+  Check(load(3, pages.Url("one", "/s/page?id=1&s"), "at ?s") &&
+            c.mNavigationChecks[0].value == (kMain | DHYANA_NAVIGATION_PRIVATE),
+        "stripping: then in those");
+  Check(load(1, pages.Url("one", "/s/page?id=1&n"), "at ?id=1&n"), "stripping: only in those");
+  StopHost(c);
+}
+
+// Chromium deletes what sites stored that only pass visitors on, except those
+// the visitor has used.
+void TestBounces(const std::string& aHost, const std::string& aRoot, const char* aOzone) {
+  PageServer pages;
+  pages.mExtraHeaders["/to/end/b/end"] = "Set-Cookie: b=1; Path=/; Max-Age=9999\r\n";
+  if (!Check(pages.Start({{"/b/start", "<title>start</title>"},
+                          {"/b/end", "<title>end</title>"},
+                          {"/b/used", "<title>unused</title><script>onclick = () => document.title = "
+                                      "'used ' + navigator.userActivation.hasBeenActive"
+                                      "</script>"},
+                          {"/b/cookie", "<script>document.title = 'has:' + document.cookie"
+                                        "</script>"}}),
+             "bounces: page server")) {
+    return;
+  }
+  setenv("DHYANA_CEF_HOST_TEST_BOUNCES", "1", 1);
+  Client c;
+  bool started = StartWithPolicy(c, aHost, aRoot + "-bounces", aOzone,
+                                 "proxy.mode=direct\ndoh.mode=off\ncookies=1\n");
+  unsetenv("DHYANA_CEF_HOST_TEST_BOUNCES");
+  if (!started) return;
+  auto load = [&](const std::string& aUrl, const char* aTitle) {
+    c.View(1).title.clear();
+    if (c.View(1).created) {
+      c.SendStr(DHYANA_MSG_LOAD_URI, 1, aUrl);
+    } else {
+      c.CreateView(1, aUrl, 400, 300, 1.0, 0, 0, false);
+    }
+    return c.WaitFor([&] { return Contains(c.View(1).title, aTitle); }, 20, aTitle);
+  };
+  // The user uses one of the two sites that then pass them on.
+  Check(load(pages.Url("used", "/b/used"), "unused"), "bounces: a site the user uses");
+  // Chromium drops input until a page's first paint.
+  auto clicked = [&] { return c.View(1).title == "used true"; };
+  for (int attempt = 0; attempt < 5 && !clicked(); ++attempt) {
+    c.Click(1, 100, 100);
+    c.WaitFor(clicked, 2, "a click");
+  }
+  Check(clicked(), "bounces: they click there (%s)", c.View(1).title.c_str());
+  for (const char* site : {"used", "bounce"}) {
+    Check(load(pages.Url("start", "/b/start"), "start"), "bounces: a page");
+    Check(load(pages.Url(site, "/to/end/b/end"), "end"), "bounces: %s passes them on", site);
+    Check(load(pages.Url(site, "/b/cookie"), "has:b=1"), "bounces: %s has a cookie (%s)", site,
+          c.View(1).title.c_str());
+    Check(load(pages.Url("start", "/b/start"), "start"), "bounces: and away");
+  }
+  c.Drain(8);
+  Check(load(pages.Url("used", "/b/cookie"), "has:") && c.View(1).title == "has:b=1",
+        "bounces: the site they use keeps its cookie (%s)", c.View(1).title.c_str());
+  Check(load(pages.Url("bounce", "/b/cookie"), "has:") && c.View(1).title == "has:",
+        "bounces: the other's is gone (%s)", c.View(1).title.c_str());
+  StopHost(c);
+}
+
 // Reads back what it drew in every way there is. The title has, in order:
 // bytes changed in 2D, the largest change, whether a second read is the same,
 // bytes changed in a one-color canvas, in WebGL (-1: no WebGL), in a worker;
@@ -2183,6 +2344,20 @@ void TestFingerprinting(const std::string& aHost, const std::string& aRoot,
     }
   }
   StopHost(c);
+
+  // Strict protection: normal windows too, with a CEF that can.
+  Client strict;
+  if (!StartWithPolicy(strict, aHost, aRoot, aOzone, policy + "fingerprinting=1\n")) return;
+  ReadBack drawn = read(strict, "one", false);
+  if (drawn.changed == 0 && !getenv("DHYANA_TEST_PATCHED_CEF")) {
+    Say("SKIP: this CEF has no noise for normal windows");
+  } else {
+    Check(drawn.changed > 0 && drawn.most <= 3 && drawn.worker > 0 && drawn.again == 1 &&
+              drawn.processors == tier && drawn.workerProcessors == tier,
+          "fingerprinting: the same in normal tabs when Gecko wants it");
+    Check(read(strict, "two", false).url != drawn.url, "fingerprinting: other noise there");
+  }
+  StopHost(strict);
 
   Client later;
   if (!StartWithPolicy(later, aHost, aRoot, aOzone, policy)) return;
@@ -2831,6 +3006,8 @@ int main(int argc, char* argv[]) {
   }
   if (onlyTrackers || onlyFingerprinting) {
     if (onlyTrackers) TestTrackers(host, root, ozone);
+    if (onlyTrackers) TestStripping(host, root, ozone);
+    if (onlyTrackers) TestBounces(host, root, ozone);
     if (onlyFingerprinting) TestFingerprinting(host, root, ozone);
     printf("\n%d/%d checks passed\n", gChecks - gFailures, gChecks);
     return gFailures ? 1 : 0;
@@ -3873,6 +4050,8 @@ int main(int argc, char* argv[]) {
   }
   // 12c. Trackers, in a host of their own.
   TestTrackers(host, root + "-trackers", ozone);
+  TestStripping(host, root, ozone);
+  TestBounces(host, root, ozone);
   TestFingerprinting(host, root + "-fingerprinting", ozone);
   TestFindKeys(host, root + "-find-keys", ozone);
   TestNavigation(host, root + "-navigation", ozone);

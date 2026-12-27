@@ -13,6 +13,9 @@ extern const bool kCefHasRequestChecks;
 /** This build's CEF has patches/cef-private-fingerprinting.diff. */
 extern const bool kCefHasPrivateFingerprinting;
 
+/** The same, in a version that also has a switch for normal windows. */
+extern const bool kCefHasNormalWindowFingerprinting;
+
 }  // namespace zen::cefhost
 
 #endif  // mozilla_zen_CefFeatures_h

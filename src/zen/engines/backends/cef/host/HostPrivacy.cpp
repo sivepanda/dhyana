@@ -35,52 +35,81 @@ namespace {
 // --- Request checks
 
 // Unanswered checks, by request id. UI thread.
-HOST_GLOBAL std::map<uint32_t, std::function<void(bool)>> gChecks;
+// Called with false to stop the load, and with the URL to load instead, if any.
+using NavigationAnswer = std::function<void(bool, const std::string&)>;
+HOST_GLOBAL std::map<uint32_t, NavigationAnswer> gChecks;
 uint32_t gNextCheck = 0;
 bool gStopped = false;
 
-// Safe Browsing. Calls aThen with false to stop the load.
-void CheckNavigation(uint32_t aViewId, bool aMainFrame, std::string aUrl,
-                     std::function<void(bool)> aThen) {
+// Whether Gecko may have link tracking parameters to take off this URL.
+bool MayStrip(const TrackerRequest& aRequest) {
+  return aRequest.url.find('?') != std::string::npos &&
+         PolicyIs(
+             aRequest.isPrivate ? "strip-queries.private" : "strip-queries",
+             "1");
+}
+
+// Safe Browsing, and link tracking parameters of main frames.
+void CheckNavigation(CefRefPtr<HostView> aView, bool aMainFrame,
+                     const TrackerRequest& aRequest, NavigationAnswer aThen) {
   if (gStopped) {
-    aThen(false);
+    aThen(false, "");
     return;
   }
-  if (!PolicyIs("check-navigations", "1")) {
-    aThen(true);
+  bool strip = aMainFrame && MayStrip(aRequest);
+  if (!strip && !PolicyIs("check-navigations", "1")) {
+    aThen(true, "");
     return;
   }
   uint32_t id = ++gNextCheck;
-  DhyanaPrivacy body{id, uint32_t(aMainFrame)};
+  uint32_t value = (aRequest.container & 0xffffff)
+                   << DHYANA_NAVIGATION_CONTAINER_SHIFT;
+  if (aMainFrame) value |= DHYANA_NAVIGATION_MAIN_FRAME;
+  if (strip) value |= DHYANA_NAVIGATION_STRIP;
+  if (aRequest.isPrivate) value |= DHYANA_NAVIGATION_PRIVATE;
   // A URL too long for a message is checked by what fits of it.
-  if (aUrl.size() > 32768) aUrl.resize(32768);
-  if (!Msg(DHYANA_MSG_CHECK_NAVIGATION, aViewId)
-           .Struct(body)
-           .Str(aUrl)
+  std::string url = aRequest.url;
+  if (url.size() > 32768) {
+    url.resize(32768);
+    value &= ~uint32_t(DHYANA_NAVIGATION_STRIP);
+  }
+  std::string source = aRequest.source;
+  if (source.empty() && aRequest.fromPage && aView && aView->Browser()) {
+    source = aView->Browser()->GetMainFrame()->GetURL().ToString();
+  }
+  if (source.size() > 2048) source.resize(2048);
+  if (!Msg(DHYANA_MSG_CHECK_NAVIGATION, aRequest.viewId)
+           .Struct(DhyanaPrivacy{id, value})
+           .Str(source + "\n" + url)
            .Send()) {
-    aThen(false);
+    aThen(false, "");
     return;
   }
   gChecks[id] = std::move(aThen);
 }
 
 void Check(CefRefPtr<HostView> aView, bool aNavigation, bool aMainFrame,
-           TrackerRequest aRequest, HeldRequestPtr aHeld) {
+           TrackerRequest aRequest, CefRefPtr<CefRequest> aCefRequest,
+           HeldRequestPtr aHeld) {
   // The view may have got its id since: a new window waits for Gecko.
-  uint32_t viewId = aRequest.viewId = aView ? aView->Id() : 0;
+  aRequest.viewId = aView ? aView->Id() : 0;
   auto last = [aHeld](bool aAllow) { aHeld->Finish(aAllow); };
   if (!aNavigation) {
     CheckTracker(std::move(aRequest), last);
     return;
   }
-  std::string url = aRequest.url;
-  CheckNavigation(viewId, aMainFrame, url,
-                  [aMainFrame, aRequest = std::move(aRequest), last](bool aAllow) {
-                    if (!aAllow || aMainFrame) {
-                      last(aAllow);
-                    } else {
+  CheckNavigation(aView, aMainFrame, aRequest,
+                  [aMainFrame, aRequest, aCefRequest, last](
+                      bool aAllow, const std::string& aNewUrl) {
+                    if (aAllow && !aMainFrame) {
                       CheckTracker(aRequest, last);
+                      return;
                     }
+                    // CEF makes this a redirect, which is checked again.
+                    if (aAllow && !aNewUrl.empty()) {
+                      aCefRequest->SetURL(aNewUrl);
+                    }
+                    last(aAllow);
                   });
 }
 
@@ -108,6 +137,14 @@ class Checker final : public CefResourceRequestHandler {
         mContainer(aContainer),
         mPrivate(aPrivate) {}
 
+  void OnResourceRedirect(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                          CefRefPtr<CefRequest> aRequest,
+                          CefRefPtr<CefResponse>, CefString& aNewUrl) override {
+    if (mView && aRequest->GetResourceType() == RT_MAIN_FRAME) {
+      mView->NoteRedirect(aRequest->GetURL().ToString(), aNewUrl.ToString());
+    }
+  }
+
   // Also called again for each redirect target.
   ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
                                    CefRefPtr<CefRequest> aRequest,
@@ -116,12 +153,24 @@ class Checker final : public CefResourceRequestHandler {
     if (request.url.compare(0, 4, "http") != 0) return RV_CONTINUE;
     bool mainFrame = aRequest->GetResourceType() == RT_MAIN_FRAME;
     if (!mainFrame) DropCefCookies(aRequest);
+    if (mainFrame && mView) {
+      request.source = mView->TakeRedirectSource(request.url);
+      // CEF doesn't say who asks for a page.
+      if (request.source.empty()) {
+        request.source = aRequest->GetReferrerURL().ToString();
+      }
+      int type = aRequest->GetTransitionType();
+      int core = type & TT_SOURCE_MASK;
+      request.fromPage = (core == TT_LINK || core == TT_FORM_SUBMIT) &&
+                         !(type & TT_FORWARD_BACK_FLAG);
+    }
     if (!mNavigation && (mainFrame || !NeedsTrackerCheck(request))) {
       return RV_CONTINUE;
     }
-    CefPostTask(TID_UI, base::BindOnce(&Check, mView, mNavigation, mainFrame,
-                                       request,
-                                       std::make_shared<HeldRequest>(aCallback)));
+    CefPostTask(
+        TID_UI,
+        base::BindOnce(&Check, mView, mNavigation, mainFrame, request, aRequest,
+                       std::make_shared<HeldRequest>(aCallback)));
     return RV_CONTINUE_ASYNC;
   }
 
@@ -435,8 +484,8 @@ void HandlePrivacyMessage(uint32_t aType, const DhyanaPrivacy& aBody,
   switch (aType) {
     case DHYANA_MSG_PRIVACY_POLICY:
       if (!SetPolicy(aText)) {
-        // Gecko restarts the host for this. Never go on with the old proxy.
-        BeginShutdown("the proxy changed");
+        // Gecko restarts the host for this. Never go on with the old setting.
+        BeginShutdown("a setting changed that Chromium takes at its start");
         return;
       }
       ApplyPolicyToAllContexts();
@@ -450,10 +499,10 @@ void HandlePrivacyMessage(uint32_t aType, const DhyanaPrivacy& aBody,
     case DHYANA_MSG_NAVIGATION_VERDICT: {
       auto it = gChecks.find(aBody.requestId);
       if (it == gChecks.end()) return;
-      std::function<void(bool)> then = std::move(it->second);
+      NavigationAnswer then = std::move(it->second);
       gChecks.erase(it);
       if (!aBody.value) Log(1, "navigation %u refused by Gecko", aBody.requestId);
-      then(aBody.value != 0);
+      then(aBody.value != 0, aText);
       break;
     }
     case DHYANA_MSG_TRACKER_VERDICT:
@@ -466,9 +515,9 @@ void HandlePrivacyMessage(uint32_t aType, const DhyanaPrivacy& aBody,
 
 void StopRequestChecks() {
   gStopped = true;
-  std::map<uint32_t, std::function<void(bool)>> checks;
+  std::map<uint32_t, NavigationAnswer> checks;
   checks.swap(gChecks);
-  for (auto& [id, then] : checks) then(false);
+  for (auto& [id, then] : checks) then(false, "");
   StopTrackerChecks();
 }
 

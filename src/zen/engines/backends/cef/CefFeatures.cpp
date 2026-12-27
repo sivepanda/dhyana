@@ -20,4 +20,10 @@ const bool kCefHasPrivateFingerprinting = true;
 const bool kCefHasPrivateFingerprinting = false;
 #endif
 
+#ifdef CEF_HAS_NORMAL_WINDOW_FINGERPRINTING
+const bool kCefHasNormalWindowFingerprinting = true;
+#else
+const bool kCefHasNormalWindowFingerprinting = false;
+#endif
+
 }  // namespace zen::cefhost

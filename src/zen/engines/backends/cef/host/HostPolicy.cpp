@@ -51,10 +51,11 @@ std::string Get(const char* aKey, bool aPrivate, const char* aDefault) {
   return v.empty() ? Get(aKey, aDefault) : v;
 }
 
-// The proxy lines, to notice a change.
-std::string ProxyPart(const std::string& aText) {
+// The lines that Chromium only reads when it starts, to notice a change.
+std::string StartPart(const std::string& aText) {
   std::string all;
-  for (const char* key : {"proxy.mode", "proxy.server", "proxy.bypass", "proxy.pac"}) {
+  for (const char* key : {"proxy.mode", "proxy.server", "proxy.bypass",
+                          "proxy.pac", "fingerprinting"}) {
     all += TextValue(aText, key) + "\n";
   }
   return all;
@@ -151,14 +152,14 @@ std::string TextValue(const std::string& aText, const char* aKey) {
 
 bool SetPolicy(const std::string& aText) {
   static bool sFirst = true;
-  bool sameProxy = sFirst || ProxyPart(aText) == ProxyPart(gPolicy);
+  bool sameStart = sFirst || StartPart(aText) == StartPart(gPolicy);
   sFirst = false;
-  if (sameProxy) {
+  if (sameStart) {
     gPolicy = aText;
     SetTrackerPolicy(Get("check-trackers", false, "0") == "1",
                      Get("check-trackers", true, "0") == "1");
   }
-  return sameProxy;
+  return sameStart;
 }
 
 std::string PolicyValue(const char* aKey) { return TextValue(gPolicy, aKey); }
@@ -195,6 +196,14 @@ void AppendPrivacySwitches(CefRefPtr<CefCommandLine> aCommandLine) {
   // GPC as a setting that can change at run time (universal_optout.enabled).
   MergeSwitch(aCommandLine, "enable-features",
               "GlobalPrivacyControlApi,UniversalOptOut,UniversalOptOutSettings");
+  // Chromium's bounce tracking protection is on by itself, with the same times
+  // as Firefox's (an hour, and 45 days for sites the user has used). For the
+  // host test: at once.
+  if (getenv("DHYANA_CEF_HOST_TEST_BOUNCES")) {
+    MergeSwitch(aCommandLine, "enable-features",
+                "DIPS:grace_period/1s/timer_delay/2s/"
+                "client_bounce_detection_timeout/1s");
+  }
   aCommandLine->AppendSwitch("disable-domain-reliability");
   aCommandLine->AppendSwitch("no-pings");
   if (!gPolicy.empty()) AppendProxySwitches(aCommandLine);

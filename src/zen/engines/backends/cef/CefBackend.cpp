@@ -648,6 +648,12 @@ CefBackend::GetCanProtectPrivateWindows(bool* aCan) {
 }
 
 NS_IMETHODIMP
+CefBackend::GetCanProtectNormalWindows(bool* aCan) {
+  *aCan = cefhost::kCefHasNormalWindowFingerprinting;
+  return NS_OK;
+}
+
+NS_IMETHODIMP
 CefBackend::StartHost() { return EnsureHost(); }
 
 NS_IMETHODIMP

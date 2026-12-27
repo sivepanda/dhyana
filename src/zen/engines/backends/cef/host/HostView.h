@@ -91,6 +91,10 @@ class HostView final : public CefClient,
 
   uint32_t Id() const { return mViewId; }
   bool IsPrivate() const { return mParams.isPrivate; }
+  // Where the page that is loading was redirected from, for its next check.
+  // IO thread.
+  void NoteRedirect(const std::string& aFrom, const std::string& aTo);
+  std::string TakeRedirectSource(const std::string& aUrl);
   bool HasBrowser() const { return !!mBrowser; }
   // Gecko knows this view and hasn't closed it.
   bool Live() const { return mViewId != 0 && !mCloseRequested; }
@@ -302,6 +306,7 @@ class HostView final : public CefClient,
   ViewParams mParams;
   CefRefPtr<CefBrowser> mBrowser;
   CefRefPtr<CefRequestContext> mContext;
+  std::string mRedirectFrom, mRedirectTo;  // IO thread only
   bool mCloseRequested = false;
   bool mActive = true;
   bool mFocused = false;

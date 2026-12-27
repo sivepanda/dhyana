@@ -534,8 +534,8 @@ class HostApp final : public CefApp, public CefBrowserProcessHandler {
   void OnBeforeChildProcessLaunch(
       CefRefPtr<CefCommandLine> aCommandLine) override {
     if (aCommandLine->GetSwitchValue("type").ToString() != "renderer") return;
-    // Read only by renderers of private windows
-    // (patches/cef-private-fingerprinting.diff). One key per session, so a
+    // patches/cef-private-fingerprinting.diff: a renderer reads the switch
+    // that is for its kind of window. One key per session, so a
     // page gets the same canvas noise in every process, and other noise the
     // next time.
     static const std::string key = [] {
@@ -545,6 +545,11 @@ class HostApp final : public CefApp, public CefBrowserProcessHandler {
       return std::string(hex);
     }();
     aCommandLine->AppendSwitchWithValue("private-window-noise", key);
+    // As in Firefox, what an extension draws stays exact.
+    if (PolicyIs("fingerprinting", "1") &&
+        !aCommandLine->HasSwitch("extension-process")) {
+      aCommandLine->AppendSwitchWithValue("normal-window-noise", key);
+    }
   }
 
   void OnBeforeCommandLineProcessing(

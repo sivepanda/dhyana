@@ -109,9 +109,11 @@ typedef enum DhyanaMsgType {
    * Every one is a DhyanaPrivacy and one string. */
   DHYANA_MSG_PRIVACY_POLICY = 0x200,     /* "key=value" lines */
   DHYANA_MSG_CLEAR_DATA = 0x201,         /* "key=value" lines */
-  DHYANA_MSG_NAVIGATION_VERDICT = 0x202, /* value: 1 allow, 0 block */
+  /* value: 1 allow, 0 block; a URL to load instead, or empty */
+  DHYANA_MSG_NAVIGATION_VERDICT = 0x202,
   DHYANA_MSG_TRACKER_VERDICT = 0x203,    /* value: 1 allow, 0 block */
-  DHYANA_MSG_CHECK_NAVIGATION = 0x210,   /* value: 1 main frame; url */
+  /* value: DHYANA_NAVIGATION_*; where it comes from, newline, url */
+  DHYANA_MSG_CHECK_NAVIGATION = 0x210,
   DHYANA_MSG_CLEAR_DATA_DONE = 0x211,    /* value: DHYANA_CLEAR_* */
   DHYANA_MSG_SECURITY_STATE = 0x212,     /* value: DHYANA_SECURITY_* */
   /* value: DHYANA_TRACKER_*; top-level origin, newline, url */
@@ -238,6 +240,12 @@ typedef struct DhyanaPrivacy {
 #define DHYANA_SECURITY_HTTPS 1u
 #define DHYANA_SECURITY_CERT_ERROR 2u /* loaded past a certificate warning */
 #define DHYANA_SECURITY_MIXED 4u      /* some content came over http */
+
+/* CHECK_NAVIGATION */
+#define DHYANA_NAVIGATION_MAIN_FRAME 1u
+#define DHYANA_NAVIGATION_PRIVATE 2u
+#define DHYANA_NAVIGATION_STRIP 4u /* may get another URL as its answer */
+#define DHYANA_NAVIGATION_CONTAINER_SHIFT 8 /* the container id: bits 8-31 */
 
 /* CHECK_TRACKER */
 #define DHYANA_TRACKER_IMAGE_OR_MEDIA 1u

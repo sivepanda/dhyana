@@ -10,7 +10,8 @@
  *   they change;
  * - says when a setting can't be passed on. Blink is unavailable then, and
  *   open Blink tabs move to Gecko;
- * - checks each navigation against Zen's Safe Browsing lists;
+ * - checks each navigation against Zen's Safe Browsing lists, and takes link
+ *   tracking parameters off pages' URLs where Gecko does;
  * - decides which third-party requests are trackers, with Zen's own lists,
  *   settings and exceptions;
  * - knows how each page was really loaded, for the padlock.
@@ -49,6 +50,12 @@ const SECURITY_HTTPS = 1;
 const SECURITY_CERT_ERROR = 2;
 const SECURITY_MIXED = 4;
 
+// DHYANA_NAVIGATION_*
+const NAVIGATION_MAIN_FRAME = 1;
+const NAVIGATION_PRIVATE = 2;
+const NAVIGATION_STRIP = 4;
+const NAVIGATION_CONTAINER_SHIFT = 8;
+
 // DHYANA_TRACKER_*
 const TRACKER_IMAGE_OR_MEDIA = 1;
 const TRACKER_PRIVATE = 2;
@@ -63,8 +70,10 @@ const BLOCK_TRACKERS_PREF = "zen.engines.blink.block-trackers";
 // (private windows, and all windows with strict protection). On: allow it there
 // anyway.
 const ALLOW_TRACKERS_PREF = "zen.engines.blink.allow-unblocked-trackers";
-const FINGERPRINTING_OVERRIDES_PREF =
-  "privacy.fingerprintingProtection.overrides";
+
+const STRIP_PREF = "privacy.query_stripping.enabled";
+const FINGERPRINTING_PREF = "privacy.fingerprintingProtection";
+const FINGERPRINTING_OVERRIDES_PREF = `${FINGERPRINTING_PREF}.overrides`;
 
 const PROXY_FILTER_MODULE = "resource://gre/modules/ProxyChannelFilter.sys.mjs";
 const PROXY_FILTERS_TOPIC = "zen-proxy-filters-changed";
@@ -87,7 +96,8 @@ const TRACKER_PREFS = [
 const PREFS = [
   ...TRACKER_PREFS,
   ALLOW_TRACKERS_PREF,
-  FINGERPRINTING_OVERRIDES_PREF,
+  FINGERPRINTING_PREF,
+  STRIP_PREF,
   "browser.safebrowsing.malware.enabled",
   "browser.safebrowsing.phishing.enabled",
   "dom.security.https_only_mode",
@@ -237,10 +247,11 @@ function activeProxyFilters() {
     : 0;
 }
 
-const proxyPart = policy =>
+/** The lines that Chromium only takes when it starts. */
+const startPart = policy =>
   policy
     .split("\n")
-    .filter(line => line.startsWith("proxy."))
+    .filter(line => /^(proxy\.|fingerprinting=)/.test(line))
     .join("\n");
 
 /** One proxy server for Chromium, e.g. "socks5://127.0.0.1:9050", or "". */
@@ -445,19 +456,22 @@ class nsZenEnginePrivacy {
     return (
       bool(BLOCK_TRACKERS_PREF) &&
       this.#canCheckRequests() &&
-      lazy.gZenEngineManager.getBackend("blink").canProtectPrivateWindows &&
+      this.#backend.canProtectPrivateWindows &&
       // Blink has the default protections only.
-      !Services.prefs.getStringPref(FINGERPRINTING_OVERRIDES_PREF, "")
+      !string(FINGERPRINTING_OVERRIDES_PREF)
     );
   }
 
-  #canCheckRequests() {
+  /** @returns {nsIZenCefPrivacy|null} */
+  get #backend() {
     let backend = lazy.gZenEngineManager.getBackend("blink");
-    return (
-      !!Ci.nsIZenCefPrivacy &&
-      backend instanceof Ci.nsIZenCefPrivacy &&
-      backend.canCheckRequests
-    );
+    return Ci.nsIZenCefPrivacy && backend instanceof Ci.nsIZenCefPrivacy
+      ? backend
+      : null;
+  }
+
+  #canCheckRequests() {
+    return !!this.#backend?.canCheckRequests;
   }
 
   /**
@@ -571,8 +585,14 @@ class nsZenEnginePrivacy {
           bool("browser.safebrowsing.phishing.enabled")
       )}`,
       `check-trackers=${flag(this.#featuresFor(false).length)}`,
-      `check-trackers.private=${flag(this.#featuresFor(true).length)}`
+      `check-trackers.private=${flag(this.#featuresFor(true).length)}`,
+      `strip-queries=${flag(bool(STRIP_PREF))}`,
+      `strip-queries.private=${flag(bool(`${STRIP_PREF}.pbmode`))}`
     );
+    // Private windows always have it.
+    if (bool(FINGERPRINTING_PREF) && this.#backend?.canProtectNormalWindows) {
+      lines.push("fingerprinting=1");
+    }
     if (this.#extensions) {
       lines.push(lazy.gZenEngineExtensions.policyLine());
     }
@@ -673,8 +693,7 @@ class nsZenEnginePrivacy {
       return;
     }
     let policy = this.#offline ? OFFLINE_POLICY : this.computePolicy();
-    if (this.#policy && proxyPart(policy) !== proxyPart(this.#policy)) {
-      // Chromium takes the proxy only when it starts.
+    if (this.#policy && startPart(policy) !== startPart(this.#policy)) {
       this.#restart();
       return;
     }
@@ -773,7 +792,7 @@ class nsZenEnginePrivacy {
   onPrivacyMessage(type, view, requestId, value, text) {
     switch (type) {
       case CHECK_NAVIGATION:
-        this.#checkNavigation(view, requestId, !!value, text);
+        this.#checkNavigation(view, requestId, value, text);
         break;
       case CHECK_TRACKER:
         this.#checkTracker(requestId, value, text);
@@ -811,10 +830,19 @@ class nsZenEnginePrivacy {
       : L.STATE_IS_SECURE;
   }
 
-  #checkNavigation(view, requestId, isMainFrame, url) {
+  #checkNavigation(view, requestId, value, text) {
     let cef = this.#cef;
-    let answer = allow =>
-      cef?.sendPrivacyMessage(NAVIGATION_VERDICT, requestId, allow ? 1 : 0, "");
+    let isMainFrame = !!(value & NAVIGATION_MAIN_FRAME);
+    let [source, url] = text.split("\n", 2);
+    let answer = allow => {
+      let newURL = allow ? this.#strippedURL(value, source, url) : "";
+      cef?.sendPrivacyMessage(
+        NAVIGATION_VERDICT,
+        requestId,
+        allow ? 1 : 0,
+        newURL
+      );
+    };
     let onResult = errorCode => {
       let blocked = BLOCKED.has(errorCode);
       this.stats.checked++;
@@ -844,6 +872,47 @@ class nsZenEnginePrivacy {
       // As in Gecko, no answer from the lists doesn't stop a page.
       console.error(e);
       answer(true);
+    }
+  }
+
+  /**
+   * The URL without its link tracking parameters, or "" to leave it. As
+   * nsDocShellLoadState::MaybeStripTrackerQueryStrings and
+   * nsHttpChannel::AsyncProcessRedirection: pages only, and only when they come
+   * from another site or from nowhere. The list, its site exceptions and the
+   * settings are in Gecko's stripper.
+   *
+   * @param {string} source the redirecting URL, the page before or ""
+   */
+  #strippedURL(value, source, url) {
+    if (!(value & NAVIGATION_STRIP)) {
+      return "";
+    }
+    let isPrivate = !!(value & NAVIGATION_PRIVATE);
+    try {
+      let uri = Services.io.newURI(url);
+      let site = u => Services.eTLD.getSchemelessSite(u);
+      if (
+        source.startsWith("chrome-extension:") ||
+        (/^https?:/.test(source) &&
+          site(Services.io.newURI(source)) === site(uri)) ||
+        this.#isProtectionOff(
+          uri,
+          isPrivate,
+          value >>> NAVIGATION_CONTAINER_SHIFT
+        )
+      ) {
+        return "";
+      }
+      let output = {};
+      return Cc["@mozilla.org/url-query-string-stripper;1"]
+        .getService(Ci.nsIURLQueryStringStripper)
+        .strip(uri, isPrivate, output)
+        ? output.value.spec
+        : "";
+    } catch (e) {
+      console.error(e);
+      return "";
     }
   }
 

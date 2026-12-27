@@ -286,9 +286,9 @@ Blink tabs may not be less private than Zen's own. Gecko decides
 |---|---|---|---|---|
 | 0x200 | `PRIVACY_POLICY` | → host | – | settings, one `key=value` per line |
 | 0x201 | `CLEAR_DATA` | → host | – | what to clear, one `key=value` per line |
-| 0x202 | `NAVIGATION_VERDICT` | → host | 1 allow, 0 refuse | – |
+| 0x202 | `NAVIGATION_VERDICT` | → host | 1 allow, 0 refuse | URL to load instead, or empty |
 | 0x203 | `TRACKER_VERDICT` | → host | 1 allow, 0 block | – |
-| 0x210 | `CHECK_NAVIGATION` | → Gecko | 1 main frame, 0 subframe | URL |
+| 0x210 | `CHECK_NAVIGATION` | → Gecko | 1 main frame, 2 private, 4 may be stripped (bits); container id in bits 8–31 | where it comes from, newline, URL |
 | 0x211 | `CLEAR_DATA_DONE` | → Gecko | 0 failed, 1 done, 2 partly | – |
 | 0x212 | `SECURITY_STATE` | → Gecko | 1 https, 2 certificate error, 4 mixed content (bits) | – |
 | 0x213 | `CHECK_TRACKER` | → Gecko | 1 image or media, 2 private, 4 URL was cut (bits); container id in bits 8–31 | top-level origin, newline, URL |
@@ -301,15 +301,28 @@ Blink tabs may not be less private than Zen's own. Gecko decides
   `doh.mode` (`off`, `automatic`, `secure`), `doh.templates`; `cookies` (1 blocks
   third-party ones), `https-only`, `gpc`, `webrtc` (Chromium's IP handling
   policy), each also with `.private` for private views; `dnt`;
-  `check-navigations`; `check-trackers`, also with `.private`.
+  `check-navigations`; `check-trackers` and `strip-queries`, also with
+  `.private`; `fingerprinting` (1: canvas noise and a rounded processor count in
+  normal windows; private ones always have them).
 - **A new proxy needs a new host.** The proxy is passed to Chromium as switches.
   As a preference it reaches the network process late, and pages opened in that
   gap connect directly. If a later policy has other `proxy.*` lines, the host
   exits at once. Gecko stops it first anyway, then loads the tabs again.
+  `fingerprinting` works the same way: renderers get it as a switch.
 - **One host at a time.** A new host waits (up to 5 s) for `host.lock` in the
   root cache until the previous process is gone.
 - **Navigations.** With `check-navigations=1` the host holds each page and frame
   load, redirects included, until Gecko has asked Safe Browsing.
+- **Link tracking parameters.** With `strip-queries=1` the host also asks about
+  each page (not frames) whose URL has a query. Gecko may answer with another
+  URL, which CEF loads as a redirect, before anything is sent. It decides with its
+  own list and exceptions (`nsIURLQueryStringStripper`), and only for pages that
+  come from another site. "Where it comes from" is the redirecting URL, the
+  referrer, or the page that navigates; empty for Gecko's own loads.
+- **Bounce tracking.** Chromium's own protection (`DIPS`) is always on, with
+  Firefox's times: an hour after a site only passed the user on, what it stored
+  is deleted, unless the user used the site in the last 45 days. It needs
+  third-party cookies to be blocked. Gecko isn't involved.
 - **Trackers.** With `check-trackers=1` the host holds each third-party request
   (frames, redirects, workers, WebSocket and WebTransport too) until Gecko has
   looked it up in Zen's tracker lists. Not asked: main frames, and URLs with the

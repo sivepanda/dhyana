@@ -56,6 +56,10 @@ struct TrackerRequest {
   uint32_t container = 0;
   bool isPrivate = false;
   bool isImageOrMedia = false;
+  // Of a page that is loading: the redirecting URL or the referrer, and whether
+  // the page before it asked.
+  std::string source;
+  bool fromPage = false;
   std::string topOrigin;  // empty: unknown
   std::string url;
 };

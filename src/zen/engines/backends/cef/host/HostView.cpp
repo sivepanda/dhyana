@@ -1381,6 +1381,18 @@ CefRefPtr<CefResourceRequestHandler> HostView::GetResourceRequestHandler(
                         mParams.isPrivate);
 }
 
+void HostView::NoteRedirect(const std::string& aFrom, const std::string& aTo) {
+  mRedirectFrom = aFrom;
+  mRedirectTo = aTo;
+}
+
+std::string HostView::TakeRedirectSource(const std::string& aUrl) {
+  std::string from = std::move(mRedirectFrom), to = std::move(mRedirectTo);
+  mRedirectFrom.clear();
+  mRedirectTo.clear();
+  return to == aUrl ? from : "";
+}
+
 bool HostView::OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
                                 const CefString& aUrl,
                                 cef_window_open_disposition_t aDisposition,
