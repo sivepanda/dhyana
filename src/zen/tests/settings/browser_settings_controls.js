@@ -240,3 +240,42 @@ add_task(async function test_update_settings() {
   );
   await BrowserTestUtils.closeWindow(win);
 });
+
+add_task(async function test_chromium_allowed_without_protection() {
+  const ALLOW = "zen.engines.blink.allow-without";
+  const ALLOW_ALL = "zen.engines.blink.allow-unblocked-trackers";
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      [ALLOW, ""],
+      [ALLOW_ALL, false],
+    ],
+  });
+  const win = await openSettingsWindow(() => ZenSettings.open("advanced"));
+  const group = win.document.getElementById("zen-settings-chromium-allowed");
+  ok(group.hidden, "Nothing was allowed");
+
+  Services.prefs.setStringPref(ALLOW, "trackers-off,private-fingerprinting");
+  Services.prefs.setBoolPref(ALLOW_ALL, true);
+  ok(!group.hidden, "What was allowed is shown");
+  const rows = () =>
+    [...group.querySelectorAll("[data-allowed]")].map(r => r.dataset.allowed);
+  Assert.deepEqual(rows(), ["trackers", "private-fingerprinting", "all"]);
+  await win.document.l10n.translateFragment(group);
+  for (const text of group.querySelectorAll(".zen-settings-row-text, button")) {
+    ok(text.textContent.trim(), `It has words: ${text.textContent}`);
+  }
+
+  const undo = id => group.querySelector(`[data-allowed="${id}"] button`);
+  undo("trackers").click();
+  is(
+    Services.prefs.getStringPref(ALLOW),
+    "private-fingerprinting",
+    "Only that one is taken back"
+  );
+  undo("all").click();
+  ok(!Services.prefs.getBoolPref(ALLOW_ALL), "All is taken back");
+  undo("private-fingerprinting").click();
+  ok(group.hidden, "Nothing is left");
+  await BrowserTestUtils.closeWindow(win);
+  await SpecialPowers.popPrefEnv();
+});
