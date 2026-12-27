@@ -158,3 +158,39 @@ add_task(async function test_closing_a_window_releases_its_views() {
     "Closing the window released them"
   );
 });
+
+// As after a restart: a background tab has no browser until it is selected, so
+// it gets its engine browser in the middle of the tab switch.
+add_task(async function test_selecting_a_lazy_restored_tab() {
+  let first = gBrowser.selectedTab;
+  let tab = await openMockTab(MOCK_URL_1);
+  let state = SessionStore.getTabState(tab);
+  Assert.equal(
+    JSON.parse(state).extData?.["zen-engine"],
+    "mock",
+    "The engine is in the saved state"
+  );
+  await removeTab(tab);
+
+  let lazyTab = BrowserTestUtils.addTab(gBrowser, MOCK_URL_1, {
+    createLazyBrowser: true,
+    skipRoute: true,
+  });
+  SessionStore.setTabState(lazyTab, state);
+  await BrowserTestUtils.switchTab(gBrowser, lazyTab);
+  await TestUtils.waitForCondition(
+    () => lazyTab.linkedBrowser.zenEngine === "mock",
+    "The restored tab is an engine tab"
+  );
+  Assert.equal(gBrowser.selectedTab, lazyTab, "It is the selected tab");
+  Assert.equal(
+    gBrowser.selectedBrowser,
+    lazyTab.linkedBrowser,
+    "And its browser the selected one"
+  );
+
+  await BrowserTestUtils.switchTab(gBrowser, first);
+  Assert.equal(gBrowser.selectedTab, first, "Back at the first tab");
+  Assert.equal(gBrowser.selectedBrowser, first.linkedBrowser, "And browser");
+  await removeTab(lazyTab);
+});
