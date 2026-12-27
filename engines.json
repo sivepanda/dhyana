@@ -19,12 +19,12 @@
     "patched": {
       "version": "158.0.7+g8900448+chromium-158.0.8127.108",
       "config": "release",
-      "patches": "552655125761",
+      "patches": "19e75dfc352f",
       "platforms": {
         "linux64": {
-          "file": "cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_linux64_minimal_dhyana-552655125761-release.tar.zst",
-          "size": 164780539,
-          "sha256": "d437cccec97c9f429d4fd84c6abec9298989595edaddc0f6312b985a2579d4c9"
+          "file": "cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_linux64_minimal_dhyana-19e75dfc352f-release.tar.zst",
+          "size": 164751888,
+          "sha256": "95e0939eedd42e9fe743a872bd35fb12d08f9346b20c37735531a82a3b698280"
         }
       }
     }
