@@ -66,10 +66,19 @@ const TRACKER_CONTAINER_SHIFT = 8;
 // that can't hold every kind of request (cef-request-checks.diff).
 const BLOCK_TRACKERS_PREF = "zen.engines.blink.block-trackers";
 
-// Blink doesn't have all of Zen's protection where Zen blocks trackers
-// (private windows, and all windows with strict protection). On: allow it there
-// anyway.
+// What the user lets Blink do without: reasons of ALLOWABLE, comma-separated.
+const ALLOW_PREF = "zen.engines.blink.allow-without";
+// All of them, in every window.
 const ALLOW_TRACKERS_PREF = "zen.engines.blink.allow-unblocked-trackers";
+// Reasons that are a missing protection, not something that can't work. The
+// message about one has a button that allows it.
+const ALLOWABLE = new Set([
+  "trackers",
+  "trackers-off",
+  "private-trackers",
+  "private-trackers-off",
+  "private-fingerprinting",
+]);
 
 const STRIP_PREF = "privacy.query_stripping.enabled";
 const FINGERPRINTING_PREF = "privacy.fingerprintingProtection";
@@ -95,6 +104,7 @@ const TRACKER_PREFS = [
 ];
 const PREFS = [
   ...TRACKER_PREFS,
+  ALLOW_PREF,
   ALLOW_TRACKERS_PREF,
   FINGERPRINTING_PREF,
   STRIP_PREF,
@@ -421,18 +431,69 @@ class nsZenEnginePrivacy {
     ) {
       return "cookies";
     }
-    if (
-      !bool(ALLOW_TRACKERS_PREF) &&
-      (isPrivate
-        ? !this.#protectsPrivateWindows()
-        : bool("privacy.trackingprotection.enabled"))
-    ) {
-      return isPrivate ? "private-window" : "trackers";
+    let missing = this.#missingProtection(isPrivate);
+    if (missing) {
+      return missing;
     }
     if (this.#listsMissing(isPrivate)) {
       return "tracker-lists";
     }
     return null;
+  }
+
+  /**
+   * The first protection Blink lacks that these windows must have, unless the
+   * user allowed Blink without it. In private windows: tracker blocking and
+   * Gecko's fingerprinting protection. In others: tracker blocking, if Gecko
+   * blocks trackers there (strict protection).
+   */
+  #missingProtection(isPrivate) {
+    if (bool(ALLOW_TRACKERS_PREF) || (!isPrivate && !tp("enabled"))) {
+      return null;
+    }
+    let missing = [];
+    if (!this.#canCheckRequests()) {
+      missing.push("trackers");
+    } else if (!bool(BLOCK_TRACKERS_PREF)) {
+      missing.push("trackers-off");
+    }
+    if (
+      isPrivate &&
+      // Blink has the default protections only.
+      (string(FINGERPRINTING_OVERRIDES_PREF) ||
+        !this.#backend?.canProtectPrivateWindows)
+    ) {
+      missing.push("fingerprinting");
+    }
+    let allowed = this.allowedWithout();
+    return (
+      missing
+        .map(name => (isPrivate ? `private-${name}` : name))
+        .find(name => !allowed.includes(name)) ?? null
+    );
+  }
+
+  /** The missing protections the user allows Blink to do without. */
+  allowedWithout() {
+    return string(ALLOW_PREF)
+      .split(",")
+      .map(name => name.trim())
+      .filter(name => ALLOWABLE.has(name));
+  }
+
+  /** Whether the user may allow Blink in spite of this reason. */
+  canAllow(reason) {
+    return ALLOWABLE.has(reason) && !Services.prefs.prefIsLocked(ALLOW_PREF);
+  }
+
+  /** Allows Blink without one protection, on every site, until undone. */
+  allowWithout(reason) {
+    if (this.canAllow(reason)) {
+      Services.prefs.setStringPref(
+        ALLOW_PREF,
+        [...new Set([...this.allowedWithout(), reason])].join(",")
+      );
+    }
   }
 
   // Tracker lists
@@ -449,17 +510,6 @@ class nsZenEnginePrivacy {
       this.#features.set(isPrivate, features);
     }
     return features;
-  }
-
-  /** Whether Blink protects private windows as well as Gecko does. */
-  #protectsPrivateWindows() {
-    return (
-      bool(BLOCK_TRACKERS_PREF) &&
-      this.#canCheckRequests() &&
-      this.#backend.canProtectPrivateWindows &&
-      // Blink has the default protections only.
-      !string(FINGERPRINTING_OVERRIDES_PREF)
-    );
   }
 
   /** @returns {nsIZenCefPrivacy|null} */
@@ -759,30 +809,68 @@ class nsZenEnginePrivacy {
       let reason = this.blockReason(
         lazy.PrivateBrowsingUtils.isWindowPrivate(win)
       );
-      let moved = false;
+      let moved = [];
       let tabs = win.gZenWorkspaces?.allStoredTabs ?? win.gBrowser.tabs;
       for (let tab of [...tabs]) {
         if (lazy.gZenEngineRouter.engineOfTab(tab) === "blink") {
           try {
             lazy.gZenEngineRouter.reopenIn(tab, "gecko");
-            moved = true;
+            moved.push(tab);
           } catch (e) {
             console.error(e);
           }
         }
       }
-      if (moved && reason) {
-        this.explain(win, reason);
+      if (moved.length && reason) {
+        this.explain(win, reason, () => moved);
       }
     }
   }
 
-  /** Says why a page meant for Blink is in Gecko. */
-  explain(win, reason) {
+  /**
+   * Says why a page meant for Blink is in Gecko. For a missing protection
+   * there is a button that allows Blink without it.
+   *
+   * @param {Window} win
+   * @param {string} reason from blockReason()
+   * @param {() => Element[]} getTabs the tabs the button opens in Blink
+   * @param {string} [url] for a tab that has loaded nothing yet
+   */
+  explain(win, reason, getTabs = () => [], url = undefined) {
+    const TOAST = "zen-engine-blink-blocked-toast";
     win.MozXULElement.insertFTLIfNeeded(FTL);
-    win.gZenUIManager?.showToast("zen-engine-blink-blocked-toast", {
+    let button = {
+      id: "zen-engine-blink-allow-button",
+      l10nId: "zen-engine-blink-allow-button",
+      command: () => {
+        this.allowWithout(reason);
+        // Something else may be missing too.
+        let next = lazy.gZenEngineManager.blockReason(
+          "blink",
+          lazy.PrivateBrowsingUtils.isWindowPrivate(win)
+        );
+        if (next) {
+          this.explain(win, next, getTabs, url);
+          return;
+        }
+        win.gZenUIManager.hideToast(TOAST);
+        for (let tab of getTabs()) {
+          if (tab.isConnected && !tab.closing) {
+            let isBlank = tab.linkedBrowser.currentURI?.spec === "about:blank";
+            lazy.gZenEngineRouter.reopenIn(tab, "blink", {
+              url: isBlank ? url : undefined,
+            });
+          }
+        }
+      },
+    };
+    let canAllow = this.canAllow(reason);
+    win.gZenUIManager?.showToast(TOAST, {
       descriptionId: `zen-engine-blink-blocked-${reason}`,
-      timeout: 5000,
+      // Otherwise these options are the arguments, which a button can't be.
+      l10nArgs: {},
+      timeout: canAllow ? 12000 : 5000,
+      ...(canAllow && { button }),
     });
   }
 

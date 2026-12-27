@@ -21,6 +21,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   gZenEngineManager:
     "resource:///modules/zen/enginetabs/ZenEngineManager.sys.mjs",
+  gZenEnginePrivacy:
+    "resource:///modules/zen/enginetabs/ZenEnginePrivacy.sys.mjs",
   gZenEngineRouter:
     "resource:///modules/zen/enginetabs/ZenEngineRouter.sys.mjs",
 });
@@ -477,7 +479,8 @@ class nsZenNewTabMenu {
         this.openTabIn(engine)
       );
       item.dataset.engine = engine;
-      if (engine !== "gecko" && !manager.isAvailable(engine, isPrivate)) {
+      // One that must be allowed first says so when it is picked.
+      if (engine !== "gecko" && !manager.canOffer(engine, isPrivate)) {
         item.setAttribute("aria-disabled", "true");
         item.disabled = true;
       }
@@ -496,6 +499,14 @@ class nsZenNewTabMenu {
    * @param {string} engine
    */
   openTabIn(engine) {
+    const reason = lazy.gZenEngineManager.blockReason(
+      engine,
+      lazy.PrivateBrowsingUtils.isWindowPrivate(window)
+    );
+    if (reason) {
+      lazy.gZenEnginePrivacy.explain(window, reason);
+      return;
+    }
     const router = lazy.gZenEngineRouter;
     const closeToken = {};
     // An address goes into an empty tab instead of a new one.

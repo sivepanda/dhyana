@@ -12,6 +12,8 @@ ChromeUtils.defineESModuleGetters(this, {
 });
 
 const ECHO = BLINK_BASE + "blink_privacy.sjs";
+// This folder's browser.toml turns tracker blocking off.
+const PRIVATE_REASON = "private-trackers-off";
 const ALLOW_TRACKERS_PREF = "zen.engines.blink.allow-unblocked-trackers";
 
 add_setup(setupBlink);
@@ -148,8 +150,18 @@ add_task(async function test_when_blink_must_not_be_used() {
     !gZenEngineManager.isAvailable("blink", true),
     "Private windows use Gecko while Blink doesn't block trackers"
   );
-  Assert.equal(gZenEngineManager.blockReason("blink", true), "private-window");
+  Assert.equal(gZenEngineManager.blockReason("blink", true), PRIVATE_REASON);
   Assert.equal(gZenEngineManager.blockReason("blink"), null);
+  await withPrefs(
+    [["zen.engines.blink.allow-without", "private-trackers-off, nonsense"]],
+    () => {
+      let reason = gZenEngineManager.blockReason("blink", true);
+      Assert.ok(
+        [null, "private-fingerprinting"].includes(reason),
+        `Only what was allowed (${reason})`
+      );
+    }
+  );
   await withPrefs([[ALLOW_TRACKERS_PREF, true]], () => {
     Assert.ok(gZenEngineManager.isAvailable("blink", true), "Unless allowed");
   });
@@ -195,7 +207,7 @@ add_task(async function test_private_window_says_why() {
   await TestUtils.waitForCondition(
     () =>
       win.document.querySelector(
-        '[data-l10n-id="zen-engine-blink-blocked-private-window"]'
+        `[data-l10n-id="zen-engine-blink-blocked-${PRIVATE_REASON}"]`
       )?.textContent,
     "A toast gives the reason"
   );
@@ -203,7 +215,10 @@ add_task(async function test_private_window_says_why() {
   let item = win.document.querySelector(
     '#context_zenReopenInEngine [data-engine="blink"]'
   );
-  Assert.ok(!item.hidden && item.disabled, "Blink is in the menu, but off");
+  Assert.ok(
+    !item.hidden && !item.disabled,
+    "Blink is in the menu, to allow it"
+  );
   await TestUtils.waitForCondition(
     () => item.getAttribute("label")?.startsWith("Chromium ("),
     "with the reason"

@@ -164,6 +164,14 @@ class nsZenEngineManager {
       : null;
   }
 
+  /** Whether the engine is available, or would be if the user allowed it. */
+  canOffer(engineId, isPrivate = false) {
+    return (
+      this.isAvailable(engineId, isPrivate) ||
+      lazy.gZenEnginePrivacy.canAllow(this.blockReason(engineId, isPrivate))
+    );
+  }
+
   /** Whether the engine is built, turned on and working. */
   #isReady(engineId) {
     if (!this.isKnown(engineId)) {

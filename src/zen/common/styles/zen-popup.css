@@ -379,6 +379,19 @@ menuseparator {
         display: none;
       }
 
+      /* dhyana: allowing something needs words, not an icon. */
+      &#zen-engine-blink-allow-button {
+        white-space: nowrap;
+
+        & .toolbarbutton-text {
+          display: flex;
+        }
+
+        & .toolbarbutton-icon {
+          display: none;
+        }
+      }
+
       & .toolbarbutton-icon {
         position: relative;
         z-index: 1;

@@ -383,7 +383,12 @@ class nsZenEngineRouter {
     if (!this.#available(engine, win)) {
       let reason = this.#blockReason(engine, win);
       if (reason) {
-        lazy.gZenEnginePrivacy.explain(win, reason);
+        let tabs = [];
+        win.addEventListener("TabOpen", event => tabs.push(event.target), {
+          once: true,
+          capture: true,
+        });
+        lazy.gZenEnginePrivacy.explain(win, reason, () => tabs, uriString);
       }
       return false;
     }
@@ -760,7 +765,8 @@ class nsZenEngineRouter {
       let engine = item.dataset.engine;
       let reason = reasons.get(engine);
       item.hidden = !choices.includes(engine);
-      // Stays in the menu, turned off, with the reason next to its name.
+      // Stays in the menu with the reason next to its name: turned off, or
+      // asking first if the user may allow it.
       if (reason) {
         win.MozXULElement.insertFTLIfNeeded("browser/zen-engine-tabs.ftl");
         doc.l10n.setAttributes(item, `zen-engine-blink-blocked-menu-${reason}`);
@@ -769,7 +775,9 @@ class nsZenEngineRouter {
         item.setAttribute("label", lazy.gZenEngineManager.displayName(engine));
       }
       item.toggleAttribute("checked", engine === current);
-      item.disabled = engine === current || !!reason;
+      item.disabled =
+        engine === current ||
+        (!!reason && !lazy.gZenEnginePrivacy.canAllow(reason));
     }
 
     // "Always open <host> in <engine>": offered when the rules would open
@@ -855,7 +863,12 @@ class nsZenEngineRouter {
       let tab = win.TabContextMenu?.contextTab;
       if (engine && tab) {
         try {
-          this.reopenIn(tab, engine);
+          let reason = this.#blockReason(engine, win);
+          if (reason) {
+            lazy.gZenEnginePrivacy.explain(win, reason, () => [tab]);
+          } else {
+            this.reopenIn(tab, engine);
+          }
         } catch (e) {
           console.error(e);
         }

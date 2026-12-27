@@ -19,6 +19,22 @@
 - name: zen.engines.blink.hardware-video
   value: true
 
+# Missing protections that the user lets Blink tabs do without, comma-separated.
+# Otherwise pages open in Gecko tabs instead. The "Use Chromium Anyway" button adds
+# them, and the settings (Advanced) clear them.
+#   trackers, trackers-off: strict protection, but Blink can't block trackers, or
+#     block-trackers is off
+#   private-trackers, private-trackers-off: the same in private windows
+#   private-fingerprinting: private windows without all of Firefox's protection
+#     against fingerprinting
+- name: zen.engines.blink.allow-without
+  value: ""
+
+# All of the above, in every window. Strict protection doesn't need this while
+# Blink blocks trackers.
+- name: zen.engines.blink.allow-unblocked-trackers
+  value: false
+
 # Sites that need DRM and so open in a Gecko tab: "host" (with subdomains) or
 # "host/path". A routing rule for the site wins over this list.
 - name: zen.engines.drm.gecko-sites

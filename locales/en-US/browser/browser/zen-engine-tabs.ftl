@@ -120,13 +120,25 @@ zen-engine-devtools-close =
 
 ## Why a page can’t open in Blink (ZenEnginePrivacy.blockReason)
 
-zen-engine-blink-blocked-toast = Opened in Firefox
-zen-engine-blink-blocked-private-window = This private window uses Firefox, because Chromium can’t protect it as well here.
-zen-engine-blink-blocked-menu-private-window =
-    .label = Chromium (can’t protect private windows as well here)
-zen-engine-blink-blocked-trackers = Strict tracking protection needs Firefox, because Chromium can’t block trackers yet.
+zen-engine-blink-blocked-toast = This page is in Firefox
+# Allows what the message is about on every site. Undone in the settings.
+zen-engine-blink-allow-button =
+    .label = Use Chromium Anyway
+zen-engine-blink-blocked-trackers = This version of Chromium can’t block trackers, which Strict protection does.
 zen-engine-blink-blocked-menu-trackers =
-    .label = Chromium (can’t block trackers yet)
+    .label = Chromium (can’t block trackers)…
+zen-engine-blink-blocked-trackers-off = Strict protection blocks trackers, but that is turned off for Chromium tabs.
+zen-engine-blink-blocked-menu-trackers-off =
+    .label = Chromium (tracker blocking is turned off)…
+zen-engine-blink-blocked-private-trackers = This version of Chromium can’t block trackers, which private windows do.
+zen-engine-blink-blocked-menu-private-trackers =
+    .label = Chromium (can’t block trackers)…
+zen-engine-blink-blocked-private-trackers-off = Private windows block trackers, but that is turned off for Chromium tabs.
+zen-engine-blink-blocked-menu-private-trackers-off =
+    .label = Chromium (tracker blocking is turned off)…
+zen-engine-blink-blocked-private-fingerprinting = Chromium can’t hide as much about your computer as Firefox does in private windows.
+zen-engine-blink-blocked-menu-private-fingerprinting =
+    .label = Chromium (easier to recognize in private windows)…
 zen-engine-blink-blocked-tracker-lists = Chromium is waiting for the tracker lists to download.
 zen-engine-blink-blocked-menu-tracker-lists =
     .label = Chromium (waiting for the tracker lists)

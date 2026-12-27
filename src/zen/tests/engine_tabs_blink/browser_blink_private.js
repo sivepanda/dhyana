@@ -36,27 +36,38 @@ add_task(async function test_when_private_windows_can_use_blink() {
     return;
   }
   let reason = () => gZenEngineManager.blockReason("blink", true);
-  Assert.equal(reason(), "private-window", "Not without tracker blocking");
+  let { canCheckRequests } = gZenEngineManager
+    .getBackend("blink")
+    .QueryInterface(Ci.nsIZenCefPrivacy);
+  Assert.equal(
+    reason(),
+    canCheckRequests ? "private-trackers-off" : "private-trackers",
+    "Not without tracker blocking"
+  );
   await SpecialPowers.pushPrefEnv({
     set: [["zen.engines.blink.block-trackers", true]],
   });
   if (canProtect()) {
     // The test profile has no tracker lists, so it may still wait for those.
-    await TestUtils.waitForCondition(
-      () => reason() !== "private-window",
-      "With tracker blocking"
+    Assert.ok(
+      [null, "tracker-lists"].includes(reason()),
+      `With tracker blocking (${reason()})`
     );
   } else {
     Assert.equal(
       reason(),
-      "private-window",
+      canCheckRequests ? "private-fingerprinting" : "private-trackers",
       "Not with this CEF or these fonts"
     );
   }
   await SpecialPowers.pushPrefEnv({
     set: [["privacy.fingerprintingProtection.overrides", "+AllTargets"]],
   });
-  Assert.equal(reason(), "private-window", "Not with extra protections");
+  Assert.equal(
+    reason(),
+    canCheckRequests ? "private-fingerprinting" : "private-trackers",
+    "Not with extra protections"
+  );
   await SpecialPowers.popPrefEnv();
   await SpecialPowers.popPrefEnv();
 });
