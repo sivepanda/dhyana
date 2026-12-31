@@ -12,7 +12,7 @@
     "engines:bump": "node scripts/bump-engines.mjs",
     "engines:build-patched": "bash scripts/build-patched-cef.sh",
     "update:auto": "python3 scripts/dhyana-update.py",
-    "build": "surfer build",
+    "build": "surfer set brand dhyana && surfer build",
     "build:ui": "surfer build --ui",
     "start": "cd engine && python3 ./mach run --noprofile",
     "start:bloat": "XPCOM_MEM_BLOAT_LOG=1 npm start",
