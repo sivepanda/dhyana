@@ -50,6 +50,32 @@ const ENGINE_PREFS = Object.freeze({
 const IDLE_SHUTDOWN_PREF = "zen.engines.idle-shutdown-seconds";
 
 let lastBrowserId = 0;
+/**
+ * Sizes a view so that each pixel of its frames is one of the screen's. The
+ * element may end within a pixel, and Chromium takes whole CSS pixels and
+ * makes frames of whole device pixels. A frame stretched to the element would
+ * be blurred, so it is a bit larger, and the element cuts that off.
+ *
+ * @param {DOMRect} rect the element's, CSS px
+ * @param {number} dpr
+ * @returns {{width: number, height: number, style: string}} The view's size in
+ *   CSS px, and the CSS size for what shows its frames.
+ */
+export function wholePixelSize(rect, dpr) {
+  // Not a pixel more for a rounding error.
+  let css = length => Math.max(1, Math.ceil(length - 0.02));
+  // As Chromium: gfx::ScaleToCeiledSize, with floats.
+  let scale = Math.fround(dpr);
+  let device = length => Math.ceil(Math.fround(length * scale)) / dpr;
+  let width = css(rect.width);
+  let height = css(rect.height);
+  return {
+    width,
+    height,
+    style: `width: ${device(width)}px; height: ${device(height)}px;`,
+  };
+}
+
 
 /**
  * A browserId for an engine tab. Real ids name a top-level browsing context

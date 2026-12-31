@@ -23,9 +23,10 @@
 const { AppConstants } = ChromeUtils.importESModule(
   "resource://gre/modules/AppConstants.sys.mjs"
 );
-const { gZenEngineManager, newBrowserId } = ChromeUtils.importESModule(
-  "resource:///modules/zen/enginetabs/ZenEngineManager.sys.mjs"
-);
+const { gZenEngineManager, newBrowserId, wholePixelSize } =
+  ChromeUtils.importESModule(
+    "resource:///modules/zen/enginetabs/ZenEngineManager.sys.mjs"
+  );
 
 // dhyana: loaded on the first context menu.
 const CONTEXT_MENU_MODULE =
@@ -429,15 +430,19 @@ class nsZenEngineBrowser extends MozXULElement {
     this.#deferred = false; // dhyana
     let engine = this.zenEngine;
     let dpr = this.documentGlobal.devicePixelRatio || 1;
-    let rect = this.#content.getBoundingClientRect(); // dhyana
+    // dhyana
+    let { width, height } = wholePixelSize(
+      this.#content.getBoundingClientRect(),
+      dpr
+    );
     try {
       this.#view = gZenEngineManager.createView(engine, {
         userContextId: this.userContextId,
         isPrivate: this.isPrivate,
         viewOptions: {
           initialURL: this.#pendingURL || undefined,
-          width: rect.width,
-          height: rect.height,
+          width,
+          height,
           devicePixelRatio: dpr,
           active: this.#active,
           frameRate: this.#screenRefreshRate(), // dhyana
@@ -1029,7 +1034,11 @@ class nsZenEngineBrowser extends MozXULElement {
       return;
     }
     this.#lastSize = size;
-    this.#call("setSize", rect.width, rect.height, dpr);
+    let { width, height, style } = wholePixelSize(rect, dpr); // dhyana
+    for (let selector of [".zen-engine-surface", ".zen-engine-video"]) {
+      this.querySelector(selector).style.cssText += style;
+    }
+    this.#call("setSize", width, height, dpr);
   }
 
   // The tab's "muted" attribute is the source of truth for muting, the same

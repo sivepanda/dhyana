@@ -30,6 +30,7 @@ const FTL = "browser/zen-engine-tabs.ftl";
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   gZenEngineKeys: "resource:///modules/zen/enginetabs/ZenEngineKeys.sys.mjs",
+  wholePixelSize: "resource:///modules/zen/enginetabs/ZenEngineManager.sys.mjs",
 });
 ChromeUtils.defineLazyGetter(lazy, "l10n", () => new Localization([FTL], true));
 
@@ -475,7 +476,9 @@ class DevToolsDock {
     }
     this.#lastSize = size;
     try {
-      this.view.setSize(rect.width, rect.height, dpr);
+      let { width, height, style } = lazy.wholePixelSize(rect, dpr);
+      this.content.querySelector(".zen-engine-surface").style.cssText += style;
+      this.view.setSize(width, height, dpr);
     } catch (e) {}
   }
 

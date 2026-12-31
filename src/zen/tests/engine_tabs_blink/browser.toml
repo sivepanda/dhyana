@@ -17,6 +17,7 @@ support-files = [
   "blink_navigation.html",
   "blink_long.html",
   "blink_readback.html",
+  "blink_sharp.html",
   "blink_anim.html",
   "blink_worker_canvas.html",
   "blink_devices.html",
@@ -114,6 +115,8 @@ prefs = [
 ["browser_blink_private.js"]
 
 ["browser_blink_session_restore.js"]
+
+["browser_blink_sharp.js"]
 
 ["browser_blink_site_search.js"]
 
