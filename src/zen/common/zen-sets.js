@@ -143,6 +143,10 @@
     },
 
     // Tabs
+    cmd_zenSwitchEngine: () =>
+      ChromeUtils.importESModule(
+        "resource:///modules/zen/enginetabs/ZenEngineRouter.sys.mjs"
+      ).gZenEngineRouter.switchEngine(gBrowser.selectedTab),
     cmd_zenCopyCurrentURL: () => gZenCommonActions.copyCurrentURLToClipboard(),
     cmd_zenCopyCurrentURLMarkdown: () =>
       gZenCommonActions.copyCurrentURLAsMarkdownToClipboard(),

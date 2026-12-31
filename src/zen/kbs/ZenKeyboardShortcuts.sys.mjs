@@ -140,6 +140,7 @@ const ZEN_KEY_CATEGORIES = [
       ["zen-duplicate-tab", "zen-duplicate-tab-shortcut"],
       ["zen-close-all-unpinned-tabs", "zen-close-all-unpinned-tabs-shortcut"],
       ["zen-glance-expand", "zen-glance-expand"],
+      ["zen-switch-engine", "zen-switch-engine-shortcut"],
       ["zen-copy-url", "zen-text-action-copy-url-shortcut"],
       ["zen-copy-url-markdown", "zen-text-action-copy-url-markdown-shortcut"],
       ["zen-rename-tab", "zen-rename-tab-shortcut"],

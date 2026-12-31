@@ -493,6 +493,58 @@ class nsZenEngineRouter {
     return this.#switchTab(tab, engine, url, history);
   }
 
+  /**
+   * dhyana: reopens the tab's page in the other engine, and offers to always
+   * do so for the site. If that engine can't open it now, says why.
+   *
+   * @param {Element} tab
+   * @returns {boolean} Whether the tab has changed its engine.
+   */
+  switchEngine(tab) {
+    let win = tab?.documentGlobal;
+    let uri = tab?.linkedBrowser?.currentURI;
+    if (!uri || !ROUTABLE_SCHEMES.has(uri.scheme)) {
+      return false;
+    }
+    let engine =
+      this.engineOfTab(tab) === lazy.GECKO
+        ? lazy.KNOWN_ENGINES.find(
+            known => known !== lazy.GECKO && this.#available(known, win)
+          ) || "blink"
+        : lazy.GECKO;
+    let reason = this.#blockReason(engine, win);
+    if (reason) {
+      lazy.gZenEnginePrivacy.explain(win, reason, () => [tab]);
+      return false;
+    }
+    if (!this.#available(engine, win) || !this.reopenIn(tab, engine)) {
+      return false;
+    }
+    const TOAST = `zen-engine-switched-to-${engine === lazy.GECKO ? "gecko" : "blink"}`;
+    win.MozXULElement.insertFTLIfNeeded("browser/zen-engine-tabs.ftl");
+    // Not in private windows: the rule would keep the site's name.
+    let canKeep =
+      this.#rules &&
+      uri.asciiHost &&
+      !lazy.PrivateBrowsingUtils.isWindowPrivate(win) &&
+      this.siteDefault(uri) !== engine;
+    win.gZenUIManager?.showToast(TOAST, {
+      l10nArgs: {},
+      timeout: canKeep ? 6000 : 2000,
+      ...(canKeep && {
+        button: {
+          id: "zen-engine-always-button",
+          l10nId: "zen-engine-always-button",
+          command: () => {
+            this.setSiteDefault(uri, engine);
+            win.gZenUIManager.hideToast(TOAST);
+          },
+        },
+      }),
+    });
+    return true;
+  }
+
   /** A browser's history as { entries: [{url, title}], index }. */
   #historyOf(browser, url) {
     let history = browser.zenEngine
@@ -838,7 +890,7 @@ class nsZenEngineRouter {
     }
   }
 
-  /** dhyana: what the rules say about a host now, for putting it back. */
+  /** dhyana: the engine the rules give a site. */
   siteDefault(uri) {
     return this.engineForURI(uri) ?? lazy.GECKO;
   }

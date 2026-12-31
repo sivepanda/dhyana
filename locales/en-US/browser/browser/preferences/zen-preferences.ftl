@@ -223,6 +223,7 @@ zenCKSOption-group-zen-split-view = Split View
 zenCKSOption-group-zen-layout = Layout
 zenCKSOption-group-zen-find = Quick Find
 
+zen-switch-engine-shortcut = Switch between Firefox and Chromium
 zen-text-action-copy-url-shortcut = Copy current URL
 zen-text-action-copy-url-markdown-shortcut = Copy current URL as Markdown
 zen-rename-tab-shortcut = Rename Tab
