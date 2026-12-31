@@ -49,7 +49,7 @@ in either direction, so a tab keeps its position, space, folder and pin.
 
 - Tab context menu → **Reopen in** → each available engine.
 - **Always open <site> in <engine>**, shown when the rules would send the tab's site to another engine.
-- A small badge on engine tabs, controlled by `zen.engines.show-tab-badge` (default on). The
+- A thin ring around the icon of engine tabs, controlled by `zen.engines.show-tab-badge` (default on). The
   stylesheet ships as `resource:///modules/zen/enginetabs/zen-engine-tabs.css` and is loaded into a
   window with its first engine tab.
 - `/` and `?` open quick find when the page doesn't use them (`ZenEngineKeys`), as in Gecko tabs. What

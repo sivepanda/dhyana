@@ -258,30 +258,34 @@
   inset-inline-end: 3px;
   display: flex;
   align-items: center;
-  justify-content: center;
-  width: 26px;
-  padding: 0;
+  gap: var(--zen-space-4);
+  padding: 0 var(--zen-space-6);
   border: none;
   border-radius: calc(var(--border-radius-medium) - 4px);
-  background: transparent;
+  background-color: color-mix(in srgb, currentColor 8%, transparent);
   color: inherit;
-  opacity: 0.35;
+  font: inherit;
+  font-size: 0.85em;
+  /* Only with the mouse or the focus on the row: the same words on every row
+   * would be noise. The keyboard still gets there. */
+  opacity: 0;
   transition:
     background-color 0.1s ease,
     opacity 0.1s ease;
 
   & .zen-newtab-menu-icon {
+    width: 12px;
+    height: 12px;
     background-image: url("chrome://browser/skin/zen-icons/engine-blink.svg");
   }
 
   .zen-newtab-menu-container-row:is(:hover, :focus-within) & {
-    opacity: 0.8;
+    opacity: 1;
   }
 
   .zen-newtab-menu-container-row &:is(:hover, :focus) {
     outline: none;
-    opacity: 1;
-    background-color: color-mix(in srgb, currentColor 14%, transparent);
+    background-color: color-mix(in srgb, currentColor 20%, transparent);
   }
 
   &:focus-visible {
@@ -291,8 +295,9 @@
 }
 
 /* Room for the button at the end. */
-.zen-newtab-menu-container-row:has(.zen-newtab-menu-side) .zen-newtab-menu-item {
-  padding-inline-end: 32px;
+.zen-newtab-menu-container-row:is(:hover, :focus-within):has(.zen-newtab-menu-side)
+  .zen-newtab-menu-item {
+  padding-inline-end: 86px;
 }
 
 .zen-newtab-menu-engines {

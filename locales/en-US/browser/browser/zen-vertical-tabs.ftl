@@ -83,9 +83,15 @@ zen-newtab-menu-containers =
 #   $name (string) - The name of the container the new tab will be in.
 zen-newtab-menu-container = { $name }
 zen-newtab-menu-container-none = No Container
-# At the end of a container's row.
-zen-newtab-menu-container-blink =
-    .title = Open in Chromium
-    .aria-label = Open in Chromium
+# At the end of a container's row while the mouse is on it: the same container,
+# in Chromium. It says "Chromium".
+# Variables:
+#   $name (string) - The name of the container.
+zen-newtab-menu-container-in-blink =
+    .title = Open { $name } in Chromium
+    .aria-label = Open { $name } in Chromium
+zen-newtab-menu-no-container-in-blink =
+    .title = Open without a container in Chromium
+    .aria-label = Open without a container in Chromium
 zen-newtab-menu-gecko = Firefox
 zen-newtab-menu-blink = Chromium

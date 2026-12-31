@@ -379,7 +379,7 @@ class nsZenNewTabMenu {
       row.setAttribute("role", "none");
       row.append(item);
       if (hasChromium) {
-        row.append(this.#createChromiumButton(userContextId));
+        row.append(this.#createChromiumButton(userContextId, l10n[1]));
       }
       group.append(row);
       return item;
@@ -399,15 +399,21 @@ class nsZenNewTabMenu {
   }
 
   /** At the end of a container's row: the same container, in Chromium. */
-  #createChromiumButton(userContextId) {
+  #createChromiumButton(userContextId, l10nArgs) {
     const button = this.#element(
       "button",
       "zen-newtab-menu-side",
-      "zen-newtab-menu-container-blink"
+      l10nArgs
+        ? "zen-newtab-menu-container-in-blink"
+        : "zen-newtab-menu-no-container-in-blink",
+      l10nArgs
     );
     button.setAttribute("role", "menuitem");
     button.tabIndex = -1;
-    button.append(this.#element("span", "zen-newtab-menu-icon"));
+    button.append(
+      this.#element("span", "zen-newtab-menu-icon"),
+      this.#element("span", "", "zen-newtab-menu-blink")
+    );
     button.addEventListener("click", event => {
       event.stopPropagation();
       this.close();
