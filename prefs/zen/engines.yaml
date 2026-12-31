@@ -19,7 +19,7 @@
 # network.cookie.cookieBehavior 5 in normal and private windows. Takes effect when
 # the Blink process next starts.
 - name: zen.engines.blink.partition-cookies
-  value: false
+  value: true
 
 # Decode video in Blink tabs on the graphics card, where Gecko does so itself and
 # on the same card. Takes effect when the Blink process next starts.
