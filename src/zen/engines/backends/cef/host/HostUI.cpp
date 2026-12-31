@@ -12,6 +12,7 @@
 #include "HostDrag.h"
 #include "HostExtensions.h"
 #include "HostNotifications.h"
+#include "HostStandIns.h"
 #include "HostView.h"
 #include "include/cef_parser.h"
 #include "include/cef_task.h"
@@ -185,6 +186,10 @@ void HostUI::Command(const std::string& aType, UIDict aMsg) {
     if (mView) mView->ShowDevToolsPanel(aMsg->GetString("panel").ToString());
   } else if (aType == "savePage") {
     SavePage(aMsg);
+  } else if (aType == "standIn") {
+    if (mView) {
+      SendToStandIn(*mView, aMsg->GetString("frame"), aMsg->GetString("json"));
+    }
   } else if (aType == "getSelection") {
     UIDict body = CefDictionaryValue::Create();
     // For the find bar, which takes 150 characters at most.

@@ -11,6 +11,7 @@
 #include <memory>
 #include <string>
 
+#include "TrackerVerdicts.h"
 #include "include/cef_callback.h"
 #include "include/internal/cef_types.h"  // CEF_HAS_REQUEST_CHECKS
 
@@ -56,6 +57,7 @@ struct TrackerRequest {
   uint32_t container = 0;
   bool isPrivate = false;
   bool isImageOrMedia = false;
+  uint32_t kind = 0;  // DHYANA_TRACKER_KIND_*
   // Of a page that is loading: the redirecting URL or the referrer, and whether
   // the page before it asked.
   std::string source;
@@ -70,11 +72,12 @@ void SetTrackerPolicy(bool aNormal, bool aPrivate);
 // Whether a request must go to CheckTracker. Any thread.
 bool NeedsTrackerCheck(const TrackerRequest& aRequest);
 
-// Calls aThen with false to block the request, now or later. UI thread.
-void CheckTracker(TrackerRequest aRequest, std::function<void(bool)> aThen);
+// Calls aThen with the answer, now or later. UI thread.
+void CheckTracker(TrackerRequest aRequest, TrackerVerdicts::Then aThen);
 
 // TRACKER_VERDICT. UI thread.
-void HandleTrackerVerdict(uint32_t aRequestId, bool aAllow);
+void HandleTrackerVerdict(uint32_t aRequestId, uint32_t aValue,
+                          const std::string& aText);
 
 // The host is stopping: blocks what waits, and everything after it.
 void StopTrackerChecks();

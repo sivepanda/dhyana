@@ -15,10 +15,11 @@
 #include "HostCommon.h"
 #include "HostExtensions.h"
 #include "HostKeys.h"
+#include "HostMedia.h"
 #include "HostPolicy.h"
 #include "HostPrivacy.h"
+#include "HostStandIns.h"
 #include "HostTrackers.h"
-#include "HostMedia.h"
 #include "include/base/cef_callback.h"
 #include "include/cef_app.h"
 #include "include/cef_input_event_utils.h"
@@ -104,8 +105,9 @@ class ContextReady final : public CefRequestContextHandler {
  private:
   static void CheckConnection(TrackerRequest aRequest,
                               HeldRequestPtr aHeld) {
-    CheckTracker(std::move(aRequest),
-                 [aHeld](bool aAllow) { aHeld->Finish(aAllow); });
+    CheckTracker(std::move(aRequest), [aHeld](const TrackerVerdict& aVerdict) {
+      aHeld->Finish(aVerdict.allow);
+    });
   }
 
   const uint32_t mId;
@@ -644,6 +646,7 @@ bool HostView::OnProcessMessageReceived(CefRefPtr<CefBrowser>,
   if (HandleAutofillMessage(*this, aFrame, aSource, aMessage)) return true;
   if (!Live() || mInspectedId) return false;
   if (mUI->NavigationMessage(aFrame, aSource, aMessage)) return true;
+  if (HandleStandInMessage(*this, aFrame, aSource, aMessage)) return true;
   return HandleMediaProcessMessage(mViewId, aFrame, aMessage);
 }
 

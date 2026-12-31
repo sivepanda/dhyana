@@ -13,7 +13,7 @@
  * - checks each navigation against Zen's Safe Browsing lists, and takes link
  *   tracking parameters off pages' URLs where Gecko does;
  * - decides which third-party requests are trackers, with Zen's own lists,
- *   settings and exceptions;
+ *   settings and exceptions, and what they get instead (ZenEngineStandIns);
  * - knows how each page was really loaded, for the padlock.
  *
  * Clearing data is in ZenEngineData.sys.mjs. The messages are described in
@@ -33,7 +33,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "resource:///modules/zen/enginetabs/ZenEngineExtensions.sys.mjs",
   gZenEngineManager:
     "resource:///modules/zen/enginetabs/ZenEngineManager.sys.mjs",
-  gZenEngineRouter: "resource:///modules/zen/enginetabs/ZenEngineRouter.sys.mjs",
+  gZenEngineStandIns:
+    "resource:///modules/zen/enginetabs/ZenEngineStandIns.sys.mjs",
+  gZenEngineRouter:
+    "resource:///modules/zen/enginetabs/ZenEngineRouter.sys.mjs",
 });
 
 // DHYANA_MSG_* (DhyanaHostProtocol.h)
@@ -56,10 +59,15 @@ const NAVIGATION_PRIVATE = 2;
 const NAVIGATION_STRIP = 4;
 const NAVIGATION_CONTAINER_SHIFT = 8;
 
+// Characters; a message to the host has 64 KiB.
+const MAX_STAND_IN = 60000;
+
 // DHYANA_TRACKER_*
 const TRACKER_IMAGE_OR_MEDIA = 1;
 const TRACKER_PRIVATE = 2;
 const TRACKER_URL_CUT = 4;
+const TRACKER_KIND_SHIFT = 3;
+const TRACKER_KIND_MASK = 7;
 const TRACKER_CONTAINER_SHIFT = 8;
 
 // Ask Zen's tracker lists about third-party requests. Does nothing with a CEF
@@ -98,6 +106,7 @@ const TOPICS = [
 const TRACKER_PREFS = [
   BLOCK_TRACKERS_PREF,
   "browser.contentblocking.category",
+  "extensions.webcompat.",
   "privacy.antitracking.enableWebcompat",
   "privacy.trackingprotection.",
   "urlclassifier.",
@@ -949,9 +958,9 @@ class nsZenEnginePrivacy {
         Services.io.newURI(url),
         {}
       );
-      let classifier = Cc[
-        "@mozilla.org/url-classifier/dbservice;1"
-      ].getService(Ci.nsIURIClassifier);
+      let classifier = Cc["@mozilla.org/url-classifier/dbservice;1"].getService(
+        Ci.nsIURIClassifier
+      );
       // False: nothing to check, or the user chose to ignore the warning.
       if (!classifier.classify(principal, onResult)) {
         onResult(Cr.NS_OK);
@@ -1007,15 +1016,45 @@ class nsZenEnginePrivacy {
   async #checkTracker(requestId, value, text) {
     let cef = this.#cef;
     let blocked = true;
+    let standIn = null;
     try {
       blocked = await this.#isTracker(value, text);
+      if (blocked) {
+        standIn = await this.#standInFor(value, text);
+        blocked = standIn !== true;
+      }
     } catch (e) {
       // Not a URL Gecko can check, or no lists to check it with: blocked.
       console.error(e);
     }
     this.stats.trackersChecked++;
     this.stats.trackersBlocked += blocked ? 1 : 0;
-    cef?.sendPrivacyMessage(TRACKER_VERDICT, requestId, blocked ? 0 : 1, "");
+    if (blocked && standIn) {
+      cef?.sendPrivacyMessage(TRACKER_VERDICT, requestId, 2, standIn);
+    } else {
+      cef?.sendPrivacyMessage(TRACKER_VERDICT, requestId, blocked ? 0 : 1, "");
+    }
+  }
+
+  async #standInFor(value, text) {
+    let [topOrigin, url] = text.split("\n", 2);
+    if (!/^https?:/.test(topOrigin) || value & TRACKER_URL_CUT) {
+      return null;
+    }
+    let standIn = await lazy.gZenEngineStandIns.standInFor({
+      url,
+      kind: (value >> TRACKER_KIND_SHIFT) & TRACKER_KIND_MASK,
+      topHost: Services.io.newURI(topOrigin).host,
+      isPrivate: !!(value & TRACKER_PRIVATE),
+    });
+    return typeof standIn === "string" && standIn.length > MAX_STAND_IN
+      ? null
+      : standIn;
+  }
+
+  /** What was answered about trackers no longer counts. */
+  forgetVerdicts() {
+    this.#update(true);
   }
 
   /** What Gecko would do with this request of a page. */
@@ -1063,9 +1102,9 @@ class nsZenEnginePrivacy {
       found = found.difference(await classify(pair, [...found], entitylist));
     }
     if (found.size && !(value & TRACKER_URL_CUT)) {
-      let classifier = Cc[
-        "@mozilla.org/url-classifier/dbservice;1"
-      ].getService(Ci.nsIURIClassifier);
+      let classifier = Cc["@mozilla.org/url-classifier/dbservice;1"].getService(
+        Ci.nsIURIClassifier
+      );
       for (let name of [...found]) {
         let { exceptionList } = classifier.getFeatureByName(name);
         if (exceptionList?.matches(uri, top, isPrivate)) {

@@ -287,7 +287,7 @@ Blink tabs may not be less private than Zen's own. Gecko decides
 | 0x200 | `PRIVACY_POLICY` | → host | – | settings, one `key=value` per line |
 | 0x201 | `CLEAR_DATA` | → host | – | what to clear, one `key=value` per line |
 | 0x202 | `NAVIGATION_VERDICT` | → host | 1 allow, 0 refuse | URL to load instead, or empty |
-| 0x203 | `TRACKER_VERDICT` | → host | 1 allow, 0 block | – |
+| 0x203 | `TRACKER_VERDICT` | → host | 1 allow, 0 block, 2 answer with the text | – or MIME type (`;base64`), newline, length, newline, body, script |
 | 0x210 | `CHECK_NAVIGATION` | → Gecko | 1 main frame, 2 private, 4 may be stripped (bits); container id in bits 8–31 | where it comes from, newline, URL |
 | 0x211 | `CLEAR_DATA_DONE` | → Gecko | 0 failed, 1 done, 2 partly | – |
 | 0x212 | `SECURITY_STATE` | → Gecko | 1 https, 2 certificate error, 4 mixed content (bits) | – |
@@ -337,6 +337,17 @@ Blink tabs may not be less private than Zen's own. Gecko decides
   - It needs `patches/cef-request-checks.diff` (`CEF_HAS_REQUEST_CHECKS`). Without
     it the host can't apply the setting and exits with code 5; Gecko asks
     `nsIZenCefPrivacy.canCheckRequests` first.
+- **Stand-ins.** For a blocked request Gecko can send a file instead (value 2 of
+  `TRACKER_VERDICT`). They are the ones of Firefox's webcompat extension
+  (SmartBlock), with its own list, read when needed (`ZenEngineStandIns`). The
+  host lets the request go on, but only to a `CefResourceHandler`, so nothing is
+  sent. Any page may read the answer, as in Firefox. `integrity` still fails.
+  - An embed (a post, comments, a video) also has a script: the extension's own
+    ones, wrapped as `send => command`. It runs once in the isolated world of the
+    frame that has the embed (`helper/StandInRenderer.cpp`), and puts a
+    placeholder there. `standIn` UI messages carry its questions to Gecko and
+    back. The page can't call `send`, but its process could, so Gecko checks
+    what is asked, and asks the user itself.
 - **Cookies of held requests.** CEF adds all cookies to a request that has a
   handler, blocked third-party ones too. `DropCefCookies` takes them off;
   Chromium then adds the allowed ones.
@@ -388,6 +399,7 @@ most 16 MiB. viewId 0 is the process itself (downloads outlive their view).
 | `pageSaved` | saveId, ok |
 | `keyUnhandled` | key, code, text?. A Ctrl, Alt, Meta or function key, or Escape, that the page didn't use: Gecko runs its shortcut. With `text` (true): `/` or `?` outside of a text field, which open quick find, or a character typed after them before Gecko took the focus |
 | `textInput` | on. A text field got or lost the focus; Gecko turns its IME on or off |
+| `standIn` | frame, json: a placeholder's script has a question (Privacy, Stand-ins) |
 | `navigateField` | during vim navigation a `<select>` got the focus, which uses letters itself |
 | `imeRange` | x, y, width, height (CSS px in the view) of the text being composed |
 | `dragStart` | dragId, ops, text?, html?, url?, title?, fileName? (an image, see `dragFile`), image? (PNG, base64), imageX, imageY. Gecko runs the drag and ends it with `dragEnd` |
@@ -416,6 +428,7 @@ most 16 MiB. viewId 0 is the process itself (downloads outlive their view).
 | `dragFile` | dragId, path: write the dragged image there |
 | `dragEnd` | dragId, x, y, op |
 | `devToolsPanel` | panel: shows this panel of the open DevTools (`elements`, `console`, `network`, Chromium's names) |
+| `standIn` | frame, json: an answer, or that the user allowed the embed |
 | `savePage` | saveId, path, format (`pdf`, `html`), background, paperWidth, paperHeight (inches). Answered by `pageSaved` |
 | `setGeolocation` | latitude, longitude, accuracy; none of them: no position; clear: no override |
 | `downloadAccept` (view 0) | downloadId, path. The transfer waits for this |

@@ -16,6 +16,7 @@
 #include "HostCommon.h"
 #include "HostExtensions.h"
 #include "HostPolicy.h"
+#include "HostStandIns.h"
 #include "HostTrackers.h"
 #include "HostView.h"
 #include "include/base/cef_callback.h"
@@ -90,19 +91,31 @@ void CheckNavigation(CefRefPtr<HostView> aView, bool aMainFrame,
 
 void Check(CefRefPtr<HostView> aView, bool aNavigation, bool aMainFrame,
            TrackerRequest aRequest, CefRefPtr<CefRequest> aCefRequest,
+           CefRefPtr<CefFrame> aFrame, StandInSlot aSlot,
            HeldRequestPtr aHeld) {
   // The view may have got its id since: a new window waits for Gecko.
   aRequest.viewId = aView ? aView->Id() : 0;
   auto last = [aHeld](bool aAllow) { aHeld->Finish(aAllow); };
+  // The request goes on if there is a stand-in, but only to the Checker's
+  // GetResourceHandler.
+  bool isFrame = aRequest.kind == DHYANA_TRACKER_KIND_FRAME;
+  auto tracker = [last, aFrame, aSlot,
+                  isFrame](const TrackerVerdict& aVerdict) {
+    if (aVerdict.standIn) {
+      *aSlot = aVerdict.standIn;
+      RunStandInScript(aFrame, isFrame, *aVerdict.standIn);
+    }
+    last(aVerdict.allow || aVerdict.standIn);
+  };
   if (!aNavigation) {
-    CheckTracker(std::move(aRequest), last);
+    CheckTracker(std::move(aRequest), tracker);
     return;
   }
   CheckNavigation(aView, aMainFrame, aRequest,
-                  [aMainFrame, aRequest, aCefRequest, last](
+                  [aMainFrame, aRequest, aCefRequest, last, tracker](
                       bool aAllow, const std::string& aNewUrl) {
                     if (aAllow && !aMainFrame) {
-                      CheckTracker(aRequest, last);
+                      CheckTracker(aRequest, tracker);
                       return;
                     }
                     // CEF makes this a redirect, which is checked again.
@@ -145,8 +158,18 @@ class Checker final : public CefResourceRequestHandler {
     }
   }
 
+  // Called after OnBeforeResourceLoad let the request go on.
+  CefRefPtr<CefResourceHandler> GetResourceHandler(
+      CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+      CefRefPtr<CefRequest> aRequest) override {
+    StandInPtr standIn = std::move(*mStandIn);
+    mStandIn->reset();
+    return standIn ? AnswerWith(standIn, aRequest) : nullptr;
+  }
+
   // Also called again for each redirect target.
-  ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+  ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser>,
+                                   CefRefPtr<CefFrame> aFrame,
                                    CefRefPtr<CefRequest> aRequest,
                                    CefRefPtr<CefCallback> aCallback) override {
     TrackerRequest request = Describe(aRequest, mContainer, mPrivate);
@@ -167,10 +190,10 @@ class Checker final : public CefResourceRequestHandler {
     if (!mNavigation && (mainFrame || !NeedsTrackerCheck(request))) {
       return RV_CONTINUE;
     }
-    CefPostTask(
-        TID_UI,
-        base::BindOnce(&Check, mView, mNavigation, mainFrame, request, aRequest,
-                       std::make_shared<HeldRequest>(aCallback)));
+    CefPostTask(TID_UI,
+                base::BindOnce(&Check, mView, mNavigation, mainFrame, request,
+                               aRequest, aFrame, mStandIn,
+                               std::make_shared<HeldRequest>(aCallback)));
     return RV_CONTINUE_ASYNC;
   }
 
@@ -183,6 +206,11 @@ class Checker final : public CefResourceRequestHandler {
     cef_resource_type_t type = aRequest->GetResourceType();
     request.isImageOrMedia =
         type == RT_IMAGE || type == RT_FAVICON || type == RT_MEDIA;
+    request.kind = type == RT_SCRIPT      ? DHYANA_TRACKER_KIND_SCRIPT
+                   : type == RT_XHR       ? DHYANA_TRACKER_KIND_FETCH
+                   : type == RT_SUB_FRAME ? DHYANA_TRACKER_KIND_FRAME
+                   : type == RT_IMAGE     ? DHYANA_TRACKER_KIND_IMAGE
+                                          : DHYANA_TRACKER_KIND_OTHER;
 #ifdef CEF_HAS_REQUEST_CHECKS
     request.topOrigin = aRequest->GetTopFrameOrigin().ToString();
 #endif
@@ -194,6 +222,9 @@ class Checker final : public CefResourceRequestHandler {
   const bool mNavigation;
   const uint32_t mContainer;
   const bool mPrivate;
+  // Written on the UI thread while the request is held, read on the IO thread
+  // once it goes on.
+  const StandInSlot mStandIn = std::make_shared<StandInPtr>();
   IMPLEMENT_REFCOUNTING(Checker);
 };
 
@@ -506,7 +537,7 @@ void HandlePrivacyMessage(uint32_t aType, const DhyanaPrivacy& aBody,
       break;
     }
     case DHYANA_MSG_TRACKER_VERDICT:
-      HandleTrackerVerdict(aBody.requestId, aBody.value == 1);
+      HandleTrackerVerdict(aBody.requestId, aBody.value, aText);
       break;
     default:
       break;

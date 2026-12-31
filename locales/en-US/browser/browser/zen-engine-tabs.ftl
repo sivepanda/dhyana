@@ -139,6 +139,23 @@ zen-engine-blink-blocked-menu-private-trackers-off =
 zen-engine-blink-blocked-private-fingerprinting = Chromium can’t hide as much about your computer as Firefox does in private windows.
 zen-engine-blink-blocked-menu-private-fingerprinting =
     .label = Chromium (easier to recognize in private windows)…
+
+## A blocked embed in a Chromium tab, such as a post or a video
+
+# Variables:
+#   $name (String): who the embed is from, for example Instagram
+#   $host (String): the site the user is on
+zen-engine-embed-allow = Allow { $name } on { $host }?
+zen-engine-embed-allow-warning = { $name } can then see what you do on this site. Allowed until you quit.
+zen-engine-embed-allow-button =
+    .label = Allow
+    .accesskey = A
+zen-engine-embed-block-button =
+    .label = Keep Blocking
+    .accesskey = K
+
+##
+
 zen-engine-blink-blocked-tracker-lists = Chromium is waiting for the tracker lists to download.
 zen-engine-blink-blocked-menu-tracker-lists =
     .label = Chromium (waiting for the tracker lists)

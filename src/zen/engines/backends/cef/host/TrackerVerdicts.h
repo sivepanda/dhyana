@@ -11,6 +11,7 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -36,9 +37,49 @@ inline std::string HostOfURL(const std::string& aUrl) {
   return host;
 }
 
+// What a blocked request gets instead of an error: one of Firefox's stand-ins.
+struct StandIn {
+  std::string mimeType;
+  bool isBase64 = false;
+  std::string body;
+  std::string script;  // for the frame's isolated world, or empty
+};
+using StandInPtr = std::shared_ptr<const StandIn>;
+
+// The string of a TRACKER_VERDICT with value 2. Null if it is malformed.
+inline StandInPtr ParseStandIn(const std::string& aText) {
+  size_t type = aText.find('\n');
+  size_t length = type == std::string::npos ? type : aText.find('\n', type + 1);
+  if (length == std::string::npos || length - type < 2 || length - type > 8) {
+    return nullptr;
+  }
+  size_t size = 0;
+  for (size_t i = type + 1; i < length; ++i) {
+    if (aText[i] < '0' || aText[i] > '9') return nullptr;
+    size = size * 10 + size_t(aText[i] - '0');
+  }
+  if (size > aText.size() - length - 1) return nullptr;
+  auto standIn = std::make_shared<StandIn>();
+  standIn->mimeType = aText.substr(0, type);
+  const std::string base64 = ";base64";
+  if (standIn->mimeType.size() > base64.size() &&
+      standIn->mimeType.ends_with(base64)) {
+    standIn->isBase64 = true;
+    standIn->mimeType.resize(standIn->mimeType.size() - base64.size());
+  }
+  standIn->body = aText.substr(length + 1, size);
+  standIn->script = aText.substr(length + 1 + size);
+  return standIn;
+}
+
+struct TrackerVerdict {
+  bool allow = false;
+  StandInPtr standIn;  // only if it isn't allowed
+};
+
 class TrackerVerdicts {
  public:
-  using Then = std::function<void(bool aAllow)>;
+  using Then = std::function<void(const TrackerVerdict&)>;
 
   // aFirstId: hosts start at different ones, so that a late answer to an
   // earlier host's question can't fit one of this host's.
@@ -67,9 +108,11 @@ class TrackerVerdicts {
   }
 
   // Gecko's answer. Unknown ids (too late, or made up) do nothing.
-  bool Answer(uint32_t aId, bool aAllow) { return Settle(aId, aAllow, true); }
+  bool Answer(uint32_t aId, const TrackerVerdict& aVerdict) {
+    return Settle(aId, aVerdict, true);
+  }
   // There is no answer: blocks, and asks again next time.
-  bool Fail(uint32_t aId) { return Settle(aId, false, false); }
+  bool Fail(uint32_t aId) { return Settle(aId, {}, false); }
 
   void FailAll() {
     while (!mWaiting.empty()) Fail(mWaiting.begin()->first);
@@ -110,7 +153,7 @@ class TrackerVerdicts {
     std::vector<Then> then;
   };
 
-  bool Settle(uint32_t aId, bool aAllow, bool aKeep) {
+  bool Settle(uint32_t aId, const TrackerVerdict& aVerdict, bool aKeep) {
     auto it = mWaiting.find(aId);
     if (it == mWaiting.end()) return false;
     Question q = std::move(it->second);
@@ -123,15 +166,15 @@ class TrackerVerdicts {
           mKnown.erase(mOrder.front());
           mOrder.pop_front();
         }
-        mKnown[q.key] = aAllow;
+        mKnown[q.key] = aVerdict;
         mOrder.push_back(std::move(q.key));
       }
     }
-    for (Then& then : q.then) then(aAllow);
+    for (Then& then : q.then) then(aVerdict);
     return true;
   }
 
-  std::unordered_map<std::string, bool> mKnown;
+  std::unordered_map<std::string, TrackerVerdict> mKnown;
   std::deque<std::string> mOrder;                     // of mKnown, oldest first
   std::unordered_map<std::string, uint32_t> mAsked;  // whose answer is kept
   std::map<uint32_t, Question> mWaiting;

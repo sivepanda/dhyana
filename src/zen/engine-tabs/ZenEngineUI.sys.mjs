@@ -30,6 +30,7 @@ const HANDLERS = {
   fileDialog: ["ZenEngineFilePicker", "gZenEngineFilePicker"],
   findResult: ["ZenEngineFinder", "gZenEngineFinder"],
   selection: ["ZenEngineFinder", "gZenEngineFinder"],
+  standIn: ["ZenEngineStandIns", "gZenEngineStandIns"],
   textInput: ["ZenEngineIME", "gZenEngineIME"],
   imeRange: ["ZenEngineIME", "gZenEngineIME"],
   keyUnhandled: ["ZenEngineKeys", "gZenEngineKeys"],

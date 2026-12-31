@@ -587,6 +587,8 @@ class Client {
   std::vector<std::string> mTrackerChecks;
   std::vector<uint32_t> mTrackerValues;
   bool mAnswerTrackers = true;
+  // Stand-ins (HOST_PROTOCOL.md), by a part of the URL.
+  std::map<std::string, std::string> mStandIns;
   struct NavigationCheck {
     uint32_t value;
     std::string source, url;
@@ -764,7 +766,13 @@ class Client {
         std::string url = text.substr(line + 1);
         mTrackerChecks.push_back(text.substr(0, line) + " " + url);
         mTrackerValues.push_back(p.value);
-        if (mAnswerTrackers) {
+        auto standIn = std::find_if(
+            mStandIns.begin(), mStandIns.end(),
+            [&](auto& s) { return url.find(s.first) != url.npos; });
+        if (standIn != mStandIns.end()) {
+          SendPrivacy(DHYANA_MSG_TRACKER_VERDICT, p.requestId, 2,
+                      standIn->second);
+        } else if (mAnswerTrackers) {
           SendPrivacy(DHYANA_MSG_TRACKER_VERDICT, p.requestId,
                       url.find("://tracker.") == url.npos);
         }
@@ -1803,12 +1811,16 @@ void TestVerdicts() {
         "trackers: the host of a URL");
   dhyana::TrackerVerdicts v;
   std::string log;
-  auto then = [&](bool aAllow) { log += aAllow ? '+' : '-'; };
+  auto then = [&](const dhyana::TrackerVerdict& aVerdict) {
+    log += aVerdict.allow ? '+' : '-';
+  };
+  const dhyana::TrackerVerdict yes{true, nullptr}, no;
   uint32_t a = v.Check(false, "a", then);
   Check(a && !v.Check(false, "a", then) && log.empty(), "trackers: a URL is asked once");
   Check(v.Check(true, "a", then) > a, "trackers: private windows ask for themselves");
-  Check(v.Answer(a, true) && log == "++", "trackers: one answer for all who wait");
-  Check(!v.Answer(a, false) && !v.Answer(999, true) && log == "++",
+  Check(v.Answer(a, yes) && log == "++",
+        "trackers: one answer for all who wait");
+  Check(!v.Answer(a, no) && !v.Answer(999, yes) && log == "++",
         "trackers: unknown answers do nothing");
   Check(!v.Check(false, "a", then) && log == "+++", "trackers: the answer is kept");
   uint32_t b = v.Check(false, "b", then);
@@ -1818,32 +1830,47 @@ void TestVerdicts() {
   v.Forget();
   log.clear();
   uint32_t c2 = v.Check(false, "c", then);
-  Check(c2 && c2 != c && v.Answer(c, true) && log == "+" && v.Size() == 0,
+  Check(c2 && c2 != c && v.Answer(c, yes) && log == "+" && v.Size() == 0,
         "trackers: an answer from before a change is used, not kept");
-  Check(v.Answer(c2, false) && v.Size() == 1 && !v.Check(false, "c", then) &&
+  Check(v.Answer(c2, no) && v.Size() == 1 && !v.Check(false, "c", then) &&
             log == "+--",
         "trackers: the newer one is kept");
-  v.Answer(v.Check(true, "p", then), true);
+  v.Answer(v.Check(true, "p", then), yes);
   v.ForgetPrivate();
   Check(v.Size() == 1 && v.Check(true, "p", then), "trackers: private answers are dropped");
-  v.Answer(v.Check(false, std::string(3000, 'x'), then), true);
+  v.Answer(v.Check(false, std::string(3000, 'x'), then), yes);
   Check(v.Size() == 1, "trackers: long URLs aren't kept");
   for (int i = 0; i < 5000; ++i) {
-    v.Answer(v.Check(false, std::to_string(i), then), true);
+    v.Answer(v.Check(false, std::to_string(i), then), yes);
   }
   Check(v.Size() == v.kMaxKnown && v.Check(false, "0", then) &&
             !v.Check(false, "4999", then),
         "trackers: the oldest answers go first");
+
+  dhyana::StandInPtr s = dhyana::ParseStandIn("image/png;base64\n4\nAAAA");
+  Check(s && s->isBase64 && s->mimeType == "image/png" && s->body == "AAAA" &&
+            s->script.empty(),
+        "stand-ins: a picture");
+  s = dhyana::ParseStandIn("text/javascript\n3\na\nb(send) => {}");
+  Check(s && !s->isBase64 && s->body == "a\nb" && s->script == "(send) => {}",
+        "stand-ins: a script, and one for the frame");
+  bool refused = true;
+  for (const char* bad : {"", "a", "a\n", "a\n\nb", "a\n5\nbbbb", "a\n-1\nb",
+                          "a\n99999999999999999999\nb"}) {
+    refused = refused && !dhyana::ParseStandIn(bad);
+  }
+  Check(refused, "stand-ins: malformed ones are refused");
 }
 
-bool StartWithPolicy(Client& c, const std::string& aHost, const std::string& aRoot,
-                     const char* aOzone, const std::string& aPolicy) {
+bool StartWithPolicy(Client& c, const std::string& aHost,
+                     const std::string& aRoot, const char* aOzone,
+                     const std::string& aPolicy, uint32_t aFlags = 0) {
   DhyanaHello hello{DHYANA_HOST_PROTOCOL_VERSION, uint32_t(getpid())};
   if (!Check(c.Spawn(aHost, aRoot, aOzone), "spawn host with a policy")) return false;
   c.Send(DHYANA_MSG_HELLO, 0, [&](DhyanaWriter& w) {
     dhyana_write_struct(&w, &hello);
     dhyana_write_cstr(&w, "policy-test");
-    dhyana_write_u32(&w, DHYANA_GECKO_SENDS_POLICY);
+    dhyana_write_u32(&w, DHYANA_GECKO_SENDS_POLICY | aFlags);
   });
   c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0, aPolicy);
   return c.WaitFor([&] { return c.mHello; }, 30, "HelloReply (policy)");
@@ -1970,11 +1997,15 @@ void TestTrackers(const std::string& aHost, const std::string& aRoot,
   for (size_t i = 0; i < c.mTrackerChecks.size(); ++i) {
     bool image = Contains(c.mTrackerChecks[i], "/t/image");
     if (image) {
-      Check(c.mTrackerValues[i] == DHYANA_TRACKER_IMAGE_OR_MEDIA,
+      Check(c.mTrackerValues[i] ==
+                (DHYANA_TRACKER_IMAGE_OR_MEDIA |
+                 DHYANA_TRACKER_KIND_IMAGE << DHYANA_TRACKER_KIND_SHIFT),
             "trackers: an image is said to be one (%#x)", c.mTrackerValues[i]);
     }
     if (Contains(c.mTrackerChecks[i], "/t/fetch")) {
-      Check(!c.mTrackerValues[i], "trackers: a fetch isn't (%#x)", c.mTrackerValues[i]);
+      Check(c.mTrackerValues[i] == DHYANA_TRACKER_KIND_FETCH
+                                       << DHYANA_TRACKER_KIND_SHIFT,
+            "trackers: a fetch is said to be one (%#x)", c.mTrackerValues[i]);
       Check(c.mTrackerChecks[i].rfind(pages.Url("top", ""), 0) == 0,
             "trackers: the top-level site is given (%s)", c.mTrackerChecks[i].c_str());
     }
@@ -2020,6 +2051,102 @@ void TestTrackers(const std::string& aHost, const std::string& aRoot,
 }
 
 // Link tracking parameters: Gecko gives a page another URL.
+// What the page says when all has loaded: every kind of request that a
+// stand-in answers, and one that has none.
+const char kStandInsPage[] =
+    R"(<!doctype html><title>loading</title><body><script>
+const at = what => `http://tracker.localhost:${location.port}/i/${what}`;
+const load = (tag, set) => new Promise(done => {
+  const element = document.createElement(tag);
+  for (const [name, value] of Object.entries(set)) element.setAttribute(name, value);
+  element.onload = () => done(element);
+  element.onerror = () => done(null);
+  document.body.append(element);
+});
+(async () => {
+  const results = [];
+  const integrity = "SRI";
+  await load("script", {id: "plain", src: at("script.js?1")});
+  await load("script", {id: "cors", src: at("script.js?2"), crossorigin: "anonymous"});
+  await load("script", {id: "credentials", src: at("script.js?3"), crossorigin: "use-credentials"});
+  await load("script", {id: "sri", src: at("script.js?4"), crossorigin: "anonymous", integrity});
+  await load("script", {id: "changed", src: at("script.js?5"), crossorigin: "anonymous",
+                        integrity: integrity.replace(/.....$/, "AAAA=")});
+  await load("script", {id: "module", type: "module", src: at("script.js?6")});
+  await load("script", {id: "blocked", src: at("none.js")});
+  results.push((self.standIns ?? []).map(id => id ?? "module").join());
+  const image = await load("img", {src: at("pixel.png")});
+  results.push(image && image.naturalWidth);
+  results.push(await fetch(at("list.xml")).then(r => r.text(), () => "refused"));
+  results.push(!!await load("iframe", {src: at("frame.html")}));
+  results.push(!!document.querySelector("#placeholder") + " " + typeof self.isolated);
+  document.title = results.join(" | ");
+})();
+</script>)";
+
+void TestStandIns(const std::string& aHost, const std::string& aRoot,
+                  const char* aOzone) {
+  PageServer pages;
+  std::string page = kStandInsPage;
+  page.replace(page.find("SRI"), 3,
+               "sha256-Q1f7dY3AtM5EmyYSHWCYmRnmdRNkbCzEaE5wETHmfjs=");
+  if (!Check(pages.Start({{"/i/page", page}}), "stand-ins: page server"))
+    return;
+  Client c;
+  if (!StartWithPolicy(c, aHost, aRoot + "-stand-ins", aOzone,
+                       "proxy.mode=direct\ndoh.mode=off\ncheck-navigations=1\n"
+                       "check-trackers=1",
+                       DHYANA_GECKO_UI)) {
+    Say("SKIP: this CEF can't check for trackers");
+    return;
+  }
+  auto standIn = [](const std::string& aType, const std::string& aBody,
+                    const std::string& aScript = "") {
+    return aType + "\n" + std::to_string(aBody.size()) + "\n" + aBody + aScript;
+  };
+  c.mStandIns = {
+      {"/i/script.js",
+       standIn("text/javascript",
+               "(self.standIns ??= []).push(document.currentScript?.id)",
+               "(send) => { self.isolated = 1;"
+               " const p = document.createElement('p'); p.id = 'placeholder';"
+               " document.body.append(p); send('hello');"
+               " return json => send('got ' + json); }")},
+      {"/i/pixel.png", standIn("image/png;base64",
+                               "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAA"
+                               "ADUlEQVR42mNkYPhfDwAChwGA60e6"
+                               "kgAAAABJRU5ErkJggg==")},
+      {"/i/list.xml", standIn("text/xml", "<a>\xC3\xA9</a>")},
+      {"/i/frame.html", standIn("text/html", "<!doctype html><body>")},
+  };
+  c.CreateView(1, pages.Url("top", "/i/page"), 400, 300, 1.0, 0, 0, false);
+  c.WaitFor([&] { return Contains(c.View(1).title, "|"); }, 30,
+            "the stand-ins");
+  const std::string title = c.View(1).title;
+  Check(title ==
+            "plain,cors,credentials,sri,module | 1 | <a>\xC3\xA9</a> | true | "
+            "true undefined",
+        "stand-ins: %s", title.c_str());
+  for (const char* path : {"/i/script.js?1", "/i/script.js?6", "/i/none.js",
+                           "/i/pixel.png", "/i/list.xml", "/i/frame.html"}) {
+    Check(pages.Requests(path).empty() && c.TrackerChecks(path),
+          "stand-ins: the tracker never hears of %s", path);
+  }
+  size_t hellos = 0;
+  for (const std::string& e : c.mUIEvents) hellos += Contains(e, "\"hello\"");
+  Check(hellos == 1, "stand-ins: a frame runs a script once (%zu)", hellos);
+  std::string event = c.UIEvent(1, {"\"standIn\"", "\"hello\""});
+  size_t at = event.find("\"frame\":\"");
+  if (Check(at != event.npos, "stand-ins: which frame it is")) {
+    at += 9;
+    c.SendUICommand(1, "{\"type\":\"standIn\",\"json\":\"more\",\"frame\":\"" +
+                           event.substr(at, event.find('"', at) - at) + "\"}");
+    Check(!c.WaitUI(1, {"\"standIn\"", "\"got more\""}).empty(),
+          "stand-ins: Gecko can talk to the script");
+  }
+  StopHost(c);
+}
+
 void TestStripping(const std::string& aHost, const std::string& aRoot, const char* aOzone) {
   PageServer pages;
   const char* page = "<script>document.title = 'at ' + location.search</script>";
@@ -3006,6 +3133,7 @@ int main(int argc, char* argv[]) {
   }
   if (onlyTrackers || onlyFingerprinting) {
     if (onlyTrackers) TestTrackers(host, root, ozone);
+    if (onlyTrackers) TestStandIns(host, root, ozone);
     if (onlyTrackers) TestStripping(host, root, ozone);
     if (onlyTrackers) TestBounces(host, root, ozone);
     if (onlyFingerprinting) TestFingerprinting(host, root, ozone);
@@ -4050,6 +4178,7 @@ int main(int argc, char* argv[]) {
   }
   // 12c. Trackers, in a host of their own.
   TestTrackers(host, root + "-trackers", ozone);
+  TestStandIns(host, root, ozone);
   TestStripping(host, root, ozone);
   TestBounces(host, root, ozone);
   TestFingerprinting(host, root + "-fingerprinting", ozone);

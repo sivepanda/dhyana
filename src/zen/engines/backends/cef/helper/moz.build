@@ -12,6 +12,7 @@ SOURCES += [
     "DhyanaCefHelper.cpp",
     "HelperMedia.cpp",
     "NavigationRenderer.cpp",
+    "StandInRenderer.cpp",
 ]
 
 # The page script of passwords and autofill, as a string constant.

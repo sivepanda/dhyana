@@ -107,15 +107,18 @@ typedef enum DhyanaMsgType {
 
   /* Privacy (Gecko -> host 0x200-0x20F, host -> Gecko 0x210-0x21F).
    * Every one is a DhyanaPrivacy and one string. */
-  DHYANA_MSG_PRIVACY_POLICY = 0x200,     /* "key=value" lines */
-  DHYANA_MSG_CLEAR_DATA = 0x201,         /* "key=value" lines */
+  DHYANA_MSG_PRIVACY_POLICY = 0x200, /* "key=value" lines */
+  DHYANA_MSG_CLEAR_DATA = 0x201,     /* "key=value" lines */
   /* value: 1 allow, 0 block; a URL to load instead, or empty */
   DHYANA_MSG_NAVIGATION_VERDICT = 0x202,
-  DHYANA_MSG_TRACKER_VERDICT = 0x203,    /* value: 1 allow, 0 block */
+  /* value: 1 allow, 0 block, 2 answer it here with the string: MIME type (with
+   * ";base64" if so encoded), newline, length of the body in bytes, newline,
+   * body, then a script for the frame's isolated world or nothing */
+  DHYANA_MSG_TRACKER_VERDICT = 0x203,
   /* value: DHYANA_NAVIGATION_*; where it comes from, newline, url */
   DHYANA_MSG_CHECK_NAVIGATION = 0x210,
-  DHYANA_MSG_CLEAR_DATA_DONE = 0x211,    /* value: DHYANA_CLEAR_* */
-  DHYANA_MSG_SECURITY_STATE = 0x212,     /* value: DHYANA_SECURITY_* */
+  DHYANA_MSG_CLEAR_DATA_DONE = 0x211, /* value: DHYANA_CLEAR_* */
+  DHYANA_MSG_SECURITY_STATE = 0x212,  /* value: DHYANA_SECURITY_* */
   /* value: DHYANA_TRACKER_*; top-level origin, newline, url */
   DHYANA_MSG_CHECK_TRACKER = 0x213,
 
@@ -251,6 +254,12 @@ typedef struct DhyanaPrivacy {
 #define DHYANA_TRACKER_IMAGE_OR_MEDIA 1u
 #define DHYANA_TRACKER_PRIVATE 2u
 #define DHYANA_TRACKER_URL_CUT 4u        /* the URL didn't fit */
+#define DHYANA_TRACKER_KIND_SHIFT 3      /* bits 3-5: one of these */
+#define DHYANA_TRACKER_KIND_OTHER 0u
+#define DHYANA_TRACKER_KIND_SCRIPT 1u
+#define DHYANA_TRACKER_KIND_FETCH 2u /* and XMLHttpRequest */
+#define DHYANA_TRACKER_KIND_FRAME 3u
+#define DHYANA_TRACKER_KIND_IMAGE 4u
 #define DHYANA_TRACKER_CONTAINER_SHIFT 8 /* the container id: bits 8-31 */
 
 #define DHYANA_CLEAR_FAILED 0u

@@ -84,6 +84,8 @@ prefs = [
 
 ["browser_blink_privacy.js"]
 
+["browser_blink_stand_ins.js"]
+
 ["browser_blink_strict.js"]
 
 ["browser_blink_trackers.js"]

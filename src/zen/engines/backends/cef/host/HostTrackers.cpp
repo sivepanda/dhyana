@@ -61,14 +61,14 @@ bool NeedsTrackerCheck(const TrackerRequest& aRequest) {
   return host.empty() || host != HostOfURL(aRequest.topOrigin);
 }
 
-void CheckTracker(TrackerRequest aRequest, std::function<void(bool)> aThen) {
+void CheckTracker(TrackerRequest aRequest, TrackerVerdicts::Then aThen) {
   // It may have been turned off since the request was held.
   if (!NeedsTrackerCheck(aRequest)) {
-    aThen(true);
+    aThen({true, nullptr});
     return;
   }
   if (gStopped || aRequest.container >> 24 || aRequest.topOrigin.size() > kMaxOrigin) {
-    aThen(false);
+    aThen({});
     return;
   }
   std::string& url = aRequest.url;
@@ -80,6 +80,7 @@ void CheckTracker(TrackerRequest aRequest, std::function<void(bool)> aThen) {
   uint32_t value = aRequest.container << DHYANA_TRACKER_CONTAINER_SHIFT;
   if (aRequest.isImageOrMedia) value |= DHYANA_TRACKER_IMAGE_OR_MEDIA;
   if (aRequest.isPrivate) value |= DHYANA_TRACKER_PRIVATE;
+  value |= aRequest.kind << DHYANA_TRACKER_KIND_SHIFT;
   if (url.size() > kMaxUrl) {
     url.resize(kMaxUrl);
     value |= DHYANA_TRACKER_URL_CUT;
@@ -100,16 +101,22 @@ void CheckTracker(TrackerRequest aRequest, std::function<void(bool)> aThen) {
   CefPostDelayedTask(TID_UI, base::BindOnce(&NoAnswer, id), kTimeoutMs);
 }
 
-void HandleTrackerVerdict(uint32_t aRequestId, bool aAllow) {
+void HandleTrackerVerdict(uint32_t aRequestId, uint32_t aValue,
+                          const std::string& aText) {
+  TrackerVerdict verdict;
+  verdict.allow = aValue == 1;
+  if (aValue == 2) verdict.standIn = ParseStandIn(aText);
   auto asked = gAskedAt.find(aRequestId);
   if (asked != gAskedAt.end()) {
     Log(1, "tracker check %u: %s after %.3f ms", aRequestId,
-        aAllow ? "allowed" : "blocked",
+        verdict.allow     ? "allowed"
+        : verdict.standIn ? "replaced"
+                          : "blocked",
         std::chrono::duration<double, std::milli>(Clock::now() - asked->second)
             .count());
     gAskedAt.erase(asked);
   }
-  gVerdicts.Answer(aRequestId, aAllow);
+  gVerdicts.Answer(aRequestId, verdict);
 }
 
 void StopTrackerChecks() {
