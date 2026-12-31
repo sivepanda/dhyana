@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { html } from "chrome://global/content/vendor/lit.all.mjs";
+import { html, ifDefined } from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 
 const lazy = {};
@@ -21,15 +21,29 @@ ChromeUtils.defineLazyGetter(lazy, "siblingElement", () => {
 class ZenSidebarNotification extends MozLitElement {
   static properties = {
     headingL10nId: { type: String, fluent: true },
+    headingL10nArgs: { type: Object },
+    // What to say above the links: plain text, or { l10nId, l10nArgs }.
+    lines: { type: Array },
     links: { type: Array },
     autoHideMs: { type: Number },
   };
 
   #autoHideAnimation = null;
 
-  constructor({ headingL10nId = "", links = [], autoHideMs = 0 } = {}) {
+  constructor({
+    headingL10nId = "",
+    headingL10nArgs = undefined,
+    lines = [],
+    links = [],
+    autoHideMs = 0,
+    onClose = null,
+  } = {}) {
     super();
     this.headingL10nId = headingL10nId;
+    this.headingL10nArgs = headingL10nArgs;
+    this.lines = lines;
+    // Called when the user closes it with the button.
+    this.onClose = onClose;
     this.links = links;
     this.autoHideMs = autoHideMs;
     // Hold the countdown while the user is reading.
@@ -91,10 +105,16 @@ class ZenSidebarNotification extends MozLitElement {
           class="zen-sidebar-notification-heading"
           flex="1"
           data-l10n-id=${this.headingL10nId}
+          data-l10n-args=${ifDefined(
+            this.headingL10nArgs && JSON.stringify(this.headingL10nArgs)
+          )}
         ></label>
         <div
           class="zen-sidebar-notification-close-button"
-          @click=${() => this.remove()}
+          @click=${() => {
+            this.onClose?.();
+            this.remove();
+          }}
         >
           <img src="chrome://browser/skin/zen-icons/close.svg" />
         </div>
@@ -104,6 +124,24 @@ class ZenSidebarNotification extends MozLitElement {
           ? html`
               <div class="zen-sidebar-notification-progress">
                 <div class="zen-sidebar-notification-progress-bar"></div>
+              </div>
+            `
+          : null
+      }
+      ${
+        this.lines.length
+          ? html`
+              <div class="zen-sidebar-notification-lines">
+                ${this.lines.map(line =>
+                  line.l10nId
+                    ? html`<p
+                        data-l10n-id=${line.l10nId}
+                        data-l10n-args=${ifDefined(
+                          line.l10nArgs && JSON.stringify(line.l10nArgs)
+                        )}
+                      ></p>`
+                    : html`<p>${line}</p>`
+                )}
               </div>
             `
           : null

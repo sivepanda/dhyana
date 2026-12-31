@@ -4,3 +4,8 @@
 
 - name: zen.updates.show-update-notification
   value: true
+
+# Where new builds of Dhyana are: a folder ("/path", "~/path") or an ssh
+# location ("host:path"). Empty: never look for any.
+- name: zen.updates.builds.location
+  value: ""

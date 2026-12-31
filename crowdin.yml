@@ -10,6 +10,8 @@ files:
     translation: browser/browser/zen-split-view.ftl
   - source: en-US/browser/browser/zen-engine-tabs.ftl # dhyana
     translation: browser/browser/zen-engine-tabs.ftl
+  - source: en-US/browser/browser/zen-build-updates.ftl # dhyana
+    translation: browser/browser/zen-build-updates.ftl
   - source: en-US/browser/browser/zen-menubar.ftl
     translation: browser/browser/zen-menubar.ftl
   - source: en-US/browser/browser/zen-vertical-tabs.ftl

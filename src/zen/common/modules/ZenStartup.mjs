@@ -5,6 +5,7 @@
 import checkForZenUpdates, {
   createWindowUpdateAnimation,
   playWindowSweepAnimation,
+  watchForBuilds,
 } from "chrome://browser/content/ZenUpdates.mjs";
 
 /**
@@ -132,6 +133,7 @@ class ZenStartup {
       this.isReady = true;
       this.#initialized.resolve();
       this.#watchEngineExtensions();
+      watchForBuilds();
       this.#initExtensionsSection();
 
       setTimeout(() => {
