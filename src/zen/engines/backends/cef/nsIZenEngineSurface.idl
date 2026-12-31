@@ -36,6 +36,14 @@ interface nsIZenEngineSurface : nsISupports {
   /** @brief Stops drawing into the canvases and releases them. */
   void detachSurface();
 
+  /**
+   * @brief Draws the page's last frame, which a hidden view keeps too, into a
+   * canvas with a "bitmaprenderer" context: as wide as the canvas, from the
+   * top of the page's visible part.
+   * @return false if there is no frame yet.
+   */
+  boolean copyFrame(in Element canvas);
+
   /** @brief Frames presented into the main canvas so far. */
   readonly attribute unsigned long frameCount;
 

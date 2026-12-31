@@ -1,22 +1,38 @@
 diff --git a/browser/components/tabbrowser/content/browser-ctrlTab.js b/browser/components/tabbrowser/content/browser-ctrlTab.js
-index 3878a29a91aef0911f0260082847ed416ddf16d4..a0401228c20796018727b569e5e7f18116e4cf4c 100644
+index 3878a29a91aef0911f0260082847ed416ddf16d4..6b12e98db2bb5fd5e7c02070e3da37b25ece614f 100644
 --- a/browser/components/tabbrowser/content/browser-ctrlTab.js
 +++ b/browser/components/tabbrowser/content/browser-ctrlTab.js
-@@ -264,7 +264,12 @@ var ctrlTab = {
+@@ -71,6 +71,12 @@ var tabPreviews = {
+     let browser = aTab.linkedBrowser;
+     let uri = browser.currentURI.spec;
+ 
++    if (browser.isZenEngineBrowser) {
++      // An engine page has no actors to draw it, but its last frame.
++      let canvas = PageThumbs.createCanvas(window);
++      return browser.drawThumbnail(canvas) ? canvas : null;
++    }
++
+     // Invalidate the cached thumbnail since the tab has changed.
+     if (aTab.__thumbnail_lastURI && aTab.__thumbnail_lastURI != uri) {
+       aTab.__thumbnail = null;
+@@ -264,7 +270,15 @@ var ctrlTab = {
    },
  
    get tabList() {
 -    return this._recentlyUsedTabs;
-+    const canShowPending = Services.prefs.getBoolPref("zen.ctrlTab.show-pending-tabs", false);
++    // The same settings as for cycling in the order of the tab strip.
++    const { ignoresPending, ignoresEssentials } = this;
 +    return this._recentlyUsedTabs.filter(
 +      tab =>
-+        (!tab.hasAttribute("pending") || canShowPending) &&
++        (tab.selected ||
++          !(ignoresPending && tab.hasAttribute("pending")) &&
++          !(ignoresEssentials && tab.hasAttribute("zen-essential"))) &&
 +        !gZenWorkspaces.isSpaceLocked(tab.getAttribute("zen-workspace-id"))
 +    );
    },
  
    init: function ctrlTab_init() {
-@@ -485,7 +490,7 @@ var ctrlTab = {
+@@ -485,7 +499,7 @@ var ctrlTab = {
      // If the tab is hidden, don't add it to the list unless it's selected
      // (Normally hidden tabs would be unhidden when selected, but that doesn't
      // happen for Firefox View).
@@ -25,16 +41,17 @@ index 3878a29a91aef0911f0260082847ed416ddf16d4..a0401228c20796018727b569e5e7f181
        return;
      }
  
-@@ -509,7 +514,7 @@ var ctrlTab = {
+@@ -509,7 +523,8 @@ var ctrlTab = {
    },
  
    open: function ctrlTab_open() {
 -    if (this.isOpen) {
-+    if (this.isOpen || !this.tabCount) {
++    // The first one is the current tab.
++    if (this.isOpen || this.tabCount < 2) {
        return;
      }
  
-@@ -801,7 +806,7 @@ var ctrlTab = {
+@@ -801,7 +816,7 @@ var ctrlTab = {
    _initRecentlyUsedTabs() {
      this._recentlyUsedTabs = Array.prototype.filter.call(
        gBrowser.tabs,
@@ -43,3 +60,22 @@ index 3878a29a91aef0911f0260082847ed416ddf16d4..a0401228c20796018727b569e5e7f181
      );
      this._sortRecentlyUsedTabs();
    },
+@@ -848,6 +863,18 @@ ChromeUtils.defineESModuleGetters(ctrlTab, {
+   KeyboardLockUtils: "resource://gre/modules/KeyboardLockUtils.sys.mjs",
+ });
+ 
++XPCOMUtils.defineLazyPreferenceGetter(
++  ctrlTab,
++  "ignoresPending",
++  "zen.tabs.ctrl-tab.ignore-pending-tabs",
++  false
++);
++XPCOMUtils.defineLazyPreferenceGetter(
++  ctrlTab,
++  "ignoresEssentials",
++  "zen.tabs.ctrl-tab.ignore-essential-tabs",
++  false
++);
+ XPCOMUtils.defineLazyPreferenceGetter(
+   ctrlTab,
+   "maxTabPreviews",

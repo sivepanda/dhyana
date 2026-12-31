@@ -860,6 +860,21 @@ class nsZenEngineBrowser extends MozXULElement {
     );
   }
 
+  /**
+   * dhyana: draws the page as it was last seen, also of a hidden tab.
+   *
+   * @param {HTMLCanvasElement} canvas - One without a context.
+   * @returns {boolean} False if there is nothing to draw.
+   */
+  drawThumbnail(canvas) {
+    let view = this.#view;
+    if (!Ci.nsIZenEngineSurface || !(view instanceof Ci.nsIZenEngineSurface)) {
+      return false;
+    }
+    canvas.getContext("bitmaprenderer");
+    return view.copyFrame(canvas);
+  }
+
   closeDevTools() {
     if (this.#devToolsUsed) {
       ChromeUtils.importESModule(DEVTOOLS_MODULE).closeEngineDevTools(this);

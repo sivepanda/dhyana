@@ -677,6 +677,47 @@ CefView::DetachSurface() {
 }
 
 NS_IMETHODIMP
+CefView::CopyFrame(Element* aCanvas, bool* aDrawn) {
+  *aDrawn = false;
+  auto* canvas = HTMLCanvasElement::FromNodeOrNull(aCanvas);
+  NS_ENSURE_TRUE(canvas && canvas->GetCurrentContextType() ==
+                               CanvasContextType::ImageBitmap,
+                 NS_ERROR_INVALID_ARG);
+  RefPtr<mozilla::gfx::SourceSurface> frame = mLastFrame[cefhost::kLayerMain];
+  if (!frame && mLastImage[cefhost::kLayerMain]) {
+    frame = mLastImage[cefhost::kLayerMain]->GetAsSourceSurface();
+  }
+  mozilla::gfx::IntSize size(int32_t(canvas->Width()),
+                             int32_t(canvas->Height()));
+  if (!frame || frame->GetSize().IsEmpty() || size.IsEmpty()) {
+    return NS_OK;
+  }
+  // A small copy, so that the frame's own buffer goes back to the engine.
+  RefPtr<mozilla::gfx::DrawTarget> target =
+      mozilla::gfx::Factory::CreateDrawTarget(
+          mozilla::gfx::BackendType::SKIA, size,
+          mozilla::gfx::SurfaceFormat::B8G8R8A8);
+  NS_ENSURE_TRUE(target, NS_ERROR_OUT_OF_MEMORY);
+  float scale = float(size.width) / float(frame->GetSize().width);
+  target->DrawSurface(
+      frame,
+      mozilla::gfx::Rect(0, 0, float(size.width),
+                         float(frame->GetSize().height) * scale),
+      mozilla::gfx::Rect(mozilla::gfx::IntRect({}, frame->GetSize())));
+  RefPtr<mozilla::gfx::SourceSurface> copy = target->Snapshot();
+  ErrorResult rv;
+  RefPtr<ImageBitmap> bitmap = ImageBitmap::CreateFromSourceSurface(
+      canvas->OwnerDoc()->GetScopeObject(), copy, rv);
+  if (!rv.Failed() && bitmap) {
+    static_cast<ImageBitmapRenderingContext*>(canvas->GetCurrentContext())
+        ->TransferFromImageBitmap(bitmap, rv);
+    *aDrawn = !rv.Failed();
+  }
+  rv.SuppressException();
+  return NS_OK;
+}
+
+NS_IMETHODIMP
 CefView::GetFrameCount(uint32_t* aCount) {
   *aCount = mFrameCount;
   return NS_OK;

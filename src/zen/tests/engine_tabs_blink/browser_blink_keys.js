@@ -251,3 +251,76 @@ add_task(async function test_selection_past_the_edge() {
   EventUtils.synthesizeMouse(page, width + 5, 52, { type: "mouseup" }, window);
   await removeTab(tab);
 });
+
+add_task(async function test_switch_engine() {
+  if (!blinkAvailable()) {
+    return;
+  }
+  let tab = await openBlinkTab(BLINK_PAGE_1);
+  tab.linkedBrowser.focus();
+  let press = () =>
+    EventUtils.synthesizeKey("E", { altKey: true, shiftKey: true }, window);
+  press();
+  await TestUtils.waitForCondition(
+    () =>
+      !tab.linkedBrowser.zenEngine &&
+      tab.linkedBrowser.currentURI.spec === BLINK_PAGE_1,
+    "The page is in Firefox"
+  );
+  press();
+  await TestUtils.waitForCondition(
+    () => tab.linkedBrowser.zenEngine === "blink",
+    "and in Chromium again"
+  );
+  await waitForPage(tab.linkedBrowser, BLINK_PAGE_1, "Blink one");
+  await removeTab(tab);
+});
+
+add_task(async function test_recently_used_order() {
+  if (!blinkAvailable()) {
+    return;
+  }
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.ctrlTab.sortByRecentlyUsed", true]],
+  });
+  let last = await openBlinkTab(BLINK_PAGE_1);
+  await waitForPixel(last.linkedBrowser, 300, 400, [51, 102, 204], "Painted");
+  let between = await openBlinkTab(BLINK_PAGE_2);
+  let tab = await openBlinkTab(BLINK_PAGE_2);
+  await BrowserTestUtils.switchTab(gBrowser, last);
+  await BrowserTestUtils.switchTab(gBrowser, tab);
+  tab.linkedBrowser.focus();
+  await TestUtils.waitForCondition(
+    () => !last.linkedBrowser.docShellIsActive,
+    "The other page is hidden"
+  );
+
+  let shown = BrowserTestUtils.waitForPopupEvent(ctrlTab.panel, "shown");
+  EventUtils.synthesizeKey("VK_CONTROL", { type: "keydown" });
+  EventUtils.synthesizeKey("VK_TAB", { ctrlKey: true });
+  await shown;
+  let preview = ctrlTab.previews.find(p => p._tab === last);
+  let canvas = await TestUtils.waitForCondition(
+    () => preview._canvas.querySelector("canvas"),
+    "A hidden page has a picture"
+  );
+  let copy = new OffscreenCanvas(canvas.width, canvas.height);
+  let ctx = copy.getContext("2d");
+  ctx.drawImage(canvas, 0, 0);
+  let page = placeholderOf(tab.linkedBrowser).getBoundingClientRect();
+  let scale = canvas.width / page.width;
+  Assert.deepEqual(
+    [...ctx.getImageData(300 * scale, 400 * scale, 1, 1).data].slice(0, 3),
+    [51, 102, 204],
+    "of the page as it was"
+  );
+  EventUtils.synthesizeKey("VK_CONTROL", { type: "keyup" });
+  await TestUtils.waitForCondition(
+    () => gBrowser.selectedTab === last,
+    "Letting go shows the page before this one"
+  );
+  for (let t of [last, between, tab]) {
+    await removeTab(t);
+  }
+  await SpecialPowers.popPrefEnv();
+});
