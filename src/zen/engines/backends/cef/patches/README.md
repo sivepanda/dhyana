@@ -2,8 +2,10 @@
 
 Applied to the CEF repository (not to Chromium) by
 `npm run engines:build-patched`. Each file applies to a clean checkout of the
-commit in `engines.json` on its own, in any order. Generated wrappers (`libcef_dll/`, `include/capi/`) are not
-in them: `tools/translator.sh` makes those.
+commit in `engines.json` on its own, in any order, except that
+`cef-notifications.diff` needs `cef-extensions.diff` before it. Generated
+wrappers (`libcef_dll/`, `include/capi/`) are not in them:
+`tools/translator.sh` makes those.
 
 They end in `.diff`, not `.patch`: `npm run import` applies every
 `src/**/*.patch` to Firefox.

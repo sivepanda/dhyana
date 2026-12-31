@@ -52,9 +52,9 @@ class SendHandler final : public CefV8Handler {
                            : CefString());
     CefRect point;
     if (aArgs.size() > 3) {
-      point = mFrame->ConvertRectToRootView(CefRect(
-          int(aArgs[2]->GetDoubleValue()), int(aArgs[3]->GetDoubleValue()), 1,
-          1));
+      point = mFrame->ConvertRectToRootView(
+          CefRect(int(aArgs[2]->GetDoubleValue()),
+                  int(aArgs[3]->GetDoubleValue()), 1, 1));
     }
     args->SetInt(2, point.x);
     args->SetInt(3, point.y);

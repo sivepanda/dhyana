@@ -2860,12 +2860,15 @@ void TestNavigation(const std::string& aHost, const std::string& aRoot,
         "a <select> with the focus is reported");
   // Link hints: the frames, what each has, and where one is.
   from = c.mUIEvents.size();
-  c.SendUICommand(V, "{\"type\":\"navigate\",\"everywhere\":true,\"tell\":true,"
-                     "\"command\":\"{\\\"op\\\":\\\"findHints\\\",\\\"id\\\":7}\"}");
-  std::string frames = c.WaitUI(V, {"\"navigateAnswer\"", "\"frames\":["}, from);
+  c.SendUICommand(
+      V,
+      "{\"type\":\"navigate\",\"everywhere\":true,\"tell\":true,"
+      "\"command\":\"{\\\"op\\\":\\\"findHints\\\",\\\"id\\\":7}\"}");
+  std::string frames =
+      c.WaitUI(V, {"\"navigateAnswer\"", "\"frames\":["}, from);
   Check(!frames.empty(), "hints: the frames asked");
-  std::string found = c.WaitUI(
-      V, {"\"kind\":\"hints\"", "\\\"count\\\":2}"}, from);
+  std::string found =
+      c.WaitUI(V, {"\"kind\":\"hints\"", "\\\"count\\\":2}"}, from);
   Check(!found.empty() &&
             !c.WaitUI(V, {"\"kind\":\"hints\"", "\\\"count\\\":0}"}, from)
                  .empty(),
@@ -2877,8 +2880,9 @@ void TestNavigation(const std::string& aHost, const std::string& aRoot,
     c.SendUICommand(V, "{\"type\":\"navigate\",\"frame\":\"" + frame +
                            "\",\"command\":\"{\\\"op\\\":\\\"hitHint\\\","
                            "\\\"index\\\":0}\"}");
-    Check(!c.WaitUI(V, {"\"kind\":\"click\"", "\"x\":", "\"y\":"}, from).empty(),
-          "hints: the point to click");
+    Check(
+        !c.WaitUI(V, {"\"kind\":\"click\"", "\"x\":", "\"y\":"}, from).empty(),
+        "hints: the point to click");
   }
   c.Mouse(V, DHYANA_MOUSE_MOVE, 430, 28, DHYANA_BUTTON_NONE, 0);
   c.Mouse(V, DHYANA_MOUSE_DOWN, 430, 28, DHYANA_BUTTON_MIDDLE);

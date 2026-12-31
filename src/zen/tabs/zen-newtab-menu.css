@@ -295,8 +295,7 @@
 }
 
 /* Room for the button at the end. */
-.zen-newtab-menu-container-row:is(:hover, :focus-within):has(.zen-newtab-menu-side)
-  .zen-newtab-menu-item {
+.zen-newtab-menu-container-row:is(:hover, :focus-within):has(.zen-newtab-menu-side) .zen-newtab-menu-item {
   padding-inline-end: 92px;
 }
 

@@ -6,8 +6,17 @@
 pref("startup.homepage_override_url", "");
 pref("startup.homepage_welcome_url", "");
 pref("startup.homepage_welcome_url.additional", "");
-pref("app.releaseNotesURL", "https://github.com/sivepanda/dhyana/commits/dhyana");
-pref("app.releaseNotesURL.aboutDialog", "https://github.com/sivepanda/dhyana/commits/dhyana");
-pref("app.releaseNotesURL.prompt", "https://github.com/sivepanda/dhyana/commits/dhyana");
+pref(
+  "app.releaseNotesURL",
+  "https://github.com/sivepanda/dhyana/commits/dhyana"
+);
+pref(
+  "app.releaseNotesURL.aboutDialog",
+  "https://github.com/sivepanda/dhyana/commits/dhyana"
+);
+pref(
+  "app.releaseNotesURL.prompt",
+  "https://github.com/sivepanda/dhyana/commits/dhyana"
+);
 pref("app.update.url.manual", "https://github.com/sivepanda/dhyana");
 pref("app.update.url.details", "https://github.com/sivepanda/dhyana");

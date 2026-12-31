@@ -52,8 +52,7 @@ zen-engine-browser {
 /* A thin ring around the icon of an engine's tab. ZenEngineRouter sets
  * [zen-engine-badge] when zen.engines.show-tab-badge is on (default). */
 .tabbrowser-tab[zen-engine-badge] .tab-icon-image {
-  outline: 1.5px solid
-    color-mix(in srgb, var(--zen-engine-badge-color, #4285f4) 80%, transparent);
+  outline: 1.5px solid color-mix(in srgb, var(--zen-engine-badge-color, #4285f4) 80%, transparent);
   outline-offset: 2px;
   border-radius: 4px;
 }
