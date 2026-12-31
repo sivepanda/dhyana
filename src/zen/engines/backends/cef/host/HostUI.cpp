@@ -181,6 +181,8 @@ void HostUI::Command(const std::string& aType, UIDict aMsg) {
     }
   } else if (aType == "navigate") {
     Navigate(aMsg->GetString("command"), aMsg->GetBool("everywhere"));
+  } else if (aType == "devToolsPanel") {
+    if (mView) mView->ShowDevToolsPanel(aMsg->GetString("panel").ToString());
   } else if (aType == "savePage") {
     SavePage(aMsg);
   } else if (aType == "getSelection") {

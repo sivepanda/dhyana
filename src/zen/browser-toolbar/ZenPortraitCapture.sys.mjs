@@ -92,23 +92,18 @@ export class ZenPortraitCapture {
       panel.hidePopup();
       return;
     }
-    const windowGlobal = browser.browsingContext?.currentWindowGlobal;
-    if (!windowGlobal) {
-      return;
-    }
     this.#browser = browser;
     let snapshot;
     try {
       [snapshot] = await Promise.all([
-        windowGlobal.drawSnapshot(
-          null,
-          this.#window.devicePixelRatio,
-          "rgb(255,255,255)"
-        ),
+        this.#draw(browser),
         this.#loadDesktop(),
       ]);
     } catch (ex) {
       console.error("ZenPortraitCapture: could not capture the pane:", ex);
+      return;
+    }
+    if (!snapshot) {
       return;
     }
     if (this.#browser !== browser || !anchor.isConnected) {
@@ -125,6 +120,22 @@ export class ZenPortraitCapture {
     this.#updateThumb();
     this.#updateSelection();
     panel.openPopup(anchor, "bottomcenter topcenter");
+  }
+
+  /**
+   * @param {XULBrowserElement} browser
+   * @returns {Promise<ImageBitmap> | undefined}
+   */
+  #draw(browser) {
+    const scale = this.#window.devicePixelRatio;
+    if (browser.isZenEngineBrowser) {
+      return browser.drawPage(scale);
+    }
+    return browser.browsingContext?.currentWindowGlobal?.drawSnapshot(
+      null,
+      scale,
+      "rgb(255,255,255)"
+    );
   }
 
   handleEvent(event) {
@@ -505,15 +516,13 @@ export class ZenPortraitCapture {
     );
     panel.hidePopup();
     await hidden;
-    const windowGlobal = browser.browsingContext?.currentWindowGlobal;
-    if (!windowGlobal || this.#snapshot) {
+    if (this.#snapshot) {
       return;
     }
-    this.#snapshot = await windowGlobal.drawSnapshot(
-      null,
-      this.#window.devicePixelRatio,
-      "rgb(255,255,255)"
-    );
+    this.#snapshot = await this.#draw(browser);
+    if (!this.#snapshot) {
+      return;
+    }
     const blob = await this.#render();
     this.#snapshot.close();
     this.#snapshot = null;

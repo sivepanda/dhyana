@@ -548,6 +548,26 @@ void HostView::CloseDevTools() {
   // VIEW_CLOSED follows from the DevTools view's OnBeforeClose.
 }
 
+void HostView::ShowDevToolsPanel(const std::string& aPanel) {
+  CefRefPtr<HostView> dev = mDevToolsId ? FindView(mDevToolsId) : nullptr;
+  if (!dev || !dev->mBrowser || aPanel.empty() ||
+      aPanel.find_first_not_of("abcdefghijklmnopqrstuvwxyz_-") !=
+          std::string::npos) {
+    return;
+  }
+  // What Chromium's own menu items call. The first frame can come before the
+  // page is ready for it.
+  dev->mBrowser->GetMainFrame()->ExecuteJavaScript(
+      "(function show(tries) {"
+      "  if (window.DevToolsAPI && window.InspectorFrontendAPI) {"
+      "    DevToolsAPI.showPanel('" + aPanel + "');"
+      "  } else if (tries) {"
+      "    setTimeout(show, 50, tries - 1);"
+      "  }"
+      "})(200)",
+      CefString(), 0);
+}
+
 void HostView::SetAccessibility(bool aOn) {
   // Gecko asks after VIEW_CREATED, so the browser exists.
   if (aOn && Live()) {

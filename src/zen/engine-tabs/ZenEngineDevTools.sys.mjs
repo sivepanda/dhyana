@@ -163,6 +163,9 @@ class DevToolsDock {
   #inputHandler = null;
   #menuTarget = null;
   #pendingInspectMode = false;
+  #pendingPanel = "";
+  /** The panel last asked for. */
+  panel = "";
 
   constructor(browser) {
     this.browser = browser;
@@ -181,8 +184,10 @@ class DevToolsDock {
    * @param {number} [opts.x] element to inspect, CSS px in the page
    * @param {number} [opts.y]
    * @param {boolean} [opts.inspectMode] start DevTools' element picker
+   * @param {string} [opts.panel] panel to show: "elements", "console",
+   *   "network" and so on, by Chromium's names
    */
-  open({ x = -1, y = -1, inspectMode = false } = {}) {
+  open({ x = -1, y = -1, inspectMode = false, panel = "" } = {}) {
     let page = this.browser.engineView;
     if (!Ci.nsIZenEngineSurface || !(page instanceof Ci.nsIZenEngineSurface)) {
       return false;
@@ -218,8 +223,20 @@ class DevToolsDock {
         this.#startInspectMode();
       }
     }
+    this.panel = panel;
+    if (panel) {
+      this.#pendingPanel = panel;
+      if (this.#painted) {
+        this.#showPanel();
+      }
+    }
     this.content.focus();
     return true;
+  }
+
+  #showPanel() {
+    this.browser.sendUIMessage("devToolsPanel", { panel: this.#pendingPanel });
+    this.#pendingPanel = "";
   }
 
   /**
@@ -281,6 +298,9 @@ class DevToolsDock {
     this.#painted = true;
     for (let canvas of this.content?.querySelectorAll("canvas") || []) {
       canvas.hidden = canvas.classList.contains("zen-engine-popup");
+    }
+    if (this.#pendingPanel) {
+      this.#showPanel();
     }
     if (this.#pendingInspectMode) {
       this.#startInspectMode();
@@ -631,10 +651,15 @@ export function closeEngineDevTools(browser) {
   dockFor(browser, false)?.close();
 }
 
-/** F12 / Ctrl+Shift+I: open, or close when DevTools is open. */
+/** F12 / Ctrl+Shift+I: open, or close when DevTools is open. With a panel,
+ * only that panel's own button or key closes it again. */
 export function toggleEngineDevTools(browser, opts) {
   let dock = dockFor(browser, true);
-  if (dock.isOpen && !opts?.inspectMode) {
+  if (
+    dock.isOpen &&
+    !opts?.inspectMode &&
+    (!opts?.panel || opts.panel === dock.panel)
+  ) {
     dock.close();
     return false;
   }

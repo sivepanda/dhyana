@@ -94,6 +94,8 @@ function relativeLuminance(rgb) {
  */
 export class ZenBrowserToolbar extends ZenUIComponent {
   #entries = new WeakMap();
+  /** The entry of each toolbar, for when a tab gets another browser. */
+  #owners = new WeakMap();
   #capture = null;
   #calloutShowing = false;
 
@@ -101,6 +103,7 @@ export class ZenBrowserToolbar extends ZenUIComponent {
     this.window.gZenBrowserToolbar = this;
     this.listenBrowserProgress();
     this.addEventListener("EndSwapDocShells", { capture: true });
+    this.addEventListener("TabRemotenessChange");
     Services.prefs.addObserver(ENABLED_PREF, this);
     Services.prefs.addObserver(TINT_PREF, this);
     Services.prefs.addObserver("zen.browser-toolbar.full-url", this);
@@ -335,6 +338,28 @@ export class ZenBrowserToolbar extends ZenUIComponent {
     this.#updateDeveloperMode(browser, browser.currentURI);
   }
 
+  /**
+   * A tab that changes between Firefox and Chromium gets a new browser in the
+   * same place. The toolbar above it goes on with that one.
+   *
+   * @param {Event} event
+   */
+  on_TabRemotenessChange(event) {
+    const browser = event.target.linkedBrowser;
+    const toolbar = browser
+      ?.closest(".browserStack")
+      ?.querySelector(":scope > .zen-browser-toolbar");
+    const entry = toolbar && this.#owners.get(toolbar);
+    if (entry && this.#entries.get(browser) !== entry) {
+      entry.sampled = false;
+      entry.sampledColor = null;
+      toolbar.style.removeProperty("background-color");
+      toolbar.style.removeProperty("color-scheme");
+      this.#entries.set(browser, entry);
+      this.#update(browser, entry);
+    }
+  }
+
   observe(subject, topic) {
     if (
       topic === "perm-changed" &&
@@ -566,6 +591,7 @@ export class ZenBrowserToolbar extends ZenUIComponent {
       input.addEventListener("click", this);
       input.addEventListener("keydown", this);
       entry.toolbar.addEventListener("command", this);
+      this.#owners.set(entry.toolbar, entry);
       stack.prepend(entry.toolbar);
     }
     for (const reason of REASONS) {
@@ -635,7 +661,9 @@ export class ZenBrowserToolbar extends ZenUIComponent {
   }
 
   #browserOf(element) {
-    return element.closest(".browserStack").querySelector(":scope > browser");
+    return element
+      .closest(".browserStack")
+      .querySelector(":scope > :is(browser, zen-engine-browser)");
   }
 
   /**

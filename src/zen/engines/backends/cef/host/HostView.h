@@ -79,6 +79,8 @@ class HostView final : public CefClient,
   }
   void ShowDevTools(const DhyanaShowDevTools& aMsg);
   void CloseDevTools();
+  // Shows a panel ("console", "network", ...) of the open DevTools.
+  void ShowDevToolsPanel(const std::string& aPanel);
   // Media keys and picture-in-picture (HostMedia.cpp).
   void MediaAction(const DhyanaMediaAction& aMsg);
   void PipEnter(const DhyanaPipEnter& aMsg);

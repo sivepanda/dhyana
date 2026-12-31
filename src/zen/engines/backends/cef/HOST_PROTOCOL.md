@@ -415,6 +415,7 @@ most 16 MiB. viewId 0 is the process itself (downloads outlive their view).
 | `dragLeave` | |
 | `dragFile` | dragId, path: write the dragged image there |
 | `dragEnd` | dragId, x, y, op |
+| `devToolsPanel` | panel: shows this panel of the open DevTools (`elements`, `console`, `network`, Chromium's names) |
 | `savePage` | saveId, path, format (`pdf`, `html`), background, paperWidth, paperHeight (inches). Answered by `pageSaved` |
 | `setGeolocation` | latitude, longitude, accuracy; none of them: no position; clear: no override |
 | `downloadAccept` (view 0) | downloadId, path. The transfer waits for this |

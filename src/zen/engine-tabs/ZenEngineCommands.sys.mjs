@@ -10,9 +10,13 @@
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  gZenEngineScreenshot:
+    "resource:///modules/zen/enginetabs/ZenEngineScreenshot.sys.mjs",
   gZenEnginePrint: "resource:///modules/zen/enginetabs/ZenEnginePrint.sys.mjs",
   viewSource: "resource:///modules/zen/enginetabs/ZenEngineContextMenu.sys.mjs",
 });
+
+const devTools = panel => browser => browser.toggleDevTools({ panel });
 
 const COMMANDS = {
   cmd_print: browser => lazy.gZenEnginePrint.print(browser),
@@ -22,6 +26,14 @@ const COMMANDS = {
     let url = browser.currentURI.spec;
     lazy.viewSource(browser, { pageURL: url, frameURL: "" });
   },
+  "Browser:Screenshot": browser => lazy.gZenEngineScreenshot.take(browser),
+  // Firefox's tools, and the panel of Chrome DevTools that does the same.
+  key_inspector: devTools("elements"),
+  key_webconsole: devTools("console"),
+  key_netmonitor: devTools("network"),
+  key_jsdebugger: devTools("sources"),
+  key_performance: devTools("timeline"),
+  key_storage: devTools("resources"),
 };
 
 const watched = new WeakSet();

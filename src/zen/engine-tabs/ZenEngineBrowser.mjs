@@ -838,6 +838,23 @@ class nsZenEngineBrowser extends MozXULElement {
     return ChromeUtils.importESModule(DEVTOOLS_MODULE).toggleEngineDevTools(this, opts);
   }
 
+  /**
+   * dhyana: a picture of the part of the page that is shown, which Gecko has
+   * no document for.
+   *
+   * @param {number} scale - Device pixels per CSS pixel.
+   * @returns {Promise<ImageBitmap>}
+   */
+  drawPage(scale) {
+    let { x, y, width, height } = this.#content.getBoundingClientRect();
+    let win = this.documentGlobal;
+    return win.browsingContext.currentWindowGlobal.drawSnapshot(
+      new win.DOMRect(x, y, width, height),
+      scale,
+      "rgb(255,255,255)"
+    );
+  }
+
   closeDevTools() {
     if (this.#devToolsUsed) {
       ChromeUtils.importESModule(DEVTOOLS_MODULE).closeEngineDevTools(this);

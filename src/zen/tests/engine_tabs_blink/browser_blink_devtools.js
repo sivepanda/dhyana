@@ -230,3 +230,134 @@ add_task(async function test_blink_devtools_host_crash() {
   await waitForDevToolsClosed(browser, "host crash");
   await removeTab(tab);
 });
+
+/** What DevTools shows, as a hash. */
+async function shownPanel(browser) {
+  // Its page is out of reach: compare what is painted.
+  let canvas = paneOf(browser).querySelector(".zen-engine-surface");
+  let copy = new OffscreenCanvas(canvas.width, canvas.height);
+  copy.getContext("2d").drawImage(canvas, 0, 0);
+  let bytes = await (await copy.convertToBlob()).arrayBuffer();
+  let hash = await crypto.subtle.digest("SHA-256", bytes);
+  return new Uint8Array(hash).toHex();
+}
+
+add_task(async function test_developer_toolbar() {
+  if (!blinkAvailable()) {
+    return;
+  }
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["zen.browser-toolbar.enabled", true],
+      ["zen.developer-mode.show-callout", false],
+    ],
+  });
+  let tab = await openBlinkTab(MENU_PAGE);
+  let browser = tab.linkedBrowser;
+  let toolbar = () =>
+    browser.closest(".browserStack").querySelector(".zen-browser-toolbar");
+  await TestUtils.waitForCondition(
+    () => toolbar()?.hasAttribute("developer"),
+    "A local page has the developer toolbar"
+  );
+  let button = name => toolbar().querySelector(`.zen-browser-toolbar-${name}`);
+
+  let seen = new Set();
+  for (let [name, panel] of [
+    ["console", "console"],
+    ["network", "network"],
+    ["inspector", "elements"],
+  ]) {
+    button(name).click();
+    await waitForDevTools(browser, name);
+    Assert.equal(dockOf(browser).panel, panel, `${name} asks for its panel`);
+    await TestUtils.waitForCondition(
+      async () => !seen.has(await shownPanel(browser)),
+      `${name} shows something else`
+    );
+    // Let it finish loading and drawing.
+    let last;
+    await TestUtils.waitForCondition(
+      async () => {
+        let now = await shownPanel(browser);
+        let same = now === last;
+        last = now;
+        return same;
+      },
+      `${name} has settled`,
+      700
+    );
+    seen.add(last);
+  }
+  button("inspector").click();
+  await waitForDevToolsClosed(browser, "the same button again");
+
+  button("portrait").click();
+  let capture = document.getElementById("zen-browser-toolbar-capture");
+  await BrowserTestUtils.waitForPopupEvent(capture, "shown");
+  Assert.ok(true, "The page can be captured");
+  capture.hidePopup();
+  await BrowserTestUtils.waitForPopupEvent(capture, "hidden");
+
+  let preview = TestUtils.topicObserved("screenshots-preview-ready");
+  button("screenshot").click();
+  await preview;
+  let { ScreenshotsUtils } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/screenshots/ScreenshotsUtils.sys.mjs"
+  );
+  let dialog = ScreenshotsUtils.getDialog(browser);
+  let image = dialog._frame.contentDocument.querySelector(
+    "screenshots-preview"
+  ).previewImg;
+  await image.decode();
+  let page = placeholderOf(browser).getBoundingClientRect();
+  Assert.equal(
+    image.naturalWidth,
+    Math.round(page.width * devicePixelRatio),
+    "The screenshot is of the page"
+  );
+  await SimpleTest.promiseClipboardChange(
+    () => true,
+    () =>
+      dialog._frame.contentDocument
+        .querySelector("screenshots-preview")
+        .copyButtonEl.click(),
+    "image/png"
+  );
+  await TestUtils.waitForCondition(
+    () => !ScreenshotsUtils.getDialog(browser),
+    "Copying closes the preview"
+  );
+
+  // The other engine, in the same tab.
+  gZenEngineRouter.reopenIn(tab, "gecko");
+  await TestUtils.waitForCondition(
+    () => tab.linkedBrowser !== browser && !tab.linkedBrowser.zenEngine,
+    "The tab is a Firefox tab"
+  );
+  browser = tab.linkedBrowser;
+  await TestUtils.waitForCondition(
+    () => browser.currentURI.spec === MENU_PAGE && toolbar(),
+    "It has the toolbar too"
+  );
+  Assert.equal(
+    browser.closest(".browserStack").querySelectorAll(".zen-browser-toolbar")
+      .length,
+    1,
+    "and only one"
+  );
+  gZenEngineRouter.reopenIn(tab, "blink");
+  await TestUtils.waitForCondition(
+    () => tab.linkedBrowser.zenEngine === "blink",
+    "Back to Chromium"
+  );
+  browser = tab.linkedBrowser;
+  await TestUtils.waitForCondition(
+    () => toolbar()?.hasAttribute("developer"),
+    "The toolbar is still there"
+  );
+  button("console").click();
+  await waitForDevTools(browser, "after the change");
+  await removeTab(tab);
+  await SpecialPowers.popPrefEnv();
+});

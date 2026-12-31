@@ -1,0 +1,51 @@
+diff --git a/browser/components/screenshots/ScreenshotsUtils.sys.mjs b/browser/components/screenshots/ScreenshotsUtils.sys.mjs
+index ba6a20d3835c0063db61088e06a46a232ed4fda5..f677716a32ed489f601c71ce4c6da336531af224 100644
+--- a/browser/components/screenshots/ScreenshotsUtils.sys.mjs
++++ b/browser/components/screenshots/ScreenshotsUtils.sys.mjs
+@@ -30,6 +30,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   MiniWindowManager:
+     "moz-src:///browser/components/miniwindow/MiniWindowManager.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
++  gZenEngineScreenshot:
++    "resource:///modules/zen/enginetabs/ZenEngineScreenshot.sys.mjs",
+   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
+ });
+ 
+@@ -573,6 +575,9 @@ export var ScreenshotsUtils = {
+    * @returns JSWindowActor The screenshot actor.
+    */
+   getActor(browser) {
++    if (browser.isZenEngineBrowser) {
++      return lazy.gZenEngineScreenshot.actorFor(browser);
++    }
+     let actor = browser.browsingContext.currentWindowGlobal.getActor(
+       "ScreenshotsComponent"
+     );
+@@ -874,7 +879,7 @@ export var ScreenshotsUtils = {
+   async openPreviewDialog(browser) {
+     let dialogBox = browser.documentGlobal.gBrowser.getTabDialogBox(browser);
+     let { dialog, closedPromise } = await dialogBox.open(
+-      `chrome://browser/content/screenshots/screenshots-preview.html?browsingContextId=${browser.browsingContext.id}`,
++      `chrome://browser/content/screenshots/screenshots-preview.html?browsingContextId=${browser.browsingContext?.id}`,
+       {
+         features: "resizable=no",
+         sizeTo: "available",
+@@ -1065,7 +1070,7 @@ export var ScreenshotsUtils = {
+    */
+   getDialog(browser) {
+     let currTabDialogBox = browser.tabDialogBox;
+-    let browserContextId = browser.browsingContext.id;
++    let browserContextId = browser.browsingContext?.id;
+     if (currTabDialogBox) {
+       let manager = currTabDialogBox.getTabDialogManager();
+       let dialogs = manager.hasDialogs && manager.dialogs;
+@@ -1304,6 +1309,9 @@ export var ScreenshotsUtils = {
+    * @returns The canvas
+    */
+   async createCanvas(region, browser) {
++    if (browser.isZenEngineBrowser) {
++      return lazy.gZenEngineScreenshot.draw(browser);
++    }
+     region.left = Math.round(region.left);
+     region.right = Math.round(region.right);
+     region.top = Math.round(region.top);

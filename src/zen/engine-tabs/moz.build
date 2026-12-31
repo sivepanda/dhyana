@@ -31,6 +31,7 @@ EXTRA_JS_MODULES.zen.enginetabs += [
     "ZenEnginePrintChild.sys.mjs",
     "ZenEnginePrivacy.sys.mjs",
     "ZenEngineRouter.sys.mjs",
+    "ZenEngineScreenshot.sys.mjs",
     "ZenEngineTooltip.sys.mjs",
     "ZenEngineUI.sys.mjs",
 ]
