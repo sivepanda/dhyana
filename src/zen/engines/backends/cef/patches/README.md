@@ -21,6 +21,7 @@ They end in `.diff`, not `.patch`: `npm run import` applies every
 | `cef-media-session.diff` | `CEF_HAS_MEDIA_SESSION` | audible state, media session state and media key actions |
 | `cef-media-session-muted.diff` | none | a muted tab keeps its media session, as in Firefox |
 | `cef-osr-picture-in-picture.diff` | `CEF_HAS_OSR_PICTURE_IN_PICTURE` | video picture-in-picture for windowless browsers |
+| `cef-osr-worker-canvas.diff` | none | with external begin frames, a worker's canvas that stops drawing no longer stops the frames of its page (Google Maps) |
 | `cef-notifications.diff` | `CEF_HAS_NOTIFICATION_HANDLER` | `CefNotificationHandler`, from `CefBrowserProcessHandler::GetNotificationHandler`: the client shows web notifications |
 | `cef-optional-widevine.diff` | none | lets `enable_widevine=false` build; CEF insists on true |
 | `cef-partitioned-cookies.diff` | `CEF_HAS_PARTITIONED_THIRD_PARTY_COOKIES` | the `PartitionBlockedThirdPartyCookies` feature: third-party cookies that would be blocked are kept apart for each top-level site, as in Firefox |
