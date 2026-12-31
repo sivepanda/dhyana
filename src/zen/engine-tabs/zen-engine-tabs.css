@@ -51,18 +51,11 @@ zen-engine-browser {
 
 /* A thin ring around the icon of an engine's tab. ZenEngineRouter sets
  * [zen-engine-badge] when zen.engines.show-tab-badge is on (default). */
-.tabbrowser-tab[zen-engine-badge] .tab-icon-stack {
-  position: relative;
-}
-
-.tabbrowser-tab[zen-engine-badge] .tab-icon-stack::after {
-  content: "";
-  position: absolute;
-  inset: -3px;
-  border-radius: 6px;
-  border: 1.5px solid
-    color-mix(in srgb, var(--zen-engine-badge-color, #4285f4) 75%, transparent);
-  pointer-events: none;
+.tabbrowser-tab[zen-engine-badge] .tab-icon-image {
+  outline: 1.5px solid
+    color-mix(in srgb, var(--zen-engine-badge-color, #4285f4) 80%, transparent);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 .tabbrowser-tab[zen-engine="webkit"] {

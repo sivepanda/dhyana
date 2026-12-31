@@ -44,6 +44,8 @@ const ENGINE_ATTRIBUTE = "zen-next-engine";
 // Shares of the row, and px.
 const MENU_SHARE = 0.62;
 const MIN_MENU_WIDTH = 154;
+// Room for a container's name and "Chromium" next to it.
+const MIN_MENU_WIDTH_WITH_ENGINES = 204;
 const MAX_MENU_WIDTH = 240;
 const INNER_RADIUS = 12;
 const SCREEN_MARGIN = 8;
@@ -163,7 +165,12 @@ class nsZenNewTabMenu {
     const mirrored = window.RTL_UI;
     const menuWidth = Math.min(
       MAX_MENU_WIDTH,
-      Math.max(MIN_MENU_WIDTH, Math.round(row.width * MENU_SHARE))
+      Math.max(
+        menu.querySelector(".zen-newtab-menu-side")
+          ? MIN_MENU_WIDTH_WITH_ENGINES
+          : MIN_MENU_WIDTH,
+        Math.round(row.width * MENU_SHARE)
+      )
     );
     const body = menu.querySelector(".zen-newtab-menu-body");
     menu.style.setProperty("--zen-newtab-menu-width", `${menuWidth}px`);
