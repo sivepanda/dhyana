@@ -17,8 +17,9 @@ add_setup(async function () {
 const isPageFocused = browser => document.activeElement === browser;
 const isEditing = () =>
   window.windowUtils.IMEStatus === Ci.nsIDOMWindowUtils.IME_STATUS_ENABLED;
+// Through the window, as from a mouse.
 const clickIn = (browser, x, y) =>
-  BrowserTestUtils.synthesizeMouseAtPoint(x, y, {}, browser);
+  EventUtils.synthesizeMouse(browser, x, y, {}, window);
 
 const withPage = (hash, task) =>
   BrowserTestUtils.withNewTab(PAGE + hash, async browser => {
@@ -189,6 +190,44 @@ add_task(async function test_fields() {
     );
     gURLBar.focus();
     assertEnded("The URL bar ends it");
+  });
+});
+
+add_task(async function test_click_in_field_at_once() {
+  await withPage("", async browser => {
+    // Navigation waits for every frame when it begins, and this one is busy.
+    let src = getRootDirectory(gTestPath).replace(
+      "chrome://mochitests/content",
+      "https://example.org"
+    );
+    await SpecialPowers.spawn(browser, [src], async dir => {
+      let frame = content.document.createElement("iframe");
+      frame.style = "position: absolute; top: 300px";
+      frame.src = `${dir}hints_frame.html`;
+      let loaded = ContentTaskUtils.waitForEvent(frame, "load");
+      content.document.body.append(frame);
+      await loaded;
+    });
+    let slow = browser.browsingContext.children.at(-1);
+    Assert.notEqual(
+      slow.currentWindowGlobal.osPid,
+      browser.browsingContext.currentWindowGlobal.osPid,
+      "The frame has its own process"
+    );
+    await SpecialPowers.spawn(slow, [], () => {
+      content.setTimeout(() => {
+        let end = Date.now() + 2000;
+        while (Date.now() < end) {
+          // Busy.
+        }
+      }, 0);
+    });
+    await startNavigation(browser);
+    await clickIn(browser, 50, 160);
+    await TestUtils.waitForCondition(isEditing, "The field has the focus");
+    key("j");
+    await waitForState(browser, "0 0 0 [j]", "The field gets the first letter");
+    assertEnded("The click ended it");
   });
 });
 

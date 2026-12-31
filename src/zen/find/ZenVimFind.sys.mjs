@@ -524,6 +524,7 @@ class VimFind {
     this.#browser = this.#bar.browser;
     this.#page = new ZenVimPage(this.#browser);
     this.#browser.addEventListener("keydown", this, true);
+    this.#browser.addEventListener("mousedown", this, true);
     this.#browser.addEventListener("ZenEngineTextInput", this);
     this.#browser.addEventListener("ZenVimNavigationField", this);
     this.#bar.addEventListener("blur", this, true);
@@ -650,6 +651,7 @@ class VimFind {
     this.#againLater = [];
     this.#foundField = false;
     this.#browser.removeEventListener("keydown", this, true);
+    this.#browser.removeEventListener("mousedown", this, true);
     this.#browser.removeEventListener("ZenEngineTextInput", this);
     this.#browser.removeEventListener("ZenVimNavigationField", this);
     this.#bar.removeEventListener("blur", this, true);
@@ -827,6 +829,13 @@ class VimFind {
         break;
       case "keyup":
         this.#barKey = "";
+        break;
+      case "mousedown":
+        // A click settles where the focus is: what's typed next is for the
+        // text field, if it was one.
+        if (this.#phase === "accepted") {
+          this.#focusSettled = true;
+        }
         break;
       case "blur":
         // The find bar would give the match the look of an ordinary selection.
