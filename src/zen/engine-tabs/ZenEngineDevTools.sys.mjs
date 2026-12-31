@@ -28,6 +28,9 @@ const MIN_SIZE = 120;
 const FTL = "browser/zen-engine-tabs.ftl";
 
 const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  gZenEngineKeys: "resource:///modules/zen/enginetabs/ZenEngineKeys.sys.mjs",
+});
 ChromeUtils.defineLazyGetter(lazy, "l10n", () => new Localization([FTL], true));
 
 function label(id) {
@@ -541,9 +544,15 @@ class DevToolsDock {
   }
 
   // Keys the browser keeps while DevTools has focus (tab and window
-  // shortcuts). DevTools gets its own (Ctrl+F, Ctrl+P, Ctrl+[, …) and the
-  // editing keys.
+  // shortcuts, and Zen's). DevTools gets its own (Ctrl+F, Ctrl+P, Ctrl+[, …)
+  // and the editing keys.
   #isBrowserShortcut(event) {
+    if (
+      (event.ctrlKey || event.altKey || event.metaKey) &&
+      lazy.gZenEngineKeys.isReserved(event)
+    ) {
+      return true;
+    }
     let accel = Services.appinfo.OS === "Darwin" ? event.metaKey : event.ctrlKey;
     if (accel && !event.shiftKey && !event.altKey) {
       return ["t", "w", "n", "l", "q", "tab", "pageup", "pagedown"].includes(

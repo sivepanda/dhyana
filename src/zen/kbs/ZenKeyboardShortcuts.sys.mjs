@@ -45,11 +45,20 @@ export const CONFLICT_WEBSITE = "website";
 export const CONFLICT_ASK = "ask";
 const CONFLICT_VALUES = [CONFLICT_ZEN, CONFLICT_WEBSITE, CONFLICT_ASK];
 
+/**
+ * Zen's own shortcuts come before websites, but for these: websites that use
+ * them have good reasons to (saving, opening a file, deleting a line), and
+ * taking the last one from them would close tabs.
+ */
+const ZEN_KEYS_THAT_ASK = new Set([
+  "zen-compact-mode-toggle",
+  "zen-glance-expand",
+  "zen-close-all-unpinned-tabs",
+]);
+
 const CONFLICT_DEFAULT_BY_ID = new Map(
   Object.entries({
     [CONFLICT_ZEN]: [
-      "zen-copy-url",
-      "zen-copy-url-markdown",
       "key_newNavigator",
       "key_newNavigatorTab",
       "key_privatebrowsing",
@@ -97,10 +106,6 @@ const CONFLICT_DEFAULT_BY_ID = new Map(
       "printKb",
       "key_preferences",
       "key_hideOtherAppsCmdMac",
-      "zen-workspace-forward",
-      "zen-workspace-backward",
-      "zen-close-all-unpinned-tabs",
-      "zen-library-toggle",
     ],
   }).flatMap(([value, ids]) => ids.map(id => [id, value]))
 );
@@ -163,6 +168,15 @@ const ZEN_KEY_CATEGORIES = [
     ],
   },
 ];
+
+const ZEN_KEYS = new Set([
+  ...ZEN_KEY_CATEGORIES.flatMap(({ keys }) => keys.map(([id]) => id)),
+  // Among Firefox's in the list of shortcuts, or not there.
+  "zen-workspace-forward",
+  "zen-workspace-backward",
+  "zen-new-unsynced-window",
+  "zen-new-little-window",
+]);
 
 /**
  * Normalize a list of modifier names into the comma separated form that
@@ -374,6 +388,9 @@ class nsZenKeyboardShortcuts {
    * @returns {string} CONFLICT_ZEN, CONFLICT_WEBSITE or CONFLICT_ASK.
    */
   getDefaultConflict(id) {
+    if (ZEN_KEYS.has(id) && !ZEN_KEYS_THAT_ASK.has(id)) {
+      return CONFLICT_ZEN;
+    }
     return CONFLICT_DEFAULT_BY_ID.get(id) ?? CONFLICT_ASK;
   }
 
@@ -393,10 +410,13 @@ class nsZenKeyboardShortcuts {
    * @param {Window} window
    */
   #applyDefaultConflicts(window) {
-    for (const [id, value] of CONFLICT_DEFAULT_BY_ID) {
-      window.document
-        .getElementById(id)
-        ?.setAttribute("zen-website-conflict-default", value);
+    for (const id of [...CONFLICT_DEFAULT_BY_ID.keys(), ...ZEN_KEYS]) {
+      const value = this.getDefaultConflict(id);
+      if (value != CONFLICT_ASK) {
+        window.document
+          .getElementById(id)
+          ?.setAttribute("zen-website-conflict-default", value);
+      }
     }
   }
 

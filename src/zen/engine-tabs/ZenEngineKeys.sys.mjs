@@ -5,8 +5,10 @@
 /**
  * Browser shortcuts while an engine tab has the focus. As in Gecko tabs, the
  * page gets them first, except for reserved ones (new tab, close, ...) and
- * those the user gave to Zen in about:keyboard. The engine returns what the
- * page didn't use (keyUnhandled), and Gecko then handles it as usual.
+ * those that are Zen's (ZenKeyboardShortcuts, about:keyboard). The engine
+ * returns what the page didn't use (keyUnhandled), and Gecko then handles it
+ * as usual. It also tells what the page did use (keyUsed): unless the shortcut
+ * is the website's, a second press runs it.
  *
  * "/" and "?" come back the same way and open quick find. So does what is
  * typed right after them, while the page still has the focus. With
@@ -17,7 +19,6 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
   ZenKeyboardShortcuts:
     "resource:///modules/zen/kbs/ZenKeyboardShortcuts.sys.mjs",
 });
@@ -55,32 +56,6 @@ function isBuiltIn(event) {
   return event.ctrlKey && ["Tab", "PageUp", "PageDown"].includes(event.key);
 }
 
-function matches(key, event) {
-  let mac = lazy.AppConstants.platform === "macosx";
-  let wanted = new Set(
-    (key.getAttribute("modifiers") || "").split(/[\s,]+/).filter(Boolean)
-  );
-  if (wanted.delete("accel")) {
-    wanted.add(mac ? "meta" : "control");
-  }
-  for (let [name, down] of [
-    ["control", event.ctrlKey],
-    ["alt", event.altKey],
-    ["shift", event.shiftKey],
-    ["meta", event.metaKey],
-  ]) {
-    if (wanted.has(name) !== down) {
-      return false;
-    }
-  }
-  let keycode = key.getAttribute("keycode");
-  if (keycode) {
-    return event.view.KeyEvent[`DOM_${keycode}`] === event.keyCode;
-  }
-  let char = key.getAttribute("key")?.toLowerCase();
-  return !!char && candidates(event).includes(char);
-}
-
 /** The characters a shortcut can name for this key. */
 function candidates({ key, code }) {
   let chars = [key.toLowerCase()];
@@ -92,6 +67,27 @@ function candidates({ key, code }) {
   return chars;
 }
 
+const isRunnable = key =>
+  !!key?.isConnected && key.getAttribute("disabled") !== "true";
+
+/** Whose shortcut it is when a page uses it too: "zen", "website" or "ask". */
+function conflictOf(key) {
+  if (!lazy.ZenKeyboardShortcuts.conflictsEnabled) {
+    return "website";
+  }
+  // As in ZenBlockedShortcuts.cpp: one without an id is another way to press
+  // one that has it.
+  let id =
+    key.id ||
+    [...key.ownerDocument.getElementsByTagName("key")].find(
+      other =>
+        other.id &&
+        key.hasAttribute("command") &&
+        other.getAttribute("command") === key.getAttribute("command")
+    )?.id;
+  return id ? lazy.ZenKeyboardShortcuts.getConflict(id) : "ask";
+}
+
 export const gZenEngineKeys = {
   /** browser -> keydowns the page has, oldest first */
   _sent: new WeakMap(),
@@ -101,36 +97,24 @@ export const gZenEngineKeys = {
     if (isBuiltIn(event)) {
       return true;
     }
-    for (let key of event.view.document.querySelectorAll("key")) {
-      if (
-        key.getAttribute("disabled") !== "true" &&
-        matches(key, event) &&
-        (key.getAttribute("reserved") === "true" || this._isZens(key))
-      ) {
-        return true;
-      }
-    }
-    return false;
-  },
-
-  /** "Zen" chosen over websites for this shortcut. */
-  _isZens(key) {
-    try {
-      return (
-        !!key.id &&
-        lazy.ZenKeyboardShortcuts.conflictsEnabled &&
-        lazy.ZenKeyboardShortcuts.getConflict(key.id) === "zen"
-      );
-    } catch (e) {
-      return false;
-    }
+    let key = Services.zen.findShortcut(event);
+    return (
+      !!key &&
+      (key.getAttribute("reserved") === "true" || conflictOf(key) === "zen")
+    );
   },
 
   /** The page got this keydown; it may come back. */
   sent(browser, event) {
     let sent = this._sent.get(browser) || [];
     let { key, code, keyCode, ctrlKey, altKey, shiftKey, metaKey } = event;
-    sent.push({ key, code, keyCode, ctrlKey, altKey, shiftKey, metaKey });
+    sent.push({
+      init: { key, code, keyCode, ctrlKey, altKey, shiftKey, metaKey },
+      key,
+      code,
+      repeat: event.repeat,
+      shortcut: Services.zen.findShortcut(event),
+    });
     this._sent.set(browser, sent.slice(-16));
   },
 
@@ -176,17 +160,53 @@ export const gZenEngineKeys = {
       this._find(browser, key).catch(console.error);
       return;
     }
-    let win = browser.documentGlobal;
-    let target = win.document.activeElement;
-    // The user moved on: the key was for this page.
-    if (win.gBrowser.selectedBrowser !== browser || !browser.contains(target)) {
+    if (!this._hasFocus(browser)) {
       return;
     }
+    let win = browser.documentGlobal;
     browser.replayingKey = true;
     try {
-      this._replay(win, target, event);
+      this._replay(win, win.document.activeElement, event);
     } finally {
       browser.replayingKey = false;
+    }
+  },
+
+  /** If not, the user moved on: the key was for this page. */
+  _hasFocus(browser) {
+    let { document, gBrowser } = browser.documentGlobal;
+    return (
+      (gBrowser.selectedBrowser === browser || !!browser.extensionPopup) &&
+      browser.contains(document.activeElement)
+    );
+  },
+
+  /** The page used this shortcut itself: what ZenBlockedShortcuts does for
+   * Gecko pages. A second press can still run it. */
+  keyUsed(browser, { key, code }) {
+    let sent = this._sent.get(browser) || [];
+    let index = sent.findIndex(
+      e => !e.text && e.key === key && e.code === code
+    );
+    if (index < 0) {
+      return;
+    }
+    let [{ shortcut, repeat }] = sent.splice(index, 1);
+    if (
+      repeat ||
+      !isRunnable(shortcut) ||
+      conflictOf(shortcut) !== "ask" ||
+      !this._hasFocus(browser)
+    ) {
+      return;
+    }
+    let win = browser.documentGlobal;
+    let blocked = new win.CustomEvent("ZenShortcutBlocked", {
+      bubbles: true,
+      cancelable: true,
+    });
+    if (!shortcut.dispatchEvent(blocked)) {
+      shortcut.doCommand();
     }
   },
 
@@ -236,7 +256,7 @@ export const gZenEngineKeys = {
     let dispatch = (type, more) =>
       target.dispatchEvent(
         new win.KeyboardEvent(type, {
-          ...event,
+          ...event.init,
           ...more,
           bubbles: true,
           cancelable: true,
@@ -247,18 +267,24 @@ export const gZenEngineKeys = {
     if (!dispatch("keydown")) {
       return;
     }
+    // Found with the real event, which knew the keyboard layout.
+    if (isRunnable(event.shortcut)) {
+      event.shortcut.doCommand();
+      return;
+    }
     if (event.key.length !== 1) {
       dispatch("keypress");
       return;
     }
+    let { shiftKey } = event.init;
     for (let char of candidates(event)) {
-      let charCode = (event.shiftKey ? char.toUpperCase() : char).charCodeAt(0);
+      let charCode = (shiftKey ? char.toUpperCase() : char).charCodeAt(0);
       if (!dispatch("keypress", { keyCode: 0, charCode })) {
         return;
       }
       // "Ctrl and +" is typed with Shift on many layouts.
       if (
-        event.shiftKey &&
+        shiftKey &&
         char.toUpperCase() === char &&
         !dispatch("keypress", { keyCode: 0, charCode, shiftKey: false })
       ) {

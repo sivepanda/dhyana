@@ -185,6 +185,42 @@ add_task(async function test_editing_shortcuts_prefer_the_website() {
   }
 });
 
+add_task(async function test_zen_keys_prefer_zen() {
+  const asks = [
+    "zen-compact-mode-toggle",
+    "zen-glance-expand",
+    "zen-close-all-unpinned-tabs",
+  ];
+  for (const { id } of document.querySelectorAll("#zenKeyset > key")) {
+    const expected = asks.includes(id) ? "ask" : "zen";
+    is(ZenKeyboardShortcuts.getDefaultConflict(id), expected, id);
+    is(
+      document.getElementById(id).getAttribute("zen-website-conflict-default"),
+      expected == "ask" ? null : expected,
+      `${id} says so to the platform`
+    );
+  }
+  await BrowserTestUtils.withNewTab(
+    "data:text/html,<title>nothing</title><script>addEventListener('keydown',e=>{e.preventDefault();document.title=e.key})</script>",
+    async browser => {
+      await SimpleTest.promiseFocus(browser);
+      const command = document.getElementById("cmd_zenWorkspaceForward");
+      const ran = BrowserTestUtils.waitForEvent(command, "command");
+      EventUtils.synthesizeKey("KEY_ArrowRight", {
+        accelKey: true,
+        altKey: true,
+      });
+      await ran;
+      EventUtils.synthesizeKey("s", { accelKey: true });
+      await TestUtils.waitForCondition(
+        () => browser.contentTitle == "s",
+        "The page still has the shortcut for saving, and not the other one"
+      );
+    }
+  );
+  removeToasts();
+});
+
 add_task(async function test_pref_off() {
   commandCount = 0;
   removeToasts();

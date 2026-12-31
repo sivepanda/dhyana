@@ -58,6 +58,14 @@ add_task(async function test_escape_and_button() {
       Math.round(rect.height) === window.innerHeight
     );
   }, "The page fills the window");
+  let forward = document.getElementById("cmd_zenWorkspaceForward");
+  let ran = BrowserTestUtils.waitForEvent(forward, "command", true, e => {
+    e.stopImmediatePropagation();
+    return true;
+  });
+  EventUtils.synthesizeKey("KEY_ArrowRight", { accelKey: true, altKey: true });
+  await ran;
+  Assert.ok(true, "Zen's shortcuts work in fullscreen");
   EventUtils.synthesizeKey("KEY_Escape", {}, window);
   await waitForExit(browser);
 

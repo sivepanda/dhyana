@@ -6,6 +6,8 @@
 
 #include <stdio.h>
 
+#include <algorithm>
+
 #include "DhyanaHostProtocol.h"
 #include "HostCommon.h"
 #include "HostDownloads.h"
@@ -566,6 +568,27 @@ void HostUI::ShortcutSent(int aVK, uint32_t aModifiers, const std::string& aKey,
   if (mSentKeys.size() > 16) mSentKeys.pop_front();
 }
 
+void HostUI::KeyUpSent(int aVK) {
+  if (std::none_of(mSentKeys.begin(), mSentKeys.end(),
+                   [](const SentKey& k) { return !k.text && !k.up; })) {
+    return;
+  }
+  mSentKeys.push_back({aVK, 0, "", "", 0, true});
+  if (mSentKeys.size() > 16) mSentKeys.pop_front();
+}
+
+void HostUI::ForgetSentKeys(size_t aCount) {
+  for (; aCount && !mSentKeys.empty(); --aCount) {
+    SentKey sent = mSentKeys.front();
+    mSentKeys.pop_front();
+    if (sent.text || sent.up || !CanAsk()) continue;
+    UIDict body = CefDictionaryValue::Create();
+    body->SetString("key", sent.key);
+    body->SetString("code", sent.code);
+    SendUI(Id(), "keyUsed", body);
+  }
+}
+
 void HostUI::TextSent(const std::string& aText, const std::string& aKey,
                       const std::string& aCode) {
   std::u16string text = CefString(aText).ToString16();
@@ -584,6 +607,15 @@ bool HostUI::OnKeyEvent(CefRefPtr<CefBrowser>, const CefKeyEvent& aEvent,
                         CefEventHandle) {
   // Text is only unused once its keypress is, not its keydown.
   bool isText = aEvent.type == KEYEVENT_CHAR;
+  if (aEvent.type == KEYEVENT_KEYUP) {
+    for (size_t i = 0; i < mSentKeys.size(); ++i) {
+      if (mSentKeys[i].up && mSentKeys[i].vk == aEvent.windows_key_code) {
+        ForgetSentKeys(i + 1);
+        return true;
+      }
+    }
+    return false;
+  }
   if (!isText && aEvent.type != KEYEVENT_RAWKEYDOWN &&
       aEvent.type != KEYEVENT_KEYDOWN) {
     return false;
@@ -593,7 +625,7 @@ bool HostUI::OnKeyEvent(CefRefPtr<CefBrowser>, const CefKeyEvent& aEvent,
     const SentKey& sent = mSentKeys[i];
     if (isText
             ? !sent.text || sent.text != aEvent.character
-            : sent.text || sent.vk != aEvent.windows_key_code ||
+            : sent.text || sent.up || sent.vk != aEvent.windows_key_code ||
                   sent.modifiers != (aEvent.modifiers & kShortcutModifiers)) {
       continue;
     }
@@ -602,7 +634,8 @@ bool HostUI::OnKeyEvent(CefRefPtr<CefBrowser>, const CefKeyEvent& aEvent,
     body->SetString("code", mSentKeys[i].code);
     if (isText) body->SetBool("text", true);
     // The page answers in order: it used the ones before.
-    mSentKeys.erase(mSentKeys.begin(), mSentKeys.begin() + i + 1);
+    ForgetSentKeys(i);
+    mSentKeys.pop_front();
     if (CanAsk()) SendUI(Id(), "keyUnhandled", body);
     return true;
   }

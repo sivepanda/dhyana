@@ -958,7 +958,13 @@ class nsZenEngineBrowser extends MozXULElement {
         let opts;
         if (plainF12 || (accel && key === "i")) {
           opts = {};
-        } else if (accel && key === "c") {
+        } else if (
+          accel &&
+          key === "c" &&
+          // Zen has another use for it, until DevTools is open.
+          (browser.engineView.devTools ||
+            !Services.zen.findShortcut(event)?.closest("#zenKeyset"))
+        ) {
           opts = { inspectMode: true };
         } else {
           return;

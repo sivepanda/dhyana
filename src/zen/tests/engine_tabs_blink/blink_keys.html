@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>keys</title>
+<style>input { position: absolute; left: 0; top: 0; width: 200px; height: 40px }</style>
+<input id="field">
+<script>
+  "use strict";
+  // Uses every key, or with #hang none, because it never answers.
+  let got = [];
+  addEventListener("keydown", e => {
+    if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) {
+      return;
+    }
+    got.push(e.key);
+    document.title = got.join(" ");
+    e.preventDefault();
+  });
+  addEventListener("click", () => {
+    if (location.hash === "#hang") {
+      document.title = "hanging";
+      let end = Date.now() + 6000;
+      setTimeout(() => {
+        while (Date.now() < end) {
+          // Busy.
+        }
+      }, 300);
+    }
+  });
+</script>

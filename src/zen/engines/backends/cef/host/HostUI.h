@@ -119,6 +119,9 @@ class HostUI final : public CefJSDialogHandler,
   // doesn't use it, OnKeyEvent hands it back to Gecko (keyUnhandled).
   void ShortcutSent(int aVK, uint32_t aModifiers, const std::string& aKey,
                     const std::string& aCode);
+  // Its keyup. When that comes back, the page has dealt with what was sent
+  // before, so it used the shortcuts that didn't (keyUsed).
+  void KeyUpSent(int aVK);
   // The same for characters without Ctrl, Alt or Meta, but only "/" and "?",
   // which open Gecko's quick find, and what is typed right after them.
   void TextSent(const std::string& aText, const std::string& aKey,
@@ -186,8 +189,11 @@ class HostUI final : public CefJSDialogHandler,
     uint32_t modifiers;
     std::string key, code;
     char16_t text;  // 0: a shortcut
+    bool up = false;
   };
   std::deque<SentKey> mSentKeys;
+  // Forgets the first aCount, which the page has dealt with.
+  void ForgetSentKeys(size_t aCount);
   // Text is for quick find until then (TextSent).
   std::chrono::steady_clock::time_point mFindTextUntil;
   bool mTextInput = false;

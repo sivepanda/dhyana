@@ -25,6 +25,7 @@ support-files = [
   "blink_download.sjs",
   "blink_ui.html",
   "blink_find.html",
+  "blink_keys.html",
   "blink_a11y.html",
   "blink_extension.json",
   "blink_extension1.crx",

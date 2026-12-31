@@ -1018,6 +1018,7 @@ void HostView::Key(const DhyanaKey& aKey, const std::string& aKeyName,
       }
       break;
     case DHYANA_KEY_UP:
+      mUI->KeyUpSent(vk);
       send(KEYEVENT_KEYUP, false);
       break;
   }

@@ -12,6 +12,9 @@
 #include "nsISharePicker.h"
 
 #include "mozilla/StaticPrefs_zen.h"
+#include "mozilla/ZenBlockedShortcuts.h"
+#include "mozilla/dom/Element.h"
+#include "mozilla/dom/KeyboardEvent.h"
 
 #if defined(XP_WIN)
 #  include "mozilla/WindowsVersion.h"
@@ -94,6 +97,18 @@ ZenCommonUtils::GetDesktopBackgroundPath(nsAString& aPath) {
   if (!GetDesktopBackgroundPathInternal(aPath)) {
     aPath.Truncate();
   }
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+ZenCommonUtils::FindShortcut(mozilla::dom::Event* aKeydown,
+                             mozilla::dom::Element** aResult) {
+  *aResult = nullptr;
+  RefPtr<mozilla::dom::KeyboardEvent> event =
+      aKeydown ? aKeydown->AsKeyboardEvent() : nullptr;
+  NS_ENSURE_ARG(event);
+  RefPtr<mozilla::dom::Element> key = ZenBlockedShortcuts::FindShortcut(event);
+  key.forget(aResult);
   return NS_OK;
 }
 

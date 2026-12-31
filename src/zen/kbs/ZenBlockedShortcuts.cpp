@@ -148,6 +148,48 @@ bool ZenBlockedShortcuts::IsPreferredByZen(KeyEventHandler* aHandler) {
   return conflict.EqualsLiteral("zen");
 }
 
+already_AddRefed<Element> ZenBlockedShortcuts::FindShortcut(
+    KeyboardEvent* aKeydown) {
+  const WidgetKeyboardEvent* keydown =
+      aKeydown->WidgetEventPtr()->AsKeyboardEvent();
+  nsCOMPtr<nsINode> node =
+      nsINode::FromEventTargetOrNull(aKeydown->GetOriginalTarget());
+  if (!keydown || !node) {
+    return nullptr;
+  }
+  RefPtr<Document> doc = node->OwnerDoc();
+  // Most <key>s are for keypress.
+  WidgetKeyboardEvent widgetEvent(*keydown);
+  widgetEvent.mMessage = eKeyPress;
+  widgetEvent.mCharCode = keydown->PseudoCharCode();
+  if (widgetEvent.mCharCode) {
+    widgetEvent.mKeyCode = 0;
+  }
+  widgetEvent.mFlags.mPropagationStopped = false;
+  widgetEvent.mFlags.mImmediatePropagationStopped = false;
+  RefPtr<nsPresContext> presContext = doc->GetPresContext();
+  RefPtr<KeyboardEvent> keypress =
+      NS_NewDOMKeyboardEvent(doc, presContext, &widgetEvent);
+
+  RefPtr<ContentList> keysets = doc->GetElementsByTagName(u"keyset"_ns);
+  for (uint32_t i = 0; i < keysets->Length(); ++i) {
+    // Set by XULKeySetGlobalKeyListener::AttachKeyHandler.
+    RefPtr<GlobalKeyListener> listener =
+        static_cast<XULKeySetGlobalKeyListener*>(
+            keysets->Item(i)->GetProperty(nsGkAtoms::listener));
+    if (!listener) {
+      continue;
+    }
+    for (KeyboardEvent* event : {keypress.get(), aKeydown}) {
+      RefPtr<KeyboardEvent> keyEvent = event;
+      if (RefPtr<Element> key = FindKey(listener, keyEvent)) {
+        return key.forget();
+      }
+    }
+  }
+  return nullptr;
+}
+
 already_AddRefed<Element> ZenBlockedShortcuts::FindKey(
     GlobalKeyListener* aListener, KeyboardEvent* aKeyEvent) {
   KeyEventHandler* handler = aListener->HasHandlerForEvent(aKeyEvent).mHandler;

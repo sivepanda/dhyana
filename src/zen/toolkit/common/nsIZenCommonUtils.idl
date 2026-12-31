@@ -6,6 +6,8 @@
 #include "nsIURI.idl"
 
 interface mozIDOMWindowProxy;
+webidl Element;
+webidl Event;
 
 /**
  * @brief Common utility functions for Zen.
@@ -54,4 +56,11 @@ interface nsIZenCommonUtils : nsISupports {
    * main screen, or an empty string when it is not known.
    */
   AString getDesktopBackgroundPath();
+  /*
+   * @brief The <key> of the event's document that a keydown would run if
+   * nothing used the event before, or null. Matched as Firefox does, whatever
+   * the keyboard layout.
+   */
+  [can_run_script]
+  Element findShortcut(in Event keydown);
 };

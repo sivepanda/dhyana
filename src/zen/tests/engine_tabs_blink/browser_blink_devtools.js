@@ -199,6 +199,20 @@ add_task(async function test_blink_devtools() {
   await new Promise(resolve => setTimeout(resolve, 500));
   Assert.ok(dockOf(browser).isOpen, "DevTools stays open");
 
+  info("Zen's shortcuts work with the focus in DevTools");
+  let ran = 0;
+  let count = event => {
+    if (event.target.id === "cmd_zenTogglePinTab") {
+      ran++;
+      event.stopImmediatePropagation();
+    }
+  };
+  window.addEventListener("command", count, true);
+  paneOf(browser).querySelector(".zen-engine-devtools-content").focus();
+  EventUtils.synthesizeKey("D", { accelKey: true, shiftKey: true }, window);
+  window.removeEventListener("command", count, true);
+  Assert.equal(ran, AppConstants.platform === "macosx" ? 0 : 1, "Ctrl+Shift+D");
+
   info("Closing the tab closes its DevTools");
   await removeTab(tab);
   await TestUtils.waitForCondition(

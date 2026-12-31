@@ -175,6 +175,14 @@ add_task(async function test_the_section_with_a_real_extension() {
     tileButton(),
     "The popup hangs on the tile"
   );
+  let forward = document.getElementById("cmd_zenWorkspaceForward");
+  let ran = BrowserTestUtils.waitForEvent(forward, "command", true, e => {
+    e.stopImmediatePropagation();
+    return true;
+  });
+  EventUtils.synthesizeKey("KEY_ArrowRight", { accelKey: true, altKey: true });
+  await ran;
+  Assert.ok(true, "Zen's shortcuts work in the popup");
   EventUtils.synthesizeKey("KEY_Escape");
   await TestUtils.waitForCondition(
     () => !gZenEngineExtensionsUI.popupBrowser(window),

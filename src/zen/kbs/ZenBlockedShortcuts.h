@@ -53,6 +53,15 @@ class ZenBlockedShortcuts final {
    */
   static bool IsPreferredByZen(mozilla::KeyEventHandler* aHandler);
 
+  /**
+   * @brief For pages of other engines, which GlobalKeyListener knows nothing
+   *   about (ZenEngineKeys).
+   *
+   * @returns The <key> that would run for a keydown and the keypress after it.
+   */
+  MOZ_CAN_RUN_SCRIPT static already_AddRefed<mozilla::dom::Element>
+  FindShortcut(mozilla::dom::KeyboardEvent* aKeydown);
+
  private:
   ZenBlockedShortcuts() = delete;
 

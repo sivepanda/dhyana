@@ -2699,6 +2699,12 @@ void TestFindKeys(const std::string& aHost, const std::string& aRoot,
   type("?", "Slash", 191, DHYANA_MOD_SHIFT);
   Check(!c.WaitUI(V, {"\"keyUnhandled\"", "\"key\":\"?\""}, from).empty(),
         "so does \"?\"");
+  from = c.mUIEvents.size();
+  type("k", "KeyK", 75, DHYANA_MOD_CONTROL);
+  Check(!c.WaitUI(V, {"\"keyUnhandled\"", "\"code\":\"KeyK\""}, from).empty(),
+        "an unused shortcut comes back");
+  c.Drain(0.3);
+  Check(c.UIEvent(V, {"keyUsed"}, from).empty(), "and isn't told as used");
   c.Click(V, 100, 300);
   c.WaitFor([&] { return c.View(V).title == "down"; }, 5, "keydown mode");
   from = c.mUIEvents.size();
@@ -2706,6 +2712,11 @@ void TestFindKeys(const std::string& aHost, const std::string& aRoot,
   c.Drain(0.5);
   Check(c.UIEvent(V, {"keyUnhandled"}, from).empty(),
         "not if the page uses the keydown");
+  from = c.mUIEvents.size();
+  type("k", "KeyK", 75, DHYANA_MOD_CONTROL);
+  Check(!c.WaitUI(V, {"\"keyUsed\"", "\"code\":\"KeyK\""}, from).empty() &&
+            c.UIEvent(V, {"keyUnhandled"}, from).empty(),
+        "a shortcut that the page uses is told");
   c.Click(V, 400, 300);
   c.WaitFor([&] { return c.View(V).title == "press"; }, 5, "keypress mode");
   from = c.mUIEvents.size();

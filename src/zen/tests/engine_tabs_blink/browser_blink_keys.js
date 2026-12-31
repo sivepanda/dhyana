@@ -102,6 +102,128 @@ add_task(async function test_shortcuts() {
   await removeTab(tab);
 });
 
+/** Runs task with the ids of the commands that shortcuts gave, which don't
+ * run. */
+async function withCommands(task) {
+  let commands = [];
+  let record = event => {
+    if (event.target.localName === "command") {
+      commands.push(event.target.id);
+      event.stopImmediatePropagation();
+    }
+  };
+  window.addEventListener("command", record, true);
+  try {
+    await task(commands);
+  } finally {
+    window.removeEventListener("command", record, true);
+  }
+}
+
+const toast = () =>
+  [...document.getElementById("zen-toast-container").children].find(
+    ({ _messageId }) => _messageId === "zen-shortcut-blocked-toast"
+  );
+
+const BLINK_KEYS = BLINK_BASE + "blink_keys.html";
+
+add_task(async function test_page_that_uses_everything() {
+  if (!blinkAvailable()) {
+    return;
+  }
+  let tab = await openBlinkTab(BLINK_KEYS);
+  let browser = tab.linkedBrowser;
+  await waitForTitle(browser, "keys");
+  await withCommands(async commands => {
+    let zens = async () => {
+      commands.length = 0;
+      for (let [key, options] of [
+        ["D", { accelKey: true, shiftKey: true }],
+        ["/", { altKey: true }],
+        [";", { altKey: true }],
+        ["KEY_ArrowRight", { accelKey: true, altKey: true }],
+        ["L", { altKey: true, shiftKey: true }],
+        ["C", { accelKey: true, shiftKey: true }],
+        ["*", { accelKey: true, shiftKey: true }],
+      ]) {
+        EventUtils.synthesizeKey(key, options, window);
+      }
+      // Some of them run a moment later.
+      await TestUtils.waitForCondition(() => commands.length >= 7);
+      Assert.deepEqual(
+        commands.sort(),
+        [
+          "cmd_zenTogglePinTab",
+          "cmd_zenQuickFind",
+          "cmd_zenVimNavigation",
+          "cmd_zenWorkspaceForward",
+          "cmd_zenToggleLibrary",
+          "cmd_zenCopyCurrentURL",
+          "cmd_zenNewEmptySplit",
+        ].sort(),
+        "Zen's shortcuts run at once"
+      );
+    };
+    if (AppConstants.platform !== "macosx") {
+      browser.focus();
+      await zens();
+      clickPage(browser);
+      await TestUtils.waitForCondition(() => browser.imeTarget, "In a field");
+      await zens();
+    }
+
+    // The page keeps its own: once, if it is one of ours.
+    commands.length = 0;
+    clickPage(browser);
+    let before = browser.contentTitle === "keys" ? "" : browser.contentTitle;
+    let title = more => `${before} ${more}`.trim();
+    EventUtils.synthesizeKey("f", { accelKey: true }, window);
+    EventUtils.synthesizeKey("b", { accelKey: true }, window);
+    EventUtils.synthesizeKey("c", { accelKey: true }, window);
+    await waitForTitle(browser, title("f b c"));
+    Assert.ok(!toast(), "Nobody asks about those");
+    EventUtils.synthesizeKey("s", { accelKey: true }, window);
+    await waitForTitle(browser, title("f b c s"));
+    await TestUtils.waitForCondition(toast, "The toast says what it would do");
+    Assert.deepEqual(commands, [], "Nothing ran");
+    EventUtils.synthesizeKey("s", { accelKey: true }, window);
+    await TestUtils.waitForCondition(() => commands.length, "The second time");
+    Assert.deepEqual(commands, ["cmd_toggleCompactModeIgnoreHover"]);
+
+    ZenKeyboardShortcuts.setConflict("zen-toggle-pin-tab", "website");
+    registerCleanupFunction(() =>
+      ZenKeyboardShortcuts.setConflict("zen-toggle-pin-tab", "zen")
+    );
+    commands.length = 0;
+    EventUtils.synthesizeKey("D", { accelKey: true, shiftKey: true }, window);
+    await waitForTitle(browser, title("f b c s s D"));
+    Assert.deepEqual(commands, [], "about:keyboard's choice counts");
+  });
+  await removeTab(tab);
+});
+
+add_task(async function test_page_that_hangs() {
+  if (!blinkAvailable()) {
+    return;
+  }
+  let tab = await openBlinkTab(BLINK_KEYS + "#hang");
+  let browser = tab.linkedBrowser;
+  await waitForTitle(browser, "keys");
+  clickPage(browser, 20, 200);
+  await waitForTitle(browser, "hanging");
+  // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
+  await new Promise(resolve => setTimeout(resolve, 600));
+  await withCommands(async commands => {
+    EventUtils.synthesizeKey(
+      "KEY_ArrowRight",
+      { accelKey: true, altKey: true },
+      window
+    );
+    Assert.deepEqual(commands, ["cmd_zenWorkspaceForward"], "It runs");
+  });
+  await removeTab(tab);
+});
+
 add_task(async function test_selection_past_the_edge() {
   if (!blinkAvailable()) {
     return;
@@ -113,7 +235,13 @@ add_task(async function test_selection_past_the_edge() {
   let page = placeholderOf(browser);
   let { width } = page.getBoundingClientRect();
   let mouse = (type, x, y) =>
-    EventUtils.synthesizeMouse(page, x, y, { type, button: 0, buttons: 1 }, window);
+    EventUtils.synthesizeMouse(
+      page,
+      x,
+      y,
+      { type, button: 0, buttons: 1 },
+      window
+    );
   mouse("mousedown", 42, 52);
   mouse("mousemove", 100, 52);
   await waitForTitle(browser, /^selected a/);
