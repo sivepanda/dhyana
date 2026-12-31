@@ -358,10 +358,7 @@ class nsZenProfileImport {
     const usable = await Promise.all(
       profiles.map(async profile => {
         try {
-          if (
-            isInside(resolvePath(profile.path), this.#ownPath) ||
-            this.#wasLastUsedByUs(profile.path)
-          ) {
+          if (isInside(resolvePath(profile.path), this.#ownPath)) {
             return null;
           }
           const { lastModified } = await IOUtils.stat(
@@ -379,21 +376,6 @@ class nsZenProfileImport {
 
   get #ownPath() {
     return resolvePath(PathUtils.profileDir);
-  }
-
-  /** Both browsers keep their profiles in the same place and list. */
-  #wasLastUsedByUs(path) {
-    try {
-      const dir = Cc["@mozilla.org/xpcom/ini-parser-factory;1"]
-        .getService(Ci.nsIINIParserFactory)
-        .createINIParser(getFile(PathUtils.join(path, "compatibility.ini")))
-        .getString("Compatibility", "LastPlatformDir");
-      const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
-      file.persistentDescriptor = dir;
-      return file.equals(Services.dirsvc.get("GreD", Ci.nsIFile));
-    } catch {
-      return false;
-    }
   }
 
   /* Checking a profile */

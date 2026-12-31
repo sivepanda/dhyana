@@ -78,11 +78,7 @@ add_task(async function test_import_from_zen() {
     "zen-import-source",
     "It says that everything comes along"
   );
-  ok(
-    page.querySelector("#zen-welcome-import-no").checked,
-    "Starting fresh stays the default"
-  );
-  zen.querySelector(".zen-welcome-option").click();
+  ok(zen.querySelector("input").checked, "It is what Next does");
   ok(zen.hasAttribute("expanded"), "Its profiles are shown");
   Assert.deepEqual(
     [...zen.querySelectorAll(".zen-welcome-import-profile-name")].map(

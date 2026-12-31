@@ -1,26 +1,24 @@
 diff --git a/toolkit/xre/nsXREDirProvider.cpp b/toolkit/xre/nsXREDirProvider.cpp
-index dcce3335e14f9f5d3c0b9fe6a86527be6011c143..ca788d6bd1db3a14d80bf571813e9c706456968f 100644
+index dcce3335e14f9f5d3c0b9fe6a86527be6011c143..3a3e831133fafa1516e55e440890cfb3f6ad624b 100644
 --- a/toolkit/xre/nsXREDirProvider.cpp
 +++ b/toolkit/xre/nsXREDirProvider.cpp
-@@ -1335,14 +1335,10 @@ nsresult nsXREDirProvider::AppendFromAppData(nsIFile* aFile, bool aIsDotted) {
-   // Similar to nsXREDirProvider::AppendProfilePath.
+@@ -1350,12 +1350,12 @@ nsresult nsXREDirProvider::AppendFromAppData(nsIFile* aFile, bool aIsDotted) {
    // TODO: Bug 1990407 - Evaluate if refactoring might be required there in the
    // future?
--  if (gAppData->profile) {
-+  // Use aIsDotted for a different purpose here, will probably break in the future
-+  if (gAppData->profile && aIsDotted) {
+   if (gAppData->profile) {
++    // Not the name of the app: that is still "Zen", and Zen's own profiles
++    // are not ours to use.
      nsAutoCString profile;
 -#  if defined(MOZ_THUNDERBIRD)
 -    if (gAppData->profile[0] != '.') {
--      profile.Assign('.');
--    }
++    if (aIsDotted) {
+       profile.Assign('.');
+     }
 -#  endif
--    profile.Append(gAppData->profile);
-+    profile = "."_ns + nsDependentCString(gAppData->profile);
+     profile.Append(gAppData->profile);
      MOZ_TRY(aFile->AppendRelativeNativePath(profile));
    } else {
-     nsAutoCString vendor;
-@@ -1352,8 +1348,6 @@ nsresult nsXREDirProvider::AppendFromAppData(nsIFile* aFile, bool aIsDotted) {
+@@ -1366,8 +1366,6 @@ nsresult nsXREDirProvider::AppendFromAppData(nsIFile* aFile, bool aIsDotted) {
      ToLowerCase(vendor);
      ToLowerCase(appName);
  
@@ -29,7 +27,7 @@ index dcce3335e14f9f5d3c0b9fe6a86527be6011c143..ca788d6bd1db3a14d80bf571813e9c70
      MOZ_TRY(aFile->AppendRelativeNativePath(appName));
    }
  
-@@ -1530,18 +1524,8 @@ nsresult nsXREDirProvider::GetLegacyOrXDGHomePath(const char* aHomeDir,
+@@ -1544,18 +1542,8 @@ nsresult nsXREDirProvider::GetLegacyOrXDGHomePath(const char* aHomeDir,
      // of a specific build where legacy needs to be forced, similar to the
      // Firefox handling. Both casing are verified to account for systems where
      // that matters.

@@ -609,7 +609,7 @@
         return {
           isZen: true,
           l10n: "zen-import-source",
-          image: "chrome://branding/content/icon128.png",
+          image: "chrome://browser/content/zen-images/zen-logo.svg",
           profiles,
         };
       }
@@ -823,7 +823,7 @@
         const card = document.createElement("div");
         card.className = "zen-welcome-zen-import-card";
         const icon = document.createElement("img");
-        icon.src = "chrome://branding/content/icon128.png";
+        icon.src = "chrome://browser/content/zen-images/zen-logo.svg";
         icon.alt = "";
         const line = document.createElement("div");
         line.className = "zen-welcome-zen-import-line";
@@ -876,6 +876,8 @@
             const element = createImportSource(source, index);
             if (source.isZen) {
               content.prepend(element);
+              // Whoever has Zen most likely wants to go on where it is.
+              element.querySelector("input").checked = true;
             } else {
               content.appendChild(element);
             }

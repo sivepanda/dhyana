@@ -1,5 +1,5 @@
 diff --git a/toolkit/moz.configure b/toolkit/moz.configure
-index b3ceb315706f7d1baa005318cef036c3f9e99b92..90cc94098232e994a8366d80ceb72c0b98d574cb 100644
+index b3ceb315706f7d1baa005318cef036c3f9e99b92..09ad3b28d9799b959c3b8a9b7dd9de3fab72291b 100644
 --- a/toolkit/moz.configure
 +++ b/toolkit/moz.configure
 @@ -20,6 +20,7 @@ def check_moz_app_id(moz_app_id, build_project):
@@ -14,7 +14,7 @@ index b3ceb315706f7d1baa005318cef036c3f9e99b92..90cc94098232e994a8366d80ceb72c0b
  
  project_flag(
      "MOZ_APP_PROFILE",
-+    default="zen",
++    default="dhyana",
      nargs=1,
      help='Used for application.ini\'s "Profile" field, which controls profile location',
  )

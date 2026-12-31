@@ -178,13 +178,6 @@ add_task(async function test_finds_profiles() {
     PathUtils.join(older, "prefs.js"),
     Date.now() - 1000000
   );
-  const ours = await makeZenProfile("root/ours");
-  await IOUtils.writeUTF8(
-    PathUtils.join(ours, "compatibility.ini"),
-    `[Compatibility]\nLastPlatformDir=${
-      Services.dirsvc.get("GreD", Ci.nsIFile).persistentDescriptor
-    }\n`
-  );
   await IOUtils.makeDirectory(PathUtils.join(root, "never-used"));
   const section = (index, name, path, isRelative = 1) =>
     `[Profile${index}]\nName=${name}\nIsRelative=${isRelative}\nPath=${path}\n\n`;
@@ -195,7 +188,6 @@ add_task(async function test_finds_profiles() {
       section(1, "Used", "Profiles/used") +
       section(2, "Never used", "never-used") +
       section(3, "Gone", "gone") +
-      section(4, "Ours", "ours") +
       "[General]\nStartWithLastProfile=1\n"
   );
   const before = await snapshot(root);
