@@ -57,6 +57,12 @@ class HostView final : public CefClient,
   void Stop();
   void Reload(bool aBypassCache);
   void SetSize(double aW, double aH, double aDpr);
+  // A picture of the whole page (HostUI::SavePage): as high as the page, and
+  // no frames for Gecko, until EndCapture.
+  void SetCaptureHeight(int aHeight);
+  void EndCapture();
+  bool Capturing() const { return mCapturing; }
+  double Scale() const { return mParams.dpr; }
   // Reports the page's own size (extensionPopupSize) from now on.
   void SizeToContent(int aMaxWidth, int aMaxHeight);
   void SetActive(bool aActive);
@@ -314,6 +320,8 @@ class HostView final : public CefClient,
   uint32_t mViewId;
   CefRefPtr<HostUI> mUI;  // dialogs, downloads, permissions, find, ...
   ViewParams mParams;
+  int mCaptureHeight = 0;  // CSS px, 0: the view's own
+  bool mCapturing = false;
   CefRefPtr<CefBrowser> mBrowser;
   CefRefPtr<CefRequestContext> mContext;
   std::string mRedirectFrom, mRedirectTo;  // IO thread only

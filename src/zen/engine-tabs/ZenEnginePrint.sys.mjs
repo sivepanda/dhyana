@@ -68,6 +68,25 @@ export const gZenEnginePrint = {
     return promise;
   },
 
+  /**
+   * A picture of the whole page, also of what is scrolled out of view.
+   *
+   * @returns {Promise<Blob|null>} A PNG, or null if the engine made none.
+   */
+  async fullPagePicture(browser) {
+    let dir = PathUtils.join(PathUtils.profileDir, "engines", "blink-print");
+    await IOUtils.makeDirectory(dir, { permissions: 0o700 });
+    let path = await IOUtils.createUniqueFile(dir, "page.png", 0o600);
+    try {
+      if (!(await this._write(browser, path, "png"))) {
+        return null;
+      }
+      return new Blob([await IOUtils.read(path)], { type: "image/png" });
+    } finally {
+      await IOUtils.remove(path, { ignoreAbsent: true });
+    }
+  },
+
   async _writePDF(browser, path) {
     let options = this._pdfOptions(browser.documentGlobal);
     // After window.print(), Chromium takes a moment to give up on its own job.

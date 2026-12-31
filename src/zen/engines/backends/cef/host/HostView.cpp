@@ -792,6 +792,20 @@ void HostView::SetSize(double aW, double aH, double aDpr) {
   host->WasResized();
 }
 
+void HostView::SetCaptureHeight(int aHeight) {
+  mCapturing = true;
+  mCaptureHeight = aHeight;
+  if (mBrowser) mBrowser->GetHost()->WasResized();
+}
+
+void HostView::EndCapture() {
+  if (!mCapturing) return;
+  mCapturing = false;
+  if (mCaptureHeight) SetCaptureHeight(0);
+  mCapturing = false;
+  if (mBrowser) mBrowser->GetHost()->Invalidate(PET_VIEW);
+}
+
 void HostView::SizeToContent(int aMaxWidth, int aMaxHeight) {
   // Chromium's own limits for popups.
   mMaxAutoSize = CefSize(std::clamp(aMaxWidth, 25, 800),
@@ -1098,7 +1112,7 @@ void HostView::FrameAck(const DhyanaFrameAck& aAck) {
 
 void HostView::GetViewRect(CefRefPtr<CefBrowser>, CefRect& aRect) {
   int w = int(lround(mParams.cssWidth));
-  int h = int(lround(mParams.cssHeight));
+  int h = mCaptureHeight ? mCaptureHeight : int(lround(mParams.cssHeight));
   aRect = CefRect(0, 0, w > 0 ? w : 1, h > 0 ? h : 1);
 }
 
@@ -1138,7 +1152,7 @@ void HostView::OnPopupSize(CefRefPtr<CefBrowser>, const CefRect& aRect) {
 void HostView::OnPaint(CefRefPtr<CefBrowser>, PaintElementType aType,
                        const RectList& aDirty, const void* aBuffer, int aW,
                        int aH) {
-  if (!Live()) return;
+  if (!Live() || mCapturing) return;
   int layer = aType == PET_POPUP ? 1 : 0;
   mShm[layer].Paint(aBuffer, aW, aH, ToRects(aDirty));
 }
@@ -1146,7 +1160,7 @@ void HostView::OnPaint(CefRefPtr<CefBrowser>, PaintElementType aType,
 void HostView::OnAcceleratedPaint(CefRefPtr<CefBrowser>, PaintElementType aType,
                                   const RectList& aDirty,
                                   const CefAcceleratedPaintInfo& aInfo) {
-  if (!Live()) return;
+  if (!Live() || mCapturing) return;
   int layer = aType == PET_POPUP ? 1 : 0;
   DmabufSource src;
   src.width = aInfo.extra.coded_size.width;

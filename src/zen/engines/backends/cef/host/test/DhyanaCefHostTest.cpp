@@ -2909,6 +2909,78 @@ void TestNavigation(const std::string& aHost, const std::string& aRoot,
 }
 
 // Chrome extensions, with one of our own from a store on this machine.
+// A picture of the whole page, however much of it is shown.
+void TestFullPage(const std::string& aHost, const std::string& aRoot,
+                  const char* aOzone) {
+  const uint32_t V = 1;
+  PageServer pages;
+  if (!Check(pages.Start({}), "full page: page server")) return;
+  pages.Set("/tall.html",
+            "<title>tall</title><style>body{margin:0;height:3000px;"
+            "background:linear-gradient(#f00,#00f)}</style><script>"
+            "let show=()=>document.title=`at ${scrollY} of ${innerHeight}`;"
+            "addEventListener('scroll',show);addEventListener('resize',show);"
+            "addEventListener('click',()=>scrollTo(0,1000))</script>");
+  Client c;
+  if (!Check(c.Spawn(aHost, aRoot, aOzone), "full page: spawn host")) return;
+  c.Send(DHYANA_MSG_HELLO, 0, [&](DhyanaWriter& w) {
+    DhyanaHello hello{DHYANA_HOST_PROTOCOL_VERSION, uint32_t(getpid())};
+    dhyana_write_struct(&w, &hello);
+    dhyana_write_cstr(&w, "full-page-test");
+    dhyana_write_u32(&w, DHYANA_GECKO_UI);
+  });
+  if (!Check(c.WaitFor([&] { return c.mHello; }, 30, "HelloReply (full page)"),
+             "full page: HelloReply")) {
+    return;
+  }
+  c.CreateView(V, pages.Url("/tall.html"), 600, 400, 2.0, 0, 0, false);
+  c.WaitFor([&] { return c.View(V).title == "tall" && !c.View(V).loading; }, 20,
+            "tall page");
+  c.SendStruct(DHYANA_MSG_SET_FOCUS, V, DhyanaBool{1});
+  c.Drain(0.5);
+  c.Click(V, 50, 50);
+  Check(c.WaitFor([&] { return c.View(V).title == "at 1000 of 400"; }, 5,
+                  "it scrolls"),
+        "full page: scrolled down (\"%s\")", c.View(V).title.c_str());
+  c.Drain(0.5);
+
+  std::string path = gOut + "/full-page.png";
+  remove(path.c_str());
+  c.SendUICommand(V,
+                  "{\"type\":\"savePage\",\"saveId\":7,\"format\":\"png\","
+                  "\"path\":\"" +
+                      path + "\"}");
+  std::string saved = c.WaitUI(V, {"\"saveId\":7"});
+  Check(saved.find("\"ok\":true") != saved.npos, "full page: %s",
+        saved.c_str());
+  uint8_t head[24] = {};
+  long size = 0;
+  if (FILE* f = fopen(path.c_str(), "rb")) {
+    if (fread(head, 1, sizeof head, f) != sizeof head) head[0] = 0;
+    fseek(f, 0, SEEK_END);
+    size = ftell(f);
+    fclose(f);
+  }
+  auto number = [&](int aAt) {
+    return head[aAt] << 24 | head[aAt + 1] << 16 | head[aAt + 2] << 8 |
+           head[aAt + 3];
+  };
+  Check(!memcmp(head, "\x89PNG", 4), "full page: a PNG (%ld bytes)", size);
+  Check(number(16) == 1200 && number(20) == 6000,
+        "full page: all of it, in device pixels (%dx%d)", number(16),
+        number(20));
+  c.Drain(0.5);
+  Check(c.View(V).title == "at 1000 of 400",
+        "full page: the page is as before (\"%s\")", c.View(V).title.c_str());
+
+  c.SendUICommand(V,
+                  "{\"type\":\"savePage\",\"saveId\":8,\"format\":\"png\","
+                  "\"path\":\"/nonexistent/a.png\"}");
+  saved = c.WaitUI(V, {"\"saveId\":8"});
+  Check(saved.find("\"ok\":false") != saved.npos,
+        "full page: no file, no picture");
+}
+
 void TestExtensions(const std::string& aHost, const std::string& aRoot,
                     const char* aOzone) {
 #ifdef MOZILLA_OFFICIAL
@@ -3309,6 +3381,7 @@ int main(int argc, char* argv[]) {
   bool codecsOnly = false, onlyAx = false, onlyTrackers = false;
   bool onlyFindKeys = false;
   bool onlyNavigation = false;
+  bool onlyFullPage = false;
   bool onlyFingerprinting = false;
   bool onlyExtensions = false;
   std::string mediaDir;  // Firefox's dom/media/test
@@ -3325,6 +3398,8 @@ int main(int argc, char* argv[]) {
       onlyFindKeys = true;
     else if (!strcmp(argv[i], "--navigation"))
       onlyNavigation = true;
+    else if (!strcmp(argv[i], "--full-page"))
+      onlyFullPage = true;
     else if (!strcmp(argv[i], "--trackers")) onlyTrackers = true;
     else if (!strcmp(argv[i], "--fingerprinting")) onlyFingerprinting = true;
     else if (!strcmp(argv[i], "--extensions")) onlyExtensions = true;
@@ -3366,10 +3441,11 @@ int main(int argc, char* argv[]) {
 
   // The host only takes extensions from this machine with this set.
   setenv("DHYANA_CEF_HOST_TEST_EXTENSIONS", "1", 1);
-  if (onlyExtensions || onlyFindKeys || onlyNavigation) {
+  if (onlyExtensions || onlyFindKeys || onlyNavigation || onlyFullPage) {
     if (onlyExtensions) TestExtensions(host, root, ozone);
     if (onlyFindKeys) TestFindKeys(host, root, ozone);
     if (onlyNavigation) TestNavigation(host, root, ozone);
+    if (onlyFullPage) TestFullPage(host, root, ozone);
     printf("\n%d/%d checks passed\n", gChecks - gFailures, gChecks);
     return gFailures ? 1 : 0;
   }
@@ -4428,6 +4504,7 @@ int main(int argc, char* argv[]) {
   TestFingerprinting(host, root + "-fingerprinting", ozone);
   TestFindKeys(host, root + "-find-keys", ozone);
   TestNavigation(host, root + "-navigation", ozone);
+  TestFullPage(host, root + "-full-page", ozone);
   TestExtensions(host, root + "-extensions", ozone);
 
   // 13. EOF: Gecko going away takes the host with it.

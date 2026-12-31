@@ -1,5 +1,5 @@
 diff --git a/browser/components/screenshots/ScreenshotsUtils.sys.mjs b/browser/components/screenshots/ScreenshotsUtils.sys.mjs
-index ba6a20d3835c0063db61088e06a46a232ed4fda5..f677716a32ed489f601c71ce4c6da336531af224 100644
+index ba6a20d3835c0063db61088e06a46a232ed4fda5..a4bb66e17f78366a7516cf6725ae36977baf5fb1 100644
 --- a/browser/components/screenshots/ScreenshotsUtils.sys.mjs
 +++ b/browser/components/screenshots/ScreenshotsUtils.sys.mjs
 @@ -30,6 +30,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
@@ -44,7 +44,7 @@ index ba6a20d3835c0063db61088e06a46a232ed4fda5..f677716a32ed489f601c71ce4c6da336
     */
    async createCanvas(region, browser) {
 +    if (browser.isZenEngineBrowser) {
-+      return lazy.gZenEngineScreenshot.draw(browser);
++      return lazy.gZenEngineScreenshot.draw(browser, region);
 +    }
      region.left = Math.round(region.left);
      region.right = Math.round(region.right);

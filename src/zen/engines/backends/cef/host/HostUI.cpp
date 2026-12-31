@@ -7,6 +7,7 @@
 #include <stdio.h>
 
 #include <algorithm>
+#include <vector>
 
 #include "DhyanaHostProtocol.h"
 #include "HostCommon.h"
@@ -16,8 +17,12 @@
 #include "HostNotifications.h"
 #include "HostStandIns.h"
 #include "HostView.h"
+#include "include/base/cef_callback.h"
+#include "include/cef_devtools_message_observer.h"
 #include "include/cef_parser.h"
+#include "include/cef_registration.h"
 #include "include/cef_task.h"
+#include "include/wrapper/cef_closure_task.h"
 
 namespace dhyana {
 
@@ -705,6 +710,184 @@ class SourceSaver final : public CefStringVisitor {
   IMPLEMENT_REFCOUNTING(SourceSaver);
 };
 
+// The whole page as a PNG, also what is scrolled out of view. DevTools' own
+// "beyond the viewport" repeats the visible part when Chromium renders off
+// screen, so the view is as high as the page for a moment. Gecko gets no frame
+// of that.
+class PageShot final : public CefDevToolsMessageObserver {
+ public:
+  PageShot(CefRefPtr<HostView> aView, const std::string& aPath,
+           std::function<void(bool)> aDone)
+      : mView(aView),
+        mBrowser(aView->Browser()),
+        mPath(aPath),
+        mDone(std::move(aDone)) {}
+
+  void Start() {
+    mObserver = mBrowser->GetHost()->AddDevToolsMessageObserver(this);
+    Measure();
+  }
+
+  void OnDevToolsMethodResult(CefRefPtr<CefBrowser>, int aId, bool aSuccess,
+                              const void* aResult, size_t aSize) override {
+    if (aId != mCall || mStep == Step::kDone) return;
+    CefRefPtr<CefValue> value =
+        aSuccess ? CefParseJSON(aResult, aSize, JSON_PARSER_RFC) : nullptr;
+    UIDict result = value && value->GetType() == VTYPE_DICTIONARY
+                        ? value->GetDictionary()
+                        : nullptr;
+    if (!result) {
+      Log(1, "screenshot: %s",
+          std::string(static_cast<const char*>(aResult), aSize)
+              .substr(0, 300)
+              .c_str());
+      if (mStep == Step::kShrink) {
+        Finish();
+      } else {
+        Shrink();
+      }
+      return;
+    }
+    switch (mStep) {
+      case Step::kMeasure: {
+        UIDict shown = result->GetDictionary("cssLayoutViewport");
+        mShownHeight = Number(shown, "clientHeight");
+        mX = Number(shown, "pageX");
+        mY = Number(shown, "pageY");
+        double height =
+            std::min(Number(result->GetDictionary("cssContentSize"), "height"),
+                     kMaxPixels / mView->Scale());
+        if (height <= mShownHeight) {
+          Capture();
+          return;
+        }
+        mStep = Step::kGrow;
+        mHeight = int(height);
+        mView->SetCaptureHeight(mHeight);
+        Later();
+        break;
+      }
+      case Step::kGrow:
+        // The page is laid out anew in its own process.
+        if (Number(result->GetDictionary("cssLayoutViewport"),
+                   "clientHeight") >= mHeight - 1) {
+          Capture();
+        } else {
+          Retry();
+        }
+        break;
+      case Step::kCapture:
+        mOk = Write(result->GetString("data"));
+        Shrink();
+        break;
+      case Step::kShrink:
+        if (Number(result->GetDictionary("cssLayoutViewport"),
+                   "clientHeight") <= mShownHeight + 1) {
+          mBrowser->GetMainFrame()->ExecuteJavaScript(
+              "scrollTo({left:" + std::to_string(mX) +
+                  ",top:" + std::to_string(mY) + ",behavior:'instant'})",
+              "", 0);
+          Finish();
+        } else {
+          Retry();
+        }
+        break;
+      case Step::kDone:
+        break;
+    }
+  }
+
+  void OnDevToolsAgentDetached(CefRefPtr<CefBrowser>) override { Finish(); }
+
+ private:
+  enum class Step { kMeasure, kGrow, kCapture, kShrink, kDone };
+  // A picture can't be larger than a texture.
+  static constexpr double kMaxPixels = 16384;
+  static constexpr int kRetryMs = 50;
+  static constexpr int kRetries = 60;
+
+  // A whole number comes as an integer.
+  static double Number(UIDict aDict, const char* aKey) {
+    if (!aDict) return 0;
+    return aDict->GetType(aKey) == VTYPE_INT ? double(aDict->GetInt(aKey))
+                                             : aDict->GetDouble(aKey);
+  }
+
+  void Run(const char* aMethod, UIDict aParams) {
+    mCall = mBrowser->GetHost()->ExecuteDevToolsMethod(0, aMethod, aParams);
+    if (!mCall) Finish();
+  }
+  void Measure() {
+    if (mStep != Step::kDone) Run("Page.getLayoutMetrics", nullptr);
+  }
+  void Later() {
+    CefPostDelayedTask(TID_UI, base::BindOnce(&PageShot::Measure, this),
+                       kRetryMs);
+  }
+  void Retry() {
+    if (++mTries < kRetries) {
+      Later();
+    } else if (mStep == Step::kShrink) {
+      Finish();
+    } else {
+      Shrink();
+    }
+  }
+
+  void Capture() {
+    mStep = Step::kCapture;
+    UIDict params = CefDictionaryValue::Create();
+    params->SetString("format", "png");
+    Run("Page.captureScreenshot", params);
+  }
+
+  void Shrink() {
+    if (!mHeight) {
+      Finish();
+      return;
+    }
+    mStep = Step::kShrink;
+    mTries = 0;
+    mView->SetCaptureHeight(0);
+    Later();
+  }
+
+  bool Write(const CefString& aBase64) {
+    CefRefPtr<CefBinaryValue> png = CefBase64Decode(aBase64);
+    if (!png || !png->GetSize()) return false;
+    std::vector<char> bytes(png->GetSize());
+    png->GetData(bytes.data(), bytes.size(), 0);
+    FILE* f = fopen(mPath.c_str(), "wbe");
+    if (!f) return false;
+    bool ok = fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
+    return fclose(f) == 0 && ok;
+  }
+
+  void Finish() {
+    if (mStep == Step::kDone) return;
+    mStep = Step::kDone;
+    mView->EndCapture();
+    mDone(mOk);
+    // Not from within its own call.
+    CefPostTask(TID_UI, base::BindOnce(&PageShot::Leave, this));
+  }
+  void Leave() { mObserver = nullptr; }
+
+  CefRefPtr<HostView> mView;
+  CefRefPtr<CefBrowser> mBrowser;
+  std::string mPath;
+  std::function<void(bool)> mDone;
+  CefRefPtr<CefRegistration> mObserver;
+  Step mStep = Step::kMeasure;
+  int mCall = 0;
+  int mTries = 0;
+  int mHeight = 0;
+  double mShownHeight = 0;
+  double mX = 0, mY = 0;
+  bool mOk = false;
+  IMPLEMENT_REFCOUNTING(PageShot);
+};
+
 }  // namespace
 
 void HostUI::OnPrintSettings(CefRefPtr<CefBrowser>,
@@ -736,6 +919,15 @@ void HostUI::SavePage(UIDict aMsg) {
   }
   if (aMsg->GetString("format") == "html") {
     browser->GetMainFrame()->GetSource(new SourceSaver(path, done));
+    return;
+  }
+  if (aMsg->GetString("format") == "png") {
+    if (mView->Capturing()) {
+      done(false);
+      return;
+    }
+    CefRefPtr<PageShot> shot = new PageShot(mView, path, done);
+    shot->Start();
     return;
   }
   CefPdfPrintSettings settings;

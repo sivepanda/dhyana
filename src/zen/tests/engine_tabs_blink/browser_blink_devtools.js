@@ -14,6 +14,15 @@ const { engineContextMenuPopup } = ChromeUtils.importESModule(
 const MENU_PAGE = BLINK_BASE + "blink_menu.html";
 const LINK = { x: 40, y: 60 };
 
+const LONG_PAGE = BLINK_BASE + "blink_long.html";
+
+async function loadPage(browser, url, title) {
+  browser.loadURI(Services.io.newURI(url), {
+    triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+  });
+  await waitForPage(browser, url, title);
+}
+
 const PREF_DOCK = "zen.engines.devtools.dock";
 const PREF_SIZE_BOTTOM = "zen.engines.devtools.size-bottom";
 
@@ -313,9 +322,26 @@ add_task(async function test_developer_toolbar() {
   capture.hidePopup();
   await BrowserTestUtils.waitForPopupEvent(capture, "hidden");
 
-  let preview = TestUtils.topicObserved("screenshots-preview-ready");
-  button("screenshot").click();
-  await preview;
+  let picture = async which => {
+    let preview = TestUtils.topicObserved("screenshots-preview-ready");
+    button("screenshot").click();
+    let buttons = await TestUtils.waitForCondition(() => {
+      let panel = browser
+        .closest(".browserStack, .browserSidebarContainer")
+        .querySelector(
+          ".screenshotsPagePanel:not([hidden]) screenshots-buttons"
+        );
+      return (
+        panel ||
+        document.querySelector(
+          ".screenshotsPagePanel:not([hidden]) screenshots-buttons"
+        )
+      );
+    }, "Firefox's buttons are shown");
+    buttons[which].click();
+    await preview;
+  };
+  await picture("visibleButton");
   let { ScreenshotsUtils } = ChromeUtils.importESModule(
     "moz-src:///browser/components/screenshots/ScreenshotsUtils.sys.mjs"
   );
@@ -342,6 +368,26 @@ add_task(async function test_developer_toolbar() {
     () => !ScreenshotsUtils.getDialog(browser),
     "Copying closes the preview"
   );
+  await TestUtils.waitForCondition(
+    () => !ScreenshotsUtils.browserToScreenshotsState.has(browser),
+    "Firefox is done with that picture"
+  );
+
+  // The whole page, also below what is shown.
+  let shown = page.height;
+  await loadPage(browser, LONG_PAGE, "Blink long");
+  await picture("fullpageButton");
+  image = ScreenshotsUtils.getDialog(
+    browser
+  )._frame.contentDocument.querySelector("screenshots-preview").previewImg;
+  await image.decode();
+  Assert.greater(
+    image.naturalHeight,
+    shown * devicePixelRatio * 3,
+    "The screenshot is of the whole page"
+  );
+  ScreenshotsUtils.closeDialogBox(browser);
+  await loadPage(browser, MENU_PAGE);
 
   // The other engine, in the same tab.
   gZenEngineRouter.reopenIn(tab, "gecko");
