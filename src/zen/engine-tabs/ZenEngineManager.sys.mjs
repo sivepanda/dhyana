@@ -23,6 +23,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
   gZenEngineData: "resource:///modules/zen/enginetabs/ZenEngineData.sys.mjs",
   gZenEnginePrivacy: "resource:///modules/zen/enginetabs/ZenEnginePrivacy.sys.mjs",
+  gZenEngineSleep: "resource:///modules/zen/enginetabs/ZenEngineSleep.sys.mjs",
 });
 
 const ENGINE_SERVICE_CONTRACT = "@mozilla.org/zen/engine-service;1";
@@ -49,7 +50,6 @@ const ENGINE_PREFS = Object.freeze({
 
 const IDLE_SHUTDOWN_PREF = "zen.engines.idle-shutdown-seconds";
 
-let lastBrowserId = 0;
 /**
  * Sizes a view so that each pixel of its frames is one of the screen's. The
  * element may end within a pixel, and Chromium takes whole CSS pixels and
@@ -76,6 +76,7 @@ export function wholePixelSize(rect, dpr) {
   };
 }
 
+let lastBrowserId = 0;
 
 /**
  * A browserId for an engine tab. Real ids name a top-level browsing context
@@ -320,6 +321,9 @@ class nsZenEngineManager {
     let view = this.getBackend(engineId).createView(ctx, viewOptions);
     this.#cancelShutdown(engineId);
     this.#liveViews.set(engineId, (this.#liveViews.get(engineId) || 0) + 1);
+    if (engineId === "blink") {
+      lazy.gZenEngineSleep.start();
+    }
     return view;
   }
 

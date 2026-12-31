@@ -52,6 +52,11 @@
 - name: zen.engines.drm.auto-reopen
   value: true
 
+# Unload Blink tabs that weren't shown for this long, unless they play, may
+# notify, hold typed text, or are pinned. 0: never.
+- name: zen.engines.blink.sleep-after-minutes
+  value: 30
+
 # Chrome extensions from the Chrome Web Store in Blink tabs. Needs a CEF with
 # cef-extensions.diff. Off: none is loaded, and Blink's process doesn't contact
 # the store. Takes effect at once if no Blink tab is open, else when the Blink
