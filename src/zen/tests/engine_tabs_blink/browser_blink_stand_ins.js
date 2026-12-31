@@ -129,7 +129,7 @@ const load = (tag, set) => new Promise(done => {
     !!(await load("script", { src: at(name), ...set }));
   const out = {};
   out.script = await script("analytics.js?1");
-  out.works = typeof window.ga;
+  out.works = typeof window._gaq;
   out.cors = await script("analytics.js?2", { crossorigin: "anonymous" });
   out.integrity = await script("analytics.js?3", {
     crossorigin: "anonymous",
@@ -337,7 +337,7 @@ add_task(async function test_as_in_gecko() {
     results.blink,
     {
       script: true,
-      works: "function",
+      works: "object",
       cors: true,
       integrity: false,
       module: true,
