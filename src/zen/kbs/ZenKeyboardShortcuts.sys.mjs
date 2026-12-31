@@ -498,7 +498,8 @@ class nsZenKeyboardShortcuts {
    * @param {Window} window The browser window to read the keys from.
    * @returns {Promise<Array<{label: string, keys: object[]}>>}
    *   The categories, each key being { id, title, shortcut, isCustomized,
-   *   internal }.
+   *   internal, clash }, with the clash as { runs, names } if there is one:
+   *   whether this one runs, and what the others are (or the one that does).
    */
   async getShortcuts(window) {
     const actor = this.#customKeysFor(window);
@@ -523,16 +524,82 @@ class nsZenKeyboardShortcuts {
           id,
       ])
     );
+    const titles = new Map(
+      Object.values(categories)
+        .flatMap(keys => Object.entries(keys))
+        .map(([id, { title }]) => [id, text[title] ?? title ?? id])
+    );
+    const clashes = this.#getClashes(window);
+    const clashOf = id => {
+      const clash = clashes.get(id);
+      const names = clash?.ids.map(other => titles.get(other)).filter(n => n);
+      return names?.length ? { runs: clash.runs, names } : null;
+    };
     return Object.entries(categories)
       .map(([label, keys]) => ({
         label: text[label] ?? label,
         keys: Object.entries(keys).map(([id, data]) => ({
           ...data,
           id,
-          title: text[data.title] ?? data.title ?? id,
+          title: titles.get(id),
+          clash: clashOf(id),
         })),
       }))
       .filter(category => category.keys.length);
+  }
+
+  /**
+   * The browser's own shortcuts that have the same keys as others. Which one
+   * runs is decided in ZenBlockedShortcuts::RankOf.
+   *
+   * @param {Window} window The browser window to read the keys from.
+   * @returns {Map<string, {runs: boolean, ids: string[]}>} By the id of the
+   *   <key>. The ids are the others', or that of the one that runs.
+   */
+  #getClashes(window) {
+    const all = [...window.document.getElementsByTagName("key")];
+    const commandOf = key => key.getAttribute("command") || key.id;
+    const isDisabled = key => key.getAttribute("disabled") == "true";
+    const groups = new Map();
+    for (const key of all) {
+      const binding = bindingFromAttributes(
+        key.getAttribute("modifiers"),
+        key.getAttribute("key"),
+        key.getAttribute("keycode")
+      );
+      if (
+        (binding.key || binding.keycode) &&
+        key.getAttribute("internal") != "true"
+      ) {
+        const name = [binding.modifiers, binding.keycode, binding.key].join();
+        groups.set(name, [...(groups.get(name) ?? []), key]);
+      }
+    }
+    const clashes = new Map();
+    for (const keys of groups.values()) {
+      if (keys.length < 2) {
+        continue;
+      }
+      const [winner, ...others] = keys.toSorted(
+        (a, b) =>
+          isDisabled(a) - isDisabled(b) ||
+          Services.zen.getShortcutRank(b) - Services.zen.getShortcutRank(a)
+      );
+      // One without an id is another way to press one that has it.
+      const idOf = key =>
+        key.id || all.find(k => k.id && commandOf(k) == commandOf(key))?.id;
+      const losers = others
+        .filter(key => commandOf(key) != commandOf(winner))
+        .map(idOf)
+        .filter(id => id);
+      if (losers.length) {
+        clashes.set(idOf(winner), { runs: true, ids: losers });
+      }
+      for (const id of losers) {
+        clashes.set(id, { runs: false, ids: [idOf(winner)] });
+      }
+    }
+    return clashes;
   }
 
   /**

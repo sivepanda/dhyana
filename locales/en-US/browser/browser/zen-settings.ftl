@@ -271,6 +271,13 @@ zen-settings-window-shortcuts-conflict-both-description = Press a shortcut once 
 zen-settings-window-shortcuts-conflict-zen-description = When a website uses the same shortcut, { -brand-short-name }’s shortcut always runs.
 zen-settings-window-shortcuts-conflict-website-description = When a website uses the same shortcut, the website’s shortcut always runs.
 zen-settings-window-shortcuts-conflict-reserved-description = { -brand-short-name } always runs this shortcut, so websites can’t take it over.
+# When several of the browser's own shortcuts have the same keys.
+# Variables:
+#   $names (String) - The names of the others, e.g. "Switch to Space 1".
+zen-settings-window-shortcuts-clash-wins = Same keys as { $names }. This one runs.
+# Variables:
+#   $name (String) - The name of the shortcut that runs, e.g. "Select Tab 1".
+zen-settings-window-shortcuts-clash-loses = Doesn’t run: { $name } has the same keys and runs instead.
 zen-settings-window-shortcuts-reset-one = Reset Shortcut to Default
 zen-settings-window-shortcuts-more = •••
     .title = More

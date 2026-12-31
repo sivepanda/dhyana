@@ -336,7 +336,27 @@ export class ZenSettingsShortcuts {
     keycap.className = "zen-settings-keycap";
     keycap.disabled = !!key.internal;
 
-    row.append(label, keycap);
+    const text = document.createElement("span");
+    text.className = "zen-settings-shortcut-text";
+    text.append(label);
+    if (key.clash) {
+      const { runs, names } = key.clash;
+      const notice = document.createElement("span");
+      notice.className = "zen-settings-row-description";
+      notice.id = `zen-settings-clash-${key.id}`;
+      notice.dataset.clash = runs ? "wins" : "loses";
+      document.l10n.setAttributes(
+        notice,
+        `zen-settings-window-shortcuts-clash-${notice.dataset.clash}`,
+        runs
+          ? { names: new Intl.ListFormat().format(names) }
+          : { name: names[0] }
+      );
+      keycap.setAttribute("aria-describedby", notice.id);
+      text.append(notice);
+    }
+
+    row.append(text, keycap);
     this.#updateShortcutRow(row, key);
     return row;
   }
@@ -595,9 +615,13 @@ export class ZenSettingsShortcuts {
     await this.#buildShortcuts();
   }
 
-  async #resolveShortcutConflict(id, shortcut) {
+  async #resolveShortcutConflict(id, shortcut, isReset = false) {
     for (const row of this.#shortcutRows) {
       if (row.dataset.shortcut != shortcut || row.dataset.id == id) {
+        continue;
+      }
+      // Two defaults may be the same: the list says which one runs.
+      if (isReset && !row.hasAttribute("data-customized")) {
         continue;
       }
       const args = { conflict: row.dataset.label };
@@ -640,7 +664,10 @@ export class ZenSettingsShortcuts {
       win,
       id
     );
-    if (!shortcut || (await this.#resolveShortcutConflict(id, shortcut))) {
+    if (
+      !shortcut ||
+      (await this.#resolveShortcutConflict(id, shortcut, true))
+    ) {
       lazy.CustomKeys.resetKey(id);
     }
     await this.#buildShortcuts();

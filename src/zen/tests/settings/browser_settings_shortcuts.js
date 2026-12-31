@@ -299,3 +299,54 @@ add_task(async function test_shortcut_key_caps_fit_on_one_line() {
   CustomKeys.resetKey(kKeyId);
   await BrowserTestUtils.closeWindow(win);
 });
+
+add_task(async function test_shortcut_clashes() {
+  const { CustomKeys } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/customkeys/CustomKeys.sys.mjs"
+  );
+  const kKeyId = "zen-compact-mode-toggle";
+  registerCleanupFunction(() => CustomKeys.resetKey(kKeyId));
+  const win = await openSettingsWindow(() => ZenSettings.open("shortcuts"));
+  const list = win.document.getElementById("zen-settings-shortcuts-list");
+  const row = id => list.querySelector(`[data-id="${id}"]`);
+  await TestUtils.waitForCondition(() => row(kKeyId), "They are listed");
+
+  /** Both say it, name the other and which one runs. */
+  const check = async (winner, loser) => {
+    for (const [id, other, clash] of [
+      [winner, loser, "wins"],
+      [loser, winner, "loses"],
+    ]) {
+      const notice = row(id).querySelector("[data-clash]");
+      ok(BrowserTestUtils.isVisible(notice), `${id} has a notice`);
+      is(notice.dataset.clash, clash, `${id} ${clash}`);
+      await win.document.l10n.translateElements([notice]);
+      ok(
+        notice.textContent.includes(row(other).dataset.label),
+        notice.textContent
+      );
+    }
+  };
+
+  if (AppConstants.platform == "linux") {
+    for (let i = 1; i <= 9; i++) {
+      await check(
+        i == 9 ? "key_selectLastTab" : `key_selectTab${i}`,
+        `zen-workspace-switch-${i}`
+      );
+    }
+    await check("zen-close-all-unpinned-tabs", "key_webconsole");
+  }
+  ok(!row(kKeyId).querySelector("[data-clash]"), "Most have none");
+
+  // One that the user assigned runs.
+  CustomKeys.changeKey(kKeyId, { modifiers: "accel", key: "T" });
+  win.gZenSettingsWindow.showPane("shortcuts");
+  await TestUtils.waitForCondition(
+    () => row(kKeyId)?.querySelector("[data-clash]"),
+    "The list shows the new clash"
+  );
+  await check(kKeyId, "key_newNavigatorTab");
+  CustomKeys.resetKey(kKeyId);
+  await BrowserTestUtils.closeWindow(win);
+});
