@@ -131,7 +131,9 @@ class nsZenEngineExceptions {
   #noises() {
     let local = [];
     try {
-      local = JSON.parse(Services.prefs.getStringPref(LOCAL_FPP_PREF, "[]"));
+      local = JSON.parse(
+        Services.prefs.getStringPref(LOCAL_FPP_PREF, "") || "[]"
+      );
     } catch (e) {
       console.error(LOCAL_FPP_PREF, e);
     }
