@@ -78,6 +78,8 @@ prefs = [
 
 ["browser_blink_vim_hints.js"]
 
+["browser_blink_vim_more_keys.js"]
+
 ["browser_blink_vim_navigation.js"]
 
 ["browser_blink_fullscreen.js"]

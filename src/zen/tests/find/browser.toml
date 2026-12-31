@@ -19,4 +19,8 @@ support-files = [
 
 ["browser_vim_hints.js"]
 
+["browser_vim_keymap.js"]
+
+["browser_vim_more_keys.js"]
+
 ["browser_vim_navigation.js"]

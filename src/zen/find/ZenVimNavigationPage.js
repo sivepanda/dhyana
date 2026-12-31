@@ -344,10 +344,11 @@ this.zenVimNavigation = function main(win, send) {
   // Link hints
   // ----------
   //
-  // findHints looks for what can be clicked and says how many there are,
-  // labelHints shows a label on each, typeHints fades the letters typed and
-  // hides what doesn't match, hitHint clicks one and clearHints ends it. The
-  // labels come from the browser, which knows about all the frames.
+  // findHints looks for what can be clicked (or only links) and says how many
+  // there are, labelHints shows a label on each, typeHints fades the letters
+  // typed and hides what doesn't match, hitHint clicks one, tellAddress tells
+  // the address of one instead, and clearHints ends it. The labels come from
+  // the browser, which knows about all the frames.
 
   const BUTTON_ROLES = [
     "button",
@@ -370,6 +371,7 @@ this.zenVimNavigation = function main(win, send) {
   const STRONG =
     "a[href], a[*|href], button, input:not([type=hidden]), select, textarea, " +
     `summary, [onclick], [contenteditable], ${BUTTON_ROLES}`;
+  const LINKS = "a[href], a[*|href]";
   const CLICKABLE = `${STRONG}, label, [tabindex]:not([tabindex^="-"])`;
   const MAX_HINTS = 2000;
   /** Smaller ones are there for screen readers or trackers. */
@@ -380,16 +382,17 @@ this.zenVimNavigation = function main(win, send) {
   /** {id, items: [{el, x, y, left, top, label, node}], host} */
   let hints = null;
 
+  const wholeView = () => ({
+    left: 0,
+    top: 0,
+    right: win.innerWidth,
+    bottom: win.innerHeight,
+  });
+
   /** The part of this frame's viewport that is on screen, or null. */
   const findViewport = done => {
-    const whole = {
-      left: 0,
-      top: 0,
-      right: win.innerWidth,
-      bottom: win.innerHeight,
-    };
     if (win.parent === win) {
-      done(whole);
+      done(wholeView());
       return;
     }
     let isDone = false;
@@ -418,7 +421,7 @@ this.zenVimNavigation = function main(win, send) {
   };
 
   /** Where a click would reach el, and its box there. Null if nowhere. */
-  const pointOf = (el, view) => {
+  const pointOf = (el, view = wholeView()) => {
     const boxes = [...el.getClientRects()];
     // Around an image, or something that floats.
     for (const child of el.children) {
@@ -449,10 +452,10 @@ this.zenVimNavigation = function main(win, send) {
     return null;
   };
 
-  const collect = view => {
+  const collect = (view, selector) => {
     const found = new Map();
     const visit = root => {
-      for (const el of root.querySelectorAll(CLICKABLE)) {
+      for (const el of root.querySelectorAll(selector)) {
         if (
           el.matches(":disabled") ||
           (el.hasAttribute("contenteditable") &&
@@ -549,16 +552,18 @@ this.zenVimNavigation = function main(win, send) {
     }
   };
 
-  const findHints = ({ id }) => {
+  const isHTML = () =>
+    doc.documentElement?.namespaceURI === "http://www.w3.org/1999/xhtml";
+
+  const findHints = ({ id, onlyLinks }) => {
     clearHints();
     if (glide) {
       set(glide.el, glide.axis, glide.target);
       glide = null;
     }
-    const isHTML =
-      doc.documentElement?.namespaceURI === "http://www.w3.org/1999/xhtml";
     findViewport(view => {
-      const items = isHTML && view ? collect(view) : [];
+      const items =
+        isHTML() && view ? collect(view, onlyLinks ? LINKS : CLICKABLE) : [];
       hints = { id, items, host: null };
       send("hints", JSON.stringify({ id, count: items.length }));
     });
@@ -645,17 +650,102 @@ this.zenVimNavigation = function main(win, send) {
     if (!item?.el.isConnected) {
       return false;
     }
-    const point =
-      pointOf(item.el, {
-        left: 0,
-        top: 0,
-        right: win.innerWidth,
-        bottom: win.innerHeight,
-      }) ?? item;
+    const point = pointOf(item.el) ?? item;
     const link = item.el.localName === "a" && String(item.el.protocol ?? "");
     const isPage = link !== false && !/^(javascript|mailto|tel):$/.test(link);
     // The middle button opens a link in a new tab in the background.
     send("click", newTab && isPage ? "1" : "0", point.x, point.y);
+    return true;
+  };
+
+  const tellAddress = ({ index }) => {
+    const el = hints?.items[index]?.el;
+    clearHints();
+    // SVG's links have an object there.
+    const href = el?.href?.baseVal ?? el?.href;
+    if (typeof href !== "string") {
+      return false;
+    }
+    let address = href;
+    try {
+      address = new win.URL(href, doc.baseURI).href;
+    } catch (e) {
+      // As it is.
+    }
+    send("address", address);
+    return true;
+  };
+
+  // The first text field
+  // --------------------
+  //
+  // findField looks for one and says 2 if it is on screen, 1 if not or 0 if
+  // there is none, as findHints does. hitField puts the focus there and clicks
+  // it, as Blink has no input method in a field that only a script focused.
+
+  /** {id, el} */
+  let field = null;
+
+  const isTextField = el =>
+    isField(el) &&
+    !isSelect(el) &&
+    !el.matches(":disabled, :read-only") &&
+    !parentOf(el)?.isContentEditable;
+
+  const findField = ({ id }) => {
+    field = null;
+    findViewport(view => {
+      let hidden = null;
+      const visit = root => {
+        for (const el of root.querySelectorAll("*")) {
+          if (isTextField(el)) {
+            const { width, height, right, bottom } = el.getBoundingClientRect();
+            if (
+              width >= MIN_SIZE &&
+              height >= MIN_SIZE &&
+              right + win.scrollX > 0 &&
+              bottom + win.scrollY > 0 &&
+              el.checkVisibility({
+                opacityProperty: true,
+                visibilityProperty: true,
+              }) &&
+              !el.closest("[inert]")
+            ) {
+              if (view && pointOf(el, view)) {
+                return el;
+              }
+              hidden ??= el;
+            }
+          }
+          const inner = el.shadowRoot && visit(el.shadowRoot);
+          if (inner) {
+            return inner;
+          }
+        }
+        return null;
+      };
+      const shown = isHTML() ? visit(doc) : null;
+      const el = shown ?? hidden;
+      field = el && { id, el };
+      const count = shown ? 2 : Number(!!el);
+      send("hints", JSON.stringify({ id, count }));
+    });
+    return true;
+  };
+
+  const hitField = ({ id }) => {
+    if (field?.id !== id || !field.el.isConnected) {
+      return false;
+    }
+    const { el } = field;
+    field = null;
+    // Also scrolls there.
+    el.focus();
+    const point = pointOf(el);
+    if (point) {
+      send("click", "0", point.x, point.y);
+    }
+    send("field");
     return true;
   };
 
@@ -668,7 +758,10 @@ this.zenVimNavigation = function main(win, send) {
     labelHints,
     typeHints,
     hitHint,
+    tellAddress,
     clearHints,
+    findField,
+    hitField,
   };
   return json => {
     const command = JSON.parse(json);

@@ -360,7 +360,11 @@ zen-vim-help-half = Half a page down, up
 zen-vim-help-ends = Top, bottom
 zen-vim-help-links = Click a link, open it in a new tab
 zen-vim-help-history = Previous page, next page
-zen-vim-help-page = Reload, copy the address
+zen-vim-help-field = First text field
+zen-vim-help-page = Reload
+zen-vim-help-engine = Switch between Chromium and Firefox
+zen-vim-help-copy = Copy the address, a link’s address
+zen-vim-help-copied = Open what you copied, in a new tab
 zen-vim-help-tabs = Next tab, previous tab
 zen-vim-help-tab-ends = First tab, last tab
 zen-vim-help-close = Close the tab, reopen it
@@ -372,3 +376,15 @@ zen-vim-help-help = All keys
 zen-vim-help-find = Find, backwards
 zen-vim-help-matches = Next, previous match
 zen-vim-help-leave = End the search, then leave
+# Variables:
+#   $site (String) - The website of the page, e.g. "example.com".
+zen-vim-exclude-site = Keep vim keys off on { $site }
+
+# Variables:
+#   $site (String) - The website in the settings, e.g. "example.com".
+zen-vim-site-off-toast = Vim keys are off on { $site }
+zen-vim-site-off-toast-description = You can change that in Settings, under Vim Keys.
+zen-vim-site-on-button =
+    .label = Turn On
+zen-vim-link-copied-toast = Link copied!
+zen-vim-nothing-to-open-toast = There’s nothing on the clipboard to open.

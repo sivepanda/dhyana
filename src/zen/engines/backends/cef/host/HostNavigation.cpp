@@ -20,6 +20,8 @@ namespace {
 constexpr size_t kMaxNavigations = 16;
 // Of what a page's process may say about its hints.
 constexpr size_t kMaxAnswer = 256;
+// Of a link that the user copies.
+constexpr size_t kMaxAddress = 65536;
 
 void SendCommand(CefRefPtr<CefFrame> aFrame, int aId, const CefString& aJson) {
   if (!aFrame || !aFrame->IsValid()) return;
@@ -85,7 +87,8 @@ bool HostUI::NavigationMessage(CefRefPtr<CefFrame> aFrame, CefProcessId aSource,
   if (answer) {
     CefRefPtr<CefListValue> args = aMessage->GetArgumentList();
     const CefString kind = args->GetString(0), data = args->GetString(1);
-    if (!CanAsk() || kind.length() > kMaxAnswer || data.length() > kMaxAnswer ||
+    const size_t max = kind == "address" ? kMaxAddress : kMaxAnswer;
+    if (!CanAsk() || kind.length() > kMaxAnswer || data.length() > max ||
         kind == "frames") {
       return true;
     }

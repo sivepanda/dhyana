@@ -33,6 +33,7 @@ export function labelsFor(count) {
 export class ZenVimHints {
   #page;
   #newTab;
+  #onLink;
   #onType;
   #onEnd;
   /** [{frame, labels}], once the page has answered. */
@@ -43,18 +44,23 @@ export class ZenVimHints {
    * @param {ZenVimPage} page
    * @param {object} options
    * @param {boolean} options.newTab
+   * @param {?(address: string) => void} options.onLink The hints are only for
+   *   links, which this gets the address of instead of a click on them.
    * @param {(typed: string) => void} options.onType
    * @param {(hasHit: boolean) => void} options.onEnd
    */
-  constructor(page, { newTab, onType, onEnd }) {
+  constructor(page, { newTab, onLink, onType, onEnd }) {
     this.#page = page;
     this.#newTab = newTab;
+    this.#onLink = onLink;
     this.#onType = onType;
     this.#onEnd = onEnd;
   }
 
   async show() {
-    let { id, frames } = await this.#page.findHints();
+    let { id, frames } = await this.#page.findHints({
+      onlyLinks: !!this.#onLink,
+    });
     if (!this.#onEnd) {
       this.#page.tell({ op: "clearHints" });
       return;
@@ -113,14 +119,23 @@ export class ZenVimHints {
 
   #hit(hitFrame, index) {
     for (let { frame } of this.#frames) {
-      this.#page.runIn(
-        frame,
-        frame === hitFrame
-          ? { op: "hitHint", index, newTab: this.#newTab }
-          : { op: "clearHints" }
-      );
+      if (frame !== hitFrame) {
+        this.#page.runIn(frame, { op: "clearHints" });
+      } else if (this.#onLink) {
+        this.#tellAddress(frame, index).catch(console.error);
+      } else {
+        this.#page.runIn(frame, { op: "hitHint", index, newTab: this.#newTab });
+      }
     }
     this.#finish(true);
+  }
+
+  async #tellAddress(frame, index) {
+    let onLink = this.#onLink;
+    let address = await this.#page.addressIn(frame, index);
+    if (address) {
+      onLink(address);
+    }
   }
 
   end() {

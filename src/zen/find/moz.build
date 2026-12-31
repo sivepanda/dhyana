@@ -5,8 +5,10 @@
 EXTRA_JS_MODULES.zen.find += [
     "ZenVimFind.sys.mjs",
     "ZenVimHints.sys.mjs",
+    "ZenVimKeymap.sys.mjs",
     "ZenVimNavigation.sys.mjs",
     "ZenVimPill.sys.mjs",
+    "ZenVimSites.sys.mjs",
 ]
 
 # Loaded when they are first used. dhyana-cef-helper has a copy of the script.

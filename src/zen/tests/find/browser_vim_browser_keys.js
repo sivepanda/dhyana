@@ -7,8 +7,8 @@
 // depend on the engine but for the page they start from:
 // browser_blink_vim_navigation.js.
 
-const { KEYMAP } = ChromeUtils.importESModule(
-  "resource:///modules/zen/find/ZenVimNavigation.sys.mjs"
+const { gZenVimKeymap } = ChromeUtils.importESModule(
+  "resource:///modules/zen/find/ZenVimKeymap.sys.mjs"
 );
 const PAGE = "https://example.com/browser/zen/tests/find/navigation_page.html";
 
@@ -232,9 +232,11 @@ add_task(async function test_help() {
     () => BrowserTestUtils.isVisible(help),
     "g? shows all keys"
   );
-  Assert.equal(help.children.length, KEYMAP.length);
+  Assert.equal(help.children.length, gZenVimKeymap.groups.length + 1);
   await document.l10n.translateFragment(help);
-  for (let row of help.children) {
+  let rows = [...help.querySelectorAll(".zen-vim-help-row")];
+  Assert.equal(help.children.length, rows.length + 1);
+  for (let row of rows) {
     Assert.ok(row.lastElementChild.textContent, row.textContent.trim());
   }
   key("KEY_Escape");
@@ -252,7 +254,7 @@ add_task(async function test_off() {
   let browser = tab.linkedBrowser;
   await SimpleTest.promiseFocus(browser);
   let expected = [];
-  for (let name of "fHLJKTxXotrgcwy") {
+  for (let name of "fHLJKTxXotrgicwypP") {
     key(name, { shiftKey: name !== name.toLowerCase() });
     expected.push(name);
   }

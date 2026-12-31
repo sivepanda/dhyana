@@ -3,57 +3,27 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * Vim navigation: the keys, and the way to the page, which is the same script
- * (ZenVimNavigationPage.js) in Gecko and engine tabs. When it is on is
- * ZenVimFind's business, what it looks like ZenVimPill's, and link hints are
- * ZenVimHints's.
+ * Vim navigation: reading its keys (which are in ZenVimKeymap), and the way to
+ * the page, which is the same script (ZenVimNavigationPage.js) in Gecko and
+ * engine tabs. When it is on is ZenVimFind's business, what it looks like
+ * ZenVimPill's, and link hints are ZenVimHints's.
  */
+
+import { gZenVimKeymap } from "resource:///modules/zen/find/ZenVimKeymap.sys.mjs";
 
 const ACTOR = "ZenVimNavigation";
 
-/** The second key of two has to come by then, as in vim. */
+/** The next key of several has to come by then, as in vim. */
 export const SEQUENCE_MS = 1000;
+
+/** For the address of a link, as in the engines' hosts. */
+const MAX_ADDRESS = 65536;
 
 /** For a page's process that doesn't answer. */
 const START_MS = 1000;
 
 /** The same for link hints, which the user is waiting for. */
 const HINTS_MS = 500;
-
-/**
- * All keys and what they do, in the groups that the help shows (its strings are
- * zen-vim-help-<name>). Whatever changes the keys only has to change this.
- */
-export const KEYMAP = [
-  ["scroll", { h: "left", j: "down", k: "up", l: "right" }],
-  ["half", { d: "halfDown", u: "halfUp" }],
-  ["ends", { gg: "top", G: "bottom" }],
-  ["links", { f: "links", F: "linksInNewTab" }],
-  ["history", { H: "back", L: "forward" }],
-  ["page", { r: "reload", yy: "copyAddress" }],
-  [
-    "tabs",
-    { J: "nextTab", K: "previousTab", gt: "nextTab", gT: "previousTab" },
-  ],
-  ["tab-ends", { g0: "firstTab", g$: "lastTab" }],
-  ["close", { x: "closeTab", X: "reopenTab" }],
-  ["open", { o: "openAddress", t: "newTab" }],
-  ["search-tabs", { T: "searchTabs" }],
-  ["search-spaces", { cw: "searchSpaces" }],
-  ["spaces", { cn: "nextSpace", cp: "previousSpace" }],
-  ["find", { "/": "find", "?": "findBackwards" }],
-  ["matches", { n: "nextMatch", N: "previousMatch" }],
-  ["help", { "g?": "help" }],
-  ["leave", { Escape: "leave" }],
-];
-
-/** keys -> command */
-const COMMANDS = new Map(KEYMAP.flatMap(([, keys]) => Object.entries(keys)));
-
-/** What begins the ones with two keys. */
-const PREFIXES = new Set(
-  [...COMMANDS.keys()].filter(keys => /^..$/.test(keys)).map(keys => keys[0])
-);
 
 /** With a search but without navigation there are only these. */
 const FIND_COMMANDS = new Set(["nextMatch", "previousMatch", "leave"]);
@@ -86,52 +56,48 @@ export function nameOf({ key, code, shiftKey }) {
 }
 
 export class ZenVimKeys {
-  /** The first key of two, and when it was pressed. */
-  #first = "";
-  #firstAt = 0;
+  /** The first keys of several, and when the last one was pressed. */
+  #typed = "";
+  #typedAt = 0;
 
   /**
-   * @returns {?object} { command }, or { pending } with the first of two keys,
-   *   or null if the key is the page's.
+   * @returns {?object} { command }, or { pending } with the first keys of
+   *   several, or null if the key is the page's.
    */
   commandFor(event, isNavigating) {
-    let first =
-      event.timeStamp - this.#firstAt < SEQUENCE_MS && !event.repeat
-        ? this.#first
+    let typed =
+      event.timeStamp - this.#typedAt < SEQUENCE_MS && !event.repeat
+        ? this.#typed
         : "";
     this.reset();
     if (event.ctrlKey || event.altKey || event.metaKey) {
       return null;
     }
-    let name = nameOf(event);
-    if (!isNavigating) {
-      let command = COMMANDS.get(name);
-      return FIND_COMMANDS.has(command) ? { command } : null;
+    let key = gZenVimKeymap.write(nameOf(event));
+    let only = isNavigating ? null : FIND_COMMANDS;
+    let found =
+      (typed && gZenVimKeymap.find(typed + key, only)) ||
+      gZenVimKeymap.find(key, only);
+    if (found?.pending) {
+      this.#typed = found.pending;
+      this.#typedAt = event.timeStamp;
     }
-    if (first && COMMANDS.has(first + name)) {
-      return { command: COMMANDS.get(first + name) };
-    }
-    if (PREFIXES.has(name)) {
-      this.#first = name;
-      this.#firstAt = event.timeStamp;
-      return { pending: name };
-    }
-    return COMMANDS.has(name) ? { command: COMMANDS.get(name) } : null;
+    return found;
   }
 
   /** Whether commandFor() would have something for it. */
   isOurs(event, isNavigating) {
-    let first = this.#first;
-    let firstAt = this.#firstAt;
+    let typed = this.#typed;
+    let typedAt = this.#typedAt;
     let key = this.commandFor(event, isNavigating);
-    this.#first = first;
-    this.#firstAt = firstAt;
+    this.#typed = typed;
+    this.#typedAt = typedAt;
     return !!key;
   }
 
   reset() {
-    this.#first = "";
-    this.#firstAt = 0;
+    this.#typed = "";
+    this.#typedAt = 0;
   }
 }
 
@@ -172,9 +138,10 @@ export class ZenVimPage {
   /**
    * Looks for what can be clicked, in all frames.
    *
+   * @param {object} [command] What to look for instead, for the page.
    * @returns {Promise<{id: number, frames: Array<{frame: *, count: number}>}>}
    */
-  async findHints() {
+  async findHints(command = {}) {
     let id = ++lastHints;
     let win = this.#browser.documentGlobal;
     let counts = new Map();
@@ -199,7 +166,7 @@ export class ZenVimPage {
     this.#browser.addEventListener("ZenVimNavigationAnswer", onAnswer);
     let timer = win.setTimeout(resolve, HINTS_MS);
     try {
-      let json = JSON.stringify({ op: "findHints", id });
+      let json = JSON.stringify({ op: "findHints", ...command, id });
       if (this.#browser.zenEngine) {
         this.#browser.sendUIMessage("navigate", {
           command: json,
@@ -232,6 +199,34 @@ export class ZenVimPage {
     };
   }
 
+  /**
+   * Puts the focus in the first text field, of those on screen if there are
+   * any.
+   *
+   * @returns {Promise<boolean>} Whether there is one.
+   */
+  async focusField() {
+    let { id, frames } = await this.findHints({ op: "findField" });
+    // A frame says 2 for one that is on screen.
+    let best = frames.find(({ count }) => count > 1) ?? frames[0];
+    if (best) {
+      this.runIn(best.frame, { op: "hitField", id });
+    }
+    return !!best;
+  }
+
+  /**
+   * The address of a link that was chosen from its hint.
+   *
+   * @returns {Promise<?string>}
+   */
+  async addressIn(frame, index) {
+    let answer = this.#answerFrom(frame, "address");
+    this.runIn(frame, { op: "tellAddress", index });
+    let { data } = (await answer) ?? {};
+    return data?.length <= MAX_ADDRESS ? (URL.parse(data)?.href ?? null) : null;
+  }
+
   /** Runs a command in one frame. */
   runIn(frame, command) {
     let json = JSON.stringify(command);
@@ -239,30 +234,37 @@ export class ZenVimPage {
       this.#run(frame, json).catch(console.error);
       return;
     }
-    if (command.op === "hitHint") {
+    if (["hitHint", "hitField"].includes(command.op)) {
       this.#clickIn(frame);
     }
     this.#browser.sendUIMessage("navigate", { command: json, frame });
   }
 
   /** The engine says where; the click takes the way of the user's own. */
-  #clickIn(frame) {
+  async #clickIn(frame) {
+    let browser = this.#browser;
+    let answer = await this.#answerFrom(frame, "click");
+    if (answer && browser.documentGlobal.gBrowser.selectedBrowser === browser) {
+      browser.clickAt(answer.x, answer.y, answer.data === "1" ? 1 : 0);
+    }
+  }
+
+  /** Waits for what a frame has to say next, or for null. */
+  #answerFrom(frame, type) {
     let browser = this.#browser;
     let win = browser.documentGlobal;
+    let { promise, resolve } = Promise.withResolvers();
     let onAnswer = ({ detail }) => {
-      if (detail.type === "click" && detail.frame === frame) {
-        stop();
-        if (win.gBrowser.selectedBrowser === browser) {
-          browser.clickAt(detail.x, detail.y, detail.data === "1" ? 1 : 0);
-        }
+      if (detail.type === type && detail.frame === frame) {
+        resolve(detail);
       }
     };
-    let stop = () => {
+    let timer = win.setTimeout(resolve, START_MS, null);
+    browser.addEventListener("ZenVimNavigationAnswer", onAnswer);
+    return promise.finally(() => {
       win.clearTimeout(timer);
       browser.removeEventListener("ZenVimNavigationAnswer", onAnswer);
-    };
-    let timer = win.setTimeout(stop, START_MS);
-    browser.addEventListener("ZenVimNavigationAnswer", onAnswer);
+    });
   }
 
   /** Runs a command in every frame. */

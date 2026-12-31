@@ -380,11 +380,14 @@ menuseparator {
       }
 
       /* dhyana: allowing something needs words, not an icon. */
-      &#zen-engine-blink-allow-button {
+      &:is(#zen-engine-blink-allow-button, #zen-vim-site-on-button) {
         white-space: nowrap;
 
         & .toolbarbutton-text {
           display: flex;
+          /* Above the button's background. */
+          position: relative;
+          z-index: 1;
         }
 
         & .toolbarbutton-icon {

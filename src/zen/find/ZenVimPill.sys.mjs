@@ -8,7 +8,8 @@
  * and all of them above it when the pointer or the focus is on it.
  */
 
-import { KEYMAP } from "resource:///modules/zen/find/ZenVimNavigation.sys.mjs";
+import { gZenVimKeymap } from "resource:///modules/zen/find/ZenVimKeymap.sys.mjs";
+import { gZenVimSites } from "resource:///modules/zen/find/ZenVimSites.sys.mjs";
 
 const STYLESHEET = "resource:///modules/zen/find/zen-vim-pill.css";
 
@@ -19,34 +20,21 @@ const INTRO_MS = 3500;
 /** Longer than the way out in the stylesheet. */
 const LEAVE_MS = 400;
 
-/** In the pill: [command, keys, name, when it is shown (always)]. */
+/** In the pill: [command, name, when it is shown (always)]. */
 const KEYS = [
-  ["down", "j", "down", "idle"],
-  ["up", "k", "up", "idle"],
-  ["links", "f", "links", "idle"],
-  ["find", "/", "find", "idle"],
-  ["help", "g?", "help", "idle"],
-  ["nextMatch", "n", "next", "search"],
-  ["previousMatch", "N", "previous", "search"],
-  ["leave", "Esc", "leave", ""],
+  ["down", "down", "idle"],
+  ["up", "up", "idle"],
+  ["links", "links", "idle"],
+  ["find", "find", "idle"],
+  ["help", "help", "idle"],
+  ["nextMatch", "next", "search"],
+  ["previousMatch", "previous", "search"],
+  ["leave", "leave", ""],
 ];
 
 const MARKUP = `
   <html:div class="zen-vim-overlay">
-    <html:div class="zen-vim-help" id="zen-vim-help">
-      ${KEYMAP.map(
-        ([name, keys]) => `
-          <html:div class="zen-vim-help-row">
-            <html:span class="zen-vim-help-keys">
-              ${Object.keys(keys)
-                .map(key => (key === "Escape" ? "Esc" : key))
-                .map(key => `<html:kbd>${key}</html:kbd>`)
-                .join("")}
-            </html:span>
-            <html:span data-l10n-id="zen-vim-help-${name}"/>
-          </html:div>`
-      ).join("")}
-    </html:div>
+    <html:div class="zen-vim-help" id="zen-vim-help"/>
     <html:div class="zen-vim-pill" role="toolbar"
         aria-describedby="zen-vim-help" data-l10n-id="zen-vim-pill">
       <html:img class="zen-vim-icon" alt=""
@@ -55,15 +43,7 @@ const MARKUP = `
       <html:kbd class="zen-vim-pending"/>
       <html:span class="zen-vim-query"/>
       <html:span class="zen-vim-count"/>
-      <html:span class="zen-vim-keys">
-        ${KEYS.map(
-          ([command, keys, name, when]) => `
-            <html:button class="zen-vim-key" data-command="${command}"
-                data-when="${when}" data-l10n-id="zen-vim-key-${name}">
-              <html:kbd>${keys}</html:kbd>
-            </html:button>`
-        ).join("")}
-      </html:span>
+      <html:span class="zen-vim-keys"/>
     </html:div>
   </html:div>`;
 
@@ -71,6 +51,7 @@ export class ZenVimPill {
   #window;
   #onCommand;
   #onKeydown;
+  #onExclude;
   #overlay = null;
   #introTimer = 0;
 
@@ -79,11 +60,13 @@ export class ZenVimPill {
    * @param {object} on
    * @param {(command: string) => void} on.command A button was clicked.
    * @param {(event: KeyboardEvent) => void} on.keydown With the focus here.
+   * @param {() => void} on.exclude The website shouldn't get the keys again.
    */
-  constructor(win, { command, keydown }) {
+  constructor(win, { command, keydown, exclude }) {
     this.#window = win;
     this.#onCommand = command;
     this.#onKeydown = keydown;
+    this.#onExclude = exclude;
   }
 
   get isShown() {
@@ -100,10 +83,15 @@ export class ZenVimPill {
     }
     let fragment = MozXULElement.parseXULToFragment(MARKUP);
     this.#overlay = fragment.querySelector(".zen-vim-overlay");
+    this.#overlay.querySelector(".zen-vim-help").append(...this.#helpRows());
+    this.#overlay.querySelector(".zen-vim-keys").append(...this.#buttons());
+    this.#addExclude(gZenVimSites.of(browser));
     this.#overlay.addEventListener("click", event => {
-      let { command } = event.target.closest("button")?.dataset ?? {};
-      if (command) {
-        this.#onCommand(command);
+      let button = event.target.closest("button");
+      if (button?.classList.contains("zen-vim-exclude")) {
+        this.#onExclude();
+      } else if (button) {
+        this.#onCommand(button.dataset.command);
       }
     });
     // The page keeps the focus.
@@ -123,6 +111,69 @@ export class ZenVimPill {
     });
     browser.closest(".browserStack").append(fragment);
     this.#showIntro();
+  }
+
+  /** @returns {Element} An HTML element of this window. */
+  #create(name, className, ...children) {
+    let element = this.#window.document.createElement(name);
+    element.className = className;
+    element.append(...children);
+    return element;
+  }
+
+  /** A key, or a dash if the user took them all away. */
+  #kbd(keys) {
+    return this.#create("kbd", "", keys ? gZenVimKeymap.display(keys) : "–");
+  }
+
+  #helpRows() {
+    let { l10n } = this.#window.document;
+    return gZenVimKeymap.groups
+      .filter(([, commands]) => commands.some(([, keys]) => keys.length))
+      .map(([name, commands]) => {
+        let text = this.#create("span", "");
+        l10n.setAttributes(text, `zen-vim-help-${name}`);
+        return this.#create(
+          "div",
+          "zen-vim-help-row",
+          this.#create("span", "zen-vim-help-keys", ...this.#keysOf(commands)),
+          text
+        );
+      });
+  }
+
+  /** Each command's first keys, then each one's second. */
+  #keysOf(commands) {
+    let rows = Math.max(...commands.map(([, keys]) => keys.length));
+    return Array.from({ length: rows }, (_, index) =>
+      commands
+        .filter(([, keys]) => !index || keys[index])
+        .map(([, keys]) => this.#kbd(keys[index]))
+    ).flat();
+  }
+
+  #buttons() {
+    let { l10n } = this.#window.document;
+    return KEYS.map(([command, name, when]) => {
+      let [keys] = gZenVimKeymap.keysOf(command);
+      let button = this.#create("button", "zen-vim-key", this.#kbd(keys));
+      button.dataset.command = command;
+      button.dataset.when = when;
+      l10n.setAttributes(button, `zen-vim-key-${name}`);
+      return button;
+    });
+  }
+
+  /** @param {?string} host Of the page, if it is a website's. */
+  #addExclude(host) {
+    if (!host) {
+      return;
+    }
+    let button = this.#create("button", "zen-vim-exclude");
+    this.#window.document.l10n.setAttributes(button, "zen-vim-exclude-site", {
+      site: gZenVimSites.display(host),
+    });
+    this.#overlay.querySelector(".zen-vim-help").append(button);
   }
 
   #showIntro() {

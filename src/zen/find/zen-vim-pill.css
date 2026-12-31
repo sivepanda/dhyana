@@ -206,7 +206,7 @@
 .zen-vim-help-keys {
   display: flex;
   gap: var(--zen-space-4);
-  /* Room for J K gt gT, the widest. */
+  /* Room for J K gt gT. */
   min-width: 96px;
   direction: ltr;
 
@@ -215,7 +215,33 @@
   }
 }
 
-/* The first key of two, or what was typed of a link hint. */
+/* Below the keys: not on this website. */
+.zen-vim-exclude {
+  appearance: none;
+  grid-column: 1 / -1;
+  justify-self: center;
+  max-width: 100%;
+  margin: var(--zen-space-4) 0 0;
+  padding: var(--zen-space-5) var(--zen-space-12);
+  border: none;
+  border-radius: var(--zen-border-radius-pill);
+  background-color: color-mix(in srgb, currentColor 9%, transparent);
+  color: inherit;
+  font: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  &:hover {
+    background-color: color-mix(in srgb, currentColor 16%, transparent);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: 1px;
+  }
+}
+
+/* The first keys of several, or what was typed of a link hint. */
 .zen-vim-overlay .zen-vim-pending {
   background-color: color-mix(in srgb, var(--zen-primary-color) 35%, transparent);
   font-weight: var(--font-weight-semibold);
@@ -231,7 +257,7 @@
 
 /* Split views. */
 @container (max-width: 360px) {
-  .zen-vim-keys > :not([data-command="Escape"]) {
+  .zen-vim-keys > :not([data-command="leave"]) {
     display: none;
   }
 

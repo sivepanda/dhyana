@@ -8,9 +8,17 @@
 
 # Enter also begins vim navigation: h j k l and others move the page, click its
 # links and go through pages, tabs and spaces until Escape. The keys are in
-# src/zen/find/ZenVimNavigation.sys.mjs. Needs zen.find.vim-keys.
+# src/zen/find/ZenVimKeymap.sys.mjs. Needs zen.find.vim-keys.
 - name: zen.find.vim-mode
   value: true
+
+# The keys that the user changed, as JSON: {"command": ["keys", ...]}.
+- name: zen.find.vim-mode.keys
+  value: ""
+
+# Hosts where vim keys stay off, with their subdomains, separated by spaces.
+- name: zen.find.vim-mode.excluded-sites
+  value: ""
 
 # How often it still shows all its keys by itself.
 - name: zen.find.vim-mode.intros-left

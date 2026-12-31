@@ -12,6 +12,8 @@
  * is on (ZenVimPill). It can also begin without a search, from its shortcut.
  * There, Escape ends a search first, and navigation the next time. It ends with
  * the page, unless one of its own keys led to the next one or to another tab.
+ * The user can change the keys (ZenVimKeymap) and keep all of this away from
+ * websites (ZenVimSites).
  *
  * Opening quick find is Firefox's own business (FindBarChild; ZenEngineKeys in
  * engine tabs), so a page that uses these keys itself keeps them, unless
@@ -24,11 +26,16 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 import { ZenVimHints } from "resource:///modules/zen/find/ZenVimHints.sys.mjs";
 import {
+  EngineSwitch,
+  gZenVimKeymap,
+} from "resource:///modules/zen/find/ZenVimKeymap.sys.mjs";
+import {
   SEQUENCE_MS,
   ZenVimKeys,
   ZenVimPage,
 } from "resource:///modules/zen/find/ZenVimNavigation.sys.mjs";
 import { ZenVimPill } from "resource:///modules/zen/find/ZenVimPill.sys.mjs";
+import { gZenVimSites } from "resource:///modules/zen/find/ZenVimSites.sys.mjs";
 
 const { FIND_NOTFOUND } = Ci.nsITypeAheadFind;
 const { IME_STATUS_ENABLED, IME_STATUS_PASSWORD } = Ci.nsIDOMWindowUtils;
@@ -40,6 +47,12 @@ const FOCUS_SETTLE_MS = 1000;
 
 /** A held key waits this long for the match before. */
 const REPEAT_WAIT_MS = 500;
+
+/** How long it says that a website doesn't get the keys. */
+const EXCLUDED_MS = 6000;
+
+/** Longer text on the clipboard is neither an address nor a search. */
+const MAX_COPIED = 65536;
 
 /** For a search that the page's process never answers. */
 const SEARCH_WAIT_MS = 1000;
@@ -65,6 +78,17 @@ const HINTS = `
   </html:div>`;
 
 const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  UrlbarShared: "chrome://browser/content/urlbar/UrlbarShared.mjs",
+  UrlbarUtils: "moz-src:///browser/components/urlbar/UrlbarUtils.sys.mjs",
+});
+XPCOMUtils.defineLazyServiceGetter(
+  lazy,
+  "clipboardHelper",
+  "@mozilla.org/widget/clipboardhelper;1",
+  Ci.nsIClipboardHelper
+);
 XPCOMUtils.defineLazyPreferenceGetter(
   lazy,
   "enabled",
@@ -78,9 +102,73 @@ XPCOMUtils.defineLazyPreferenceGetter(
   false
 );
 
-const canNavigate = () => lazy.enabled && lazy.navigationEnabled;
+const canNavigate = browser =>
+  lazy.enabled &&
+  lazy.navigationEnabled &&
+  !gZenVimSites.entriesFor(browser.currentURI).length;
 
 const run = (win, id) => win.document.getElementById(id).doCommand();
+
+function readClipboard(win) {
+  let transferable = Cc["@mozilla.org/widget/transferable;1"].createInstance(
+    Ci.nsITransferable
+  );
+  transferable.init(win.docShell.QueryInterface(Ci.nsILoadContext));
+  transferable.addDataFlavor("text/plain");
+  let data = {};
+  try {
+    Services.clipboard.getData(
+      transferable,
+      Services.clipboard.kGlobalClipboard,
+      win.browsingContext.currentWindowContext
+    );
+    transferable.getTransferData("text/plain", data);
+  } catch (e) {
+    // No text.
+  }
+  let text = data.value?.QueryInterface(Ci.nsISupportsString).data ?? "";
+  return text.length > MAX_COPIED ? "" : text.trim();
+}
+
+/** Whether it would run in the page that is there, or carries a script. */
+function isScript(uri) {
+  let { URI_INHERITS_SECURITY_CONTEXT, URI_OPENING_EXECUTES_SCRIPT } =
+    Ci.nsIProtocolHandler;
+  let util = Services.io.QueryInterface(Ci.nsINetUtil);
+  return (
+    uri.schemeIs("blob") ||
+    [URI_INHERITS_SECURITY_CONTEXT, URI_OPENING_EXECUTES_SCRIPT].some(flag =>
+      util.URIChainHasFlags(uri, flag)
+    )
+  );
+}
+
+/**
+ * Opens what is on the clipboard as if pasted in the URL bar: an address, or
+ * else a search for it. Never "javascript:", "data:" and the like.
+ */
+function openCopied(win, where) {
+  let { UrlbarShared, UrlbarUtils, PrivateBrowsingUtils } = lazy;
+  let isPrivate = PrivateBrowsingUtils.isWindowPrivate(win);
+  let copied = readClipboard(win);
+  let text =
+    copied &&
+    UrlbarShared.sanitizeTextFromClipboard(
+      copied,
+      UrlbarUtils.getFixupPrimitives(copied, isPrivate)
+    ).trim();
+  let info = text ? UrlbarUtils.getURIFixupInfo(text, isPrivate) : null;
+  let uri = info?.preferredURI;
+  if (!uri || isScript(uri)) {
+    ZenVimFind.stopFollowing(win);
+    win.gZenUIManager.showToast("zen-vim-nothing-to-open-toast");
+    return;
+  }
+  win.openTrustedLinkIn(uri.spec, where, {
+    postData: info.postData,
+    inBackground: false,
+  });
+}
 
 /** What the browser does for a key, not the page. Held down only if it says so.
  * "follow": navigation goes on in the page or tab that this leads to. "urlbar":
@@ -90,6 +178,14 @@ const BROWSER_COMMANDS = {
   forward: { run: win => win.BrowserCommands.forward(), follow: LOAD_MS },
   reload: { run: win => win.BrowserCommands.reload(), follow: LOAD_MS },
   copyAddress: { run: win => run(win, "cmd_zenCopyCurrentURL") },
+  openCopied: { run: win => openCopied(win, "current"), follow: LOAD_MS },
+  openCopiedInNewTab: { run: win => openCopied(win, "tab"), follow: LOAD_MS },
+  switchEngine: {
+    run: win => {
+      EngineSwitch.run(win.gBrowser.selectedTab);
+    },
+    follow: LOAD_MS,
+  },
   nextTab: {
     run: win => run(win, "Browser:NextTab"),
     follow: SWITCH_MS,
@@ -194,6 +290,7 @@ class VimFind {
     this.#pill = new ZenVimPill(this.#window, {
       command: command => this.#run(command),
       keydown: event => this.#onPillKeydown(event),
+      exclude: () => this.#excludeSite(),
     });
     for (let [name, method] of Object.entries({
       _onBrowserKeypress: event => this.#onBrowserKeypress(event),
@@ -221,6 +318,7 @@ class VimFind {
       !bar.hidden && bar._findField === bar.ownerDocument.activeElement;
     if (
       !lazy.enabled ||
+      gZenVimSites.entriesFor(bar.browser.currentURI).length ||
       !bar._manualFAYT ||
       inField ||
       (key !== "/" && key !== "?")
@@ -481,7 +579,7 @@ class VimFind {
       this.#bar.close();
       return;
     }
-    if (!canNavigate()) {
+    if (!canNavigate(this.#bar.browser)) {
       return;
     }
     if (this.#phase === "typing") {
@@ -498,7 +596,7 @@ class VimFind {
   /** Escape: the search ends if there is one, or else everything. */
   #escape() {
     let goesOn =
-      canNavigate() &&
+      canNavigate(this.#browser) &&
       (this.#cameFromNavigation || (this.#isNavigating && this.#hasSearch));
     this.#keepsPill = goesOn;
     if (!goesOn) {
@@ -556,13 +654,13 @@ class VimFind {
    */
   #accept(isClick = false) {
     let query = this.#hasSearch ? this.#bar._findField.value : "";
-    if (!query && (isClick || !canNavigate())) {
+    if (!query && (isClick || !canNavigate(this.#browser))) {
       this.#bar.close();
       return;
     }
     this.#phase = "accepted";
     this.#cameFromNavigation = false;
-    this.#isNavigating = canNavigate();
+    this.#isNavigating = canNavigate(this.#browser);
     this.#acceptedAt = ChromeUtils.now();
     this.#keys.reset();
     if (this.#hasSearch) {
@@ -570,6 +668,7 @@ class VimFind {
       this.#bar.setAttribute("zen-vim-find", "accepted");
       this.#bar.toggleAttribute("zen-vim-mode", this.#isNavigating);
       this.#hints.hidden = this.#isNavigating;
+      this.#labelHints();
     }
     this.#focusSettled = false;
     let hasStarted = this.#page.start(!isClick);
@@ -711,8 +810,16 @@ class VimFind {
         return;
       case "links":
       case "linksInNewTab":
+      case "copyLink":
         if (!repeat) {
-          this.#showLinkHints(command === "linksInNewTab");
+          this.#showLinkHints(command);
+        }
+        break;
+      case "focusField":
+        if (!repeat) {
+          // The focus will be where the user wants it: navigation ends.
+          this.#focusSettled = true;
+          this.#page.focusField().catch(console.error);
         }
         break;
       case "nextMatch":
@@ -751,6 +858,18 @@ class VimFind {
     action(win);
   }
 
+  /** The user wants the keys off on this website. */
+  #excludeSite() {
+    let browser = this.#browser;
+    let host = gZenVimSites.of(browser);
+    if (!host) {
+      return;
+    }
+    gZenVimSites.add(host);
+    this.#bar.close();
+    ZenVimFind.sayExcluded(this.#window, browser);
+  }
+
   #setPending(keys) {
     this.#window.clearTimeout(this.#pendingTimer);
     this.#pill.setPending(keys);
@@ -762,9 +881,13 @@ class VimFind {
     }
   }
 
-  #showLinkHints(newTab) {
+  #showLinkHints(command) {
     let browser = this.#browser;
-    let name = newTab ? "F" : "f";
+    let name = gZenVimKeymap.display(gZenVimKeymap.keysOf(command)[0] ?? "");
+    let onLink = address => {
+      lazy.clipboardHelper.copyString(address);
+      this.#window.gZenUIManager.showToast("zen-vim-link-copied-toast");
+    };
     let onAnswer = ({ detail }) => {
       if (detail.type === "hintsGone") {
         this.#linkHints?.end();
@@ -772,14 +895,15 @@ class VimFind {
     };
     browser.addEventListener("ZenVimNavigationAnswer", onAnswer);
     this.#linkHints = new ZenVimHints(this.#page, {
-      newTab,
+      newTab: command === "linksInNewTab",
+      onLink: command === "copyLink" ? onLink : null,
       onType: typed =>
         this.#setPending(`${name} ${typed.toUpperCase()}`.trim()),
       onEnd: hasHit => {
         browser.removeEventListener("ZenVimNavigationAnswer", onAnswer);
         this.#linkHints = null;
         this.#setPending("");
-        if (hasHit) {
+        if (hasHit && command !== "copyLink") {
           ZenVimFind.follow(this.#window, LOAD_MS);
         }
       },
@@ -798,10 +922,14 @@ class VimFind {
       webProgress.isTopLevel &&
       !(flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT)
     ) {
-      if (this.isNavigating && ZenVimFind.isFollowing(this.#window)) {
+      let goesOn = this.isNavigating && ZenVimFind.isFollowing(this.#window);
+      if (goesOn && canNavigate(browser)) {
         this.#startAgain();
       } else {
         this.#bar.close();
+        if (goesOn) {
+          ZenVimFind.sayExcluded(this.#window, browser);
+        }
       }
     }
   }
@@ -917,7 +1045,7 @@ class VimFind {
       this.#linkHints.end();
     }
     let key = this.#keys.commandFor(event, this.#isNavigating);
-    this.#setPending(key?.pending ?? "");
+    this.#setPending(gZenVimKeymap.display(key?.pending ?? ""));
     if (!key && (event.ctrlKey || event.altKey || event.metaKey)) {
       // One of the browser's shortcuts may lead somewhere else.
       ZenVimFind.stopFollowing(this.#window);
@@ -942,7 +1070,8 @@ class VimFind {
     ) {
       return;
     }
-    if (!lazy.enabled) {
+    // Turned off in the settings meanwhile.
+    if (!lazy.enabled || (this.#isNavigating && !canNavigate(this.#browser))) {
       this.#bar.close();
       return;
     }
@@ -1000,6 +1129,18 @@ class VimFind {
     this.#hints.addEventListener("click", this);
   }
 
+  /** The keys that find's hints name. */
+  #labelHints() {
+    for (let [action, command] of [
+      ["next", "nextMatch"],
+      ["previous", "previousMatch"],
+    ]) {
+      let [keys = "–"] = gZenVimKeymap.keysOf(command);
+      this.#hints.querySelector(`[data-action="${action}"] > kbd`).textContent =
+        gZenVimKeymap.display(keys);
+    }
+  }
+
   #onHintClick(event) {
     if (!this.#phase) {
       return;
@@ -1050,9 +1191,37 @@ export const ZenVimFind = {
 
   /** The shortcut for vim navigation. */
   async toggleNavigation(win) {
-    if (canNavigate()) {
+    let browser = win.gBrowser.selectedBrowser;
+    if (canNavigate(browser)) {
       (await this._forSelectedTab(win))?.toggleNavigation();
+    } else {
+      this.sayExcluded(win, browser);
     }
+  },
+
+  /** Says why nothing happens on a website where the user turned it off. */
+  sayExcluded(win, browser) {
+    let uri = browser.currentURI;
+    let [host] = gZenVimSites.entriesFor(uri);
+    if (!host || !lazy.enabled || !lazy.navigationEnabled) {
+      return;
+    }
+    win.gZenUIManager.showToast("zen-vim-site-off-toast", {
+      l10nArgs: { site: gZenVimSites.display(host) },
+      descriptionId: "zen-vim-site-off-toast-description",
+      timeout: EXCLUDED_MS,
+      button: {
+        id: "zen-vim-site-on-button",
+        l10nId: "zen-vim-site-on-button",
+        command: () => {
+          win.gZenUIManager.hideToast("zen-vim-site-off-toast");
+          gZenVimSites.removeFor(uri);
+          if (win.gBrowser.selectedBrowser === browser) {
+            this.toggleNavigation(win).catch(console.error);
+          }
+        },
+      },
+    });
   },
 
   // Navigation in the next page or tab
@@ -1106,8 +1275,13 @@ export const ZenVimFind = {
     } finally {
       win.removeEventListener("keydown", onKeydown, true);
     }
-    if (find && !win.gURLBar.focused && canNavigate()) {
-      find.goOn(events);
+    if (find && !win.gURLBar.focused) {
+      let browser = win.gBrowser.selectedBrowser;
+      if (canNavigate(browser)) {
+        find.goOn(events);
+      } else {
+        this.sayExcluded(win, browser);
+      }
     }
   },
 

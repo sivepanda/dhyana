@@ -419,7 +419,7 @@ most 16 MiB. viewId 0 is the process itself (downloads outlive their view).
 | `textInput` | on. A text field got or lost the focus; Gecko turns its IME on or off |
 | `standIn` | frame, json: a placeholder's script has a question (Privacy, Stand-ins) |
 | `keyUsed` | key, code. The page used a shortcut that `keyUnhandled` would have returned. Known from the keyup, which the page answers later |
-| `navigateAnswer` | kind, data, frame, x, y. For link hints, what `ZenVimNavigationPage.js` says in a frame (`hints`, `hintsGone`, `click` with a point of the view in DIP), or `frames`: the list a `navigate` with `tell` went to, sent before their answers |
+| `navigateAnswer` | kind, data, frame, x, y. For link hints, what `ZenVimNavigationPage.js` says in a frame (`hints`, `hintsGone`, `address` of a link, `click` with a point of the view in DIP), or `frames`: the list a `navigate` with `tell` went to, sent before their answers |
 | `navigateField` | during vim navigation a `<select>` got the focus, which uses letters itself |
 | `imeRange` | x, y, width, height (CSS px in the view) of the text being composed |
 | `dragStart` | dragId, ops, text?, html?, url?, title?, fileName? (an image, see `dragFile`), image? (PNG, base64), imageX, imageY. Gecko runs the drag and ends it with `dragEnd` |
