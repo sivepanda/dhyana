@@ -222,6 +222,7 @@ struct ViewState {
   bool created = false;
   bool closed = false;
   std::string url;
+  size_t urls = 0;
   bool lastSameDocument = false;
   std::string title;
   std::vector<std::string> titles;
@@ -564,6 +565,14 @@ class Client {
     return true;
   }
 
+  // Until the view shows what it was told to load. The page before
+  // can still send its title until then.
+  void WaitForPage(uint32_t aView, const std::string& aUrl) {
+    size_t seen = View(aView).urls;
+    WaitFor([&] { return View(aView).urls != seen; }, 20, aUrl.c_str());
+    View(aView).title.clear();
+  }
+
   // Handles messages for aSeconds.
   void Drain(double aSeconds) {
     double end = Now() + aSeconds;
@@ -790,6 +799,7 @@ class Client {
         DhyanaUrlChanged u;
         dhyana_read_struct(&r, &u, sizeof u);
         v.url = Str(r);
+        ++v.urls;
         v.lastSameDocument = u.isSameDocument;
         Say("view %u url%s %s", h.viewId, u.isSameDocument ? " (same doc)" : "",
             v.url.substr(0, 100).c_str());
@@ -2277,6 +2287,7 @@ document.title = "alone " + (document.cookie || "none");
       c.CreateView(aView, url, 400, 300, 1.0, aView == 2 ? 3 : 0,
                    aView == 3 ? DHYANA_CONTEXT_PRIVATE : 0, false);
     }
+    c.WaitForPage(aView, url);
     c.WaitFor(
         [&] {
           return Contains(c.View(aView).title, "frame ") ||
@@ -2386,6 +2397,7 @@ void TestBounces(const std::string& aHost, const std::string& aRoot, const char*
     } else {
       c.CreateView(1, aUrl, 400, 300, 1.0, 0, 0, false);
     }
+    c.WaitForPage(1, aUrl);
     return c.WaitFor([&] { return Contains(c.View(1).title, aTitle); }, 20, aTitle);
   };
   // The user uses one of the two sites that then pass them on.
