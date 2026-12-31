@@ -303,12 +303,28 @@ Blink tabs may not be less private than Zen's own. Gecko decides
   policy), each also with `.private` for private views; `dnt`;
   `check-navigations`; `check-trackers` and `strip-queries`, also with
   `.private`; `fingerprinting` (1: canvas noise and a rounded processor count in
-  normal windows; private ones always have them).
+  normal windows; private ones always have them); `partition-cookies` (1: sites
+  get third-party cookies, but other ones under each top-level site, where
+  `cookies` would block them; needs `patches/cef-partitioned-cookies.diff` and
+  the preference `zen.engines.blink.partition-cookies`).
+- **Sites with less protection** (`ZenEngineExceptions`), as comma-separated
+  lists in the policy:
+  - `unprotected`, `unprotected.private`: hosts where the user turned the shield
+    off. Third-party cookies are allowed there, as a content setting of
+    Chromium's for pages of that host.
+  - `bounce-exceptions`: sites that may pass the user on without losing what they
+    stored: Mozilla's list, `unprotected`, and those with a cookie exception.
+    Needs `patches/cef-btm-exceptions.diff`.
+  - `noise-exceptions`, `noise-exceptions.private`: `canvas@site` and
+    `processors@site`, from Mozilla's overrides, the user's own and
+    `unprotected`. New renderers get them as a switch, others as a message, so a
+    reload is enough. Older versions of `patches/cef-private-fingerprinting.diff`
+    ignore them.
 - **A new proxy needs a new host.** The proxy is passed to Chromium as switches.
   As a preference it reaches the network process late, and pages opened in that
   gap connect directly. If a later policy has other `proxy.*` lines, the host
   exits at once. Gecko stops it first anyway, then loads the tabs again.
-  `fingerprinting` works the same way: renderers get it as a switch.
+  `fingerprinting` and `partition-cookies` work the same way: they are switches.
 - **One host at a time.** A new host waits (up to 5 s) for `host.lock` in the
   root cache until the previous process is gone.
 - **Navigations.** With `check-navigations=1` the host holds each page and frame

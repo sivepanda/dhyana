@@ -550,6 +550,14 @@ class HostApp final : public CefApp, public CefBrowserProcessHandler {
         !aCommandLine->HasSwitch("extension-process")) {
       aCommandLine->AppendSwitchWithValue("normal-window-noise", key);
     }
+#ifdef CEF_HAS_WINDOW_NOISE_EXCEPTIONS
+    // Later changes: ApplyPolicyToAllContexts.
+    aCommandLine->AppendSwitchWithValue("normal-window-noise-exceptions",
+                                        PolicyValue("noise-exceptions"));
+    aCommandLine->AppendSwitchWithValue(
+        "private-window-noise-exceptions",
+        PolicyValue("noise-exceptions.private"));
+#endif
   }
 
   void OnBeforeCommandLineProcessing(

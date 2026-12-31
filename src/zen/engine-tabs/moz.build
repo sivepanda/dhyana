@@ -15,6 +15,7 @@ EXTRA_JS_MODULES.zen.enginetabs += [
     "ZenEngineDownloads.sys.mjs",
     "ZenEngineDrag.sys.mjs",
     "ZenEngineDrm.sys.mjs",
+    "ZenEngineExceptions.sys.mjs",
     "ZenEngineExtensions.sys.mjs",
     "ZenEngineExtensionsUI.sys.mjs",
     "ZenEngineFilePicker.sys.mjs",

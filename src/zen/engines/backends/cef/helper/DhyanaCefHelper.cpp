@@ -13,9 +13,11 @@
 #include "AutofillRenderer.h"
 #include "HelperMedia.h"
 #include "NavigationRenderer.h"
+#include "StandInMessages.h"
 #include "StandInRenderer.h"
 #include "include/cef_app.h"
 #include "include/cef_render_process_handler.h"
+#include "include/cef_v8.h"
 
 namespace {
 
@@ -49,6 +51,14 @@ class HelperApp final : public CefApp, public CefRenderProcessHandler {
                                 CefRefPtr<CefFrame> aFrame,
                                 CefProcessId aSource,
                                 CefRefPtr<CefProcessMessage> aMessage) override {
+#ifdef CEF_HAS_WINDOW_NOISE_EXCEPTIONS
+    if (aMessage->GetName() == dhyana::kNoiseExceptionsMessage) {
+      if (aSource == PID_BROWSER) {
+        CefSetWindowNoiseExceptions(aMessage->GetArgumentList()->GetString(0));
+      }
+      return true;
+    }
+#endif
     for (auto& part : mParts) {
       if (part->OnProcessMessageReceived(aBrowser, aFrame, aSource, aMessage)) {
         return true;

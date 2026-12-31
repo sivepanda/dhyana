@@ -26,4 +26,10 @@ const bool kCefHasNormalWindowFingerprinting = true;
 const bool kCefHasNormalWindowFingerprinting = false;
 #endif
 
+#ifdef CEF_HAS_PARTITIONED_THIRD_PARTY_COOKIES
+const bool kCefCanPartitionCookies = true;
+#else
+const bool kCefCanPartitionCookies = false;
+#endif
+
 }  // namespace zen::cefhost

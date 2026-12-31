@@ -29,6 +29,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   gZenEngineData: "resource:///modules/zen/enginetabs/ZenEngineData.sys.mjs",
+  gZenEngineExceptions:
+    "resource:///modules/zen/enginetabs/ZenEngineExceptions.sys.mjs",
   gZenEngineExtensions:
     "resource:///modules/zen/enginetabs/ZenEngineExtensions.sys.mjs",
   gZenEngineManager:
@@ -73,6 +75,7 @@ const TRACKER_CONTAINER_SHIFT = 8;
 // Ask Zen's tracker lists about third-party requests. Does nothing with a CEF
 // that can't hold every kind of request (cef-request-checks.diff).
 const BLOCK_TRACKERS_PREF = "zen.engines.blink.block-trackers";
+const PARTITION_COOKIES_PREF = "zen.engines.blink.partition-cookies";
 
 // What the user lets Blink do without: reasons of ALLOWABLE, comma-separated.
 const ALLOW_PREF = "zen.engines.blink.allow-without";
@@ -116,6 +119,7 @@ const PREFS = [
   ALLOW_PREF,
   ALLOW_TRACKERS_PREF,
   FINGERPRINTING_PREF,
+  PARTITION_COOKIES_PREF,
   STRIP_PREF,
   "browser.safebrowsing.malware.enabled",
   "browser.safebrowsing.phishing.enabled",
@@ -270,7 +274,7 @@ function activeProxyFilters() {
 const startPart = policy =>
   policy
     .split("\n")
-    .filter(line => /^(proxy\.|fingerprinting=)/.test(line))
+    .filter(line => /^(proxy\.|fingerprinting=|partition-cookies=)/.test(line))
     .join("\n");
 
 /** One proxy server for Chromium, e.g. "socks5://127.0.0.1:9050", or "". */
@@ -652,6 +656,20 @@ class nsZenEnginePrivacy {
     if (bool(FINGERPRINTING_PREF) && this.#backend?.canProtectNormalWindows) {
       lines.push("fingerprinting=1");
     }
+    // Gecko keeps third-party cookies apart for each site instead of blocking
+    // them. Chromium can only do both kinds of windows at once.
+    if (
+      bool(PARTITION_COOKIES_PREF) &&
+      [COOKIES, `${COOKIES}.pbmode`].every(
+        pref =>
+          int(pref) ===
+          Ci.nsICookieService.BEHAVIOR_REJECT_TRACKER_AND_PARTITION_FOREIGN
+      ) &&
+      this.#backend?.canPartitionCookies
+    ) {
+      lines.push("partition-cookies=1");
+    }
+    lines.push(...lazy.gZenEngineExceptions.policyLines());
     if (this.#extensions) {
       lines.push(lazy.gZenEngineExtensions.policyLine());
     }
@@ -683,6 +701,7 @@ class nsZenEnginePrivacy {
     this.#policy = null;
     this.#watchLists();
     this.#update();
+    lazy.gZenEngineExceptions.start(() => this.#update());
   }
 
   /**
@@ -707,6 +726,7 @@ class nsZenEnginePrivacy {
       PREFS.forEach(pref => Services.prefs.removeObserver(pref, this));
       TOPICS.forEach(topic => Services.obs.removeObserver(this, topic));
       this.#watchLists();
+      lazy.gZenEngineExceptions.stop();
     }
     if (this.#cef) {
       this.#cef.privacyDelegate = null;
@@ -728,6 +748,8 @@ class nsZenEnginePrivacy {
       let type = subject?.QueryInterface(Ci.nsIPermission).type;
       if (!type || type.startsWith("trackingprotection")) {
         this.#update(true);
+      } else if (type === "cookie") {
+        this.#update();
       }
       return;
     }

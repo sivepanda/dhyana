@@ -11,6 +11,7 @@
 #include <map>
 #include <tuple>
 
+#include "../helper/StandInMessages.h"
 #include "HostAutofill.h"
 #include "HostCommon.h"
 #include "HostExtensions.h"
@@ -362,7 +363,33 @@ void WhenReady(CefRefPtr<CefRequestContext> aContext,
   }
 }
 
+#ifdef CEF_HAS_WINDOW_NOISE_EXCEPTIONS
+// To every frame: some have processes of their own. New processes get it as a
+// switch.
+static void SendNoiseExceptions() {
+  for (auto& [id, view] : gViews) {
+    if (!view->HasBrowser()) continue;
+    const std::string list = PolicyValue(
+        view->IsPrivate() ? "noise-exceptions.private" : "noise-exceptions");
+    std::vector<CefString> frames;
+    view->Browser()->GetFrameIdentifiers(frames);
+    for (const CefString& frameId : frames) {
+      CefRefPtr<CefFrame> frame =
+          view->Browser()->GetFrameByIdentifier(frameId);
+      if (!frame || !frame->IsValid()) continue;
+      CefRefPtr<CefProcessMessage> message =
+          CefProcessMessage::Create(kNoiseExceptionsMessage);
+      message->GetArgumentList()->SetString(0, list);
+      frame->SendProcessMessage(PID_RENDERER, message);
+    }
+  }
+}
+#endif
+
 void ApplyPolicyToAllContexts() {
+#ifdef CEF_HAS_WINDOW_NOISE_EXCEPTIONS
+  SendNoiseExceptions();
+#endif
   bool ok = ApplyPolicy(nullptr, false);
   for (auto& [key, ctx] : gContexts) {
     // The others get it when they are ready.

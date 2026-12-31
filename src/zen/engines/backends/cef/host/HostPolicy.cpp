@@ -55,7 +55,7 @@ std::string Get(const char* aKey, bool aPrivate, const char* aDefault) {
 std::string StartPart(const std::string& aText) {
   std::string all;
   for (const char* key : {"proxy.mode", "proxy.server", "proxy.bypass",
-                          "proxy.pac", "fingerprinting"}) {
+                          "proxy.pac", "fingerprinting", "partition-cookies"}) {
     all += TextValue(aText, key) + "\n";
   }
   return all;
@@ -87,6 +87,45 @@ std::vector<Pref> GlobalPrefs() {
   std::vector<Pref> p;
   p.push_back({"dns_over_https.mode", Str(Get("doh.mode", "off"))});
   p.push_back({"dns_over_https.templates", Str(Get("doh.templates", ""))});
+  return p;
+}
+
+std::vector<std::string> Items(const std::string& aList) {
+  std::vector<std::string> items;
+  for (size_t pos = 0; pos < aList.size();) {
+    size_t end = std::min(aList.find(',', pos), aList.size());
+    if (end > pos) items.push_back(aList.substr(pos, end - pos));
+    pos = end + 1;
+  }
+  return items;
+}
+
+// What changes with the sites that have less protection. Not defaults: these
+// belong to one kind of window.
+std::vector<Pref> ExceptionPrefs(bool aPrivate) {
+  std::vector<Pref> p;
+  // Third-party cookies, on every page of these hosts. The whole list, so what
+  // isn't in it any more is blocked again.
+  CefRefPtr<CefDictionaryValue> hosts = CefDictionaryValue::Create();
+  for (const std::string& host : Items(TextValue(
+           gPolicy, aPrivate ? "unprotected.private" : "unprotected"))) {
+    CefRefPtr<CefDictionaryValue> allow = CefDictionaryValue::Create();
+    allow->SetInt("setting", CEF_CONTENT_SETTING_VALUE_ALLOW);
+    hosts->SetDictionary("*," + host, allow);
+  }
+  CefRefPtr<CefValue> cookies = CefValue::Create();
+  cookies->SetDictionary(hosts);
+  p.push_back({"profile.content_settings.exceptions.cookies", cookies});
+#ifdef CEF_HAS_BTM_EXCEPTIONS
+  CefRefPtr<CefListValue> sites = CefListValue::Create();
+  for (const std::string& site :
+       Items(TextValue(gPolicy, "bounce-exceptions"))) {
+    sites->SetString(sites->GetSize(), site);
+  }
+  CefRefPtr<CefValue> bounces = CefValue::Create();
+  bounces->SetList(sites);
+  p.push_back({"cef.btm_exceptions", bounces, false});
+#endif
   return p;
 }
 
@@ -196,6 +235,12 @@ void AppendPrivacySwitches(CefRefPtr<CefCommandLine> aCommandLine) {
   // GPC as a setting that can change at run time (universal_optout.enabled).
   MergeSwitch(aCommandLine, "enable-features",
               "GlobalPrivacyControlApi,UniversalOptOut,UniversalOptOutSettings");
+#ifdef CEF_HAS_PARTITIONED_THIRD_PARTY_COOKIES
+  if (Get("partition-cookies", "0") == "1") {
+    MergeSwitch(aCommandLine, "enable-features",
+                "PartitionBlockedThirdPartyCookies");
+  }
+#endif
   // Chromium's bounce tracking protection is on by itself, with the same times
   // as Firefox's (an hour, and 45 days for sites the user has used). For the
   // host test: at once.
@@ -235,7 +280,11 @@ bool ApplyPolicy(CefRefPtr<CefRequestContext> aContext, bool aPrivate) {
     Log(0, "privacy: this CEF can't check for trackers");
     ok = false;
   }
-  for (Pref& p : aContext ? ProfilePrefs(aPrivate) : GlobalPrefs()) {
+  std::vector<Pref> prefs = aContext ? ProfilePrefs(aPrivate) : GlobalPrefs();
+  if (aContext) {
+    for (Pref& p : ExceptionPrefs(aPrivate)) prefs.push_back(std::move(p));
+  }
+  for (Pref& p : prefs) {
     CefString error;
     if (!manager->SetPreference(p.name, p.value, error)) {
       Log(0, "privacy: could not set %s: %s", p.name.c_str(),

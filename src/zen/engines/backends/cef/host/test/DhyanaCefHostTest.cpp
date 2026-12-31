@@ -2237,6 +2237,128 @@ void TestStripping(const std::string& aHost, const std::string& aRoot, const cha
 
 // Chromium deletes what sites stored that only pass visitors on, except those
 // the visitor has used.
+// Third-party cookies: allowed on sites without protection, and else kept apart
+// for each top-level site if the policy says so.
+void TestSiteCookies(const std::string& aHost, const std::string& aRoot,
+                     const char* aOzone) {
+  PageServer pages;
+  pages.mExtraHeaders["/p/frame"] =
+      "Set-Cookie: http=1; SameSite=None; Secure\r\n";
+  const char* top = R"(<title>loading</title><script>
+onmessage = e => { document.title = e.data; };
+const frame = document.createElement("iframe");
+frame.src = `http://third.localhost:${location.port}/p/frame`;
+onload = () => document.body.append(frame);
+</script><body>)";
+  const char* frame = R"(<script>
+const sorted = () => document.cookie.split("; ").sort().join("+") || "none";
+const before = sorted();
+document.cookie = "js=1; SameSite=None; Secure";
+const told = [before, sorted()].join(" ");
+if (parent == self) { document.title = "alone " + before; }
+else { parent.postMessage("frame " + told, "*"); }
+</script>)";
+  if (!Check(pages.Start(
+                 {{"/p/top", top}, {"/p/frame", frame}, {"/p/look", R"(<script>
+document.title = "alone " + (document.cookie || "none");
+</script>)"}}),
+             "site cookies: page server")) {
+    return;
+  }
+  const std::string base =
+      "proxy.mode=direct\ndoh.mode=off\ncookies=1\ncookies.private=1\n";
+  auto load = [&](Client& c, uint32_t aView, const char* aSite,
+                  const char* aPath) {
+    const std::string url = pages.Url(aSite, aPath);
+    c.View(aView).title.clear();
+    if (c.View(aView).created) {
+      c.SendStr(DHYANA_MSG_LOAD_URI, aView, url);
+    } else {
+      c.CreateView(aView, url, 400, 300, 1.0, aView == 2 ? 3 : 0,
+                   aView == 3 ? DHYANA_CONTEXT_PRIVATE : 0, false);
+    }
+    c.WaitFor(
+        [&] {
+          return Contains(c.View(aView).title, "frame ") ||
+                 Contains(c.View(aView).title, "alone ");
+        },
+        20, "cookies");
+    return c.View(aView).title;
+  };
+  auto policy = [&](Client& c, const std::string& aText) {
+    c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0, aText);
+    c.Drain(0.5);
+  };
+  const std::string blocked = "frame none none";
+  {
+    Client c;
+    if (!StartWithPolicy(c, aHost, aRoot + "-site-cookies", aOzone,
+                         base + "unprotected=open.localhost")) {
+      return;
+    }
+    for (uint32_t view : {1, 2}) {
+      std::string title = load(c, view, "closed", "/p/top");
+      Check(title == blocked, "site cookies: blocked elsewhere (view %u: %s)",
+            view, title.c_str());
+      title = load(c, view, "open", "/p/top");
+      Check(title == "frame http=1 http=1+js=1",
+            "site cookies: allowed on a site without protection (view %u: %s)",
+            view, title.c_str());
+    }
+    std::string title = load(c, 3, "open", "/p/top");
+    Check(title == blocked,
+          "site cookies: private windows have a list of their own (%s)",
+          title.c_str());
+    policy(c, base + "unprotected.private=open.localhost");
+    title = load(c, 3, "open", "/p/top");
+    Check(title == "frame http=1 http=1+js=1",
+          "site cookies: which counts there (%s)", title.c_str());
+    title = load(c, 1, "open", "/p/top");
+    Check(title == blocked, "site cookies: blocked again at once (%s)",
+          title.c_str());
+    StopHost(c);
+  }
+
+  Client c;
+  if (!StartWithPolicy(c, aHost, aRoot + "-partitions", aOzone,
+                       base + "partition-cookies=1")) {
+    return;
+  }
+  std::string title = load(c, 1, "one", "/p/top");
+  if (title == blocked && !getenv("DHYANA_TEST_PATCHED_CEF")) {
+    Say("SKIP: this CEF can't keep third-party cookies apart");
+    StopHost(c);
+    return;
+  }
+  for (uint32_t view : {1, 2, 3}) {
+    if (view != 1) title = load(c, view, "one", "/p/top");
+    Check(title == "frame http=1 http=1+js=1",
+          "partitions: a third party has cookies (view %u: %s)", view,
+          title.c_str());
+    title = load(c, view, "two", "/p/top");
+    Check(title == "frame http=1 http=1+js=1",
+          "partitions: none from the other site (view %u: %s)", view,
+          title.c_str());
+    title = load(c, view, "one", "/p/top");
+    Check(title == "frame http=1+js=1 http=1+js=1",
+          "partitions: they are kept (view %u: %s)", view, title.c_str());
+    title = load(c, view, "third", "/p/look");
+    Check(title == "alone none",
+          "partitions: its own pages don't see them (view %u: %s)", view,
+          title.c_str());
+  }
+  load(c, 1, "third", "/p/frame");
+  title = load(c, 1, "new", "/p/top");
+  Check(title == "frame http=1 http=1+js=1",
+        "partitions: nor does it see its own pages' there (%s)", title.c_str());
+  policy(c, base + "partition-cookies=1\nunprotected=new.localhost");
+  title = load(c, 1, "new", "/p/top");
+  Check(title == "frame http=1+js=1 http=1+js=1",
+        "partitions: a site without protection has the real ones, once (%s)",
+        title.c_str());
+  StopHost(c);
+}
+
 void TestBounces(const std::string& aHost, const std::string& aRoot, const char* aOzone) {
   PageServer pages;
   pages.mExtraHeaders["/to/end/b/end"] = "Set-Cookie: b=1; Path=/; Max-Age=9999\r\n";
@@ -2253,7 +2375,8 @@ void TestBounces(const std::string& aHost, const std::string& aRoot, const char*
   setenv("DHYANA_CEF_HOST_TEST_BOUNCES", "1", 1);
   Client c;
   bool started = StartWithPolicy(c, aHost, aRoot + "-bounces", aOzone,
-                                 "proxy.mode=direct\ndoh.mode=off\ncookies=1\n");
+                                 "proxy.mode=direct\ndoh.mode=off\ncookies=1\n"
+                                 "bounce-exceptions=excepted.localhost");
   unsetenv("DHYANA_CEF_HOST_TEST_BOUNCES");
   if (!started) return;
   auto load = [&](const std::string& aUrl, const char* aTitle) {
@@ -2274,7 +2397,7 @@ void TestBounces(const std::string& aHost, const std::string& aRoot, const char*
     c.WaitFor(clicked, 2, "a click");
   }
   Check(clicked(), "bounces: they click there (%s)", c.View(1).title.c_str());
-  for (const char* site : {"used", "bounce"}) {
+  for (const char* site : {"used", "bounce", "excepted"}) {
     Check(load(pages.Url("start", "/b/start"), "start"), "bounces: a page");
     Check(load(pages.Url(site, "/to/end/b/end"), "end"), "bounces: %s passes them on", site);
     Check(load(pages.Url(site, "/b/cookie"), "has:b=1"), "bounces: %s has a cookie (%s)", site,
@@ -2286,6 +2409,13 @@ void TestBounces(const std::string& aHost, const std::string& aRoot, const char*
         "bounces: the site they use keeps its cookie (%s)", c.View(1).title.c_str());
   Check(load(pages.Url("bounce", "/b/cookie"), "has:") && c.View(1).title == "has:",
         "bounces: the other's is gone (%s)", c.View(1).title.c_str());
+  bool kept = load(pages.Url("excepted", "/b/cookie"), "has:") &&
+              c.View(1).title == "has:b=1";
+  if (kept || getenv("DHYANA_TEST_PATCHED_CEF")) {
+    Check(kept, "bounces: an exception keeps it (%s)", c.View(1).title.c_str());
+  } else {
+    Say("SKIP: this CEF has no exceptions for bounces");
+  }
   StopHost(c);
 }
 
@@ -2435,6 +2565,27 @@ void TestFingerprinting(const std::string& aHost, const std::string& aRoot,
         "fingerprinting: private getImageData has a little noise (%d bytes, by %d at most)",
         one.changed, one.most);
   Check(one.again == 1, "fingerprinting: reading twice gives the same");
+  // Sites that go without. The renderer of the first one exists already.
+  c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0,
+                policy +
+                    "noise-exceptions.private=canvas@one.localhost,"
+                    "processors@quiet.localhost");
+  c.Drain(0.5);
+  ReadBack noCanvas = read(c, "one", true),
+           noProcessors = read(c, "quiet", true);
+  if (noCanvas.changed == 0 || getenv("DHYANA_TEST_PATCHED_CEF")) {
+    Check(noCanvas.changed == 0 && noCanvas.worker == 0 &&
+              noCanvas.url == normal.url &&
+              noCanvas.processors == one.processors,
+          "fingerprinting: a site without canvas noise");
+    Check(noProcessors.changed > 0 && noProcessors.processors == processors &&
+              noProcessors.workerProcessors == processors,
+          "fingerprinting: a site that sees all processors");
+  } else {
+    Say("SKIP: this CEF has no exceptions from fingerprinting protection");
+  }
+  c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0, policy);
+  c.Drain(0.5);
   Check(one.oneColor == 0, "fingerprinting: one color stays exact");
   Check(one.worker > 0, "fingerprinting: noise in workers");
   if (normal.webgl < 0) {
@@ -3135,6 +3286,7 @@ int main(int argc, char* argv[]) {
     if (onlyTrackers) TestTrackers(host, root, ozone);
     if (onlyTrackers) TestStandIns(host, root, ozone);
     if (onlyTrackers) TestStripping(host, root, ozone);
+    if (onlyTrackers) TestSiteCookies(host, root, ozone);
     if (onlyTrackers) TestBounces(host, root, ozone);
     if (onlyFingerprinting) TestFingerprinting(host, root, ozone);
     printf("\n%d/%d checks passed\n", gChecks - gFailures, gChecks);
@@ -4180,6 +4332,7 @@ int main(int argc, char* argv[]) {
   TestTrackers(host, root + "-trackers", ozone);
   TestStandIns(host, root, ozone);
   TestStripping(host, root, ozone);
+  TestSiteCookies(host, root, ozone);
   TestBounces(host, root, ozone);
   TestFingerprinting(host, root + "-fingerprinting", ozone);
   TestFindKeys(host, root + "-find-keys", ozone);

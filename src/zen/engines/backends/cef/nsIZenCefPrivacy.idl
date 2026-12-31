@@ -54,6 +54,12 @@ interface nsIZenCefPrivacy : nsISupports {
    */
   readonly attribute boolean canProtectNormalWindows;
 
+  /**
+   * @brief Whether this CEF can keep third-party cookies apart for each
+   * top-level site instead of blocking them (policy "partition-cookies=1").
+   */
+  readonly attribute boolean canPartitionCookies;
+
   /** @brief Starts the host if it isn't running, without a view. */
   void startHost();
 

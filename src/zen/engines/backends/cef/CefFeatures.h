@@ -16,6 +16,9 @@ extern const bool kCefHasPrivateFingerprinting;
 /** The same, in a version that also has a switch for normal windows. */
 extern const bool kCefHasNormalWindowFingerprinting;
 
+/** This build's CEF has patches/cef-partitioned-cookies.diff. */
+extern const bool kCefCanPartitionCookies;
+
 }  // namespace zen::cefhost
 
 #endif  // mozilla_zen_CefFeatures_h

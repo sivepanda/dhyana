@@ -14,6 +14,13 @@
 - name: zen.engines.blink.block-trackers
   value: true
 
+# Where Gecko keeps third-party cookies apart for each site, do the same in Blink
+# tabs instead of blocking them. Needs a CEF with cef-partitioned-cookies.diff, and
+# network.cookie.cookieBehavior 5 in normal and private windows. Takes effect when
+# the Blink process next starts.
+- name: zen.engines.blink.partition-cookies
+  value: false
+
 # Decode video in Blink tabs on the graphics card, where Gecko does so itself and
 # on the same card. Takes effect when the Blink process next starts.
 - name: zen.engines.blink.hardware-video

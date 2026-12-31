@@ -654,6 +654,12 @@ CefBackend::GetCanProtectNormalWindows(bool* aCan) {
 }
 
 NS_IMETHODIMP
+CefBackend::GetCanPartitionCookies(bool* aCan) {
+  *aCan = cefhost::kCefCanPartitionCookies;
+  return NS_OK;
+}
+
+NS_IMETHODIMP
 CefBackend::StartHost() { return EnsureHost(); }
 
 NS_IMETHODIMP

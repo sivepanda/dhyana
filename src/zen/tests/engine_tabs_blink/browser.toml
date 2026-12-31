@@ -58,6 +58,8 @@ prefs = [
 
 ["browser_blink_downloads.js"]
 
+["browser_blink_exceptions.js"]
+
 ["browser_blink_extensions.js"]
 
 ["browser_blink_extensions_toolbar.js"]
