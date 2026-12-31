@@ -5,7 +5,11 @@
 
 // Sites with less protection, in both engines: where the user turned the shield
 // off, and Mozilla's lists. And third-party cookies elsewhere, which Gecko
-// keeps apart for each site; Blink too, with cef-partitioned-cookies.diff.
+// keeps apart for each site; Blink too with the partition-cookies preference
+// (cef-partitioned-cookies.diff), and otherwise it blocks them.
+//
+// Each run has hosts of its own, "NAME-RUN.localhost", so it starts without
+// cookies.
 
 ChromeUtils.defineESModuleGetters(this, {
   HttpServer: "resource://testing-common/httpd.sys.mjs",
@@ -44,14 +48,14 @@ const EMBEDDER = `<!DOCTYPE html><title>loading</title><body style="margin: 0">
 onmessage = e => { document.title = e.data; };
 const frame = document.createElement("iframe");
 frame.style = "border: 0; width: 100vw; height: 90vh";
-frame.src = "http://login.localhost:" + location.port + "/embed";
+frame.src = "http://" + location.host.replace(/^[^-]+/, "login") + "/embed";
 document.body.append(frame);
 </script>`;
 
 const TOP = `<!DOCTYPE html><title>loading</title><body><script>
 onmessage = e => { document.title = e.data; };
 const frame = document.createElement("iframe");
-frame.src = "http://third.localhost:" + location.port + "/frame";
+frame.src = "http://" + location.host.replace(/^[^-]+/, "third") + "/frame";
 document.body.append(frame);
 </script>`;
 const FRAME = `<!DOCTYPE html><script>
@@ -67,6 +71,38 @@ if (parent == self) {
 </script>`;
 
 let gPort;
+
+const PARTITION_PREF = "zen.engines.blink.partition-cookies";
+const RUNS = [
+  { name: "gecko", engine: "gecko", partitions: true },
+  { name: "apart", engine: "blink", partitions: true },
+  { name: "blocked", engine: "blink", partitions: false },
+];
+
+/** Prepares a run; false if this build can't do it. */
+async function startRun({ name, engine, partitions }) {
+  info(`Run: ${name}`);
+  if (engine === "gecko") {
+    return true;
+  }
+  let { canPartitionCookies } = gZenEngineManager
+    .getBackend("blink")
+    .QueryInterface(Ci.nsIZenCefPrivacy);
+  if (partitions && !canPartitionCookies) {
+    info("SKIPPED: this CEF can't keep third-party cookies apart");
+    return false;
+  }
+  // The host only reads this when it starts.
+  gZenEngineManager.shutdown("blink");
+  await SpecialPowers.pushPrefEnv({ set: [[PARTITION_PREF, partitions]] });
+  await removeTab(await openBlinkTab(BLINK_PAGE_1));
+  Assert.equal(
+    policyLine("partition-cookies"),
+    partitions ? "partition-cookies=1" : undefined,
+    `${name}: the host knows whether to keep cookies apart`
+  );
+  return true;
+}
 
 /** What the third party's page sees: "cookies BEFORE AFTER". */
 async function cookiesOn(engine, host, path = "/top") {
@@ -95,6 +131,18 @@ function shieldKey(host) {
   return Cc["@mozilla.org/content-blocking-allow-list;1"]
     .getService(Ci.nsIContentBlockingAllowList)
     .computeContentBlockingAllowListPrincipal(principal);
+}
+
+function setShield(host, on) {
+  if (on) {
+    Services.perms.removeFromPrincipal(shieldKey(host), "trackingprotection");
+  } else {
+    Services.perms.addFromPrincipal(
+      shieldKey(host),
+      "trackingprotection",
+      Services.perms.ALLOW_ACTION
+    );
+  }
 }
 
 const policyLine = key =>
@@ -140,8 +188,8 @@ async function answerPrompt(allow) {
   );
   let node = PopupNotifications.panel.querySelector("popupnotification");
   Assert.ok(
-    node.textContent.includes("login.localhost") ||
-      node.getAttribute("name")?.includes("login.localhost"),
+    node.textContent.includes("login-") ||
+      node.getAttribute("name")?.includes("login-"),
     "The prompt names the embedded site"
   );
   let hidden = BrowserTestUtils.waitForEvent(
@@ -185,16 +233,17 @@ add_setup(async function () {
   server.start(-1);
   gPort = server.identity.primaryPort;
   for (let host of ["one", "two", "off", "third", "login"]) {
-    server.identity.add("http", `${host}.localhost`, gPort);
+    for (let { name } of RUNS) {
+      server.identity.add("http", `${host}-${name}.localhost`, gPort);
+    }
   }
   registerCleanupFunction(() => new Promise(done => server.stop(done)));
   await SpecialPowers.pushPrefEnv({
     set: [
       [
         "network.cookie.cookieBehavior",
-        Ci.nsICookieService.BEHAVIOR_REJECT_TRACKER_AND_PARTITION_FOREIGN,
+        Ci.nsICookieService.BEHAVIOR_PARTITION_FOREIGN,
       ],
-      ["zen.engines.blink.partition-cookies", true],
       // Always ask, also in Gecko.
       ["dom.storage_access.auto_grants", false],
       ["security.notification_enable_delay", 0],
@@ -257,16 +306,15 @@ add_task(async function test_lists() {
     "And those from fingerprinting protection that Blink has"
   );
 
-  Services.perms.addFromPrincipal(
-    shieldKey("off"),
-    "trackingprotection",
-    Services.perms.ALLOW_ACTION
-  );
-  Assert.equal(policyLine("unprotected"), "unprotected=off.localhost");
+  setShield("off-gecko", false);
+  Assert.equal(policyLine("unprotected"), "unprotected=off-gecko.localhost");
   Assert.equal(policyLine("unprotected.private"), "unprotected.private=");
-  Assert.stringContains(policyLine("bounce-exceptions"), "off.localhost");
-  Assert.stringContains(policyLine("noise-exceptions"), "canvas@off.localhost");
-  Services.perms.removeFromPrincipal(shieldKey("off"), "trackingprotection");
+  Assert.stringContains(policyLine("bounce-exceptions"), "off-gecko.localhost");
+  Assert.stringContains(
+    policyLine("noise-exceptions"),
+    "canvas@off-gecko.localhost"
+  );
+  setShield("off-gecko", true);
   Assert.equal(policyLine("unprotected"), "unprotected=");
 });
 
@@ -274,54 +322,41 @@ add_task(async function test_third_party_cookies() {
   if (!blinkAvailable()) {
     return;
   }
-  let { canPartitionCookies } = gZenEngineManager
-    .getBackend("blink")
-    .QueryInterface(Ci.nsIZenCefPrivacy);
-  Services.perms.addFromPrincipal(
-    shieldKey("off"),
-    "trackingprotection",
-    Services.perms.ALLOW_ACTION
-  );
   registerCleanupFunction(() =>
-    Services.perms.removeFromPrincipal(shieldKey("off"), "trackingprotection")
+    RUNS.forEach(({ name }) => setShield(`off-${name}`, true))
   );
-
+  const NONE = "cookies none none";
   const NEW = "cookies http=1 http=1+js=1";
   const KEPT = "cookies http=1+js=1 http=1+js=1";
-  for (let engine of ["gecko", "blink"]) {
-    if (engine === "gecko" || canPartitionCookies) {
-      Assert.equal(await cookiesOn(engine, "one"), NEW, `${engine}: some`);
-      Assert.equal(await cookiesOn(engine, "one"), KEPT, `${engine}: kept`);
-      Assert.equal(await cookiesOn(engine, "two"), NEW, `${engine}: apart`);
-    } else {
+  for (let run of RUNS) {
+    if (!(await startRun(run))) {
+      continue;
+    }
+    let { name, engine, partitions } = run;
+    let check = async (host, expected, what, path) =>
       Assert.equal(
-        await cookiesOn(engine, "one"),
-        "cookies none none",
-        "Blocked"
+        await cookiesOn(engine, `${host}-${name}`, path),
+        expected,
+        `${name}: ${what}`
       );
-      info("SKIPPED: this CEF can't keep third-party cookies apart");
+    if (partitions) {
+      await check("one", NEW, "a third party has cookies");
+      await check("one", KEPT, "they are kept");
+      await check("two", NEW, "but not for another site");
+    } else {
+      await check("one", NONE, "a third party has no cookies");
+      await check("one", NONE, "nor the next time");
     }
-    Assert.equal(
-      await cookiesOn(engine, "third", "/frame"),
-      NEW,
-      `${engine}: its own pages don't see those`
+    await check("third", NEW, "its own pages see none of those", "/frame");
+    setShield(`off-${name}`, false);
+    await check("off", KEPT, "with the shield off, it has its real cookies");
+    setShield(`off-${name}`, true);
+    await check(
+      "off",
+      partitions ? NEW : NONE,
+      "with the shield on again, it doesn't"
     );
-    Assert.equal(
-      await cookiesOn(engine, "off"),
-      KEPT,
-      `${engine}: with the shield off, a third party has its real cookies`
-    );
-    if (engine === "gecko") {
-      Services.cookies.removeAll();
-    }
   }
-
-  Services.perms.removeFromPrincipal(shieldKey("off"), "trackingprotection");
-  Assert.equal(
-    await cookiesOn("blink", "off"),
-    canPartitionCookies ? NEW : "cookies none none",
-    "Shield on again: they are gone"
-  );
 });
 
 // A login in an embed: anonymous there until the user agrees, then the user's
@@ -330,46 +365,54 @@ add_task(async function test_embedded_login() {
   if (!blinkAvailable()) {
     return;
   }
-  let { canPartitionCookies } = gZenEngineManager
-    .getBackend("blink")
-    .QueryInterface(Ci.nsIZenCefPrivacy);
   registerCleanupFunction(forgetStorageAccess);
-  for (let engine of ["gecko", "blink"]) {
+  for (let run of RUNS) {
+    if (!(await startRun(run))) {
+      continue;
+    }
+    let { name, engine, partitions } = run;
+    let tab, browser;
     let open = async (host, path) => {
-      let url = `http://${host}.localhost:${gPort}${path}`;
-      let tab =
+      let url = `http://${host}-${name}.localhost:${gPort}${path}`;
+      tab =
         engine === "blink"
           ? await openBlinkTab(url)
           : await BrowserTestUtils.openNewForegroundTab(gBrowser, url);
-      return [tab, tab.linkedBrowser];
+      browser = tab.linkedBrowser;
     };
-    let says = (browser, title) => untilTitle(browser, title, engine);
+    let says = title => untilTitle(browser, title, name);
+    let click = () => clickContent(engine, browser);
+    let anonymous = partitions ? "session=anonymous" : "";
 
-    let [tab, browser] = await open("login", "/login");
-    await says(browser, "ready");
-    await clickContent(engine, browser);
-    await says(browser, "logged in session=user");
-    await removeTab(tab);
-    if (engine === "blink" && !(await blinkAsksForPermissions())) {
-      return;
+    try {
+      await open("login", "/login");
+      await says("ready");
+      await click();
+      await says("logged in session=user");
+      let asks = engine === "gecko" || (await blinkAsksForPermissions());
+      await removeTab(tab);
+      if (!asks) {
+        continue;
+      }
+
+      await open("one", "/embedder");
+      await says(`embed sent[] page[${anonymous}]`);
+      await click();
+      await answerPrompt(true);
+      await says("granted page[session=user]");
+      await click();
+      await says("embed sent[session=user] page[session=user]");
+      await removeTab(tab);
+
+      await open("two", "/embedder");
+      await says(`embed sent[] page[${anonymous}]`);
+      await click();
+      await answerPrompt(false);
+      await says(`refused page[${anonymous}]`);
+    } catch (e) {
+      // The other runs still say something.
+      Assert.ok(false, `${name}: ${e}`);
     }
-
-    let anonymous =
-      engine === "gecko" || canPartitionCookies ? "session=anonymous" : "";
-    [tab, browser] = await open("one", "/embedder");
-    await says(browser, `embed sent[] page[${anonymous}]`);
-    await clickContent(engine, browser);
-    await answerPrompt(true);
-    await says(browser, "granted page[session=user]");
-    await clickContent(engine, browser);
-    await says(browser, "embed sent[session=user] page[session=user]");
-    await removeTab(tab);
-
-    [tab, browser] = await open("two", "/embedder");
-    await says(browser, `embed sent[] page[${anonymous}]`);
-    await clickContent(engine, browser);
-    await answerPrompt(false);
-    await says(browser, `refused page[${anonymous}]`);
     await removeTab(tab);
     forgetStorageAccess();
   }

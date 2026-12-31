@@ -661,9 +661,7 @@ class nsZenEnginePrivacy {
     if (
       bool(PARTITION_COOKIES_PREF) &&
       [COOKIES, `${COOKIES}.pbmode`].every(
-        pref =>
-          int(pref) ===
-          Ci.nsICookieService.BEHAVIOR_REJECT_TRACKER_AND_PARTITION_FOREIGN
+        pref => int(pref) === Ci.nsICookieService.BEHAVIOR_PARTITION_FOREIGN
       ) &&
       this.#backend?.canPartitionCookies
     ) {
