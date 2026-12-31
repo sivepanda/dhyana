@@ -632,6 +632,11 @@
   }
 }
 
+/* Nothing but the button to get some: that is in the extensions section too. */
+#zen-site-data-section-addons:not(:has(.unified-extensions-item)) {
+  display: none;
+}
+
 #zen-site-data-header {
   gap: var(--zen-space-8);
   align-items: center;

@@ -65,11 +65,6 @@
   background-color: #5d5d6b;
 }
 
-.zen-engine-extensions-none {
-  margin: var(--zen-space-8) 0 0;
-  color: var(--text-color-deemphasized);
-}
-
 #zen-engine-extension-popup {
   --panel-padding: 0;
 

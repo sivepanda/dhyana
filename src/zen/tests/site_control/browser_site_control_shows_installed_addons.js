@@ -111,6 +111,13 @@ add_task(async function test_panel_drops_uninstalled_addon() {
       null,
       "uninstalled addon no longer appears in the panel"
     );
+    Assert.equal(
+      BrowserTestUtils.isVisible(
+        document.getElementById("zen-site-data-section-addons")
+      ),
+      !!addonItemsInPanel().length,
+      "Without addons there is no section for them"
+    );
     await closeSiteDataPanel();
   } finally {
     await closeSiteDataPanel();

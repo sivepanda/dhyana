@@ -208,7 +208,6 @@ zen-engine-drm-open-button =
 ## Chrome extensions in Blink tabs
 
 zen-engine-extensions-panel-header = Chrome Extensions
-zen-engine-extensions-panel-none = No extensions run in this tab.
 zen-engine-extensions-install-button =
     .tooltiptext = Add this extension to Chromium tabs
     .aria-label = Add this extension to Chromium tabs
@@ -265,6 +264,7 @@ zen-engine-extensions-error-not-found = This isn’t an extension in the Chrome 
 zen-engine-extensions-error-network = It couldn’t be downloaded from the Chrome Web Store.
 zen-engine-extensions-error-unsupported = Chromium can’t use this extension. It may be made for an older or newer version.
 zen-engine-extensions-error-blocked = It needs access that extensions don’t get here: to your proxy, privacy or site settings, or to other programs on this computer.
+zen-engine-extensions-error-unknown = Chromium couldn’t install it.
 
 ## Switching a tab's engine by its shortcut
 
@@ -272,4 +272,3 @@ zen-engine-switched-to-gecko = This page is now in Firefox
 zen-engine-switched-to-blink = This page is now in Chromium
 zen-engine-always-button =
     .label = Always for This Site
-zen-engine-extensions-error-unknown = Chromium couldn’t install it.

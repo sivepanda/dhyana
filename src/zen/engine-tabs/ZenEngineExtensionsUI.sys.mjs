@@ -297,9 +297,13 @@ class nsZenEngineExtensionsUI {
     let doc = win.document;
     let section = doc.getElementById(SECTION_ID);
     let browser = win.gBrowser.selectedBrowser;
-    let shown =
-      lazy.gZenEngineExtensions.enabled && browser.zenEngine === "blink";
-    if (!shown) {
+    let buttons =
+      lazy.gZenEngineExtensions.enabled && browser.zenEngine === "blink"
+        ? lazy.gZenEngineExtensions
+            .buttonsFor(browser)
+            .map(item => this.#createButton(win, browser, item))
+        : [];
+    if (!buttons.length) {
       if (section) {
         section.hidden = true;
       }
@@ -307,14 +311,9 @@ class nsZenEngineExtensionsUI {
     }
     section ??= this.#createSection(win);
     section.hidden = false;
-    let buttons = lazy.gZenEngineExtensions
-      .buttonsFor(browser)
-      .map(item => this.#createButton(win, browser, item));
-    let list = section.querySelector(".zen-engine-extensions-list");
-    list.replaceChildren(...buttons);
-    list.hidden = !buttons.length;
-    section.querySelector(".zen-engine-extensions-none").hidden =
-      !!buttons.length;
+    section
+      .querySelector(".zen-engine-extensions-list")
+      .replaceChildren(...buttons);
   }
 
   #createSection(win) {
@@ -327,8 +326,6 @@ class nsZenEngineExtensionsUI {
                  data-l10n-id="zen-generic-manage"/>
         </hbox>
         <hbox class="zen-engine-extensions-list"/>
-        <description class="zen-engine-extensions-none"
-                     data-l10n-id="zen-engine-extensions-panel-none"/>
       </vbox>`).firstElementChild;
     section
       .querySelector(".zen-engine-extensions-manage")
