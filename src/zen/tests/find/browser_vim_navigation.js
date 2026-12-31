@@ -114,8 +114,8 @@ add_task(async function test_moves() {
 add_task(async function test_other_keys_and_shortcut() {
   await withPage("", async browser => {
     await startNavigation(browser);
-    key("x");
-    await waitForState(browser, "0 0 0 [x]", "Other keys are the page's");
+    key("z");
+    await waitForState(browser, "0 0 0 [z]", "Other keys are the page's");
     key("n");
     key("j", { ctrlKey: true, altKey: true, shiftKey: true });
     key("j");
@@ -124,7 +124,7 @@ add_task(async function test_other_keys_and_shortcut() {
       "The page moves by one"
     );
     Assert.ok(
-      !browser.contentTitle.includes("[x n"),
+      !browser.contentTitle.includes("[z n"),
       "n does nothing without a search"
     );
     Assert.ok(pill(), "It's still on");
@@ -226,7 +226,7 @@ add_task(async function test_with_search() {
     key("n");
     await TestUtils.waitForCondition(() => count() === "2/2", "Match 2");
     EventUtils.synthesizeMouseAtCenter(
-      pill().querySelector('[data-command="N"]'),
+      pill().querySelector('[data-command="previousMatch"]'),
       {},
       window
     );
@@ -418,9 +418,10 @@ add_task(async function test_intro() {
     key("KEY_Escape");
     await startNavigation(browser);
     Assert.ok(!pill().hasAttribute("intro"), "Not again");
-    Assert.equal(
-      pill().querySelector("[role=toolbar]").ariaLabel,
-      "Vim navigation"
+    await TestUtils.waitForCondition(
+      () =>
+        pill().querySelector("[role=toolbar]").ariaLabel === "Vim navigation",
+      "It has a name"
     );
     Assert.ok(!isHelpShown());
     EventUtils.synthesizeMouseAtCenter(
@@ -431,7 +432,7 @@ add_task(async function test_intro() {
     await TestUtils.waitForCondition(isHelpShown, "The pointer shows the keys");
     EventUtils.synthesizeMouse(browser, 5, 5, { type: "mousemove" }, window);
     await TestUtils.waitForCondition(() => !isHelpShown(), "Until it leaves");
-    let leave = pill().querySelector('[data-command="Escape"]');
+    let leave = pill().querySelector('[data-command="leave"]');
     leave.focus();
     key("j");
     await waitForState(browser, "0 120 0 []", "The keys work in the pill");

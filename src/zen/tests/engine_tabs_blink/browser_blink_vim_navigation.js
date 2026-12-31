@@ -37,8 +37,8 @@ async function withPage(hash, task) {
 }
 
 async function load(browser, query) {
-  key("x");
-  await waitForState(browser, "0 0 0 [x]");
+  key("z");
+  await waitForState(browser, "0 0 0 [z]");
   browser.fixupAndLoadURIString(PAGE + query, {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
@@ -127,8 +127,8 @@ add_task(async function test_moves() {
 add_task(async function test_other_keys_and_shortcut() {
   await withPage("", async browser => {
     await startNavigation(browser);
-    key("x");
-    await waitForState(browser, "0 0 0 [x]", "Other keys are the page's");
+    key("z");
+    await waitForState(browser, "0 0 0 [z]", "Other keys are the page's");
     key("n");
     key("j", { ctrlKey: true, altKey: true, shiftKey: true });
     key("j");
@@ -137,7 +137,7 @@ add_task(async function test_other_keys_and_shortcut() {
       "The page moves by one"
     );
     Assert.ok(
-      !browser.contentTitle.includes("[x n"),
+      !browser.contentTitle.includes("[z n"),
       "n does nothing without a search"
     );
     Assert.ok(pill(), "It's still on");
@@ -239,7 +239,7 @@ add_task(async function test_with_search() {
     key("n");
     await TestUtils.waitForCondition(() => count() === "2/2", "Match 2");
     EventUtils.synthesizeMouseAtCenter(
-      pill().querySelector('[data-command="N"]'),
+      pill().querySelector('[data-command="previousMatch"]'),
       {},
       window
     );
@@ -342,6 +342,57 @@ add_task(async function test_navigation_and_tab_switch() {
     );
     await TestUtils.waitForCondition(() => !pill(), "Another tab ends it");
     BrowserTestUtils.removeTab(other);
+  });
+});
+
+add_task(async function test_browser_keys() {
+  await withPage("#1", async browser => {
+    let tab = gBrowser.selectedTab;
+    let other = await openBlinkTab(PAGE + "#2");
+    await waitForTitle(other.linkedBrowser, "navigate");
+    let isOnIn = where =>
+      gBrowser.selectedTab === where &&
+      pill()?.parentNode.contains(where.linkedBrowser);
+    // New tabs may open above the others or below them.
+    let [first] = gBrowser.visibleTabs.filter(t => t === tab || t === other);
+    let [there, back] = first === other ? ["J", "K"] : ["K", "J"];
+    await startNavigation(other.linkedBrowser);
+    key(there, { shiftKey: true });
+    await TestUtils.waitForCondition(() => isOnIn(tab), "To the other tab");
+    key("j");
+    await waitForState(browser, "0 60 0 []", "It works there");
+    key(back, { shiftKey: true });
+    await TestUtils.waitForCondition(() => isOnIn(other), "And back");
+
+    key("T", { shiftKey: true });
+    await TestUtils.waitForCondition(
+      () => gURLBar.focused && gURLBar.searchMode,
+      "T searches the tabs"
+    );
+    EventUtils.sendString("blink_navigation.html#1", window);
+    key("KEY_ArrowDown");
+    await TestUtils.waitForCondition(
+      () => gURLBar.view.selectedResult?.payload.url === PAGE + "#1",
+      "Chromium tabs are there"
+    );
+    key("KEY_Enter");
+    await TestUtils.waitForCondition(() => isOnIn(tab), "On in that tab");
+    let loads = BrowserTestUtils.waitForEvent(
+      tab,
+      "TabAttrModified",
+      false,
+      ({ detail }) => detail.changed.includes("busy")
+    );
+    key("r");
+    await loads;
+    await TestUtils.waitForCondition(() => !tab.hasAttribute("busy"));
+    await TestUtils.waitForCondition(() => isOnIn(tab), "On after r");
+    let closed = BrowserTestUtils.waitForEvent(tab, "TabClose");
+    key("x");
+    await closed;
+    await TestUtils.waitForCondition(() => pill(), "On after x");
+    key("KEY_Escape");
+    await removeTab(other);
   });
 });
 

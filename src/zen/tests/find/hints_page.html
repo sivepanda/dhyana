@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>hints</title>
+<style>
+  body { margin: 0; font: 16px sans-serif; height: 3000px; }
+  body > :not(script) { position: absolute; left: 20px; width: 160px; height: 24px; }
+  /* Rules that would spoil the labels. */
+  * { letter-spacing: 1px !important; }
+  html > div, span { display: none !important; }
+</style>
+<a id="link" href="?next" style="top: 10px">A link</a>
+<button id="button" style="top: 50px">A button</button>
+<button id="opens" style="top: 90px">Opens a window</button>
+<div id="div" onclick="tell('div', event)" style="top: 130px">A div</div>
+<input id="field" style="top: 170px">
+<button disabled style="top: 210px">Disabled</button>
+<button style="top: 250px">Covered</button>
+<p style="top: 250px; margin: 0; background: gray"></p>
+<button style="display: none">Not shown</button>
+<a href="?far" style="top: 2500px">Far down</a>
+<p id="host" style="top: 290px; margin: 0"></p>
+<iframe id="near" style="top: 330px; height: 60px; border: 3px solid"></iframe>
+<iframe id="other" style="top: 410px; height: 60px; border: 3px solid"></iframe>
+<script>
+  "use strict";
+  // What was clicked, and whether as by the user.
+  function tell(id, event) {
+    document.title = `${id} ${event.isTrusted} ${navigator.userActivation.isActive}`;
+  }
+  let keys = "";
+  addEventListener("keydown", e => {
+    keys += e.key;
+    if (document.activeElement.id !== "field") {
+      document.title = `keys ${keys}`;
+    }
+  }, true);
+  addEventListener("message", e => (document.title = e.data));
+  let byId = id => document.getElementById(id);
+  byId("button").onclick = event => tell("button", event);
+  byId("opens").onclick = () => {
+    document.title = window.open("?opened") ? "opened" : "blocked";
+  };
+  byId("field").oninput = event => (document.title = `typed ${event.target.value}`);
+  let root = byId("host").attachShadow({ mode: "open" });
+  root.innerHTML = "<button>In a shadow root</button>";
+  root.firstChild.onclick = event => tell("shadow", event);
+  if (!location.search) {
+    let { searchParams } = new URL(location.href.replace("#", "?"));
+    let frame = new URL("hints_frame.html", location.href);
+    byId("near").src = frame + "?near";
+    byId("other").src = new URL("hints_frame.html", searchParams.get("other") ?? frame) + "?other";
+  }
+</script>

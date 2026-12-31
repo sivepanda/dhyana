@@ -332,6 +332,12 @@ zen-vim-key-down =
 zen-vim-key-up =
     .title = Scroll up
     .aria-label = Scroll up
+zen-vim-key-links =
+    .title = Labels to click links and buttons
+    .aria-label = Labels to click links and buttons
+zen-vim-key-help =
+    .title = All keys
+    .aria-label = All keys
 zen-vim-key-find =
     .title = Find in page
     .aria-label = Find in page
@@ -348,10 +354,21 @@ zen-vim-key-leave =
     .title = Leave
     .aria-label = Leave
 
-# Next to the keys: h j k l, d u, gg G, / ?, n N, Esc.
+# Next to the keys, in this order for the ones after a comma.
 zen-vim-help-scroll = Scroll
 zen-vim-help-half = Half a page down, up
 zen-vim-help-ends = Top, bottom
+zen-vim-help-links = Click a link, open it in a new tab
+zen-vim-help-history = Previous page, next page
+zen-vim-help-page = Reload, copy the address
+zen-vim-help-tabs = Next tab, previous tab
+zen-vim-help-tab-ends = First tab, last tab
+zen-vim-help-close = Close the tab, reopen it
+zen-vim-help-open = Open an address, a new tab
+zen-vim-help-search-tabs = Search your tabs
+zen-vim-help-search-spaces = Change space
+zen-vim-help-spaces = Next space, previous space
+zen-vim-help-help = All keys
 zen-vim-help-find = Find, backwards
 zen-vim-help-matches = Next, previous match
 zen-vim-help-leave = End the search, then leave

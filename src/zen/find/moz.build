@@ -4,6 +4,7 @@
 
 EXTRA_JS_MODULES.zen.find += [
     "ZenVimFind.sys.mjs",
+    "ZenVimHints.sys.mjs",
     "ZenVimNavigation.sys.mjs",
     "ZenVimPill.sys.mjs",
 ]

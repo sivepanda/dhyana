@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<body style="margin: 0; height: 500px">
+<button style="position: absolute; left: 30px; top: 20px; width: 80px; height: 20px">Button</button>
+<a href="#" style="position: absolute; top: 300px">Not in view</a>
+<script>
+  "use strict";
+  document.querySelector("button").onclick = event =>
+    parent.postMessage(`${location.search.slice(1)} ${event.isTrusted}`, "*");
+</script>

@@ -8,6 +8,8 @@
  * and all of them above it when the pointer or the focus is on it.
  */
 
+import { KEYMAP } from "resource:///modules/zen/find/ZenVimNavigation.sys.mjs";
+
 const STYLESHEET = "resource:///modules/zen/find/zen-vim-pill.css";
 
 /** The first few times all keys show up by themselves. */
@@ -17,33 +19,29 @@ const INTRO_MS = 3500;
 /** Longer than the way out in the stylesheet. */
 const LEAVE_MS = 400;
 
-/** In the pill: [command, name, when it is shown (always)]. */
+/** In the pill: [command, keys, name, when it is shown (always)]. */
 const KEYS = [
-  ["j", "down", "idle"],
-  ["k", "up", "idle"],
-  ["/", "find", "idle"],
-  ["n", "next", "search"],
-  ["N", "previous", "search"],
-  ["Escape", "leave", ""],
-];
-
-const HELP = [
-  ["scroll", "h", "j", "k", "l"],
-  ["half", "d", "u"],
-  ["ends", "gg", "G"],
-  ["find", "/", "?"],
-  ["matches", "n", "N"],
-  ["leave", "Esc"],
+  ["down", "j", "down", "idle"],
+  ["up", "k", "up", "idle"],
+  ["links", "f", "links", "idle"],
+  ["find", "/", "find", "idle"],
+  ["help", "g?", "help", "idle"],
+  ["nextMatch", "n", "next", "search"],
+  ["previousMatch", "N", "previous", "search"],
+  ["leave", "Esc", "leave", ""],
 ];
 
 const MARKUP = `
   <html:div class="zen-vim-overlay">
     <html:div class="zen-vim-help" id="zen-vim-help">
-      ${HELP.map(
-        ([name, ...keys]) => `
+      ${KEYMAP.map(
+        ([name, keys]) => `
           <html:div class="zen-vim-help-row">
             <html:span class="zen-vim-help-keys">
-              ${keys.map(key => `<html:kbd>${key}</html:kbd>`).join("")}
+              ${Object.keys(keys)
+                .map(key => (key === "Escape" ? "Esc" : key))
+                .map(key => `<html:kbd>${key}</html:kbd>`)
+                .join("")}
             </html:span>
             <html:span data-l10n-id="zen-vim-help-${name}"/>
           </html:div>`
@@ -54,14 +52,15 @@ const MARKUP = `
       <html:img class="zen-vim-icon" alt=""
         src="chrome://browser/skin/zen-icons/move-cursor.svg"/>
       <html:span class="zen-vim-name" data-l10n-id="zen-vim-name"/>
+      <html:kbd class="zen-vim-pending"/>
       <html:span class="zen-vim-query"/>
       <html:span class="zen-vim-count"/>
       <html:span class="zen-vim-keys">
         ${KEYS.map(
-          ([command, name, when]) => `
+          ([command, keys, name, when]) => `
             <html:button class="zen-vim-key" data-command="${command}"
                 data-when="${when}" data-l10n-id="zen-vim-key-${name}">
-              <html:kbd>${command === "Escape" ? "Esc" : command}</html:kbd>
+              <html:kbd>${keys}</html:kbd>
             </html:button>`
         ).join("")}
       </html:span>
@@ -171,7 +170,7 @@ export class ZenVimPill {
     }
     overlay.toggleAttribute("search", !!search);
     this.#window.document.l10n.setAttributes(
-      overlay.querySelector('[data-command="Escape"]'),
+      overlay.querySelector('[data-command="leave"]'),
       search ? "zen-vim-key-end-search" : "zen-vim-key-leave"
     );
     overlay.querySelector(".zen-vim-query").textContent = search
@@ -201,8 +200,23 @@ export class ZenVimPill {
     count.toggleAttribute("none", !total);
   }
 
-  /** "g" waits for another one. */
-  setPending(isPending) {
-    this.#overlay?.toggleAttribute("pending", isPending);
+  /** @param {string} keys Typed so far, while more have to come. */
+  setPending(keys) {
+    if (this.#overlay) {
+      this.#overlay.toggleAttribute("pending", !!keys);
+      this.#overlay.querySelector(".zen-vim-pending").textContent = keys;
+    }
+  }
+
+  /** All the keys, until hideHelp(). */
+  toggleHelp() {
+    this.#overlay?.toggleAttribute("help");
+  }
+
+  /** @returns {boolean} Whether it was there. */
+  hideHelp() {
+    let had = !!this.#overlay?.hasAttribute("help");
+    this.#overlay?.removeAttribute("help");
+    return had;
   }
 }

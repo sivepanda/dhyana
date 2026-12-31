@@ -6,8 +6,9 @@
 - name: zen.find.vim-keys
   value: true
 
-# Enter also begins vim navigation: h j k l, d u, gg G move the page until
-# Escape. Needs zen.find.vim-keys.
+# Enter also begins vim navigation: h j k l and others move the page, click its
+# links and go through pages, tabs and spaces until Escape. The keys are in
+# src/zen/find/ZenVimNavigation.sys.mjs. Needs zen.find.vim-keys.
 - name: zen.find.vim-mode
   value: true
 

@@ -25,6 +25,8 @@ support-files = [
   "blink_download.sjs",
   "blink_ui.html",
   "blink_find.html",
+  "blink_hints.html",
+  "blink_hints_frame.html",
   "blink_keys.html",
   "blink_a11y.html",
   "blink_extension.json",
@@ -72,6 +74,8 @@ prefs = [
 ["browser_blink_find.js"]
 
 ["browser_blink_vim_find.js"]
+
+["browser_blink_vim_hints.js"]
 
 ["browser_blink_vim_navigation.js"]
 

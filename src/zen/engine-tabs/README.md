@@ -54,9 +54,14 @@ in either direction, so a tab keeps its position, space, folder and pin.
   window with its first engine tab.
 - `/` and `?` open quick find when the page doesn't use them (`ZenEngineKeys`), as in Gecko tabs. What
   Enter, `n`, `N` and Escape do from there is in `src/zen/find/` for both (pref `zen.find.vim-keys`).
-  With `zen.find.override-websites` the page doesn't get the two keys. Vim navigation (`h j k l`, `d u`,
-  `gg G`, pref `zen.find.vim-mode`) moves the page through the host's `navigate` command, with the script
-  that Gecko tabs run too (`src/zen/find/ZenVimNavigationPage.js`).
+  With `zen.find.override-websites` the page doesn't get the two keys. Vim navigation (`h j k l`, `f`,
+  `H L` and more; all in `KEYMAP` of `src/zen/find/ZenVimNavigation.sys.mjs`, pref `zen.find.vim-mode`)
+  works on the page through the host's `navigate` command, with the script that Gecko tabs run too
+  (`src/zen/find/ZenVimNavigationPage.js`). A link hint is clicked with real mouse events.
+- Shortcuts (`ZenEngineKeys`): reserved ones and those that are Zen's (`ZenKeyboardShortcuts`, or the
+  user in about:keyboard) never reach the page. It gets all others first. What it doesn't use comes back
+  (`keyUnhandled`) and runs; if it does (`keyUsed`), a toast offers to run it by pressing it again,
+  unless the shortcut is the website's. The same rules as in Gecko tabs.
 - Chrome extensions, if they are turned on: a button in the URL bar on Chrome Web Store pages,
   buttons in the site panel of Blink tabs, and **Settings → Chrome Extensions**. An extension only
   runs once the user agreed to its permissions, and not in private windows unless allowed there.

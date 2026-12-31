@@ -10,7 +10,8 @@
  * With zen.find.vim-mode, Enter begins vim navigation: "j", "k" and others move
  * the page too (ZenVimNavigation), the find bar folds away and a pill says what
  * is on (ZenVimPill). It can also begin without a search, from its shortcut.
- * There, Escape ends a search first, and navigation the next time.
+ * There, Escape ends a search first, and navigation the next time. It ends with
+ * the page, unless one of its own keys led to the next one or to another tab.
  *
  * Opening quick find is Firefox's own business (FindBarChild; ZenEngineKeys in
  * engine tabs), so a page that uses these keys itself keeps them, unless
@@ -21,7 +22,9 @@
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
+import { ZenVimHints } from "resource:///modules/zen/find/ZenVimHints.sys.mjs";
 import {
+  SEQUENCE_MS,
   ZenVimKeys,
   ZenVimPage,
 } from "resource:///modules/zen/find/ZenVimNavigation.sys.mjs";
@@ -40,6 +43,13 @@ const REPEAT_WAIT_MS = 500;
 
 /** For a search that the page's process never answers. */
 const SEARCH_WAIT_MS = 1000;
+
+/** So long after one of its keys the next page or tab is because of it. */
+const LOAD_MS = 10000;
+const SWITCH_MS = 2000;
+
+/** For the focus to come back from the URL bar, and the tab or space with it. */
+const URLBAR_MS = 300;
 
 const HINTS = `
   <html:div class="zen-find-hints" hidden="true">
@@ -70,6 +80,59 @@ XPCOMUtils.defineLazyPreferenceGetter(
 
 const canNavigate = () => lazy.enabled && lazy.navigationEnabled;
 
+const run = (win, id) => win.document.getElementById(id).doCommand();
+
+/** What the browser does for a key, not the page. Held down only if it says so.
+ * "follow": navigation goes on in the page or tab that this leads to. "urlbar":
+ * the same once the URL bar is done. */
+const BROWSER_COMMANDS = {
+  back: { run: win => win.BrowserCommands.back(), follow: LOAD_MS },
+  forward: { run: win => win.BrowserCommands.forward(), follow: LOAD_MS },
+  reload: { run: win => win.BrowserCommands.reload(), follow: LOAD_MS },
+  copyAddress: { run: win => run(win, "cmd_zenCopyCurrentURL") },
+  nextTab: {
+    run: win => run(win, "Browser:NextTab"),
+    follow: SWITCH_MS,
+    repeats: true,
+  },
+  previousTab: {
+    run: win => run(win, "Browser:PrevTab"),
+    follow: SWITCH_MS,
+    repeats: true,
+  },
+  firstTab: {
+    run: win => win.gBrowser.selectTabAtIndex(0),
+    follow: SWITCH_MS,
+  },
+  lastTab: {
+    run: win => win.gBrowser.selectTabAtIndex(-1),
+    follow: SWITCH_MS,
+  },
+  closeTab: { run: win => run(win, "cmd_close"), follow: SWITCH_MS },
+  reopenTab: {
+    run: win => run(win, "History:UndoCloseTab"),
+    follow: SWITCH_MS,
+  },
+  newTab: { run: win => run(win, "cmd_newNavigatorTab") },
+  openAddress: { run: win => run(win, "Browser:OpenLocation"), urlbar: true },
+  searchTabs: { run: win => win.gURLBar.search("%"), urlbar: true },
+  searchSpaces: {
+    run: win => win.gURLBar.search("`"),
+    urlbar: true,
+    spaces: true,
+  },
+  nextSpace: {
+    run: win => win.gZenWorkspaces.changeWorkspaceShortcut(),
+    follow: SWITCH_MS,
+    spaces: true,
+  },
+  previousSpace: {
+    run: win => win.gZenWorkspaces.changeWorkspaceShortcut(-1),
+    follow: SWITCH_MS,
+    spaces: true,
+  },
+};
+
 class VimFind {
   #bar;
   #window;
@@ -88,6 +151,9 @@ class VimFind {
   /** Whether there is a search. Navigation goes without. */
   #hasSearch = false;
   #keys = new ZenVimKeys();
+  #pendingTimer = 0;
+  /** ZenVimHints, while they are there. */
+  #linkHints = null;
   /** The page, from "accepted" on. */
   #page = null;
   #pill;
@@ -383,6 +449,33 @@ class VimFind {
   }
 
   /** Vim navigation without a search, from its shortcut, or the end of it. */
+  get isNavigating() {
+    return this.#phase === "accepted" && this.#isNavigating;
+  }
+
+  /** In the next page or tab, with the keys that came on the way there. */
+  goOn(events) {
+    if (!this.isNavigating) {
+      this.toggleNavigation();
+    }
+    for (let event of events) {
+      if (this.isNavigating) {
+        this.#onKey(event);
+      }
+    }
+  }
+
+  /** The same tab has another page now. */
+  #startAgain() {
+    this.#keepsPill = true;
+    try {
+      this.#bar.close(true);
+      this.toggleNavigation();
+    } finally {
+      this.#keepsPill = false;
+    }
+  }
+
   toggleNavigation() {
     if (this.#phase === "accepted") {
       this.#bar.close();
@@ -408,6 +501,9 @@ class VimFind {
       canNavigate() &&
       (this.#cameFromNavigation || (this.#isNavigating && this.#hasSearch));
     this.#keepsPill = goesOn;
+    if (!goesOn) {
+      ZenVimFind.stopFollowing(this.#window);
+    }
     try {
       this.#bar.close(goesOn);
       if (goesOn) {
@@ -536,8 +632,10 @@ class VimFind {
   /** The find bar is Firefox's again. */
   #leave() {
     if (this.#phase === "accepted") {
+      this.#linkHints?.end();
       this.#page.stop();
     }
+    this.#setPending("");
     this.#phase = null;
     this.#acceptedAt = 0;
     this.#isNavigating = false;
@@ -589,36 +687,106 @@ class VimFind {
   }
 
   #run(command, repeat = false) {
-    this.#pill.setPending(command === "g");
+    if (this.#pill.hideHelp() && ["leave", "help"].includes(command)) {
+      return;
+    }
     switch (command) {
-      case "Escape":
+      case "leave":
         this.#escape();
         return;
-      case "/":
-      case "?":
+      case "help":
+        this.#pill.endIntro();
+        this.#pill.toggleHelp();
+        return;
+      case "find":
+      case "findBackwards":
         this.#bar._onBrowserKeypress({
           type: "keypress",
           cancelable: true,
-          charCode: command.charCodeAt(0),
+          charCode: (command === "find" ? "/" : "?").charCodeAt(0),
           keyCode: 0,
         });
         return;
-      case "n":
-      case "N":
+      case "links":
+      case "linksInNewTab":
+        if (!repeat) {
+          this.#showLinkHints(command === "linksInNewTab");
+        }
+        break;
+      case "nextMatch":
+      case "previousMatch":
         // Gecko mixes up searches that overlap at the end of the page.
         if (
           this.#hasSearch &&
           (!repeat || ChromeUtils.now() - this.#askedAt > REPEAT_WAIT_MS)
         ) {
-          this.#again(command === "N");
+          this.#again(command === "previousMatch");
         }
         break;
       default:
         if (ZenVimPage.isMove(command)) {
           this.#page.move(command, { repeat });
+        } else if (BROWSER_COMMANDS[command]) {
+          this.#runInBrowser(BROWSER_COMMANDS[command], repeat);
         }
     }
     this.#pill.endIntro();
+  }
+
+  #runInBrowser({ run: action, follow, urlbar, repeats, spaces }, repeat) {
+    let win = this.#window;
+    if (
+      (repeat && !repeats) ||
+      (spaces && win.gZenWorkspaces.privateWindowOrDisabled)
+    ) {
+      return;
+    }
+    if (follow) {
+      ZenVimFind.follow(win, follow);
+    } else if (urlbar) {
+      ZenVimFind.followUrlbar(win);
+    }
+    action(win);
+  }
+
+  #setPending(keys) {
+    this.#window.clearTimeout(this.#pendingTimer);
+    this.#pill.setPending(keys);
+    if (keys && !this.#linkHints) {
+      this.#pendingTimer = this.#window.setTimeout(
+        () => this.#pill.setPending(""),
+        SEQUENCE_MS
+      );
+    }
+  }
+
+  #showLinkHints(newTab) {
+    let browser = this.#browser;
+    let name = newTab ? "F" : "f";
+    let onAnswer = ({ detail }) => {
+      if (detail.type === "hintsGone") {
+        this.#linkHints?.end();
+      }
+    };
+    browser.addEventListener("ZenVimNavigationAnswer", onAnswer);
+    this.#linkHints = new ZenVimHints(this.#page, {
+      newTab,
+      onType: typed =>
+        this.#setPending(`${name} ${typed.toUpperCase()}`.trim()),
+      onEnd: hasHit => {
+        browser.removeEventListener("ZenVimNavigationAnswer", onAnswer);
+        this.#linkHints = null;
+        this.#setPending("");
+        if (hasHit) {
+          ZenVimFind.follow(this.#window, LOAD_MS);
+        }
+      },
+    });
+    this.#setPending(name);
+    this.#linkHints.show().catch(e => {
+      console.error(e);
+      this.#linkHints?.end();
+    });
   }
 
   /** A new page in the tab, for the find bar's own closing needs a search. */
@@ -628,7 +796,11 @@ class VimFind {
       webProgress.isTopLevel &&
       !(flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT)
     ) {
-      this.#bar.close();
+      if (this.isNavigating && ZenVimFind.isFollowing(this.#window)) {
+        this.#startAgain();
+      } else {
+        this.#bar.close();
+      }
     }
   }
 
@@ -682,7 +854,12 @@ class VimFind {
           this.#bar.browser !== this.#browser ||
           this.#window.gBrowser.selectedBrowser !== this.#browser
         ) {
+          let goesOn =
+            this.isNavigating && ZenVimFind.isFollowing(this.#window);
           this.#bar.close(true);
+          if (goesOn) {
+            ZenVimFind.goOn(this.#window);
+          }
         }
         break;
       case "click":
@@ -700,6 +877,9 @@ class VimFind {
 
   /** The URL bar, or another text field of the browser. */
   #onFocusin(target) {
+    if (!this.#browser.contains(target) && !this.#pill.contains(target)) {
+      this.#linkHints?.end();
+    }
     if (
       this.#phase === "accepted" &&
       ["input", "textarea"].includes(target.localName) &&
@@ -712,12 +892,31 @@ class VimFind {
 
   /** The keys work in the pill too, but for those that press its buttons. */
   #onPillKeydown(event) {
-    let command = this.#keys.commandFor(event, this.#isNavigating);
-    if (command) {
+    if (this.#onKey(event)) {
       event.preventDefault();
       event.stopPropagation();
-      this.#run(command, event.repeat);
     }
+  }
+
+  /** @returns {boolean} Whether it was one of ours. */
+  #onKey(event) {
+    if (this.#linkHints) {
+      if (!event.ctrlKey && !event.altKey && !event.metaKey) {
+        this.#linkHints.onKey(event);
+        return true;
+      }
+      this.#linkHints.end();
+    }
+    let key = this.#keys.commandFor(event, this.#isNavigating);
+    this.#setPending(key?.pending ?? "");
+    if (!key && (event.ctrlKey || event.altKey || event.metaKey)) {
+      // One of the browser's shortcuts may lead somewhere else.
+      ZenVimFind.stopFollowing(this.#window);
+    }
+    if (key?.command) {
+      this.#run(key.command, event.repeat);
+    }
+    return !!key;
   }
 
   /** Before the page gets the key, which it doesn't if this one uses it. */
@@ -738,24 +937,21 @@ class VimFind {
       this.#bar.close();
       return;
     }
-    let command = this.#keys.commandFor(event, this.#isNavigating);
     if (
       this.#focusSettled &&
       this.#isPageEditing &&
-      !(command && this.#foundField)
+      !this.#linkHints &&
+      !(this.#foundField && this.#keys.isOurs(event, this.#isNavigating))
     ) {
       // The page or the user put the focus in a text field: this is for it.
       this.#bar.close();
       return;
     }
-    if (!command) {
-      this.#pill.setPending(false);
-      return;
+    if (this.#onKey(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.#swallowKeyup(event.code);
     }
-    event.preventDefault();
-    event.stopPropagation();
-    this.#swallowKeyup(event.code);
-    this.#run(command, event.repeat);
   }
 
   /** A page shouldn't see a key go up that never went down. */
@@ -850,12 +1046,105 @@ export const ZenVimFind = {
     }
   },
 
+  // Navigation in the next page or tab
+  // ----------------------------------
+
+  /** window -> until when what comes next is because of its keys */
+  _following: new WeakMap(),
+  /** window -> AbortController of what waits for the URL bar */
+  _urlbar: new WeakMap(),
+
+  follow(win, ms) {
+    this._following.set(win, ChromeUtils.now() + ms);
+    // The user goes on with the mouse: what comes next is because of that.
+    win.addEventListener("mousedown", () => this.stopFollowing(win), {
+      capture: true,
+      once: true,
+    });
+  },
+
+  stopFollowing(win) {
+    this._following.delete(win);
+  },
+
+  isFollowing(win) {
+    return ChromeUtils.now() < (this._following.get(win) ?? 0);
+  },
+
+  /** Begins it in the selected tab. Keys that come first wait for that. */
+  async goOn(win) {
+    let events = [];
+    let onKeydown = event => {
+      let { key, code, shiftKey, repeat, timeStamp } = event;
+      if (
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey ||
+        ["Shift", "AltGraph"].includes(key) ||
+        // Between two tabs the focus is in neither. Not for the URL bar.
+        event.target.closest?.("input, textarea, [contenteditable]")
+      ) {
+        return;
+      }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      events.push({ key, code, shiftKey, repeat, timeStamp });
+    };
+    win.addEventListener("keydown", onKeydown, true);
+    let find;
+    try {
+      find = await this._forSelectedTab(win);
+    } finally {
+      win.removeEventListener("keydown", onKeydown, true);
+    }
+    if (find && !win.gURLBar.focused && canNavigate()) {
+      find.goOn(events);
+    }
+  },
+
+  /** Once the URL bar gives the focus back to a page, whichever it is then. */
+  followUrlbar(win) {
+    this._urlbar.get(win)?.abort();
+    let controller = new AbortController();
+    let { signal } = controller;
+    this._urlbar.set(win, controller);
+    // The user is somewhere else, perhaps in a text field.
+    win.addEventListener("mousedown", () => controller.abort(), {
+      signal,
+      capture: true,
+    });
+    let check = () => {
+      if (win.closed || signal.aborted || win.gURLBar.focused) {
+        return;
+      }
+      controller.abort();
+      let { gBrowser, document } = win;
+      let { activeElement } = document;
+      if (
+        activeElement === document.body ||
+        gBrowser.selectedBrowser.contains(activeElement)
+      ) {
+        this.follow(win, LOAD_MS);
+        this.goOn(win).catch(console.error);
+      }
+    };
+    win.gURLBar.inputField.addEventListener(
+      "blur",
+      () => win.setTimeout(check, URLBAR_MS),
+      { signal }
+    );
+  },
+
   async _forSelectedTab({ gBrowser }) {
     let tab = gBrowser.selectedTab;
     if (tab.hasAttribute("zen-empty-tab")) {
       return null;
     }
     let bar = await gBrowser.getFindBar(tab);
+    if (bar && bar.browser !== tab.linkedBrowser) {
+      // The tab went to another engine while its find bar was made.
+      bar.browser = tab.linkedBrowser;
+    }
     return bar && gBrowser.selectedTab === tab ? this.attach(bar) : null;
   },
 };

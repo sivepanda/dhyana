@@ -153,9 +153,9 @@
 /* All the keys, above the pill. */
 .zen-vim-help {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--zen-space-7);
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: var(--zen-space-7) var(--zen-space-20);
   box-sizing: border-box;
   max-width: 100%;
   margin-bottom: var(--zen-space-8);
@@ -181,7 +181,7 @@
     height: var(--zen-space-10);
   }
 
-  .zen-vim-overlay:not([leaving]):is([intro], [pointed], :has(:focus-visible)) > & {
+  .zen-vim-overlay:not([leaving]):is([intro], [help], [pointed], :has(:focus-visible)) > & {
     visibility: visible;
     opacity: 1;
     transform: none;
@@ -206,8 +206,8 @@
 .zen-vim-help-keys {
   display: flex;
   gap: var(--zen-space-4);
-  /* Room for h j k l, which are in this order on the keyboard. */
-  min-width: 84px;
+  /* Room for J K gt gT, the widest. */
+  min-width: 96px;
   direction: ltr;
 
   &:dir(rtl) {
@@ -215,7 +215,16 @@
   }
 }
 
-/* The first "g" of two. */
+/* The first key of two, or what was typed of a link hint. */
+.zen-vim-overlay .zen-vim-pending {
+  background-color: color-mix(in srgb, var(--zen-primary-color) 35%, transparent);
+  font-weight: var(--font-weight-semibold);
+}
+
+.zen-vim-overlay:not([pending]) .zen-vim-pending {
+  display: none;
+}
+
 .zen-vim-overlay[pending] .zen-vim-icon {
   opacity: var(--zen-opacity-40);
 }
@@ -228,6 +237,10 @@
 
   .zen-vim-query {
     max-width: 8em;
+  }
+
+  .zen-vim-help {
+    grid-template-columns: auto;
   }
 }
 
