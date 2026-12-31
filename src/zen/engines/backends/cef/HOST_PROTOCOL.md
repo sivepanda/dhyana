@@ -317,9 +317,11 @@ Blink tabs may not be less private than Zen's own. Gecko decides
     Needs `patches/cef-btm-exceptions.diff`.
   - `noise-exceptions`, `noise-exceptions.private`: `canvas@site` and
     `processors@site`, from Mozilla's overrides, the user's own and
-    `unprotected`. New renderers get them as a switch, others as a message, so a
-    reload is enough. Older versions of `patches/cef-private-fingerprinting.diff`
-    ignore them.
+    `unprotected`. New renderers get them as a switch, new browsers in their
+    extra info, others as a message, so a reload is enough. Chromium starts a
+    renderer in advance: if an open tab goes to another site in one that is older
+    than the last change, scripts that run at once can still see the old list.
+    Older versions of `patches/cef-private-fingerprinting.diff` ignore them.
 - **A new proxy needs a new host.** The proxy is passed to Chromium as switches.
   As a preference it reaches the network process late, and pages opened in that
   gap connect directly. If a later policy has other `proxy.*` lines, the host

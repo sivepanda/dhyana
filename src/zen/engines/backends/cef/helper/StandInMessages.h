@@ -17,7 +17,9 @@ constexpr char kStandInRunMessage[] = "dhyana-stand-in-run";
 // Both ways: JSON (string).
 constexpr char kStandInMessage[] = "dhyana-stand-in";
 
-// Browser to renderer: for CefSetWindowNoiseExceptions (string).
+// Browser to renderer: for CefSetWindowNoiseExceptions (string), and how often
+// the policy has changed (int). A process ignores an older list than it has.
+// Also the key of a list with both, in the extra info of a new browser.
 constexpr char kNoiseExceptionsMessage[] = "dhyana-noise-exceptions";
 
 }  // namespace dhyana

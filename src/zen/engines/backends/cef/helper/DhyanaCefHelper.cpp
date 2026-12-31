@@ -35,6 +35,17 @@ class HelperApp final : public CefApp, public CefRenderProcessHandler {
     return this;
   }
 
+#ifdef CEF_HAS_WINDOW_NOISE_EXCEPTIONS
+  // Before the first page of a new browser. This process may have been started
+  // in advance, with an older list.
+  void OnBrowserCreated(CefRefPtr<CefBrowser>,
+                        CefRefPtr<CefDictionaryValue> aInfo) override {
+    if (aInfo && aInfo->HasKey(dhyana::kNoiseExceptionsMessage)) {
+      SetNoiseExceptions(aInfo->GetList(dhyana::kNoiseExceptionsMessage));
+    }
+  }
+#endif
+
   void OnContextCreated(CefRefPtr<CefBrowser> aBrowser,
                         CefRefPtr<CefFrame> aFrame,
                         CefRefPtr<CefV8Context> aContext) override {
@@ -54,7 +65,7 @@ class HelperApp final : public CefApp, public CefRenderProcessHandler {
 #ifdef CEF_HAS_WINDOW_NOISE_EXCEPTIONS
     if (aMessage->GetName() == dhyana::kNoiseExceptionsMessage) {
       if (aSource == PID_BROWSER) {
-        CefSetWindowNoiseExceptions(aMessage->GetArgumentList()->GetString(0));
+        SetNoiseExceptions(aMessage->GetArgumentList());
       }
       return true;
     }
@@ -68,6 +79,15 @@ class HelperApp final : public CefApp, public CefRenderProcessHandler {
   }
 
  private:
+#ifdef CEF_HAS_WINDOW_NOISE_EXCEPTIONS
+  void SetNoiseExceptions(CefRefPtr<CefListValue> aList) {
+    if (aList->GetInt(1) < mNoisePolicy) return;
+    mNoisePolicy = aList->GetInt(1);
+    CefSetWindowNoiseExceptions(aList->GetString(0));
+  }
+  int mNoisePolicy = 0;
+#endif
+
   void Add(CefRefPtr<CefApp> aPart) {
     if (aPart) mParts.push_back(aPart->GetRenderProcessHandler());
   }

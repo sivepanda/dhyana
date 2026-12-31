@@ -363,32 +363,52 @@ void WhenReady(CefRefPtr<CefRequestContext> aContext,
   }
 }
 
+namespace {
 #ifdef CEF_HAS_WINDOW_NOISE_EXCEPTIONS
-// To every frame: some have processes of their own. New processes get it as a
-// switch.
-static void SendNoiseExceptions() {
-  for (auto& [id, view] : gViews) {
-    if (!view->HasBrowser()) continue;
-    const std::string list = PolicyValue(
-        view->IsPrivate() ? "noise-exceptions.private" : "noise-exceptions");
-    std::vector<CefString> frames;
-    view->Browser()->GetFrameIdentifiers(frames);
-    for (const CefString& frameId : frames) {
-      CefRefPtr<CefFrame> frame =
-          view->Browser()->GetFrameByIdentifier(frameId);
-      if (!frame || !frame->IsValid()) continue;
-      CefRefPtr<CefProcessMessage> message =
-          CefProcessMessage::Create(kNoiseExceptionsMessage);
-      message->GetArgumentList()->SetString(0, list);
-      frame->SendProcessMessage(PID_RENDERER, message);
-    }
-  }
+// Sites without canvas noise. A renderer process gets them as a switch, but
+// Chromium starts some in advance, before the policy last changed: so each
+// change also goes to every frame, since some have processes of their own, and
+// to new browsers and frames.
+HOST_GLOBAL int gNoisePolicy = 0;
+
+void FillNoiseExceptions(CefRefPtr<CefListValue> aList, bool aPrivate) {
+  aList->SetString(0, PolicyValue(aPrivate ? "noise-exceptions.private"
+                                           : "noise-exceptions"));
+  aList->SetInt(1, gNoisePolicy);
+}
+
+void SendNoiseExceptions(CefRefPtr<CefFrame> aFrame, bool aPrivate) {
+  if (!aFrame || !aFrame->IsValid()) return;
+  CefRefPtr<CefProcessMessage> message =
+      CefProcessMessage::Create(kNoiseExceptionsMessage);
+  FillNoiseExceptions(message->GetArgumentList(), aPrivate);
+  aFrame->SendProcessMessage(PID_RENDERER, message);
 }
 #endif
 
+CefRefPtr<CefDictionaryValue> BrowserInfo(bool aPrivate) {
+  CefRefPtr<CefDictionaryValue> info = CefDictionaryValue::Create();
+#ifdef CEF_HAS_WINDOW_NOISE_EXCEPTIONS
+  CefRefPtr<CefListValue> list = CefListValue::Create();
+  FillNoiseExceptions(list, aPrivate);
+  info->SetList(kNoiseExceptionsMessage, list);
+#endif
+  return info;
+}
+}  // namespace
+
 void ApplyPolicyToAllContexts() {
 #ifdef CEF_HAS_WINDOW_NOISE_EXCEPTIONS
-  SendNoiseExceptions();
+  ++gNoisePolicy;
+  for (auto& [id, view] : gViews) {
+    if (!view->HasBrowser()) continue;
+    std::vector<CefString> frames;
+    view->Browser()->GetFrameIdentifiers(frames);
+    for (const CefString& frame : frames) {
+      SendNoiseExceptions(view->Browser()->GetFrameByIdentifier(frame),
+                          view->IsPrivate());
+    }
+  }
 #endif
   bool ok = ApplyPolicy(nullptr, false);
   for (auto& [key, ctx] : gContexts) {
@@ -507,8 +527,8 @@ bool HostView::Create(const std::string& aUrl,
   CefBrowserSettings settings;
   FillSettings(settings, mParams);
   ++gLiveBrowsers;
-  if (!CefBrowserHost::CreateBrowser(info, this, aUrl, settings, nullptr,
-                                     aContext)) {
+  if (!CefBrowserHost::CreateBrowser(info, this, aUrl, settings,
+                                     BrowserInfo(IsPrivate()), aContext)) {
     --gLiveBrowsers;
     Log(0, "CreateBrowser failed for view %u", mViewId);
     return false;
@@ -1168,12 +1188,13 @@ void HostView::OnImeCompositionRangeChanged(CefRefPtr<CefBrowser>,
 
 bool HostView::OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
                              int aPopupId, const CefString& aUrl,
-                             const CefString&, cef_window_open_disposition_t aDisposition,
+                             const CefString&,
+                             cef_window_open_disposition_t aDisposition,
                              bool aUserGesture, const CefPopupFeatures&,
                              CefWindowInfo& aWindowInfo,
                              CefRefPtr<CefClient>& aClient,
                              CefBrowserSettings& aSettings,
-                             CefRefPtr<CefDictionaryValue>&, bool*) {
+                             CefRefPtr<CefDictionaryValue>& aInfo, bool*) {
   Log(1, "view %u: OnBeforePopup %s", mViewId, aUrl.ToString().c_str());
   if (!Live() || gShuttingDown) return true;
   uint32_t requestId = ++gNextRequestId;
@@ -1187,6 +1208,7 @@ bool HostView::OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
   // Inherits the opener's flags, external begin frames included.
   aWindowInfo.external_begin_frame_enabled = mParams.externalBeginFrame;
   FillSettings(aSettings, mParams);
+  aInfo = BrowserInfo(IsPrivate());
   aClient = popup;
   ++gLiveBrowsers;
 
@@ -1200,6 +1222,14 @@ bool HostView::OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
   gRequests[requestId] = std::move(req);
   SendNewWindowRequest(requestId, aUrl.ToString(), aDisposition, aUserGesture);
   return false;
+}
+
+void HostView::OnFrameCreated(CefRefPtr<CefBrowser>,
+                              CefRefPtr<CefFrame> aFrame) {
+#ifdef CEF_HAS_WINDOW_NOISE_EXCEPTIONS
+  // Sent once the frame has a process.
+  if (gNoisePolicy) SendNoiseExceptions(aFrame, IsPrivate());
+#endif
 }
 
 void HostView::OnBeforePopupAborted(CefRefPtr<CefBrowser>, int aPopupId) {

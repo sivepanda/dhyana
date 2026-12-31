@@ -37,6 +37,7 @@ struct ViewParams {
 class HostView final : public CefClient,
                        public CefRenderHandler,
                        public CefLifeSpanHandler,
+                       public CefFrameHandler,
                        public CefLoadHandler,
                        public CefDisplayHandler,
                        public CefRequestHandler,
@@ -109,6 +110,9 @@ class HostView final : public CefClient,
   CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; }
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+#ifdef CEF_HAS_WINDOW_NOISE_EXCEPTIONS
+  CefRefPtr<CefFrameHandler> GetFrameHandler() override { return this; }
+#endif
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
   CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
   CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override {
@@ -187,6 +191,10 @@ class HostView final : public CefClient,
   void OnAfterCreated(CefRefPtr<CefBrowser> aBrowser) override;
   bool DoClose(CefRefPtr<CefBrowser>) override { return mUI->OnDoClose(); }
   void OnBeforeClose(CefRefPtr<CefBrowser> aBrowser) override;
+
+  // CefFrameHandler
+  void OnFrameCreated(CefRefPtr<CefBrowser>,
+                      CefRefPtr<CefFrame> aFrame) override;
 
   // CefLoadHandler
   void OnLoadingStateChange(CefRefPtr<CefBrowser>, bool aLoading,

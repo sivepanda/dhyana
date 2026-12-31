@@ -2543,6 +2543,20 @@ void TestFingerprinting(const std::string& aHost, const std::string& aRoot,
           title.c_str());
     return r;
   };
+  // The same in a tab that is open already.
+  auto visit = [&](Client& c, uint32_t aView, const char* aSite) {
+    ReadBack r;
+    c.View(aView).title.clear();
+    c.SendStr(DHYANA_MSG_LOAD_URI, aView, pages.Url(aSite, "/read.html"));
+    c.WaitFor([&] { return Contains(c.View(aView).title, "read "); }, 30,
+              "read back");
+    int again;
+    if (sscanf(c.View(aView).title.c_str(), "read %d %d %d", &r.changed,
+               &r.most, &again) != 3) {
+      r.changed = -1;
+    }
+    return r;
+  };
   const std::string policy = "proxy.mode=direct\ndoh.mode=off\n";
   const int processors = int(sysconf(_SC_NPROCESSORS_ONLN));
   Client c;
@@ -2581,6 +2595,27 @@ void TestFingerprinting(const std::string& aHost, const std::string& aRoot,
     Check(noProcessors.changed > 0 && noProcessors.processors == processors &&
               noProcessors.workerProcessors == processors,
           "fingerprinting: a site that sees all processors");
+    // Chromium has a process ready for the next site, with the list from when
+    // it was started. It hears of changes with its first page, which may have
+    // read something by then: so what counts is the second visit.
+    int wrong = 0;
+    const uint32_t open = nextView;
+    for (int i = 0; i < 8; ++i) {
+      const std::string site = "visit" + std::to_string(i);
+      const bool excepted = i % 2 == 0;
+      c.SendPrivacy(DHYANA_MSG_PRIVACY_POLICY, 0, 0,
+                    policy + "noise-exceptions.private=" +
+                        (excepted ? "canvas@" + site + ".localhost"
+                                  : "canvas@x.localhost"));
+      c.Drain(0.3);
+      visit(c, open, site.c_str());
+      ReadBack r = visit(c, open, site.c_str());
+      if (r.changed < 0 || (r.changed == 0) != excepted) ++wrong;
+    }
+    Check(wrong == 0,
+          "fingerprinting: an open tab follows at the second visit (%d of 8 "
+          "wrong)",
+          wrong);
   } else {
     Say("SKIP: this CEF has no exceptions from fingerprinting protection");
   }
