@@ -369,7 +369,7 @@ namespace {
 // Chromium starts some in advance, before the policy last changed: so each
 // change also goes to every frame, since some have processes of their own, and
 // to new browsers and frames.
-HOST_GLOBAL int gNoisePolicy = 0;
+int gNoisePolicy = 0;
 
 void FillNoiseExceptions(CefRefPtr<CefListValue> aList, bool aPrivate) {
   aList->SetString(0, PolicyValue(aPrivate ? "noise-exceptions.private"
