@@ -1,8 +1,19 @@
 diff --git a/browser/installer/package-manifest.in b/browser/installer/package-manifest.in
-index 83e52b260c380b8a4fdcb9146c36a048adffba68..f55844c294bc0a0e648fd6fc09f63218c9b71de2 100644
+index 83e52b260c380b8a4fdcb9146c36a048adffba68..7d8c02d44abc347c674ba54fff7c1baecd0d226e 100644
 --- a/browser/installer/package-manifest.in
 +++ b/browser/installer/package-manifest.in
-@@ -390,9 +390,9 @@ bin/libfreebl_64int_3.so
+@@ -268,6 +268,10 @@
+ ; All the pref files must be part of base to prevent migration bugs
+ @RESPATH@/browser/@PREF_DIR@/firefox.js
+ @RESPATH@/browser/@PREF_DIR@/firefox-branding.js
++#ifdef ZEN_ENGINE_BLINK
++; dhyana: configs/branding/dhyana/dhyana.js
++@RESPATH@/browser/@PREF_DIR@/dhyana.js
++#endif
+ @RESPATH@/greprefs.js
+ @RESPATH@/defaults/autoconfig/prefcalls.js
+ @RESPATH@/browser/defaults/permissions
+@@ -395,9 +399,9 @@ bin/libfreebl_64int_3.so
  ;
  #ifdef MOZ_CRASHREPORTER
  #ifdef XP_MACOSX
@@ -14,7 +25,7 @@ index 83e52b260c380b8a4fdcb9146c36a048adffba68..f55844c294bc0a0e648fd6fc09f63218
  #if defined(XP_WIN)
  @BINPATH@/@DLL_PREFIX@mozwer@DLL_SUFFIX@
  #endif
-@@ -473,3 +473,9 @@ bin/libfreebl_64int_3.so
+@@ -473,3 +477,10 @@ bin/libfreebl_64int_3.so
  #if defined(BUILT_BY_MOZILLA)
  @RESPATH@/distribution/*
  #endif
