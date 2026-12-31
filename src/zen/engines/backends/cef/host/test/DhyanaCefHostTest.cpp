@@ -2762,6 +2762,8 @@ void TestNavigation(const std::string& aHost, const std::string& aRoot,
             "iframe{display:block;height:100px;border:0}</style>"
             "<div id=box><div>box</div></div>"
             "<iframe src=/frame.html></iframe><select id=s><option>a</select>"
+            "<a href=/frame.html style='position:absolute;left:400px;top:20px;"
+            "width:90px'>link</a>"
             "<script>let show=()=>document.title=`${Math.round(box.scrollTop)} "
             "${Math.round(scrollY)} ${document.activeElement.localName}`;"
             "addEventListener('scroll',show,true);"
@@ -2821,6 +2823,33 @@ void TestNavigation(const std::string& aHost, const std::string& aRoot,
   c.Key(V, DHYANA_KEY_DOWN, "x", "KeyX", 88, "x");
   Check(!c.WaitUI(V, {"\"navigateField\""}, from).empty(),
         "a <select> with the focus is reported");
+  // Link hints: the frames, what each has, and where one is.
+  from = c.mUIEvents.size();
+  c.SendUICommand(V, "{\"type\":\"navigate\",\"everywhere\":true,\"tell\":true,"
+                     "\"command\":\"{\\\"op\\\":\\\"findHints\\\",\\\"id\\\":7}\"}");
+  std::string frames = c.WaitUI(V, {"\"navigateAnswer\"", "\"frames\":["}, from);
+  Check(!frames.empty(), "hints: the frames asked");
+  std::string found = c.WaitUI(
+      V, {"\"kind\":\"hints\"", "\\\"count\\\":2}"}, from);
+  Check(!found.empty() &&
+            !c.WaitUI(V, {"\"kind\":\"hints\"", "\\\"count\\\":0}"}, from)
+                 .empty(),
+        "hints: two in the page, none in the frame");
+  size_t at = found.find("\"frame\":\"");
+  if (at != std::string::npos) {
+    at += 9;
+    const std::string frame = found.substr(at, found.find('"', at) - at);
+    c.SendUICommand(V, "{\"type\":\"navigate\",\"frame\":\"" + frame +
+                           "\",\"command\":\"{\\\"op\\\":\\\"hitHint\\\","
+                           "\\\"index\\\":0}\"}");
+    Check(!c.WaitUI(V, {"\"kind\":\"click\"", "\"x\":", "\"y\":"}, from).empty(),
+          "hints: the point to click");
+  }
+  c.Mouse(V, DHYANA_MOUSE_MOVE, 430, 28, DHYANA_BUTTON_NONE, 0);
+  c.Mouse(V, DHYANA_MOUSE_DOWN, 430, 28, DHYANA_BUTTON_MIDDLE);
+  c.Mouse(V, DHYANA_MOUSE_UP, 430, 28, DHYANA_BUTTON_MIDDLE);
+  c.WaitFor([&] { return !c.mNewWindows.empty(); }, 5, "middle click");
+  Check(!c.mNewWindows.empty(), "the middle button asks for a new tab");
   c.Send(DHYANA_MSG_SHUTDOWN, 0);
   double took = 0;
   int code = WaitExit(c.Pid(), 15, &took);

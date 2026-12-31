@@ -217,6 +217,15 @@ export const gZenEngineKeys = {
     );
   },
 
+  /** Vim navigation: what a frame says, for ZenVimPage. */
+  navigateAnswer(browser, { kind, data, frame, frames, x, y }) {
+    browser.dispatchEvent(
+      new browser.documentGlobal.CustomEvent("ZenVimNavigationAnswer", {
+        detail: { type: kind, data, frame, frames, x, y },
+      })
+    );
+  },
+
   async _find(browser, key) {
     let win = browser.documentGlobal;
     let { gBrowser, document } = win;

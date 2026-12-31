@@ -417,6 +417,7 @@ most 16 MiB. viewId 0 is the process itself (downloads outlive their view).
 | `textInput` | on. A text field got or lost the focus; Gecko turns its IME on or off |
 | `standIn` | frame, json: a placeholder's script has a question (Privacy, Stand-ins) |
 | `keyUsed` | key, code. The page used a shortcut that `keyUnhandled` would have returned. Known from the keyup, which the page answers later |
+| `navigateAnswer` | kind, data, frame, x, y. For link hints, what `ZenVimNavigationPage.js` says in a frame (`hints`, `hintsGone`, `click` with a point of the view in DIP), or `frames`: the list a `navigate` with `tell` went to, sent before their answers |
 | `navigateField` | during vim navigation a `<select>` got the focus, which uses letters itself |
 | `imeRange` | x, y, width, height (CSS px in the view) of the text being composed |
 | `dragStart` | dragId, ops, text?, html?, url?, title?, fileName? (an image, see `dragFile`), image? (PNG, base64), imageX, imageY. Gecko runs the drag and ends it with `dragEnd` |
@@ -438,7 +439,7 @@ most 16 MiB. viewId 0 is the process itself (downloads outlive their view).
 | `find` | findId, text, forward, matchCase, again. Always marks all matches |
 | `stopFind` | keepSelection: the active match becomes the selection |
 | `getSelection` | |
-| `navigate` | command, everywhere. Vim navigation: JSON for `src/zen/find/ZenVimNavigationPage.js`, which `dhyana-cef-helper` runs in an isolated world. For the focused frame, then the ones around it until one does it; with `everywhere` for all of them |
+| `navigate` | command, everywhere, frame, tell. Vim navigation: JSON for `src/zen/find/ZenVimNavigationPage.js`, which `dhyana-cef-helper` runs in an isolated world. For the focused frame, then the ones around it until one does it; with `everywhere` for all of them, with `frame` (an id from `navigateAnswer`) for that one |
 | `dragEnter` | x, y, ops, shift, ctrl, alt, and dragId (a drag that a Blink page started) or text?, html?, url?, title?, files? (paths) |
 | `dragOver`, `drop` | x, y, ops, shift, ctrl, alt |
 | `dragLeave` | |

@@ -20,6 +20,10 @@ constexpr char kNavigationRefusedMessage[] = "dhyana-navigation-refused";
 // Renderer to browser: a <select> got the focus. No arguments.
 constexpr char kNavigationFieldMessage[] = "dhyana-navigation-field";
 
+// Renderer to browser, for link hints: what the script says (string), its data
+// (string), and a point relative to the frame's local root in DIP (2 ints).
+constexpr char kNavigationAnswerMessage[] = "dhyana-navigation-answer";
+
 }  // namespace dhyana
 
 #endif

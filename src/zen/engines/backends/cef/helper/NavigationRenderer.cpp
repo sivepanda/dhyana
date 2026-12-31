@@ -26,23 +26,45 @@ namespace dhyana {
 
 namespace {
 
-// The script's `send(type)`; there is only one type.
-class FieldHandler final : public CefV8Handler {
+// The script's `send(type, data, x, y)`.
+class SendHandler final : public CefV8Handler {
  public:
-  explicit FieldHandler(CefRefPtr<CefFrame> aFrame) : mFrame(aFrame) {}
+  explicit SendHandler(CefRefPtr<CefFrame> aFrame) : mFrame(aFrame) {}
 
-  bool Execute(const CefString&, CefRefPtr<CefV8Value>, const CefV8ValueList&,
-               CefRefPtr<CefV8Value>&, CefString&) override {
-    if (mFrame->IsValid()) {
+  bool Execute(const CefString&, CefRefPtr<CefV8Value>,
+               const CefV8ValueList& aArgs, CefRefPtr<CefV8Value>&,
+               CefString&) override {
+    if (!mFrame->IsValid() || aArgs.empty() || !aArgs[0]->IsString()) {
+      return true;
+    }
+    const CefString type = aArgs[0]->GetStringValue();
+    if (type == "field") {
       mFrame->SendProcessMessage(
           PID_BROWSER, CefProcessMessage::Create(kNavigationFieldMessage));
+      return true;
     }
+    CefRefPtr<CefProcessMessage> message =
+        CefProcessMessage::Create(kNavigationAnswerMessage);
+    CefRefPtr<CefListValue> args = message->GetArgumentList();
+    args->SetString(0, type);
+    args->SetString(1, aArgs.size() > 1 && aArgs[1]->IsString()
+                           ? aArgs[1]->GetStringValue()
+                           : CefString());
+    CefRect point;
+    if (aArgs.size() > 3) {
+      point = mFrame->ConvertRectToRootView(CefRect(
+          int(aArgs[2]->GetDoubleValue()), int(aArgs[3]->GetDoubleValue()), 1,
+          1));
+    }
+    args->SetInt(2, point.x);
+    args->SetInt(3, point.y);
+    mFrame->SendProcessMessage(PID_BROWSER, message);
     return true;
   }
 
  private:
   CefRefPtr<CefFrame> mFrame;
-  IMPLEMENT_REFCOUNTING(FieldHandler);
+  IMPLEMENT_REFCOUNTING(SendHandler);
 };
 
 class NavigationApp final : public CefApp, public CefRenderProcessHandler {
@@ -115,7 +137,7 @@ class NavigationApp final : public CefApp, public CefRenderProcessHandler {
       CefV8ValueList args;
       args.push_back(context->GetGlobal());
       args.push_back(
-          CefV8Value::CreateFunction("send", new FieldHandler(aFrame)));
+          CefV8Value::CreateFunction("send", new SendHandler(aFrame)));
       CefRefPtr<CefV8Value> command = main->ExecuteFunction(nullptr, args);
       if (command && command->IsFunction()) aScript.command = command;
     } else if (exception) {

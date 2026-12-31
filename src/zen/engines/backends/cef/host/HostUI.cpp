@@ -183,7 +183,8 @@ void HostUI::Command(const std::string& aType, UIDict aMsg) {
       host->StopFinding(!aMsg->GetBool("keepSelection"));
     }
   } else if (aType == "navigate") {
-    Navigate(aMsg->GetString("command"), aMsg->GetBool("everywhere"));
+    Navigate(aMsg->GetString("command"), aMsg->GetBool("everywhere"),
+             aMsg->GetString("frame"), aMsg->GetBool("tell"));
   } else if (aType == "devToolsPanel") {
     if (mView) mView->ShowDevToolsPanel(aMsg->GetString("panel").ToString());
   } else if (aType == "savePage") {

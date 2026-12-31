@@ -8,11 +8,19 @@ export class ZenVimNavigationParent extends JSWindowActorParent {
     return this.sendQuery("run", json);
   }
 
-  receiveMessage({ name }) {
+  receiveMessage({ name, data }) {
     let browser = this.browsingContext.top.embedderElement;
-    if (name === "field" && browser) {
+    if (!browser) {
+      return;
+    }
+    let { CustomEvent } = browser.documentGlobal;
+    if (name === "field") {
+      browser.dispatchEvent(new CustomEvent("ZenVimNavigationField"));
+    } else {
       browser.dispatchEvent(
-        new browser.documentGlobal.CustomEvent("ZenVimNavigationField")
+        new CustomEvent("ZenVimNavigationAnswer", {
+          detail: { type: name, data, frame: this.browsingContext },
+        })
       );
     }
   }

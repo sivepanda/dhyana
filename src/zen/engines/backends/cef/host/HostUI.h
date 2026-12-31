@@ -198,8 +198,10 @@ class HostUI final : public CefJSDialogHandler,
   std::chrono::steady_clock::time_point mFindTextUntil;
   bool mTextInput = false;
 
-  // Runs a command in the focused frame, or in every one.
-  void Navigate(const CefString& aJson, bool aEverywhere);
+  // Runs a command in the focused frame, in aFrame if it isn't empty, or in
+  // every one; for aTell with their list to Gecko first.
+  void Navigate(const CefString& aJson, bool aEverywhere,
+                const CefString& aFrame, bool aTell);
   // Those a frame may still refuse: id, JSON.
   std::deque<std::pair<int, CefString>> mNavigations;
 

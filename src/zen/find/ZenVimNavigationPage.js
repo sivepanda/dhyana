@@ -10,7 +10,9 @@
 // The value of this file is a function, also left on `this` for Gecko, whose
 // loadSubScript() returns nothing. main(win, send) returns
 // command(json), which returns whether this frame did it. If not, the frame
-// around it gets the command. send(type) tells the browser something.
+// around it gets the command. send(type, data, x, y) tells the browser
+// something; "click" asks it to click at a point of this frame's viewport, as
+// only the browser can do it like the user.
 /* eslint-env browser */
 this.zenVimNavigation = function main(win, send) {
   "use strict";
@@ -304,6 +306,7 @@ this.zenVimNavigation = function main(win, send) {
 
   const stop = () => {
     active = false;
+    clearHints();
     if (glide) {
       set(glide.el, glide.axis, glide.target);
       glide = null;
@@ -338,7 +341,335 @@ this.zenVimNavigation = function main(win, send) {
     true
   );
 
-  const COMMANDS = { start, stop, scroll, edge };
+  // Link hints
+  // ----------
+  //
+  // findHints looks for what can be clicked and says how many there are,
+  // labelHints shows a label on each, typeHints fades the letters typed and
+  // hides what doesn't match, hitHint clicks one and clearHints ends it. The
+  // labels come from the browser, which knows about all the frames.
+
+  const BUTTON_ROLES = [
+    "button",
+    "checkbox",
+    "combobox",
+    "link",
+    "menuitem",
+    "menuitemcheckbox",
+    "menuitemradio",
+    "option",
+    "radio",
+    "searchbox",
+    "switch",
+    "tab",
+    "textbox",
+    "treeitem",
+  ]
+    .map(role => `[role="${role}"]`)
+    .join();
+  const STRONG =
+    "a[href], a[*|href], button, input:not([type=hidden]), select, textarea, " +
+    `summary, [onclick], [contenteditable], ${BUTTON_ROLES}`;
+  const CLICKABLE = `${STRONG}, label, [tabindex]:not([tabindex^="-"])`;
+  const MAX_HINTS = 2000;
+  /** Smaller ones are there for screen readers or trackers. */
+  const MIN_SIZE = 3;
+  /** For frames that aren't drawn, whose IntersectionObserver never calls. */
+  const FRAME_MS = 150;
+
+  /** {id, items: [{el, x, y, left, top, label, node}], host} */
+  let hints = null;
+
+  /** The part of this frame's viewport that is on screen, or null. */
+  const findViewport = done => {
+    const whole = {
+      left: 0,
+      top: 0,
+      right: win.innerWidth,
+      bottom: win.innerHeight,
+    };
+    if (win.parent === win) {
+      done(whole);
+      return;
+    }
+    let isDone = false;
+    const finish = rect => {
+      if (!isDone) {
+        isDone = true;
+        observer.disconnect();
+        done(rect);
+      }
+    };
+    const observer = new win.IntersectionObserver(entries => {
+      const { isIntersecting, intersectionRect } = entries[entries.length - 1];
+      finish(isIntersecting ? intersectionRect : null);
+    });
+    observer.observe(doc.documentElement);
+    win.setTimeout(() => finish(null), FRAME_MS);
+  };
+
+  const isAround = (el, inner) => {
+    for (let node = inner; node; node = parentOf(node)) {
+      if (node === el) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  /** Where a click would reach el, and its box there. Null if nowhere. */
+  const pointOf = (el, view) => {
+    const boxes = [...el.getClientRects()];
+    // Around an image, or something that floats.
+    for (const child of el.children) {
+      boxes.push(...child.getClientRects());
+    }
+    for (const box of boxes) {
+      const left = Math.max(box.left, view.left);
+      const top = Math.max(box.top, view.top);
+      const width = Math.min(box.right, view.right) - left;
+      const height = Math.min(box.bottom, view.bottom) - top;
+      if (width < MIN_SIZE || height < MIN_SIZE) {
+        continue;
+      }
+      for (const [across, down] of [
+        [0.5, 0.5],
+        [0.1, 0.5],
+        [0.9, 0.5],
+        [0.5, 0.15],
+        [0.5, 0.85],
+      ]) {
+        const x = left + width * across;
+        const y = top + height * down;
+        if (isAround(el, elementAt(x, y))) {
+          return { x, y, left, top };
+        }
+      }
+    }
+    return null;
+  };
+
+  const collect = view => {
+    const found = new Map();
+    const visit = root => {
+      for (const el of root.querySelectorAll(CLICKABLE)) {
+        if (
+          el.matches(":disabled") ||
+          (el.hasAttribute("contenteditable") &&
+            !el.isContentEditable &&
+            !el.matches("a[href], button, [onclick]")) ||
+          (el.matches("html, body") && !el.isContentEditable)
+        ) {
+          continue;
+        }
+        const point = pointOf(el, view);
+        if (point) {
+          found.set(el, { el, ...point });
+        }
+      }
+      for (const el of root.querySelectorAll("*")) {
+        if (el.shadowRoot) {
+          visit(el.shadowRoot);
+        }
+      }
+    };
+    visit(doc);
+    // One hint for what is one thing to the user.
+    for (const el of [...found.keys()]) {
+      const isStrong = el.matches(STRONG);
+      if (el.localName === "label" && !isStrong && found.has(el.control)) {
+        found.delete(el);
+        continue;
+      }
+      for (let up = parentOf(el); up; up = parentOf(up)) {
+        if (!found.has(up)) {
+          continue;
+        }
+        if (!isStrong) {
+          found.delete(el);
+          break;
+        }
+        if (!up.matches(STRONG)) {
+          found.delete(up);
+        }
+      }
+    }
+    return [...found.values()].slice(0, MAX_HINTS);
+  };
+
+  const styled = (name, styles) => {
+    const node = doc.createElement(name);
+    // Not a <style>, which the page's Content-Security-Policy may refuse.
+    // Important, so that no rule of the page counts.
+    node.style.cssText = Object.entries({ all: "initial", ...styles })
+      .map(([property, value]) => `${property}: ${value} !important`)
+      .join(";");
+    return node;
+  };
+
+  const clearHints = () => {
+    if (hints) {
+      win.removeEventListener("scroll", onHintsScroll, true);
+      win.removeEventListener("resize", loseHints, true);
+      win.removeEventListener("pointerdown", loseHints, true);
+      win.removeEventListener("focusin", loseHints, true);
+      hints.host?.remove();
+      hints = null;
+    }
+    return true;
+  };
+
+  /** The page is no longer as the labels say. */
+  const loseHints = event => {
+    if (event.isTrusted) {
+      clearHints();
+      send("hintsGone", "");
+    }
+  };
+
+  const onHintsScroll = event => {
+    const hasMoved = hints.items.some(({ el, x, y, left, top }) => {
+      const point = pointOf(el, {
+        left: 0,
+        top: 0,
+        right: win.innerWidth,
+        bottom: win.innerHeight,
+      });
+      return (
+        !point ||
+        Math.abs(point.left - left) > MIN_SIZE ||
+        Math.abs(point.top - top) > MIN_SIZE ||
+        Math.abs(point.x - x) > MIN_SIZE ||
+        Math.abs(point.y - y) > MIN_SIZE
+      );
+    });
+    // Not for what scrolls by itself somewhere else.
+    if (hasMoved) {
+      loseHints(event);
+    }
+  };
+
+  const findHints = ({ id }) => {
+    clearHints();
+    if (glide) {
+      set(glide.el, glide.axis, glide.target);
+      glide = null;
+    }
+    const isHTML =
+      doc.documentElement?.namespaceURI === "http://www.w3.org/1999/xhtml";
+    findViewport(view => {
+      const items = isHTML && view ? collect(view) : [];
+      hints = { id, items, host: null };
+      send("hints", JSON.stringify({ id, count: items.length }));
+    });
+    return true;
+  };
+
+  const labelHints = ({ id, labels }) => {
+    if (hints?.id !== id) {
+      return false;
+    }
+    const host = styled("div", {
+      position: "fixed",
+      inset: "0",
+      width: "100%",
+      height: "100%",
+      display: "block",
+      overflow: "visible",
+      "z-index": "2147483647",
+      "pointer-events": "none",
+    });
+    host.setAttribute("aria-hidden", "true");
+    const root = host.attachShadow({ mode: "closed" });
+    hints.items.forEach((item, index) => {
+      item.label = labels[index] ?? "";
+      item.node = styled("span", {
+        position: "absolute",
+        display: "block",
+        left: `${Math.min(Math.max(item.left - 2, 0), win.innerWidth - 30)}px`,
+        top: `${Math.min(Math.max(item.top - 2, 0), win.innerHeight - 16)}px`,
+        padding: "1px 3px",
+        border: "1px solid rgb(120, 85, 0)",
+        "border-radius": "3px",
+        background: "rgb(255, 221, 110)",
+        "box-shadow": "0 1px 3px rgba(0, 0, 0, 0.4)",
+        color: "rgb(40, 28, 0)",
+        font: "bold 11px/12px system-ui, sans-serif",
+        "white-space": "nowrap",
+        direction: "ltr",
+        "user-select": "none",
+        "forced-color-adjust": "none",
+        "color-scheme": "only light",
+      });
+      const typed = styled("span", {
+        font: "inherit",
+        color: "inherit",
+        opacity: "0.35",
+      });
+      item.node.append(typed, item.label.toUpperCase());
+      root.append(item.node);
+    });
+    doc.documentElement.append(host);
+    try {
+      // Above the page's dialogs and what is in fullscreen.
+      host.popover = "manual";
+      host.showPopover();
+    } catch (e) {
+      // Still above everything else.
+    }
+    hints.host = host;
+    win.addEventListener("scroll", onHintsScroll, true);
+    win.addEventListener("resize", loseHints, true);
+    win.addEventListener("pointerdown", loseHints, true);
+    win.addEventListener("focusin", loseHints, true);
+    return true;
+  };
+
+  const typeHints = ({ typed }) => {
+    for (const { label, node } of hints?.items ?? []) {
+      const isMatch = label.startsWith(typed);
+      node.style.setProperty(
+        "display",
+        isMatch ? "block" : "none",
+        "important"
+      );
+      node.firstChild.textContent = typed.toUpperCase();
+      node.lastChild.data = label.slice(typed.length).toUpperCase();
+    }
+    return true;
+  };
+
+  const hitHint = ({ index, newTab }) => {
+    const item = hints?.items[index];
+    clearHints();
+    if (!item?.el.isConnected) {
+      return false;
+    }
+    const point =
+      pointOf(item.el, {
+        left: 0,
+        top: 0,
+        right: win.innerWidth,
+        bottom: win.innerHeight,
+      }) ?? item;
+    const link = item.el.localName === "a" && String(item.el.protocol ?? "");
+    const isPage = link !== false && !/^(javascript|mailto|tel):$/.test(link);
+    // The middle button opens a link in a new tab in the background.
+    send("click", newTab && isPage ? "1" : "0", point.x, point.y);
+    return true;
+  };
+
+  const COMMANDS = {
+    start,
+    stop,
+    scroll,
+    edge,
+    findHints,
+    labelHints,
+    typeHints,
+    hitHint,
+    clearHints,
+  };
   return json => {
     const command = JSON.parse(json);
     return !!COMMANDS[command.op]?.(command);

@@ -1313,6 +1313,18 @@ class nsZenEngineBrowser extends MozXULElement {
     }
   }
 
+  /** dhyana: a click for the user (link hints), in the page's CSS pixels as
+   * the engine knows them. */
+  clickAt(x, y, button) {
+    this.#userInteracted = true;
+    this.lastInteraction = ChromeUtils.now();
+    this.noteUserInput();
+    let { BUTTON_NONE } = Ci.nsIZenEngineView;
+    this.#call("sendMouse", "mousemove", x, y, BUTTON_NONE, 0, 0);
+    this.#call("sendMouse", "mousedown", x, y, button, 0, 1);
+    this.#call("sendMouse", "mouseup", x, y, button, 0, 1);
+  }
+
   // dhyana: editing the page; Gecko's own command would act on its UI.
   #isEditingKey(event) {
     return (
