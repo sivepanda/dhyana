@@ -1,8 +1,8 @@
 diff --git a/browser/components/customkeys/CustomKeys.sys.mjs b/browser/components/customkeys/CustomKeys.sys.mjs
-index cb55f6a7e714dcbaa82f3bfdf05d5c6d7ea7631b..643d16c99fd7b347988b8199bbbba6766758776a 100644
+index cb55f6a7e714dcbaa82f3bfdf05d5c6d7ea7631b..7f61c7032e21362e1b587b328b93d20766d63515 100644
 --- a/browser/components/customkeys/CustomKeys.sys.mjs
 +++ b/browser/components/customkeys/CustomKeys.sys.mjs
-@@ -4,11 +4,19 @@
+@@ -4,11 +4,22 @@
  
  import { JSONFile } from "resource://gre/modules/JSONFile.sys.mjs";
  
@@ -20,10 +20,13 @@ index cb55f6a7e714dcbaa82f3bfdf05d5c6d7ea7631b..643d16c99fd7b347988b8199bbbba676
 -const ATTRS = ["data-l10n-id", "key", "keycode", "modifiers"];
 +const ZEN_CONFLICT = "zen-website-conflict";
 +const ATTRS = ["data-l10n-id", "key", "keycode", "modifiers", ZEN_CONFLICT];
++// Such a key comes before the others with the same shortcut
++// (ZenBlockedShortcuts::RankOf).
++const ZEN_ASSIGNED = "zen-user-assigned";
  
  // On macOS, the user can assign a shortcut to a menu item in System Settings.
  // The widget code then writes that shortcut over the key element's attributes,
-@@ -65,6 +73,23 @@ const config = new JSONFile({
+@@ -65,6 +76,47 @@ const config = new JSONFile({
    path: PathUtils.join(PathUtils.profileDir, "customKeys.json"),
  });
  
@@ -44,10 +47,34 @@ index cb55f6a7e714dcbaa82f3bfdf05d5c6d7ea7631b..643d16c99fd7b347988b8199bbbba676
 +  return null;
 +}
 +
++/** Whether the user chose the shortcut, not just whether websites get it. */
++function isAssignedByUser(keyId) {
++  const data = config.data[keyId];
++  const orig = original[keyId];
++  if (!data.key && !data.keycode) {
++    return false;
++  }
++  if (!data[ZEN_CONFLICT]) {
++    return true;
++  }
++  const names = ({ modifiers }) =>
++    (modifiers ?? "")
++      .split(/[\s,]+/)
++      .sort()
++      .join();
++  return (
++    // Otherwise Fluent hasn't given it its default yet.
++    !!(orig.key || orig.keycode || !orig["data-l10n-id"]) &&
++    (names(data) != names(orig) ||
++      data.key?.toUpperCase() != orig.key?.toUpperCase() ||
++      data.keycode != orig.keycode)
++  );
++}
++
  function applyToKeyEl(window, keyId) {
    const keyEl = window.document.getElementById(keyId);
    if (!keyEl || keyEl.tagName != "key") {
-@@ -84,7 +109,7 @@ function applyToKeyEl(window, keyId) {
+@@ -84,12 +136,17 @@ function applyToKeyEl(window, keyId) {
      removeAttr(keyEl, attr);
    }
    const data = config.data[keyId];
@@ -56,7 +83,25 @@ index cb55f6a7e714dcbaa82f3bfdf05d5c6d7ea7631b..643d16c99fd7b347988b8199bbbba676
      const val = data[attr];
      if (val) {
        setAttr(keyEl, attr, val);
-@@ -120,6 +145,7 @@ async function applyToNewWindow(window) {
+     }
+   }
++  if (isAssignedByUser(keyId)) {
++    keyEl.setAttribute(ZEN_ASSIGNED, "true");
++  } else {
++    keyEl.removeAttribute(ZEN_ASSIGNED);
++  }
+ }
+ 
+ function resetKeyEl(window, keyId) {
+@@ -97,6 +154,7 @@ function resetKeyEl(window, keyId) {
+   if (!keyEl) {
+     return;
+   }
++  keyEl.removeAttribute(ZEN_ASSIGNED);
+   const orig = original[keyId];
+   for (const attr of ATTRS) {
+     removeAttr(keyEl, attr);
+@@ -120,6 +178,7 @@ async function applyToNewWindow(window) {
    for (const keyset of window.document.getElementsByTagName("keyset")) {
      observer.observe(keyset, { childList: true });
    }
@@ -64,7 +109,7 @@ index cb55f6a7e714dcbaa82f3bfdf05d5c6d7ea7631b..643d16c99fd7b347988b8199bbbba676
  }
  
  function observe(window) {
-@@ -168,19 +194,29 @@ export const CustomKeys = {
+@@ -168,19 +227,29 @@ export const CustomKeys = {
     * @param {string} data.modifiers The modifiers for the key; e.g. "accel,shift".
     * @param {string} data.key The key itself; e.g. "Y". Mutually exclusive with data.keycode.
     * @param {string} data.keycode The key code; e.g. VK_F1. Mutually exclusive with data.key.
@@ -96,7 +141,7 @@ index cb55f6a7e714dcbaa82f3bfdf05d5c6d7ea7631b..643d16c99fd7b347988b8199bbbba676
        defaultKey &&
        modifiers == defaultKey.modifiers &&
        key == defaultKey.key &&
-@@ -199,6 +235,9 @@ export const CustomKeys = {
+@@ -199,6 +268,9 @@ export const CustomKeys = {
      if (keycode) {
        data.keycode = keycode;
      }
@@ -106,7 +151,7 @@ index cb55f6a7e714dcbaa82f3bfdf05d5c6d7ea7631b..643d16c99fd7b347988b8199bbbba676
      for (const window of windows.keys()) {
        applyToKeyEl(window, id);
      }
-@@ -274,6 +313,21 @@ export const CustomKeys = {
+@@ -274,6 +346,21 @@ export const CustomKeys = {
      config.saveSoon();
    },
  

@@ -13,6 +13,8 @@ support-files = [
 
 ["browser_legacy_migration.js"]
 
+["browser_shortcut_clashes.js"]
+
 ["browser_shortcuts_everywhere.js"]
 
 ["browser_zen_keys.js"]

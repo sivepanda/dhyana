@@ -12,6 +12,7 @@
 namespace mozilla {
 class GlobalKeyListener;
 class KeyEventHandler;
+struct IgnoreModifierState;
 namespace dom {
 class Element;
 class KeyboardEvent;
@@ -61,6 +62,26 @@ class ZenBlockedShortcuts final {
    */
   MOZ_CAN_RUN_SCRIPT static already_AddRefed<mozilla::dom::Element>
   FindShortcut(mozilla::dom::KeyboardEvent* aKeydown);
+
+  /**
+   * @returns Which of the browser's own shortcuts runs when several have the
+   *   same keys: the highest one. Those that the user assigned come first, then
+   *   Zen's, Firefox's, and the ones that were added later (DevTools,
+   *   extensions). Only "switch to space 1-9" comes after Firefox, which picks
+   *   a tab with the same keys on Linux.
+   */
+  static uint32_t RankOf(mozilla::dom::Element* aKey);
+
+  /**
+   * @brief Called by GlobalKeyListener for a <key> that matches an event.
+   *
+   * @returns Whether another one that matches it as well, and could run now,
+   *   has a higher rank, in any keyset of the document.
+   */
+  static bool IsOutranked(mozilla::KeyEventHandler* aHandler,
+                          mozilla::dom::KeyboardEvent* aKeyEvent,
+                          uint32_t aCharCode,
+                          const mozilla::IgnoreModifierState& aIgnore);
 
  private:
   ZenBlockedShortcuts() = delete;

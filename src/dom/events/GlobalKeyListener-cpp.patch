@@ -1,5 +1,5 @@
 diff --git a/dom/events/GlobalKeyListener.cpp b/dom/events/GlobalKeyListener.cpp
-index f601a3421f458913aff51fc25c37400f75881814..9b3f433119438e72022a5fc985df4e05de2133df 100644
+index f1d8b51421e3753615baf9c6c16172296022d8fe..d33e9eafc9f819cac338d99506c7aad26519ab5b 100644
 --- a/dom/events/GlobalKeyListener.cpp
 +++ b/dom/events/GlobalKeyListener.cpp
 @@ -17,6 +17,8 @@
@@ -11,7 +11,7 @@ index f601a3421f458913aff51fc25c37400f75881814..9b3f433119438e72022a5fc985df4e05
  #include "mozilla/dom/Document.h"
  #include "mozilla/dom/Element.h"
  #include "mozilla/dom/Event.h"
-@@ -89,6 +91,7 @@ static void BuildHandlerChain(nsIContent* aContent, KeyEventHandler** aResult) {
+@@ -92,6 +94,7 @@ static void BuildHandlerChain(nsIContent* aContent,
  
  void GlobalKeyListener::WalkHandlers(dom::KeyboardEvent* aKeyEvent) {
    if (aKeyEvent->DefaultPrevented()) {
@@ -19,7 +19,19 @@ index f601a3421f458913aff51fc25c37400f75881814..9b3f433119438e72022a5fc985df4e05
      return;
    }
  
-@@ -380,6 +383,7 @@ GlobalKeyListener::WalkHandlersResult GlobalKeyListener::WalkHandlersAndExecute(
+@@ -377,12 +380,19 @@ GlobalKeyListener::WalkHandlersResult GlobalKeyListener::WalkHandlersAndExecute(
+       continue;
+     }
+ 
++    // Another <key> with the same keys that comes before this one.
++    if (zen::ZenBlockedShortcuts::IsOutranked(handler, aKeyEvent, aCharCode,
++                                              aIgnoreModifierState)) {
++      continue;
++    }
++
+     if (aPurpose == Purpose::LookForCommand) {
+       if (handler->EventTypeEquals(eventType)) {
+         WalkHandlersResult result;
          result.mMeaningfulHandlerFound = true;
          result.mReservedHandlerForChromeFound =
              IsReservedKey(widgetKeyboardEvent, handler);
@@ -27,7 +39,7 @@ index f601a3421f458913aff51fc25c37400f75881814..9b3f433119438e72022a5fc985df4e05
          // Only set relevantCommand if the handler can be executed for the
          // command.
          if (CanHandle(handler, true)) {
-@@ -468,6 +472,9 @@ bool GlobalKeyListener::IsReservedKey(WidgetKeyboardEvent* aKeyEvent,
+@@ -471,6 +481,9 @@ bool GlobalKeyListener::IsReservedKey(WidgetKeyboardEvent* aKeyEvent,
      return false;
    }
    ReservedKey reserved = aHandler->GetIsReserved();
@@ -37,7 +49,7 @@ index f601a3421f458913aff51fc25c37400f75881814..9b3f433119438e72022a5fc985df4e05
    // reserved="true" means that the key is always reserved. reserved="false"
    // means that the key is never reserved. Otherwise, we check site-specific
    // permissions.
-@@ -556,6 +563,7 @@ void XULKeySetGlobalKeyListener::AttachKeyHandler(
+@@ -559,6 +572,7 @@ void XULKeySetGlobalKeyListener::AttachKeyHandler(
  
    aElementTarget->SetProperty(nsGkAtoms::listener, handler.forget().take(),
                                nsPropertyTable::SupportsDtorFunc, true);
@@ -45,7 +57,7 @@ index f601a3421f458913aff51fc25c37400f75881814..9b3f433119438e72022a5fc985df4e05
  }
  
  //
-@@ -565,6 +573,7 @@ void XULKeySetGlobalKeyListener::AttachKeyHandler(
+@@ -568,6 +582,7 @@ void XULKeySetGlobalKeyListener::AttachKeyHandler(
  //
  void XULKeySetGlobalKeyListener::DetachKeyHandler(
      dom::Element* aElementTarget) {

@@ -113,6 +113,13 @@ ZenCommonUtils::FindShortcut(mozilla::dom::Event* aKeydown,
 }
 
 NS_IMETHODIMP
+ZenCommonUtils::GetShortcutRank(mozilla::dom::Element* aKey, uint32_t* aRank) {
+  NS_ENSURE_ARG(aKey);
+  *aRank = ZenBlockedShortcuts::RankOf(aKey);
+  return NS_OK;
+}
+
+NS_IMETHODIMP
 ZenCommonUtils::CanShare(bool* canShare) {
   auto aWindow = GetMostRecentWindow();
   if (!aWindow) {

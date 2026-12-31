@@ -63,4 +63,9 @@ interface nsIZenCommonUtils : nsISupports {
    */
   [can_run_script]
   Element findShortcut(in Event keydown);
+  /*
+   * @brief Which <key> runs when several have the same keys: the one with the
+   * highest rank, or of equals the first in the document.
+   */
+  unsigned long getShortcutRank(in Element key);
 };

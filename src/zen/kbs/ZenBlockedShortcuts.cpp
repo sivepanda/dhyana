@@ -148,6 +148,85 @@ bool ZenBlockedShortcuts::IsPreferredByZen(KeyEventHandler* aHandler) {
   return conflict.EqualsLiteral("zen");
 }
 
+uint32_t ZenBlockedShortcuts::RankOf(Element* aKey) {
+  // Set by CustomKeys.
+  nsAutoString assigned;
+  aKey->GetAttribute(u"zen-user-assigned"_ns, assigned);
+  uint32_t rank = assigned.IsEmpty() ? 0 : 10;
+
+  Element* keyset = aKey->GetParentElement();
+  nsAutoString keysetId;
+  if (keyset) {
+    keyset->GetId(keysetId);
+  }
+  if (keysetId.EqualsLiteral("mainKeyset")) {
+    return rank + 2;
+  }
+  if (!keysetId.EqualsLiteral("zenKeyset")) {
+    return rank;
+  }
+  nsAutoString id;
+  aKey->GetId(id);
+  bool switchesSpace = StringBeginsWith(id, u"zen-workspace-switch-"_ns) &&
+                       !id.EqualsLiteral("zen-workspace-switch-10");
+  return rank + (switchesSpace ? 1 : 3);
+}
+
+static bool AreForSameEvent(KeyEventHandler* aHandler,
+                            KeyEventHandler* aOther) {
+  for (nsAtom* type :
+       {nsGkAtoms::keydown, nsGkAtoms::keypress, nsGkAtoms::keyup}) {
+    if (aHandler->EventTypeEquals(type) != aOther->EventTypeEquals(type)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The listener of a keyset, set by
+// XULKeySetGlobalKeyListener::AttachKeyHandler.
+static XULKeySetGlobalKeyListener* ListenerOf(nsIContent* aKeyset) {
+  return static_cast<XULKeySetGlobalKeyListener*>(
+      aKeyset->GetProperty(nsGkAtoms::listener));
+}
+
+bool ZenBlockedShortcuts::IsOutranked(KeyEventHandler* aHandler,
+                                      KeyboardEvent* aKeyEvent,
+                                      uint32_t aCharCode,
+                                      const IgnoreModifierState& aIgnore) {
+  RefPtr<Element> key = aHandler->GetHandlerElement();
+  if (!key) {
+    return false;
+  }
+  uint32_t rank = RankOf(key);
+  RefPtr<ContentList> keysets =
+      key->OwnerDoc()->GetElementsByTagName(u"keyset"_ns);
+  for (uint32_t i = 0; i < keysets->Length(); ++i) {
+    // As their base class, which has this one as a friend.
+    RefPtr<GlobalKeyListener> listener = ListenerOf(keysets->Item(i));
+    if (!listener) {
+      continue;
+    }
+    listener->EnsureHandlers();
+    if (listener->IsDisabled()) {
+      continue;
+    }
+    for (KeyEventHandler* other = listener->mHandler; other;
+         other = other->GetNextHandler()) {
+      if (other == aHandler || !AreForSameEvent(aHandler, other) ||
+          !other->KeyEventMatched(aKeyEvent, aCharCode, aIgnore) ||
+          !listener->CanHandle(other, true)) {
+        continue;
+      }
+      RefPtr<Element> otherKey = other->GetHandlerElement();
+      if (otherKey && RankOf(otherKey) > rank) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 already_AddRefed<Element> ZenBlockedShortcuts::FindShortcut(
     KeyboardEvent* aKeydown) {
   const WidgetKeyboardEvent* keydown =
@@ -171,23 +250,23 @@ already_AddRefed<Element> ZenBlockedShortcuts::FindShortcut(
   RefPtr<KeyboardEvent> keypress =
       NS_NewDOMKeyboardEvent(doc, presContext, &widgetEvent);
 
+  RefPtr<Element> found;
   RefPtr<ContentList> keysets = doc->GetElementsByTagName(u"keyset"_ns);
   for (uint32_t i = 0; i < keysets->Length(); ++i) {
-    // Set by XULKeySetGlobalKeyListener::AttachKeyHandler.
-    RefPtr<GlobalKeyListener> listener =
-        static_cast<XULKeySetGlobalKeyListener*>(
-            keysets->Item(i)->GetProperty(nsGkAtoms::listener));
+    RefPtr<GlobalKeyListener> listener = ListenerOf(keysets->Item(i));
     if (!listener) {
       continue;
     }
     for (KeyboardEvent* event : {keypress.get(), aKeydown}) {
       RefPtr<KeyboardEvent> keyEvent = event;
-      if (RefPtr<Element> key = FindKey(listener, keyEvent)) {
-        return key.forget();
+      RefPtr<Element> key = FindKey(listener, keyEvent);
+      // DevTools' keyset comes first in the document, but listens later.
+      if (key && (!found || RankOf(key) > RankOf(found))) {
+        found = std::move(key);
       }
     }
   }
-  return nullptr;
+  return found.forget();
 }
 
 already_AddRefed<Element> ZenBlockedShortcuts::FindKey(
