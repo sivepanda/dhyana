@@ -115,7 +115,8 @@ CefView::CefView(CefBackend* aBackend, uint32_t aId,
     : mBackend(aBackend),
       mId(aId),
       mContext(aContext),
-      mInitialURL(aInitialURL) {
+      mInitialURL(aInitialURL),
+      mRequestedURL(aInitialURL) {
   CefAccessibility::Watch(this);
 }
 
@@ -304,7 +305,7 @@ void CefView::RestartWithoutSharedFrames() {
   mAccessibilityFailed = false;
   UpdateAccessibility();
   mId = mBackend->RekeyView(this);
-  nsCString url = mURL.IsEmpty() ? mInitialURL : mURL;
+  nsCString url = mURL.IsEmpty() ? mRequestedURL : mURL;
   mBackend->SendCreateView(this, url, false, mFrameRate);
   SendActive();
   VIEW_LOG("view %u: restarted on the shm path at %s", mId, url.get());
@@ -324,6 +325,7 @@ void CefView::Send(cefhost::OutMessage&& aMsg) {
 NS_IMETHODIMP
 CefView::LoadURI(const nsACString& aURI) {
   ENSURE_ALIVE();
+  mRequestedURL = aURI;
   if (!mInitialURL.IsEmpty() && mInitialURL.Equals(aURI)) {
     // <zen-engine-browser> passes initialURL to createView and then calls
     // loadURI with it; CreateView already started that load.

@@ -184,6 +184,8 @@ class CefView final : public nsIZenEngineView,
   /** CreateView carried this URL; the element's loadURI of the same URL
    * right after is not sent again. Cleared by the first URL change. */
   nsCString mInitialURL;
+  // What Gecko last asked for, to start over with before there is a URL.
+  nsCString mRequestedURL;
 
   // Popup layer, CSS px relative to the view.
   bool mPopupShown = false;

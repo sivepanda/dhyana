@@ -31,6 +31,18 @@ add_task(async function test_gpu_frames_fall_back_to_shm() {
   Assert.ok(surface.frameStats.sharedFrames, "The view asked for dmabuf frames");
   await waitForPixel(browser, 300, 400, [51, 102, 204], "The page is shown");
 
+  info("It can fail before the page's first answer");
+  let early = gZenEngineRouter.openTab(window, BLINK_PAGE_2, "blink", {});
+  gBrowser.selectedTab = early;
+  await TestUtils.waitForCondition(
+    () => early.linkedBrowser.engineView,
+    "The other tab has a view"
+  );
+  blinkBackend().failSharedFramesForTesting(early.linkedBrowser.engineView);
+  await waitForPage(early.linkedBrowser, BLINK_PAGE_2, "Blink two");
+  await BrowserTestUtils.switchTab(gBrowser, tab);
+  await removeTab(early);
+
   info("The dmabuf path fails: the view starts over on shm");
   let viewsBefore = blinkBackend().viewCount;
   blinkBackend().failSharedFramesForTesting(browser.engineView);
