@@ -25,7 +25,7 @@ index 83e52b260c380b8a4fdcb9146c36a048adffba68..7d8c02d44abc347c674ba54fff7c1bae
  #if defined(XP_WIN)
  @BINPATH@/@DLL_PREFIX@mozwer@DLL_SUFFIX@
  #endif
-@@ -473,3 +477,10 @@ bin/libfreebl_64int_3.so
+@@ -473,3 +477,16 @@ bin/libfreebl_64int_3.so
  #if defined(BUILT_BY_MOZILLA)
  @RESPATH@/distribution/*
  #endif
@@ -35,4 +35,10 @@ index 83e52b260c380b8a4fdcb9146c36a048adffba68..7d8c02d44abc347c674ba54fff7c1bae
 +; src/zen/engines/backends/cef/PACKAGING.md.
 +#ifdef ZEN_ENGINE_BLINK
 +@BINPATH@/engines/blink/*
++#endif
++
++; dhyana: swaps an unpacked copy for a newer one, see
++; src/zen/updates/helper/dhyana-update.
++#ifdef MOZ_WIDGET_GTK
++@BINPATH@/dhyana-update
 +#endif

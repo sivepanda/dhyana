@@ -1,0 +1,1104 @@
+#!/bin/sh
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+# Updates an unpacked Dhyana from a folder or an ssh host, and goes back.
+#
+# It is a script beside the browser, not part of it: a program can't replace
+# itself while it runs, and going back has to work when the new version doesn't
+# start. The browser runs the same script for its notice and its settings.
+#
+# Everything it makes is in one folder beside the program ("zen-updates" for
+# "zen"), so that each swap is a rename within one file system:
+#   download/   the package being fetched
+#   staged/     a checked new version, not in use yet
+#   versions/   programs that were in use before
+#   profiles/   copies of the profile, made before another version opened it
+#   journal-*   a swap that has begun; the next run finishes or undoes it
+#   log, result what happened last
+# It deletes only what is in there and carries its own mark.
+
+set -u
+if [ "${LC_ALL+set}" ]; then
+  had_lc_all=1
+  old_lc_all=$LC_ALL
+else
+  had_lc_all=
+  old_lc_all=
+fi
+export LC_ALL=C
+
+KEEP_VERSIONS=2
+MARK="made-by=dhyana-update"
+NEWLINE='
+'
+TAB=$(printf '\t')
+SPARE_KB=204800 # left free on the disk after every step
+
+command=
+from=
+profile=
+local_profile=
+browser_pid=
+browser_start=
+build=
+version_name=
+profile_choice=
+no_backup=
+porcelain=
+program=
+
+child=
+scratch=
+own_copy=
+relaunch=
+locked=
+
+usage() {
+  cat << EOF
+Usage: dhyana-update COMMAND [OPTIONS]
+
+  check --from PLACE       say whether PLACE has a newer build
+  update --from PLACE      get it, back up the profile and install it
+  status                   show this version and the ones you can go back to
+  rollback                 go back to the previous version
+  recover                  tidy up after an update that was cut short
+
+PLACE is a folder (/path or ~/path) or an ssh location (host:path).
+
+  --profile DIR            the profile you use (default: "profile" beside the
+                           program)
+  --no-profile-backup      update without copying the profile first
+  --restore-profile        rollback: also bring back the profile as it was. The
+                           current one is kept beside it.
+  --keep-profile           rollback: go on with the current profile. The older
+                           version may not be able to read it.
+  --version NAME           rollback: a version from "status", not the latest
+
+Close Dhyana before "update" and "rollback".
+EOF
+}
+
+# --- Output -----------------------------------------------------------------
+
+# emit KEY VALUE: a line for the browser. say TEXT: a line for people.
+emit() { [ -z "$porcelain" ] || printf '%s=%s\n' "$1" "$2"; }
+say() { [ -n "$porcelain" ] || printf '%s\n' "$*"; }
+log() { printf '%s %s\n' "$(date '+%F %T')" "$*"; }
+
+# fail CODE TEXT: the browser has its own words for each CODE.
+fail() {
+  if [ -n "$porcelain" ]; then
+    emit error "$1"
+    emit message "$(printf '%s' "$2" | tr -s '\n ' ' ')"
+  else
+    printf 'dhyana-update: %s\n' "$2" >&2
+  fi
+  finish_failed "$1"
+  exit 1
+}
+
+# --- Running things ---------------------------------------------------------
+
+# The lock (9) isn't for children: ssh may leave a connection open behind it.
+# Waiting for a child in the background lets a signal interrupt the wait.
+run() {
+  "$@" 9>&- &
+  child=$!
+  wait "$child"
+  run_status=$?
+  child=
+  return "$run_status"
+}
+
+stop() {
+  trap '' INT TERM HUP
+  [ -z "$child" ] || kill "$child" 2> /dev/null
+  finish_failed interrupted
+  exit 130
+}
+trap stop INT TERM HUP
+
+need_tools() {
+  for tool in awk cp date df du find flock grep mkdir mv readlink rm sed setsid sort \
+    sha256sum stat sync tail timeout tr xargs xz; do
+    command -v "$tool" > /dev/null 2>&1 \
+      || fail missing-tool "This needs the program \"$tool\"."
+  done
+  case $(tar --version 2> /dev/null) in
+    *"GNU tar"*) ;;
+    *) fail missing-tool "This needs GNU tar." ;;
+  esac
+}
+
+# need_space FOLDER BYTES
+need_space() {
+  available=$(df -k --output=avail -- "$1" 2> /dev/null | tail -n 1 | tr -d ' ')
+  case $available in
+    '' | *[!0-9]*) fail no-space "Can't tell how much space is free for $1." ;;
+  esac
+  needed=$(($2 / 1024 + SPARE_KB))
+  [ "$available" -ge "$needed" ] \
+    || fail no-space "Not enough free disk space for $1: $((needed / 1024)) MB needed, $((available / 1024)) MB free."
+}
+
+# --- What is installed ------------------------------------------------------
+
+is_build() {
+  case $1 in
+    *[!0-9]*) return 1 ;;
+    ??????????????) return 0 ;;
+  esac
+  return 1
+}
+
+# Prints the build ID of the Dhyana in a folder; nothing if it isn't one.
+build_of() {
+  grep -qx 'CodeName=Dhyana' "$1/application.ini" 2> /dev/null || return 1
+  sed -n 's/^BuildID=\([0-9]\{14\}\)$/\1/p' "$1/application.ini" | sed -n 1p
+}
+version_of() {
+  sed -n 's/^Version=\([0-9A-Za-z.]*\)$/\1/p' "$1/application.ini" 2> /dev/null | sed -n 1p
+}
+
+field() { sed -n "s/^$2=//p" "$1" 2> /dev/null | sed -n 1p; }
+
+# One line per name; a folder with a line break in its name isn't supported.
+find_program() {
+  if [ -z "$program" ]; then
+    self=$(readlink -f -- "$0") || fail bad-program "Can't find the program folder."
+    program=${self%/*}
+    # The copy that is kept in the updates folder, for when there is no program.
+    case $program in
+      *-updates) [ -e "$program/application.ini" ] || program=${program%-updates} ;;
+    esac
+  fi
+  case $program in
+    *"$NEWLINE"*) fail bad-program "The name of the program folder has a line break in it." ;;
+  esac
+  parent=${program%/*}
+  updates=$program-updates
+}
+
+# Says why this copy can't be updated, as "CODE TEXT"; nothing if it can.
+layout_problem() {
+  case $program/ in
+    /usr/* | /bin/* | /lib*/* | /nix/* | /gnu/* | /snap/* | /app/* | /var/lib/*)
+      echo "system-package This Dhyana is in a system folder. Update it with whatever installed it."
+      return
+      ;;
+  esac
+  if [ -e "$program/is-packaged-app" ] || [ -e /.flatpak-info ]; then
+    echo "system-package This Dhyana was installed by a package manager. Update it there."
+  elif [ "$(id -u)" = 0 ]; then
+    echo "root Don't update Dhyana as root."
+  elif [ -d "$program" ] && [ -z "$(build_of "$program")" ]; then
+    echo "bad-program There is no Dhyana in $program."
+  elif [ -d "$program" ] && [ ! -f "$program/omni.ja" ]; then
+    echo "development-build This is a development build, not an unpacked package."
+  elif [ -z "$parent" ] || [ ! -w "$parent" ] || [ ! -x "$parent" ]; then
+    echo "unwritable You can't write to the folder around the program, ${parent:-/}."
+  elif [ -d "$program" ] && { [ ! -w "$program" ] || [ "$(stat -c %u -- "$program")" != "$(id -u)" ]; }; then
+    echo "unwritable The program folder $program isn't yours to change."
+  elif [ -d "$program" ] && [ "$(stat -c %d -- "$program")" != "$(stat -c %d -- "$parent")" ]; then
+    echo "mount-point The program folder is a file system of its own, so it can't be swapped."
+  elif [ -L "$updates" ] || { [ -e "$updates" ] && [ ! -d "$updates" ]; }; then
+    echo "unwritable $updates is in the way."
+  elif [ -d "$updates" ] && { [ ! -w "$updates" ] || [ "$(stat -c '%u %d' -- "$updates")" != "$(id -u) $(stat -c %d -- "$parent")" ]; }; then
+    echo "unwritable The folder $updates isn't yours to change, or is on another disk."
+  fi
+}
+
+check_layout() {
+  problem=$(layout_problem)
+  [ -z "$problem" ] || fail "${problem%% *}" "${problem#* }"
+}
+
+current_build() {
+  current=$(build_of "$program")
+  is_build "$current" || fail bad-program "There is no Dhyana in $program."
+}
+
+# Sets $profile to a full path, or to nothing if there is none to back up.
+find_profile() {
+  if [ -n "$no_backup" ]; then
+    profile=
+    return
+  fi
+  if [ -z "$profile" ]; then
+    [ -d "$parent/profile" ] \
+      || fail no-profile "Which profile do you use? Name its folder with --profile, or give --no-profile-backup."
+    profile=$parent/profile
+  fi
+  profile=$(readlink -f -- "$profile") || profile=
+  if [ -z "$profile" ] || [ ! -d "$profile" ]; then
+    fail no-profile "The profile folder doesn't exist."
+  fi
+  case $profile in
+    *"$NEWLINE"*) fail bad-profile "The name of the profile folder has a line break in it." ;;
+  esac
+  [ -f "$profile/compatibility.ini" ] || [ -f "$profile/prefs.js" ] \
+    || fail bad-profile "$profile isn't a profile."
+  case $profile/ in
+    "$program"/* | "$updates"/*)
+      fail bad-profile "The profile is inside the program folder. Move it out first: the program folder is replaced."
+      ;;
+  esac
+  case $program/ in
+    "$profile"/*) fail bad-profile "The program is inside the profile folder. Move it out first." ;;
+  esac
+}
+
+# --- Our own folder ---------------------------------------------------------
+
+open_updates() {
+  mkdir -p -- "$updates" 2> /dev/null || fail unwritable "Can't make the folder $updates."
+  chmod 700 -- "$updates" # it holds copies of the profile
+  mkdir -p -- "$updates/staged" "$updates/versions" "$updates/profiles" \
+    || fail no-space "Can't write to $updates."
+}
+
+lock() {
+  exec 9>> "$updates/lock"
+  flock -w "$1" 9 || return 1
+  locked=1
+}
+
+# Deletes one of our own folders. It is renamed first: a folder that is half
+# deleted has lost its mark, and nothing would dare to delete the rest.
+remove_own() {
+  case $1 in
+    */../* | */..) return 1 ;;
+    "$updates"/versions/?* | "$updates"/profiles/?* | "$updates"/staged/?*) ;;
+    *) return 1 ;;
+  esac
+  [ ! -L "$1" ] && [ -d "$1" ] || return 1
+  if ! grep -qxs "$MARK" "$1/info"; then
+    # Cut short before it got its mark: there is nothing in it yet.
+    case ${1##*/} in
+      *[!0-9.partil]*) ;;
+      *)
+        rm -f -- "$1/info.new"
+        rmdir -- "$1" 2> /dev/null
+        ;;
+    esac
+    return
+  fi
+  empty_trash
+  mv -T -- "$1" "$updates/trash" && empty_trash
+}
+empty_trash() {
+  [ -L "$updates/trash" ] || rm -rf -- "$updates/trash"
+}
+empty_download() {
+  [ -L "$updates/download" ] || rm -rf -- "$updates/download"
+}
+
+# write_file FILE LINE...: the file is there whole or not at all.
+write_file() {
+  file=$1
+  shift
+  printf '%s\n' "$@" > "$file.new" && mv -fT -- "$file.new" "$file"
+}
+
+# When something is filed, in seconds; later than everything filed before, also
+# if the clock was set back.
+new_stamp() {
+  stamp=$(date +%s)
+  latest=$(find "$updates/versions" "$updates/profiles" -maxdepth 1 -type d -name '*.*' \
+    | sed -n 's|^.*/[0-9]*\.\([0-9]\{1,12\}\)$|\1|p' | sort -n | tail -n 1)
+  [ "${latest:-0}" -lt "$stamp" ] || stamp=$((latest + 1))
+  while [ -e "$profile.restoring-$stamp" ] || [ -e "$profile.kept-$stamp" ]; do
+    stamp=$((stamp + 1))
+  done
+}
+
+# A folder must be on the disk before a rename points at it.
+settle() { run sync -f "$updates" 2> /dev/null || run sync; }
+
+# What the browser reads when it starts again. "interrupted" stands until the
+# end of a run, so it is also what a power cut leaves behind.
+set_result() {
+  write_file "$updates/result" "result=$1" "code=$2" "from-build=${3:-}" "to-build=${4:-}"
+}
+
+finish_failed() {
+  # Only a copy that this run made and that no swap has begun to use.
+  case $own_copy in
+    *.restoring-*) rm -rf -- "$own_copy" ;;
+  esac
+  own_copy=
+  [ -z "$scratch" ] || empty_download
+  scratch=
+  if [ -n "$relaunch" ]; then
+    relaunch=
+    log "failed: $1"
+    set_result failed "$1" "${current:-}" "${build:-}"
+    launch_browser
+  fi
+}
+
+# --- Swapping folders -------------------------------------------------------
+
+# swap NAME A B C: B takes the place of A, and A goes to C. One rename where
+# the system can exchange two folders, so that A is never missing; two where it
+# can't. The journal tells recover_one what A was.
+swap() {
+  journal=$updates/journal-$1
+  write_file "$journal" "a=$2" "b=$3" "c=$4" "was=$(stat -c %d:%i -- "$2")" || return 1
+  settle
+  trap '' INT TERM HUP
+  if mv --exchange -T -- "$3" "$2" 2> /dev/null; then
+    if mv -T -- "$3" "$4"; then
+      swapped=0
+    else
+      mv --exchange -T -- "$3" "$2"
+      swapped=1
+    fi
+  elif [ "$(stat -c %d:%i -- "$2")" = "$(field "$journal" was)" ] && mv -T -- "$2" "$4"; then
+    if mv -T -- "$3" "$2"; then
+      swapped=0
+    else
+      mv -T -- "$4" "$2"
+      swapped=1
+    fi
+  else
+    swapped=1
+  fi
+  settle
+  rm -f -- "$journal"
+  trap stop INT TERM HUP
+  return "$swapped"
+}
+
+recover_one() {
+  journal=$updates/journal-$1
+  [ -f "$journal" ] || return 0
+  a=$(field "$journal" a)
+  b=$(field "$journal" b)
+  c=$(field "$journal" c)
+  was=$(field "$journal" was)
+  if [ ! -e "$a" ] && [ -e "$c" ]; then
+    # Between the two renames.
+    mv -T -- "$c" "$a" || return 1
+  elif [ -e "$b" ] && [ ! -e "$c" ] && [ "$(stat -c %d:%i -- "$b")" = "$was" ]; then
+    # Exchanged; the old one still has to move out of the way.
+    mv -T -- "$b" "$c" || return 1
+  fi
+  rm -f -- "$journal"
+}
+
+# Finishes or undoes what an earlier run left, and clears its half-made files.
+recover() {
+  recover_one profile || fail recover "Can't finish an interrupted swap of the profile. See $updates/journal-profile."
+  recover_one program || fail recover "Can't finish an interrupted swap of the program. See $updates/journal-program."
+  empty_trash
+  empty_download
+  rm -f -- "$updates/files"
+  for entry in "$updates"/versions/* "$updates"/staged/*; do
+    [ -d "$entry" ] || continue
+    case $entry in
+      *.partial) remove_own "$entry" ;;
+      *) [ -e "$entry/zen" ] || remove_own "$entry" ;;
+    esac
+  done
+  for entry in "$updates"/profiles/*.partial; do
+    [ ! -d "$entry" ] || remove_own "$entry"
+  done
+  return 0
+}
+
+# --- The place builds come from ---------------------------------------------
+
+# The location is a preference and the manifest comes from elsewhere: neither
+# is trusted. Nothing of them reaches a shell, an option or a path unchecked.
+check_place() {
+  case $from in
+    '') fail bad-location "No location is set." ;;
+    *"$NEWLINE"*) fail bad-location "The location has a line break in it." ;;
+    "~/"*) from=$HOME/${from#"~/"} ;;
+  esac
+  case $from in
+    /*)
+      host=
+      place=${from%/}
+      return
+      ;;
+    *:*) ;;
+    *) fail bad-location "Give a full path (/folder or ~/folder), or an ssh location (host:folder)." ;;
+  esac
+  host=${from%%:*}
+  place=${from#*:}
+  place=${place#"~/"}
+  place=${place%/}
+  case $host in
+    '' | -* | *@-* | @* | *@ | *@*@* | *[!A-Za-z0-9._@-]*)
+      fail bad-location "\"$host\" isn't the name of an ssh host."
+      ;;
+  esac
+  # scp in older versions gives the path to a shell over there.
+  case $place in
+    -* | *[!A-Za-z0-9._/+@,=-]*)
+      fail bad-location "An ssh folder can have letters, digits and . _ / + @ , = - in its path."
+      ;;
+  esac
+  command -v scp > /dev/null 2>&1 || fail missing-tool "This needs the program \"scp\"."
+}
+
+# fetch FILE TO BYTES SECONDS: FILE is below the location.
+fetch() {
+  # In units of 512 bytes (1024 in some shells): stops an endless file.
+  blocks=$(($3 / 512 + 64))
+  if [ -z "$host" ]; then
+    if [ ! -d "$place" ]; then
+      fail unreachable "The folder $place isn't there."
+    elif [ ! -f "$place/$1" ]; then
+      fail no-manifest "There is no $1 in $place."
+    fi
+    run timeout "$4" sh -c 'ulimit -f "$1"; exec cp --reflink=auto -- "$2" "$3"' \
+      sh "$blocks" "$place/$1" "$2" 2> "$scratch/error"
+  else
+    run timeout "$4" sh -c 'ulimit -f "$1"; exec scp -q -B \
+      -o BatchMode=yes -o ConnectTimeout=10 -o ConnectionAttempts=1 \
+      -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -- "$2" "$3"' \
+      sh "$blocks" "$host:${place:+$place/}$1" "$2" 2> "$scratch/error"
+  fi
+  fetched=$?
+  [ "$fetched" = 0 ] && [ -f "$2" ] && return
+  reason=$(tr -cd '[:print:]\n' < "$scratch/error" | sed -n '$p')
+  case $fetched:$reason in
+    *"No such file"*) fail no-manifest "There is no $1 at $from." ;;
+    *"No space left"*) fail no-space "The disk is full." ;;
+    255:* | 124:* | *"onnection"*) fail unreachable "Can't reach $host. ${reason:-It took too long.}" ;;
+    *) fail download "Can't get $1. $reason" ;;
+  esac
+}
+
+one_field() {
+  [ "$(grep -c "^$1=" "$manifest")" = 1 ] \
+    || fail bad-manifest "The list of builds has no single \"$1\"."
+  field "$manifest" "$1"
+}
+
+digits() {
+  case $2 in
+    '' | 0* | *[!0-9]* | ?????????????*) fail bad-manifest "The list of builds has a wrong $1." ;;
+  esac
+}
+
+read_manifest() {
+  empty_download
+  mkdir -- "$updates/download" || fail no-space "Can't write to $updates."
+  scratch=$updates/download
+  manifest=$scratch/manifest
+  fetch latest.manifest "$manifest" 65536 40
+  [ "$(stat -c %s -- "$manifest")" -le 65536 ] || fail bad-manifest "The list of builds is too long."
+  [ "$(sed -n 1p "$manifest")" = "dhyana-builds=1" ] \
+    || fail bad-manifest "The list of builds is in a form this version doesn't know."
+
+  new_build=$(one_field build-id) || fail_again
+  new_date=$(one_field date) || fail_again
+  new_commit=$(one_field commit) || fail_again
+  new_platform=$(one_field platform) || fail_again
+  new_file=$(one_field file) || fail_again
+  new_size=$(one_field size) || fail_again
+  new_unpacked=$(one_field unpacked) || fail_again
+  new_sha=$(one_field sha256) || fail_again
+
+  is_build "$new_build" || fail bad-manifest "The list of builds has a wrong build ID."
+  case $new_date in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+    *) fail bad-manifest "The list of builds has a wrong date." ;;
+  esac
+  case $new_commit in
+    *[!0-9a-f]* | '') fail bad-manifest "The list of builds has a wrong commit." ;;
+  esac
+  case /$new_file/ in
+    *[!A-Za-z0-9._/-]* | *//* | */-* | */./* | */../*)
+      fail bad-manifest "The list of builds has a wrong file name."
+      ;;
+    *.tar.xz/) ;;
+    *) fail bad-manifest "The list of builds has a wrong file name." ;;
+  esac
+  digits size "$new_size"
+  digits "unpacked size" "$new_unpacked"
+  case $new_sha in
+    *[!0-9a-f]*) fail bad-manifest "The list of builds has a wrong checksum." ;;
+  esac
+  [ "${#new_sha}" = 64 ] || fail bad-manifest "The list of builds has a wrong checksum."
+  [ "$new_platform" = "linux-$(uname -m)" ] \
+    || fail wrong-platform "The newest build is for another kind of computer ($(printf %s "$new_platform" | tr -cd 'a-z0-9_-'))."
+}
+
+# one_field runs in a subshell, where fail can only end that. Its message went
+# to the variable; the common case gets one here.
+fail_again() { fail bad-manifest "The list of builds is incomplete."; }
+
+notes() {
+  sed -n 's/^note=//p' "$manifest" | sed -n 1,20p | tr -cd '[:print:]\n\200-\377' | cut -c 1-300
+}
+
+is_newer() { [ "$new_build" -gt "$current" ]; }
+
+show_manifest() {
+  emit build "$new_build"
+  emit date "$new_date"
+  emit commit "$new_commit"
+  emit size "$new_size"
+  [ "$new_build" -gt "$(skipped)" ] || emit skipped 1
+  notes | while IFS= read -r line; do emit note "$line"; done
+}
+
+# After going back, the build that was left isn't offered by itself.
+skipped() {
+  skip=$(field "$updates/skip" build)
+  is_build "$skip" && echo "$skip" || echo 0
+}
+
+# --- Getting a new version ready --------------------------------------------
+
+# Whether a folder holds a whole Dhyana. "precomplete" lists its files.
+is_complete() {
+  for name in application.ini platform.ini omni.ja browser/omni.ja libxul.so \
+    dependentlibs.list precomplete zen-bin engines/blink/libcef.so; do
+    [ -s "$1/$name" ] || return 1
+  done
+  [ -x "$1/zen" ] || return 1
+  is_build "$(build_of "$1")" || return 1
+  sed -n 's/^remove "\(.*\)"$/\1/p' "$1/precomplete" > "$updates/files" || return 1
+  [ -s "$updates/files" ] || return 1
+  whole=0
+  while IFS= read -r name; do
+    [ -f "$1/$name" ] || whole=1
+  done < "$updates/files"
+  rm -f -- "$updates/files"
+  return "$whole"
+}
+
+# Reads the archive's table of contents: files and folders below zen/ only, no
+# links, no devices, no special rights. Prints the unpacked size.
+check_contents() {
+  awk '
+    $1 !~ /^[-d][-r][-w][-x][-r][-w][-x][-r][-w][-x]$/ { exit 1 }
+    {
+      size = $3
+      sub(/^[^ ]+ +[^ ]+ +[^ ]+ +[^ ]+ +[^ ]+ /, "")
+      if ($0 !~ /^zen\// || index($0, "\\")) { exit 1 }
+      sub(/\/$/, "")
+      count = split($0, parts, "/")
+      for (i = 1; i <= count; i++) {
+        if (parts[i] == "" || parts[i] == "." || parts[i] == "..") { exit 1 }
+      }
+      total += size
+    }
+    END { if (NR) printf "%.0f\n", total }
+  ' "$1"
+}
+
+prepare() {
+  current_build
+  read_manifest
+  is_newer || fail not-newer "This is already the newest build."
+  build=$new_build
+  staged=$updates/staged/$build
+  if [ "$(field "$staged/info" sha256)" = "$new_sha" ] && is_complete "$staged/zen"; then
+    empty_download
+    return
+  fi
+  for entry in "$updates"/staged/*; do
+    [ ! -d "$entry" ] || remove_own "$entry"
+  done
+  [ ! -e "$staged" ] || fail unwritable "$staged is in the way."
+
+  # The package, what is in it, and later the copy of the profile.
+  need=$((new_size + new_unpacked))
+  if [ -n "$profile" ]; then
+    need=$((need + $(profile_size "$profile")))
+  fi
+  need_space "$updates" "$need"
+
+  say "Getting the build of $new_date ($((new_size / 1048576)) MB)…"
+  emit step download
+  emit total "$new_size"
+  emit file "$scratch/package.partial"
+  fetch "$new_file" "$scratch/package.partial" "$new_size" 7200
+  [ "$(stat -c %s -- "$scratch/package.partial")" = "$new_size" ] \
+    || fail bad-size "The package isn't as large as it should be."
+
+  say "Checking it…"
+  emit step verify
+  run sha256sum -b "$scratch/package.partial" > "$scratch/sum" || fail download "Can't read the package."
+  read -r sum _ < "$scratch/sum"
+  # sha256sum marks a line with a strange file name.
+  [ "${sum#\\}" = "$new_sha" ] || fail bad-hash "The package doesn't match its checksum."
+  package=$scratch/package.tar.xz
+  mv -T -- "$scratch/package.partial" "$package"
+
+  run tar -tvJf "$package" --numeric-owner --full-time --quoting-style=escape \
+    > "$scratch/list" 2> "$scratch/error" || fail bad-package "The package is damaged."
+  unpacked=$(check_contents "$scratch/list") || fail bad-package "The package holds something it shouldn't."
+  [ -n "$unpacked" ] || fail bad-package "The package is empty."
+  need_space "$updates" "$unpacked"
+
+  say "Unpacking it…"
+  emit step unpack
+  partial=$staged.partial
+  mkdir -- "$partial" && write_file "$partial/info" "$MARK" "build-id=$build" "date=$new_date" \
+    "commit=$new_commit" "sha256=$new_sha" || fail no-space "Can't write to $updates."
+  run tar -xJf "$package" -C "$partial" --no-same-owner --no-same-permissions 2> "$scratch/error" || {
+    unpack_error=$(sed -n 1p "$scratch/error")
+    remove_own "$partial"
+    case $unpack_error in
+      *"No space left"*) fail no-space "The disk is full." ;;
+    esac
+    fail bad-package "The package can't be unpacked."
+  }
+  empty_download
+  is_complete "$partial/zen" && [ "$(build_of "$partial/zen")" = "$build" ] || {
+    remove_own "$partial"
+    fail bad-package "The package isn't a whole Dhyana, or not the build it says."
+  }
+  # Finds a library that this system is too old for, before anything changes.
+  run timeout 60 "$partial/zen/zen" --version > /dev/null 2>&1 || {
+    remove_own "$partial"
+    fail wont-start "The new version doesn't start on this system."
+  }
+  # An administrator's policies aren't in the package.
+  if [ -d "$program/distribution" ] && [ ! -e "$partial/zen/distribution" ]; then
+    cp -a -- "$program/distribution" "$partial/zen/distribution" || {
+      remove_own "$partial"
+      fail no-space "Can't copy the policies to the new version."
+    }
+  fi
+  settle
+  mv -T -- "$partial" "$staged" || fail no-space "Can't write to $updates."
+}
+
+# --- The profile ------------------------------------------------------------
+
+# Caches and lock files aren't worth keeping.
+is_worth_copying() {
+  case ${1##*/} in
+    cache2 | startupCache | lock | .parentlock | parent.lock) return 1 ;;
+  esac
+  [ -e "$1" ] || [ -L "$1" ]
+}
+
+profile_size() {
+  size_kb=$(du -sk --exclude=./cache2 --exclude=./startupCache -- "$1" 2> /dev/null | sed 's/[^0-9].*//')
+  echo $((${size_kb:-0} * 1024))
+}
+
+# copy_profile FROM TO
+copy_profile() {
+  for item in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+    is_worth_copying "$item" || continue
+    run cp -a --reflink=auto -- "$item" "$2/" || return 1
+  done
+}
+
+# Sets $backup to the name of the copy.
+back_up_profile() {
+  backup=
+  [ -n "$profile" ] || return 0
+  say "Copying the profile…"
+  need_space "$updates" "$(profile_size "$profile")"
+  new_stamp
+  name=$current.$stamp
+  copy=$updates/profiles/$name
+  mkdir -- "$copy.partial" \
+    && write_file "$copy.partial/info" "$MARK" "build-id=$current" "profile=$profile" \
+    && mkdir -m 700 -- "$copy.partial/data" \
+    || fail backup "Can't write to $updates."
+  copy_profile "$profile" "$copy.partial/data" || {
+    remove_own "$copy.partial"
+    fail backup "The profile couldn't be copied, so nothing was changed."
+  }
+  settle
+  mv -T -- "$copy.partial" "$copy" || fail backup "Can't write to $updates."
+  backup=$name
+}
+
+# Puts a saved profile in the place of the current one, which stays beside it.
+restore_profile() {
+  saved=$updates/profiles/$1/data
+  new_stamp
+  need_space "${profile%/*}" "$(profile_size "$saved")"
+  copy=$profile.restoring-$stamp
+  kept=$profile.kept-$stamp
+  mkdir -m 700 -- "$copy" || fail restore "Can't write beside the profile."
+  own_copy=$copy
+  copy_profile "$saved" "$copy" || fail restore "The saved profile couldn't be copied, so nothing was changed."
+  run sync -f "$copy" 2> /dev/null || run sync
+  own_copy=
+  swap profile "$profile" "$copy" "$kept" \
+    || fail restore "The profiles couldn't be swapped. The saved one is in $copy."
+  say "The profile you had is now $kept."
+}
+
+# --- Swapping versions ------------------------------------------------------
+
+# What runs from the program folder, whoever started it.
+is_running() {
+  readlink /proc/[0-9]*/exe 2> /dev/null | {
+    while IFS= read -r exe; do
+      case $exe in
+        "$program"/*) exit 0 ;;
+      esac
+    done
+    exit 1
+  }
+}
+
+# Puts the program from folder $1 in place and files the current one.
+install_program() {
+  # A copy that still works if everything stops while there is no program.
+  cp -- "$program/dhyana-update" "$updates/dhyana-update.new" 2> /dev/null \
+    && mv -fT -- "$updates/dhyana-update.new" "$updates/dhyana-update"
+  new_stamp
+  entry=$updates/versions/$current.$stamp
+  mkdir -- "$entry" \
+    && write_file "$entry/info" "$MARK" "build-id=$current" "version=$(version_of "$program")" \
+      "until=$stamp" "profile=$profile" "profile-backup=$backup" \
+    || fail no-space "Can't write to $updates."
+  swap program "$program" "$1" "$entry/zen" || {
+    remove_own "$entry"
+    fail swap "The program folder couldn't be replaced."
+  }
+  # One of each build is enough, and none of the one that is in use.
+  seen=" $build "
+  versions > "$updates/files"
+  while IFS= read -r name; do
+    case $seen in
+      *" ${name%%.*} "*) [ "$updates/versions/$name/zen" = "$1" ] || remove_own "$updates/versions/$name" ;;
+      *) seen="$seen${name%%.*} " ;;
+    esac
+  done < "$updates/files"
+  rm -f -- "$updates/files"
+}
+
+# Newest first, one name per line.
+versions() {
+  for entry in "$updates"/versions/*; do
+    name=${entry##*/}
+    case $name in
+      *.partial | *[!0-9.]*) continue ;;
+    esac
+    [ -d "$entry/zen" ] && grep -qxs "$MARK" "$entry/info" && echo "${name#*.} $name"
+  done | sort -rn | sed 's/^[^ ]* //'
+}
+
+prune() {
+  versions | sed "1,${KEEP_VERSIONS}d" | while IFS= read -r name; do
+    remove_own "$updates/versions/$name"
+  done
+  for entry in "$updates"/profiles/*; do
+    grep -qxs "profile-backup=${entry##*/}" "$updates"/versions/*/info || remove_own "$entry"
+  done
+  return 0
+}
+
+install_staged() {
+  staged=$updates/staged/$build
+  is_complete "$staged/zen" && [ "$(build_of "$staged/zen")" = "$build" ] \
+    || fail bad-package "The new version isn't ready."
+  set_result interrupted interrupted "$current" "$build"
+  back_up_profile
+  say "Installing it…"
+  install_program "$staged/zen"
+  remove_own "$staged"
+  prune
+  rm -f -- "$updates/skip"
+  set_result updated "" "$current" "$build"
+}
+
+choose_version() {
+  version_name=${version_name:-$(versions | sed -n 1p)}
+  [ -n "$version_name" ] || fail no-version "There is no earlier version to go back to."
+  versions | grep -Fqx -- "$version_name" || fail no-version "There is no saved version with that name."
+  old=$updates/versions/$version_name
+  is_build "$(build_of "$old/zen")" && [ -x "$old/zen/zen" ] || fail no-version "That version is damaged."
+  build=$(build_of "$old/zen")
+  saved_profile=$(field "$old/info" profile-backup)
+  if [ -z "$profile" ]; then
+    profile=$(field "$old/info" profile)
+  fi
+}
+
+check_profile_choice() {
+  case $profile_choice in
+    keep) ;;
+    restore)
+      [ -n "$saved_profile" ] && [ -d "$updates/profiles/$saved_profile/data" ] \
+        && [ "$(field "$updates/profiles/$saved_profile/info" profile)" = "$profile" ] \
+        || fail no-saved-profile "There is no saved copy of this profile from that version."
+      ;;
+    *)
+      fail choose-profile "What should happen to the profile?
+  --restore-profile  bring it back as it was before the update. History, tabs,
+                     bookmarks, passwords and settings from since then won't be
+                     in it. The current profile is kept beside it.
+  --keep-profile     go on with the current one. An older version may not be
+                     able to read what a newer one wrote."
+      ;;
+  esac
+}
+
+go_back() {
+  set_result interrupted interrupted "$current" "$build"
+  backup=
+  # First the profile: if everything stops here, the newer version opens the
+  # older profile, which is what it is made to do. The reverse isn't safe.
+  if [ "$profile_choice" = restore ]; then
+    restore_profile "$saved_profile"
+  else
+    back_up_profile
+  fi
+  say "Going back…"
+  install_program "$old/zen"
+  remove_own "$old"
+  write_file "$updates/skip" "build=$current"
+  set_result rolled-back "" "$current" "$build"
+}
+
+# --- While the browser closes -----------------------------------------------
+
+start_time() {
+  # The name in the second field can have spaces and brackets in it. A zombie
+  # is a process that has ended.
+  sed 's/^.*) //' "/proc/$1/stat" 2> /dev/null | awk '$1 != "Z" { print $20 }'
+}
+
+# Starts the browser as it was started before: same arguments, folder and
+# profile. XRE_PROFILE_PATH is how Firefox itself keeps the profile when it
+# restarts, also after a choice in the profile manager.
+launch_browser() {
+  [ -x "$program/zen" ] || recover_one program
+  if [ -n "$had_lc_all" ]; then LC_ALL=$old_lc_all; else unset LC_ALL; fi
+  cd -- "$(field "$updates/launch/info" folder)" 2> /dev/null || cd /
+  if [ -n "$profile" ]; then
+    export XRE_PROFILE_PATH="$profile"
+    [ -z "$local_profile" ] || export XRE_PROFILE_LOCAL_PATH="$local_profile"
+  fi
+  [ "$profile_choice" != keep ] || export MOZ_ALLOW_DOWNGRADE=1
+  # shellcheck disable=SC2016
+  xargs -0 -x -s 1000000 -a "$updates/launch/arguments" \
+    sh -c 'program=$1; shift 2; exec setsid -f "$program" "$@"' sh "$program/zen" \
+    < /dev/null > /dev/null 2>&1 9>&- \
+    || setsid -f "$program/zen" < /dev/null > /dev/null 2>&1 9>&-
+}
+
+# Called by the browser: notes how it was started, then waits in the background.
+hand_over() {
+  case $browser_pid in
+    '' | *[!0-9]*) fail usage "Which process is the browser?" ;;
+  esac
+  browser_start=$(start_time "$browser_pid")
+  [ -n "$browser_start" ] || fail usage "The browser isn't running."
+  mkdir -p -- "$updates/launch" \
+    && cat "/proc/$browser_pid/cmdline" > "$updates/launch/arguments" \
+    && write_file "$updates/launch/info" "folder=$(readlink "/proc/$browser_pid/cwd")" \
+    && write_file "$updates/pending" "$browser_pid" \
+    || fail no-space "Can't write to $updates."
+  [ ! -s "$updates/log" ] || mv -fT -- "$updates/log" "$updates/log.old"
+  if [ -n "$had_lc_all" ]; then LC_ALL=$old_lc_all; else unset LC_ALL; fi
+  setsid -f sh "$self" "finish-$command" --program "$program" --build "$build" \
+    --version "$version_name" --profile "$profile" --local-profile "$local_profile" \
+    --profile-choice "$profile_choice" --pid "$browser_pid" --start "$browser_start" \
+    < /dev/null > "$updates/log" 2>&1 9>&- || fail helper "The helper didn't start."
+  emit waiting 1
+}
+
+wait_for_browser() {
+  lock 60 || {
+    log "another run has the lock"
+    exit 1
+  }
+  log "waiting for the browser ($browser_pid) to close"
+  while [ "$(start_time "$browser_pid")" = "$browser_start" ]; do
+    [ -e "$updates/pending" ] || {
+      log "called off"
+      exit 0
+    }
+    sleep 0.2
+  done
+  rm -f -- "$updates/pending"
+  relaunch=1
+  # Its helpers, and other windows of the same program with another profile.
+  tries=0
+  while is_running; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 100 ] || fail busy "Another Dhyana is still running from the same folder."
+    sleep 0.3
+  done
+}
+
+# --- Commands ---------------------------------------------------------------
+
+while [ $# -gt 0 ]; do
+  case $1 in
+    --porcelain) porcelain=1 ;;
+    --no-profile-backup) no_backup=1 ;;
+    --restore-profile) profile_choice=restore ;;
+    --keep-profile) profile_choice=keep ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --from | --profile | --local-profile | --pid | --start | --build | --version | --program | --profile-choice)
+      [ $# -gt 1 ] || fail usage "$1 needs a value."
+      case $1 in
+        --from) from=$2 ;;
+        --profile) profile=$2 ;;
+        --local-profile) local_profile=$2 ;;
+        --pid) browser_pid=$2 ;;
+        --start) browser_start=$2 ;;
+        --build) build=$2 ;;
+        --version) version_name=$2 ;;
+        --program) program=$2 ;;
+        --profile-choice) profile_choice=$2 ;;
+      esac
+      shift
+      ;;
+    -*) fail usage "There is no option \"$1\". See --help." ;;
+    *)
+      [ -z "$command" ] || fail usage "One command at a time. See --help."
+      command=$1
+      ;;
+  esac
+  shift
+done
+
+self=$(readlink -f -- "$0")
+
+# For the commands that change something.
+begin() {
+  need_tools
+  find_program
+  check_layout
+  open_updates
+  lock 5 || fail locked "Another update is already under way."
+  recover
+}
+
+case $command in
+  status)
+    find_program
+    problem=$(layout_problem)
+    emit supported "$([ -z "$problem" ] && echo 1 || echo 0)"
+    [ -z "$problem" ] || {
+      emit reason "${problem%% *}"
+      say "This Dhyana can't be updated in place. ${problem#* }"
+      exit 0
+    }
+    if [ -d "$updates" ] && command -v flock > /dev/null 2>&1 && lock 0; then
+      recover
+    fi
+    emit folder "$updates"
+    emit build "$(build_of "$program")"
+    say "Program: $program, version $(version_of "$program"), build $(build_of "$program")"
+    if [ -f "$updates/result" ]; then
+      while IFS= read -r line; do
+        [ -z "$porcelain" ] || printf 'last-%s\n' "$line"
+      done < "$updates/result"
+    fi
+    say "Versions to go back to:$([ -n "$(versions)" ] || echo ' none')"
+    versions | while IFS= read -r name; do
+      info=$updates/versions/$name/info
+      saved=$(field "$info" profile-backup)
+      [ -d "$updates/profiles/${saved:-none}/data" ] || saved=
+      emit previous "$name$TAB$(field "$info" build-id)$TAB$(field "$info" version)$TAB$(field "$info" until)$TAB${saved:+$(field "$info" profile)}"
+      say "  $name  version $(field "$info" version), in use until $(date -d "@$(field "$info" until)" '+%F %H:%M')${saved:+, profile saved}"
+    done
+    ;;
+  check)
+    begin
+    check_place
+    current_build
+    read_manifest
+    if is_newer; then
+      emit newer 1
+      show_manifest
+      say "A newer build is there: $new_build of $new_date."
+      [ -n "$porcelain" ] || notes
+    else
+      emit newer 0
+      say "This is the newest build."
+    fi
+    empty_download
+    ;;
+  prepare)
+    # The browser's first half of an update: it goes on running.
+    begin
+    check_place
+    [ -z "$profile" ] || find_profile
+    prepare
+    emit ready "$build"
+    ;;
+  apply)
+    begin
+    current_build
+    is_build "$build" || fail usage "Which build?"
+    find_profile
+    is_complete "$updates/staged/$build/zen" || fail bad-package "The new version isn't ready."
+    need_space "$updates" "$(profile_size "$profile")"
+    hand_over
+    ;;
+  finish-apply)
+    find_program
+    wait_for_browser
+    current_build
+    install_staged
+    log "updated from $current to $build"
+    launch_browser
+    ;;
+  update)
+    begin
+    check_place
+    find_profile
+    prepare
+    ! is_running || fail running "Close Dhyana first. The new version is ready and won't be fetched again."
+    install_staged
+    say "Dhyana is updated. To undo this: $program/dhyana-update rollback"
+    ;;
+  rollback)
+    begin
+    current_build
+    choose_version
+    if [ -n "$profile" ] || [ "$profile_choice" != keep ]; then
+      find_profile
+    fi
+    check_profile_choice
+    if [ -n "$browser_pid" ]; then
+      hand_over
+    else
+      ! is_running || fail running "Close Dhyana first."
+      go_back
+      say "This is version $(version_of "$program") again, build $build."
+    fi
+    ;;
+  finish-rollback)
+    find_program
+    wait_for_browser
+    current_build
+    choose_version
+    go_back
+    log "went back from $current to $build"
+    launch_browser
+    ;;
+  cancel)
+    find_program
+    rm -f -- "$updates/pending"
+    ;;
+  recover)
+    begin
+    say "Done. $(build_of "$program")"
+    ;;
+  '')
+    usage >&2
+    exit 2
+    ;;
+  *) fail usage "There is no command \"$command\". See --help." ;;
+esac
+exit 0

@@ -26,6 +26,7 @@ DIRS += [
     "migration",
     "mods",
     "tests",
+    "updates",
     "urlbar",
     "toolkit",
     "sessionstore",
