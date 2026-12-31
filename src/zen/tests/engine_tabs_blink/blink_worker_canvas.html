@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>starting</title>
+<canvas id="canvas" width="200" height="100"></canvas>
+<script>
+  // A worker draws a few frames and stops, as Google Maps does. Then the page
+  // asks for a frame now and then; the title counts the ones it got.
+  const code = `onmessage = ({ data: canvas }) => {
+    const context = canvas.getContext("2d");
+    let count = 0;
+    const draw = () => {
+      context.fillStyle = count % 2 ? "red" : "blue";
+      context.fillRect(0, 0, 200, 100);
+      if (++count < 20) {
+        requestAnimationFrame(draw);
+      } else {
+        postMessage("done");
+      }
+    };
+    requestAnimationFrame(draw);
+  };`;
+  const worker = new Worker(URL.createObjectURL(new Blob([code])));
+  const canvas = document.getElementById("canvas").transferControlToOffscreen();
+  worker.onmessage = () => {
+    let frames = 0;
+    setInterval(() => {
+      requestAnimationFrame(() => (document.title = `frames ${++frames}`));
+    }, 200);
+  };
+  worker.postMessage(canvas, [canvas]);
+</script>

@@ -1,0 +1,15 @@
+diff --git a/libcef/browser/osr/render_widget_host_view_osr.cc b/libcef/browser/osr/render_widget_host_view_osr.cc
+index a4298bd..e1275d5 100644
+--- a/libcef/browser/osr/render_widget_host_view_osr.cc
++++ b/libcef/browser/osr/render_widget_host_view_osr.cc
+@@ -255,6 +255,10 @@ CefRenderWidgetHostViewOSR::CefRenderWidgetHostViewOSR(
+       context_factory->AllocateFrameSinkId(), context_factory,
+       base::SingleThreadTaskRunner::GetCurrentDefault(),
+       false /* enable_pixel_canvas */, use_external_begin_frame);
++  // By default an external frame is only over once every frame sink answered it,
++  // which is for capturing. The canvas of a worker that stopped drawing never
++  // answers: no more frames for the whole page.
++  compositor_->set_wait_for_all_frame_sinks(false);
+   compositor_->SetAcceleratedWidget(gfx::kNullAcceleratedWidget);
+ 
+   compositor_->SetDelegate(this);
