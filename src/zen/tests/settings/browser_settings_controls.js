@@ -196,7 +196,11 @@ add_task(async function test_performance_settings() {
 });
 
 add_task(async function test_update_settings() {
-  if (!AppConstants.MOZ_UPDATER) {
+  if (
+    !AppConstants.MOZ_UPDATER ||
+    AppConstants.MOZ_UPDATE_CHANNEL == "dhyana"
+  ) {
+    ok(true, "Dhyana has its own updates, see tests/updates");
     return;
   }
   const { UpdateUtils } = ChromeUtils.importESModule(

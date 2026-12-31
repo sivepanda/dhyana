@@ -324,6 +324,8 @@ export class ZenSettingsGeneral {
   #initUpdates() {
     if (
       !lazy.AppConstants.MOZ_UPDATER ||
+      // dhyana: no server has updates for it, see ZenSettingsUpdates.
+      lazy.UpdateUtils.getUpdateChannel(false) == "dhyana" ||
       Services.sysinfo.getProperty("isPackagedApp") ||
       !Services.policies.isAllowed("appUpdate")
     ) {

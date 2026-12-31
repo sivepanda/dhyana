@@ -142,4 +142,38 @@
               </html:div>
             </html:div>
           </html:div>
+
+          <html:div id="zen-settings-builds" class="zen-settings-group" hidden="hidden">
+            <html:h2 data-l10n-id="zen-build-update-settings-header"/>
+            <html:p class="zen-settings-note" data-l10n-id="zen-build-update-settings-description"/>
+            <html:div class="zen-settings-card">
+              <html:div class="zen-settings-row">
+                <html:span class="zen-settings-row-text">
+                  <html:span id="zen-settings-builds-version"/>
+                  <html:span id="zen-settings-builds-state" class="zen-settings-row-description" aria-live="polite" hidden="hidden"/>
+                </html:span>
+                <html:button id="zen-settings-builds-check" class="zen-settings-button" data-action="check-for-builds" data-l10n-id="zen-build-update-settings-check"/>
+              </html:div>
+              <html:div id="zen-settings-builds-available" class="zen-settings-row" hidden="hidden">
+                <html:span class="zen-settings-row-text">
+                  <html:span id="zen-settings-builds-available-date"/>
+                  <html:span id="zen-settings-builds-notes" class="zen-settings-row-description"/>
+                </html:span>
+                <html:button id="zen-settings-builds-install" class="zen-settings-button zen-settings-button-primary" data-action="install-build" data-l10n-id="zen-build-update-settings-install"/>
+                <html:button id="zen-settings-builds-cancel" class="zen-settings-button" data-action="cancel-build" data-l10n-id="zen-build-update-settings-cancel" hidden="hidden"/>
+              </html:div>
+              <html:div id="zen-settings-builds-location-row" class="zen-settings-row">
+                <html:span class="zen-settings-row-text">
+                  <html:span data-l10n-id="zen-build-update-settings-location"/>
+                  <html:span class="zen-settings-row-description" data-l10n-id="zen-build-update-settings-location-description"/>
+                </html:span>
+                <html:input id="zen-settings-builds-location" class="zen-settings-input" type="text" spellcheck="false" data-l10n-id="zen-build-update-settings-location-input"/>
+              </html:div>
+            </html:div>
+          </html:div>
+
+          <html:div id="zen-settings-previous-builds" class="zen-settings-group" hidden="hidden">
+            <html:h2 data-l10n-id="zen-build-update-settings-previous-header"/>
+            <html:div class="zen-settings-card"/>
+          </html:div>
         </html:section>

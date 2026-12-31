@@ -809,6 +809,15 @@
   max-width: 75%;
 }
 
+#zen-settings-builds-location {
+  width: 45%;
+}
+
+#zen-settings-builds-notes {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .zen-settings-spacer {
   flex: 1;
 }

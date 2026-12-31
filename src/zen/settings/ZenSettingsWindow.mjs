@@ -13,6 +13,7 @@ import { ZenSettingsLanguage } from "./sections/ZenSettingsLanguage.mjs";
 import { ZenSettingsLinks } from "./sections/ZenSettingsLinks.mjs";
 import { ZenSettingsSearch } from "./sections/ZenSettingsSearch.mjs";
 import { ZenSettingsShortcuts } from "./sections/ZenSettingsShortcuts.mjs";
+import { ZenSettingsUpdates } from "./sections/ZenSettingsUpdates.mjs";
 
 const lazy = {};
 
@@ -128,6 +129,7 @@ class nsZenSettingsWindow {
 
     this.sections = {
       general: new ZenSettingsGeneral(this),
+      updates: new ZenSettingsUpdates(this),
       import: new ZenSettingsImport(this),
       appearance: new ZenSettingsAppearance(this),
       containers: new ZenSettingsContainers(this),
