@@ -1,0 +1,253 @@
+diff --git a/include/internal/cef_types.h b/include/internal/cef_types.h
+index 83fa672..f3f87d2 100644
+--- a/include/internal/cef_types.h
++++ b/include/internal/cef_types.h
+@@ -864,6 +864,13 @@ typedef enum {
+   CEF_COOKIE_SAME_SITE_NUM_VALUES,
+ } cef_cookie_same_site_t;
+ 
++#if CEF_API_ADDED(CEF_EXPERIMENTAL)
++///
++/// Defined when the PartitionBlockedThirdPartyCookies feature exists.
++///
++#define CEF_HAS_PARTITIONED_THIRD_PARTY_COOKIES 1
++#endif
++
+ ///
+ /// Cookie information.
+ ///
+diff --git a/patch/patch.cfg b/patch/patch.cfg
+index bf9fbb4..b336cda 100644
+--- a/patch/patch.cfg
++++ b/patch/patch.cfg
+@@ -549,6 +549,11 @@ patches = [
+     # https://chromium.googlesource.com/chromium/src/+/25eaa43022
+     'name': 'net_cookie_flags',
+   },
++  {
++    # Dhyana: with the PartitionBlockedThirdPartyCookies feature, third-party
++    # cookies that would be blocked are kept apart for each top-level site.
++    'name': 'net_partition_blocked_cookies',
++  },
+   {
+     # Restore WebView::SetResizeBackgroundColor() that was removed.
+     # http://crrev.com/3955c9f9eb
+diff --git a/patch/patches/net_partition_blocked_cookies.patch b/patch/patches/net_partition_blocked_cookies.patch
+new file mode 100644
+index 0000000..ec1bb54
+--- /dev/null
++++ b/patch/patches/net_partition_blocked_cookies.patch
+@@ -0,0 +1,213 @@
++diff --git net/base/features.cc net/base/features.cc
++--- net/base/features.cc
+++++ net/base/features.cc
++@@ -454,6 +454,9 @@ BASE_FEATURE(kForceThirdPartyCookieBlocking,
++              "ForceThirdPartyCookieBlockingEnabled",
++              base::FEATURE_DISABLED_BY_DEFAULT);
++ 
+++BASE_FEATURE(kPartitionBlockedThirdPartyCookies,
+++             base::FEATURE_DISABLED_BY_DEFAULT);
+++
++ BASE_FEATURE(kEnableEarlyHintsOnHttp11, base::FEATURE_DISABLED_BY_DEFAULT);
++ 
++ BASE_FEATURE(kEnableWebTransportDraft07, base::FEATURE_DISABLED_BY_DEFAULT);
++diff --git net/base/features.h net/base/features.h
++--- net/base/features.h
+++++ net/base/features.h
++@@ -492,6 +492,10 @@ NET_EXPORT BASE_DECLARE_FEATURE(kTimeLimitedInsecureCookies);
++ // Enables enabling third-party cookie blocking from the command line.
++ NET_EXPORT BASE_DECLARE_FEATURE(kForceThirdPartyCookieBlocking);
++ 
+++// Where third-party cookies are blocked, sites get partitioned ones instead,
+++// as if they had asked for them with the "Partitioned" attribute.
+++NET_EXPORT BASE_DECLARE_FEATURE(kPartitionBlockedThirdPartyCookies);
+++
++ // Enables Early Hints on HTTP/1.1.
++ NET_EXPORT BASE_DECLARE_FEATURE(kEnableEarlyHintsOnHttp11);
++ 
++diff --git net/cookies/cookie_util.cc net/cookies/cookie_util.cc
++--- net/cookies/cookie_util.cc
+++++ net/cookies/cookie_util.cc
++@@ -7,8 +7,10 @@
++ #include <array>
++ #include <cstdio>
++ #include <cstdlib>
+++#include <set>
++ #include <string>
++ #include <string_view>
+++#include <tuple>
++ #include <utility>
++ 
++ #include "base/check.h"
++@@ -1190,4 +1192,25 @@ size_t NameValueSizeBytes(const CanonicalCookie& cc) {
++   return name_value_pair_size.ValueOrDie();
++ }
++ 
+++void RemoveShadowedPartitionedCookies(
+++    std::vector<CookieWithAccessResult>& cookies) {
+++  if (!base::FeatureList::IsEnabled(
+++          features::kPartitionBlockedThirdPartyCookies)) {
+++    return;
+++  }
+++  auto id = [](const CanonicalCookie& cookie) {
+++    return std::make_tuple(cookie.Name(), cookie.Domain(), cookie.Path());
+++  };
+++  std::set<std::tuple<std::string, std::string, std::string>> unpartitioned;
+++  for (const CookieWithAccessResult& item : cookies) {
+++    if (!item.cookie.IsPartitioned()) {
+++      unpartitioned.insert(id(item.cookie));
+++    }
+++  }
+++  std::erase_if(cookies, [&](const CookieWithAccessResult& item) {
+++    return item.cookie.IsPartitioned() &&
+++           unpartitioned.contains(id(item.cookie));
+++  });
+++}
+++
++ }  // namespace net::cookie_util
++diff --git net/cookies/cookie_util.h net/cookies/cookie_util.h
++--- net/cookies/cookie_util.h
+++++ net/cookies/cookie_util.h
++@@ -395,6 +395,13 @@ NET_EXPORT bool IsForceThirdPartyCookieBlockingEnabled();
++ // Returns the combined size in bytes of `cc`'s name and value.
++ NET_EXPORT size_t NameValueSizeBytes(const CanonicalCookie& cc);
++ 
+++// With features::kPartitionBlockedThirdPartyCookies a site that is later allowed
+++// to have its unpartitioned cookies, for example by the Storage Access API, can
+++// have the same cookie twice. Removes partitioned ones that have an
+++// unpartitioned one with their name, domain and path.
+++NET_EXPORT void RemoveShadowedPartitionedCookies(
+++    std::vector<CookieWithAccessResult>& cookies);
+++
++ }  // namespace cookie_util
++ 
++ }  // namespace net
++diff --git net/url_request/url_request_http_job.cc net/url_request/url_request_http_job.cc
++--- net/url_request/url_request_http_job.cc
+++++ net/url_request/url_request_http_job.cc
++@@ -824,6 +824,7 @@ void URLRequestHttpJob::SetCookieHeaderAndStart(
++     // Consult the delegate to ensure that they have the correct exclusion
++     // reason.
++     AnnotateAndMoveUserBlockedCookies(maybe_included_cookies, excluded_cookies);
+++    cookie_util::RemoveShadowedPartitionedCookies(maybe_included_cookies);
++   }
++ 
++   if (!maybe_included_cookies.empty()) {
++@@ -1051,6 +1052,24 @@ void URLRequestHttpJob::SaveCookiesAndNotifyHeadersComplete(int result) {
++         request_->cookie_partition_key(), CookieSourceType::kHTTP,
++         &returned_status);
++ 
+++    // Only partitioned cookies are allowed here: make it one, if it can be.
+++    if (cookie && !cookie->IsPartitioned() && cookie->SecureAttribute() &&
+++        request_info_.privacy_mode ==
+++            PRIVACY_MODE_ENABLED_PARTITIONED_STATE_ALLOWED &&
+++        request_->cookie_partition_key() &&
+++        base::FeatureList::IsEnabled(
+++            features::kPartitionBlockedThirdPartyCookies)) {
+++      CookieInclusionStatus partitioned_status;
+++      std::unique_ptr<CanonicalCookie> partitioned = CanonicalCookie::Create(
+++          request_->url(), cookie_string + "; Partitioned", base::Time::Now(),
+++          server_time, request_->cookie_partition_key(),
+++          CookieSourceType::kHTTP, &partitioned_status);
+++      if (partitioned && partitioned_status.IsInclude()) {
+++        cookie = std::move(partitioned);
+++        returned_status = partitioned_status;
+++      }
+++    }
+++
++     // Log if the resulting cookie is partitioned, if a cookie was created.
++     if (cookie) {
++       base::UmaHistogramBoolean("Cookie.SetCookieContainsPartitioned",
++diff --git services/network/restricted_cookie_manager.cc services/network/restricted_cookie_manager.cc
++--- services/network/restricted_cookie_manager.cc
+++++ services/network/restricted_cookie_manager.cc
++@@ -30,7 +30,9 @@
++ #include "mojo/public/cpp/base/shared_memory_version.h"
++ #include "mojo/public/cpp/bindings/message.h"
++ #include "mojo/public/cpp/bindings/remote.h"
+++#include "net/base/features.h"
++ #include "net/base/isolation_info.h"
+++#include "net/base/network_delegate.h"
++ #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
++ #include "net/cookies/canonical_cookie.h"
++ #include "net/cookies/cookie_access_params.h"
++@@ -549,6 +551,7 @@ void RestrictedCookieManager::CookieListToGetAllForUrlCallback(
++   cookie_settings().AnnotateAndMoveUserBlockedCookies(
++       url, site_for_cookies, &top_frame_origin, cookie_setting_overrides,
++       maybe_included_cookies, excluded_cookies);
+++  net::cookie_util::RemoveShadowedPartitionedCookies(maybe_included_cookies);
++ 
++   std::vector<net::CookieWithAccessResult> result;
++   std::vector<mojom::CookieOrLineWithAccessResultPtr>
++@@ -680,6 +683,27 @@ void RestrictedCookieManager::UpdateSharedMemoryVersionInvalidationTimer(
++   }
++ }
++ 
+++namespace {
+++
+++// Whether a cookie set here must be partitioned, because no other would be
+++// allowed. See net::features::kPartitionBlockedThirdPartyCookies.
+++bool OnlyPartitionedCookiesAllowed(
+++    const CookieSettings& cookie_settings,
+++    const GURL& url,
+++    const net::SiteForCookies& site_for_cookies,
+++    const url::Origin& top_frame_origin,
+++    const std::optional<net::CookiePartitionKey>& cookie_partition_key,
+++    net::CookieSettingOverrides overrides) {
+++  return cookie_partition_key &&
+++         base::FeatureList::IsEnabled(
+++             net::features::kPartitionBlockedThirdPartyCookies) &&
+++         cookie_settings.IsPrivacyModeEnabled(url, site_for_cookies,
+++                                              top_frame_origin, overrides) ==
+++             net::NetworkDelegate::PrivacySetting::kPartitionedStateAllowedOnly;
+++}
+++
+++}  // namespace
+++
++ void RestrictedCookieManager::SetCanonicalCookie(
++     mojom::RestrictedCanonicalCookieParamsPtr cookie_params,
++     const GURL& url,
++@@ -703,7 +727,15 @@ void RestrictedCookieManager::SetCanonicalCookie(
++   std::optional<net::CookiePartitionKey> cookie_partition_key =
++       cookie_params->partitioned ==
++                   mojom::RestrictedCookiePartition::PARTITIONED ||
++-              net::CookiePartitionKey::HasNonce(cookie_partition_key_)
+++              net::CookiePartitionKey::HasNonce(cookie_partition_key_) ||
+++              (cookie_params->secure &&
+++               OnlyPartitionedCookiesAllowed(
+++                   *cookie_settings_, url, site_for_cookies, top_frame_origin,
+++                   cookie_partition_key_,
+++                   GetCookieSettingOverrides(
+++                       storage_access_api_status, is_ad_tagged,
+++                       apply_devtools_overrides,
+++                       /*force_disable_third_party_cookies=*/false)))
++           ? cookie_partition_key_
++           : std::nullopt;
++   net::CookieInclusionStatus status;
++@@ -967,6 +999,26 @@ void RestrictedCookieManager::SetCookieFromString(
++           url, cookie, base::Time::Now(), /*server_time=*/std::nullopt,
++           cookie_partition_key_, net::CookieSourceType::kScript, &status);
++ 
+++  if (parsed_cookie && !parsed_cookie->IsPartitioned() &&
+++      parsed_cookie->SecureAttribute() &&
+++      OnlyPartitionedCookiesAllowed(
+++          *cookie_settings_, url, site_for_cookies, top_frame_origin,
+++          cookie_partition_key_,
+++          GetCookieSettingOverrides(
+++              storage_access_api_status, is_ad_tagged, apply_devtools_overrides,
+++              /*force_disable_third_party_cookies=*/false))) {
+++    net::CookieInclusionStatus partitioned_status;
+++    std::unique_ptr<net::CanonicalCookie> partitioned =
+++        net::CanonicalCookie::Create(
+++            url, cookie + "; Partitioned", base::Time::Now(),
+++            /*server_time=*/std::nullopt, cookie_partition_key_,
+++            net::CookieSourceType::kScript, &partitioned_status);
+++    if (partitioned && partitioned_status.IsInclude()) {
+++      parsed_cookie = std::move(partitioned);
+++      status = partitioned_status;
+++    }
+++  }
+++
++   if (!parsed_cookie) {
++     if (cookie_observer_) {
++       std::vector<network::mojom::CookieOrLineWithAccessResultPtr>

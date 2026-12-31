@@ -11,6 +11,7 @@ They end in `.diff`, not `.patch`: `npm run import` applies every
 | Patch | Header define | Adds |
 |---|---|---|
 | `cef-accessibility.diff` | none (no API change) | selection end, scroll offsets and caret browsing for windowless accessibility |
+| `cef-btm-exceptions.diff` | `CEF_HAS_BTM_EXCEPTIONS` | the `cef.btm_exceptions` preference: sites that bounce tracking protection leaves alone |
 | `cef-clear-site-data.diff` | none (the host tries the call) | `Storage.clearDataForOrigin` takes `*` and `*.example.com`, with a start time, and can leave out the data of extensions (clearing data) |
 | `cef-device-chooser.diff` | `CEF_HAS_DEVICE_CHOOSER` | `CefPermissionHandler::OnShowDeviceChooser` |
 | `cef-osr-devtools.diff` | `CEF_HAS_OSR_DEVTOOLS` | windowless `CefBrowserHost::ShowDevTools` |
@@ -22,7 +23,8 @@ They end in `.diff`, not `.patch`: `npm run import` applies every
 | `cef-osr-picture-in-picture.diff` | `CEF_HAS_OSR_PICTURE_IN_PICTURE` | video picture-in-picture for windowless browsers |
 | `cef-notifications.diff` | `CEF_HAS_NOTIFICATION_HANDLER` | `CefNotificationHandler`, from `CefBrowserProcessHandler::GetNotificationHandler`: the client shows web notifications |
 | `cef-optional-widevine.diff` | none | lets `enable_widevine=false` build; CEF insists on true |
-| `cef-private-fingerprinting.diff` | `CEF_HAS_PRIVATE_FINGERPRINTING`, `CEF_HAS_NORMAL_WINDOW_FINGERPRINTING` | in private windows, and in normal ones with strict protection, a rounded `navigator.hardwareConcurrency` as in Firefox, and canvas noise (Firefox's stricter mode; its default only marks exported PNGs) |
+| `cef-partitioned-cookies.diff` | `CEF_HAS_PARTITIONED_THIRD_PARTY_COOKIES` | the `PartitionBlockedThirdPartyCookies` feature: third-party cookies that would be blocked are kept apart for each top-level site, as in Firefox |
+| `cef-private-fingerprinting.diff` | `CEF_HAS_PRIVATE_FINGERPRINTING`, `CEF_HAS_NORMAL_WINDOW_FINGERPRINTING`, `CEF_HAS_WINDOW_NOISE_EXCEPTIONS` | in private windows, and in normal ones with strict protection, a rounded `navigator.hardwareConcurrency` as in Firefox, and canvas noise (Firefox's stricter mode; its default only marks exported PNGs); `CefSetWindowNoiseExceptions` for sites that go without |
 | `cef-referrer-policy.diff` | none | pages can't loosen the referrer policy for other origins (`unsafe-url` and the like), as Firefox does for other sites |
 | `cef-request-checks.diff` | `CEF_HAS_REQUEST_CHECKS` | `CefRequest::GetTopFrameOrigin` and `CefRequestContextHandler::OnBeforeConnection` for WebSocket and WebTransport (tracker blocking) |
 | `cef-windowless-dialogs.diff` | `CEF_HAS_WINDOWLESS_DIALOGS` | windowless browsers ask the client instead of crashing on Chromium's dialogs |
@@ -38,6 +40,21 @@ such as the `-` in `default_retval=-1`. The build then fails late with
 Another: everything added to the public headers, types too, goes inside
 `#if CEF_API_ADDED(CEF_EXPERIMENTAL)`. Otherwise the patch step stops with
 "Hashes for version ... do not match".
+
+## cef-partitioned-cookies.diff
+
+With third-party cookies blocked, Chromium already allows cookies that a site
+marks as `Partitioned`, and reads them back only under the same top-level site.
+The patch marks the others too when they are set, in the two places where that
+happens: `URLRequestHttpJob` (`Set-Cookie`) and `RestrictedCookieManager`
+(`document.cookie`, `cookieStore`). Clearing and limits are Chromium's own.
+
+- Only cookies with `Secure`, which `Partitioned` needs. In a third-party frame
+  Chromium ignores the others anyway, because of `SameSite`.
+- Where full access is allowed, by the Storage Access API or a setting, new
+  cookies aren't partitioned. An older partitioned one with the same name, domain
+  and path is left out then, or a server could see the anonymous session first.
+- A feature, so it can't change while Chromium runs.
 
 ## cef-device-chooser.diff, for upstream
 

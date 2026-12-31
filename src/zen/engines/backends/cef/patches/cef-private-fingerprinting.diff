@@ -1,8 +1,29 @@
+diff --git a/include/cef_v8.h b/include/cef_v8.h
+index 4f6104b..586773b 100644
+--- a/include/cef_v8.h
++++ b/include/cef_v8.h
+@@ -119,6 +119,16 @@ bool CefRegisterExtension(const CefString& extension_name,
+                           CefRefPtr<CefV8Handler> handler);
+ #endif  // CEF_API_REMOVED(15400)
+ 
++#if CEF_API_ADDED(CEF_EXPERIMENTAL)
++///
++/// Sets the top-level sites that this render process gives no protection against
++/// fingerprinting, for example "canvas@example.com,processors@example.org".
++/// Documents that are open follow at once. May be called on any thread.
++///
++/*--cef(optional_param=exceptions,added=experimental)--*/
++void CefSetWindowNoiseExceptions(const CefString& exceptions);
++#endif
++
+ ///
+ /// Class representing a V8 context handle. V8 handles can only be accessed from
+ /// the thread on which they are created. Valid threads for creating a V8 handle
 diff --git a/include/internal/cef_types.h b/include/internal/cef_types.h
-index 83fa672..adc4a19 100644
+index 83fa672..5115cdc 100644
 --- a/include/internal/cef_types.h
 +++ b/include/internal/cef_types.h
-@@ -95,6 +95,20 @@ typedef uint32_t cef_color_t;
+@@ -95,6 +95,27 @@ typedef uint32_t cef_color_t;
  extern "C" {
  #endif
  
@@ -18,13 +39,44 @@ index 83fa672..adc4a19 100644
 +/// normal-window-noise switch.
 +///
 +#define CEF_HAS_NORMAL_WINDOW_FINGERPRINTING 1
++
++///
++/// Defined when there are exceptions from both: CefSetWindowNoiseExceptions,
++/// and for new renderers the private-window-noise-exceptions and
++/// normal-window-noise-exceptions switches.
++///
++#define CEF_HAS_WINDOW_NOISE_EXCEPTIONS 1
 +#endif
 +
  ///
  /// Log severity levels.
  ///
+diff --git a/libcef/renderer/v8_impl.cc b/libcef/renderer/v8_impl.cc
+index 144dbce..9dacdca 100644
+--- a/libcef/renderer/v8_impl.cc
++++ b/libcef/renderer/v8_impl.cc
+@@ -42,6 +42,7 @@
+ #include "cef/libcef/renderer/thread_util.h"
+ #include "cef/libcef/renderer/v8_impl.h"
+ #include "third_party/abseil-cpp/absl/base/attributes.h"
++#include "third_party/blink/public/common/fingerprinting_protection/noise_token.h"
+ #include "third_party/blink/public/web/blink.h"
+ #include "third_party/blink/public/web/web_frame.h"
+ #include "third_party/blink/public/web/web_local_frame.h"
+@@ -823,6 +824,11 @@ void CefV8SetWorkerAttributes(int worker_id, const GURL& worker_url) {
+   CefV8IsolateManager::Get()->SetWorkerAttributes(worker_id, worker_url);
+ }
+ 
++void CefSetWindowNoiseExceptions(const CefString& exceptions) {
++  CEF_API_REQUIRE_ADDED(CEF_EXPERIMENTAL);
++  blink::WindowNoiseExceptions::Get().Set(exceptions.ToString());
++}
++
+ bool CefRegisterExtension(const CefString& /*extension_name*/,
+                           const CefString& /*javascript_code*/,
+                           CefRefPtr<CefV8Handler> /*handler*/) {
 diff --git a/patch/patch.cfg b/patch/patch.cfg
-index bf9fbb4..1b4b34d 100644
+index bf9fbb4..85382aa 100644
 --- a/patch/patch.cfg
 +++ b/patch/patch.cfg
 @@ -20,6 +20,11 @@ patches = [
@@ -41,12 +93,12 @@ index bf9fbb4..1b4b34d 100644
      #
 diff --git a/patch/patches/private_window_fingerprinting.patch b/patch/patches/private_window_fingerprinting.patch
 new file mode 100644
-index 0000000..caba779
+index 0000000..41cfdf9
 --- /dev/null
 +++ b/patch/patches/private_window_fingerprinting.patch
-@@ -0,0 +1,410 @@
+@@ -0,0 +1,455 @@
 +diff --git chrome/renderer/chrome_render_thread_observer.cc chrome/renderer/chrome_render_thread_observer.cc
-+index e8a78b8..979b07d 100644
++index e8a78b8..3facfe5 100644
 +--- chrome/renderer/chrome_render_thread_observer.cc
 ++++ chrome/renderer/chrome_render_thread_observer.cc
 +@@ -21,6 +21,7 @@
@@ -65,7 +117,7 @@ index 0000000..caba779
 + #include "third_party/blink/public/common/associated_interfaces/associated_interface_registry.h"
 + #include "third_party/blink/public/common/features.h"
 + #include "third_party/blink/public/platform/web_string.h"
-+@@ -198,6 +200,15 @@ void ChromeRenderThreadObserver::SetInitialConfiguration(
++@@ -198,6 +200,19 @@ void ChromeRenderThreadObserver::SetInitialConfiguration(
 +   if (content_settings_manager)
 +     content_settings_manager_.Bind(std::move(content_settings_manager));
 +   process_state::SetIsIncognitoProcess(is_incognito_process);
@@ -78,22 +130,32 @@ index 0000000..caba779
 ++          &key)) {
 ++    blink::g_window_noise = key;
 ++  }
+++  blink::WindowNoiseExceptions::Get().Set(
+++      base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
+++          is_incognito_process ? "private-window-noise-exceptions"
+++                               : "normal-window-noise-exceptions"));
 + #if BUILDFLAG(IS_CHROMEOS)
 +   if (chromeos_listener_receiver) {
 +     chromeos_listener_ =
 +diff --git third_party/blink/public/common/fingerprinting_protection/noise_token.h third_party/blink/public/common/fingerprinting_protection/noise_token.h
-+index f71321c..682e0dd 100644
++index f71321c..861b007 100644
 +--- third_party/blink/public/common/fingerprinting_protection/noise_token.h
 ++++ third_party/blink/public/common/fingerprinting_protection/noise_token.h
-+@@ -5,6 +5,7 @@
++@@ -5,14 +5,48 @@
 + #ifndef THIRD_PARTY_BLINK_PUBLIC_COMMON_FINGERPRINTING_PROTECTION_NOISE_TOKEN_H_
 + #define THIRD_PARTY_BLINK_PUBLIC_COMMON_FINGERPRINTING_PROTECTION_NOISE_TOKEN_H_
 + 
 ++#include <atomic>
 + #include <compare>
 + #include <cstdint>
+++#include <string>
+++#include <string_view>
 + 
-+@@ -13,6 +14,12 @@
+++#include "base/no_destructor.h"
+++#include "base/synchronization/lock.h"
+++#include "base/thread_annotations.h"
++ #include "mojo/public/cpp/bindings/default_construct_tag.h"
++ #include "third_party/blink/public/common/common_export.h"
 + 
 + namespace blink {
 + 
@@ -103,11 +165,33 @@ index 0000000..caba779
 ++// only does that in its stricter mode; by default it just marks exported PNGs.
 ++inline std::atomic<uint64_t> g_window_noise{0};
 ++
+++// Top-level sites that go without: "canvas@a.example,processors@b.example".
+++// Pages can be open when it changes.
+++struct WindowNoiseExceptions {
+++  static WindowNoiseExceptions& Get() {
+++    static base::NoDestructor<WindowNoiseExceptions> instance;
+++    return *instance;
+++  }
+++  void Set(std::string_view new_list) {
+++    base::AutoLock hold(lock);
+++    list = "," + std::string(new_list) + ",";
+++  }
+++  bool Has(std::string_view kind, std::string_view site) {
+++    std::string entry = ",";
+++    entry.append(kind).append("@").append(site).append(",");
+++    base::AutoLock hold(lock);
+++    return list.find(entry) != std::string::npos;
+++  }
+++
+++  base::Lock lock;
+++  std::string list GUARDED_BY(lock);
+++};
+++
 + // A wrapper class for a uint64_t noise token.
 + class BLINK_COMMON_EXPORT NoiseToken final {
 +  public:
 +diff --git third_party/blink/renderer/core/canvas_interventions/noise_helper.cc third_party/blink/renderer/core/canvas_interventions/noise_helper.cc
-+index 7874aae..4ab513f 100644
++index 7874aae..15ea081 100644
 +--- third_party/blink/renderer/core/canvas_interventions/noise_helper.cc
 ++++ third_party/blink/renderer/core/canvas_interventions/noise_helper.cc
 +@@ -4,6 +4,7 @@
@@ -140,7 +224,7 @@ index 0000000..caba779
 + 
 + namespace blink {
 + 
-+@@ -109,8 +122,115 @@ void CopyPixelValue(const base::span<uint8_t> from_pixel,
++@@ -109,8 +122,122 @@ void CopyPixelValue(const base::span<uint8_t> from_pixel,
 +   writer.Write(from_pixel.first<kChannelsPerPixel>());
 + }
 + 
@@ -176,13 +260,20 @@ index 0000000..caba779
 ++
 + }  // namespace
 + 
+++bool HasWindowNoise(const ExecutionContext* context, std::string_view kind) {
+++  return g_window_noise.load(std::memory_order_relaxed) &&
+++         (!context || !WindowNoiseExceptions::Get().Has(
+++                          kind, TopLevelSite(context).Utf8()));
+++}
+++
 ++void MaybeRandomizeElements(const ExecutionContext* context,
 ++                            base::span<uint8_t> data,
 ++                            size_t elements_per_group,
 ++                            size_t bytes_per_element,
 ++                            bool skip_last) {
 ++  const uint64_t key = g_window_noise.load(std::memory_order_relaxed);
-++  if (!key || !context || !elements_per_group || !bytes_per_element) {
+++  if (!context || !elements_per_group || !bytes_per_element ||
+++      !HasWindowNoise(context, "canvas")) {
 ++    return;
 ++  }
 ++  const size_t group_size = elements_per_group * bytes_per_element;
@@ -228,7 +319,7 @@ index 0000000..caba779
 ++scoped_refptr<StaticBitmapImage> MaybeRandomizeImage(
 ++    const ExecutionContext* context,
 ++    scoped_refptr<StaticBitmapImage> image) {
-++  if (!g_window_noise.load(std::memory_order_relaxed) || !image) {
+++  if (!image || !HasWindowNoise(context, "canvas")) {
 ++    return image;
 ++  }
 ++  PaintImage paint_image = image->PaintImageForCurrentFrame();
@@ -257,15 +348,16 @@ index 0000000..caba779
 +                  base::span<uint8_t> pixels,
 +                  const int width,
 +diff --git third_party/blink/renderer/core/canvas_interventions/noise_helper.h third_party/blink/renderer/core/canvas_interventions/noise_helper.h
-+index 1721283..61a2149 100644
++index 1721283..0eb0b78 100644
 +--- third_party/blink/renderer/core/canvas_interventions/noise_helper.h
 ++++ third_party/blink/renderer/core/canvas_interventions/noise_helper.h
-+@@ -5,11 +5,15 @@
++@@ -5,11 +5,16 @@
 + #ifndef THIRD_PARTY_BLINK_RENDERER_CORE_CANVAS_INTERVENTIONS_NOISE_HELPER_H_
 + #define THIRD_PARTY_BLINK_RENDERER_CORE_CANVAS_INTERVENTIONS_NOISE_HELPER_H_
 + 
 ++#include <cstddef>
 + #include <cstdint>
+++#include <string_view>
 + 
 + #include "base/containers/span.h"
 + #include "third_party/blink/renderer/core/canvas_interventions/noise_hash.h"
@@ -276,12 +368,17 @@ index 0000000..caba779
 + 
 + namespace blink {
 + // Adds noise to the provided pixels in place, using |token_hash| as the
-+@@ -20,6 +24,27 @@ CORE_EXPORT void NoisePixels(const NoiseHash& token_hash,
++@@ -20,6 +25,32 @@ CORE_EXPORT void NoisePixels(const NoiseHash& token_hash,
 +                              const int width,
 +                              const int height);
 + 
 ++class ExecutionContext;
 ++class StaticBitmapImage;
+++
+++// Whether this is a window that wants noise, and not one of the top-level sites
+++// that go without. `kind` is "canvas" or "processors".
+++CORE_EXPORT bool HasWindowNoise(const ExecutionContext* context,
+++                                std::string_view kind);
 ++
 ++// Noise for windows that want it; these do nothing elsewhere. Same method as
 ++// Firefox's nsRFPService::RandomizeElements: the lowest bits of 20 to 255
@@ -305,14 +402,14 @@ index 0000000..caba779
 + 
 + #endif  // THIRD_PARTY_BLINK_RENDERER_CORE_CANVAS_INTERVENTIONS_NOISE_HELPER_H_
 +diff --git third_party/blink/renderer/core/execution_context/navigator_base.cc third_party/blink/renderer/core/execution_context/navigator_base.cc
-+index 83f427c..8b5fd87 100644
++index 83f427c..33948eb 100644
 +--- third_party/blink/renderer/core/execution_context/navigator_base.cc
 ++++ third_party/blink/renderer/core/execution_context/navigator_base.cc
 +@@ -7,6 +7,7 @@
 + #include "base/feature_list.h"
 + #include "build/build_config.h"
 + #include "third_party/blink/public/common/features.h"
-++#include "third_party/blink/public/common/fingerprinting_protection/noise_token.h"
+++#include "third_party/blink/renderer/core/canvas_interventions/noise_helper.h"
 + #include "third_party/blink/renderer/core/execution_context/execution_context.h"
 + #include "third_party/blink/renderer/core/frame/navigator_concurrent_hardware.h"
 + #include "third_party/blink/renderer/core/probe/core_probes.h"
@@ -320,7 +417,7 @@ index 0000000..caba779
 + unsigned int NavigatorBase::hardwareConcurrency() const {
 +   unsigned int hardware_concurrency =
 +       NavigatorConcurrentHardware::hardwareConcurrency();
-++  if (g_window_noise.load(std::memory_order_relaxed)) {
+++  if (HasWindowNoise(GetExecutionContext(), "processors")) {
 ++    hardware_concurrency = hardware_concurrency >= 8 ? 8 : 4;
 ++  }
 + 

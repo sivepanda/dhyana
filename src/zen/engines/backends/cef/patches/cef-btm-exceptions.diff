@@ -1,0 +1,186 @@
+diff --git a/include/internal/cef_types.h b/include/internal/cef_types.h
+index 83fa672..2d09669 100644
+--- a/include/internal/cef_types.h
++++ b/include/internal/cef_types.h
+@@ -197,6 +197,14 @@ typedef enum {
+   STATE_DISABLED,
+ } cef_state_t;
+ 
++#if CEF_API_ADDED(CEF_EXPERIMENTAL)
++///
++/// Defined when the cef.btm_exceptions preference of a request context exists: a
++/// list of sites (example.com) that bounce tracking mitigations leave alone.
++///
++#define CEF_HAS_BTM_EXCEPTIONS 1
++#endif
++
+ ///
+ /// Initialization settings. Specify NULL or 0 to get the recommended default
+ /// values. Many of these and other settings can also configured using command-
+diff --git a/libcef/browser/chrome/chrome_content_browser_client_cef.cc b/libcef/browser/chrome/chrome_content_browser_client_cef.cc
+index f98b76b..74a7490 100644
+--- a/libcef/browser/chrome/chrome_content_browser_client_cef.cc
++++ b/libcef/browser/chrome/chrome_content_browser_client_cef.cc
+@@ -322,6 +322,13 @@ void ChromeContentBrowserClientCef::RenderProcessWillLaunch(
+   host->AddObserver(CefBrowserInfoManager::GetInstance());
+ }
+ 
++bool ChromeContentBrowserClientCef::IsExemptFromBtm(
++    content::BrowserContext* browser_context,
++    const GURL& url) {
++  return browser_prefs::IsBtmException(
++      Profile::FromBrowserContext(browser_context), url);
++}
++
+ void ChromeContentBrowserClientCef::AllowCertificateError(
+     content::WebContents* web_contents,
+     int cert_error,
+diff --git a/libcef/browser/chrome/chrome_content_browser_client_cef.h b/libcef/browser/chrome/chrome_content_browser_client_cef.h
+index adc603a..e7e5594 100644
+--- a/libcef/browser/chrome/chrome_content_browser_client_cef.h
++++ b/libcef/browser/chrome/chrome_content_browser_client_cef.h
+@@ -40,6 +40,8 @@ class ChromeContentBrowserClientCef : public ChromeContentBrowserClient {
+   void AppendExtraCommandLineSwitches(base::CommandLine* command_line,
+                                       int child_process_id) override;
+   void RenderProcessWillLaunch(content::RenderProcessHost* host) override;
++  bool IsExemptFromBtm(content::BrowserContext* browser_context,
++                       const GURL& url) override;
+   void AllowCertificateError(
+       content::WebContents* web_contents,
+       int cert_error,
+diff --git a/libcef/browser/prefs/browser_prefs.cc b/libcef/browser/prefs/browser_prefs.cc
+index 1d4bab5..3f113db 100644
+--- a/libcef/browser/prefs/browser_prefs.cc
++++ b/libcef/browser/prefs/browser_prefs.cc
+@@ -12,6 +12,7 @@
+ #include "components/language/core/browser/pref_names.h"
+ #include "components/prefs/pref_registry_simple.h"
+ #include "components/prefs/pref_service.h"
++#include "url/gurl.h"
+ 
+ namespace browser_prefs {
+ 
+@@ -50,6 +51,7 @@ void RegisterLocalStatePrefs(PrefRegistrySimple* registry) {
+ void RegisterProfilePrefs(PrefRegistrySimple* registry) {
+   registry->RegisterBooleanPref(cef::prefs::kEnableStorageNotificationService,
+                                 true);
++  registry->RegisterListPref(cef::prefs::kBtmExceptions);
+ 
+   pref_registrar::RegisterCustomPrefs(CEF_PREFERENCES_TYPE_REQUEST_CONTEXT,
+                                       registry);
+@@ -92,4 +94,15 @@ void SetInitialProfilePrefs(Profile* profile) {
+   }
+ }
+ 
++bool IsBtmException(Profile* profile, const GURL& url) {
++  for (const base::Value& site :
++       profile->GetPrefs()->GetList(cef::prefs::kBtmExceptions)) {
++    if (site.is_string() && !site.GetString().empty() &&
++        url.DomainIs(site.GetString())) {
++      return true;
++    }
++  }
++  return false;
++}
++
+ }  // namespace browser_prefs
+diff --git a/libcef/browser/prefs/browser_prefs.h b/libcef/browser/prefs/browser_prefs.h
+index 2a69886..c2330e6 100644
+--- a/libcef/browser/prefs/browser_prefs.h
++++ b/libcef/browser/prefs/browser_prefs.h
+@@ -8,6 +8,7 @@
+ #include <memory>
+ #include <string>
+ 
++class GURL;
+ class PrefRegistrySimple;
+ class Profile;
+ 
+@@ -28,6 +29,9 @@ std::string GetAcceptLanguageList(Profile* profile);
+ // Set preferences for a newly initialized Profile.
+ void SetInitialProfilePrefs(Profile* profile);
+ 
++// True if the kBtmExceptions preference has the site of |url|.
++bool IsBtmException(Profile* profile, const GURL& url);
++
+ }  // namespace browser_prefs
+ 
+ #endif  // CEF_LIBCEF_BROWSER_PREFS_BROWSER_PREFS_H_
+diff --git a/libcef/browser/prefs/pref_names.h b/libcef/browser/prefs/pref_names.h
+index 62c4f28..f8de0fe 100644
+--- a/libcef/browser/prefs/pref_names.h
++++ b/libcef/browser/prefs/pref_names.h
+@@ -13,6 +13,9 @@ namespace cef::prefs {
+ inline constexpr char kEnableStorageNotificationService[] =
+     "cef.storage_notification_service_enabled";
+ 
++// Sites (example.com) that bounce tracking mitigations leave alone.
++inline constexpr char kBtmExceptions[] = "cef.btm_exceptions";
++
+ }  // namespace cef::prefs
+ 
+ #endif  // CEF_LIBCEF_BROWSER_PREFS_PREF_NAMES_H_
+diff --git a/patch/patch.cfg b/patch/patch.cfg
+index bf9fbb4..f9dfc68 100644
+--- a/patch/patch.cfg
++++ b/patch/patch.cfg
+@@ -495,6 +495,11 @@ patches = [
+     # https://github.com/chromiumembedded/cef/issues/3776
+     'name': 'content_2015',
+   },
++  {
++    # Dhyana: ContentBrowserClient::IsExemptFromBtm, for sites that bounce
++    # tracking mitigations leave alone.
++    'name': 'content_btm_exceptions',
++  },
+   {
+     # Add ContentRendererClient::DevToolsAgent[Attached|Detached] methods.
+     'name': 'webkit_plugin_info_2015',
+diff --git a/patch/patches/content_btm_exceptions.patch b/patch/patches/content_btm_exceptions.patch
+new file mode 100644
+index 0000000..712c5b3
+--- /dev/null
++++ b/patch/patches/content_btm_exceptions.patch
+@@ -0,0 +1,42 @@
++diff --git content/browser/btm/btm_bounce_detector.cc content/browser/btm/btm_bounce_detector.cc
++--- content/browser/btm/btm_bounce_detector.cc
+++++ content/browser/btm/btm_bounce_detector.cc
++@@ -602,6 +602,8 @@ void Populate3PcExceptions(BrowserContext* browser_context,
++   ContentBrowserClient* browser_client = GetContentClient()->browser();
++   for (BtmRedirectPtr& redirect : redirects) {
++     redirect->has_3pc_exception =
+++        browser_client->IsExemptFromBtm(browser_context,
+++                                        redirect->redirector_url) ||
++         browser_client->IsFullCookieAccessAllowed(browser_context, web_contents,
++                                                   redirect->redirector_url,
++                                                   initial_url_key, overrides) ||
++diff --git content/public/browser/content_browser_client.cc content/public/browser/content_browser_client.cc
++--- content/public/browser/content_browser_client.cc
+++++ content/public/browser/content_browser_client.cc
++@@ -1923,6 +1923,11 @@ bool ContentBrowserClient::ShouldEnableBtm(BrowserContext* browser_context) {
++   return true;
++ }
++ 
+++bool ContentBrowserClient::IsExemptFromBtm(BrowserContext* browser_context,
+++                                           const GURL& url) {
+++  return false;
+++}
+++
++ uint64_t ContentBrowserClient::GetBtmRemoveMask() {
++   return kDefaultBtmRemoveMask;
++ }
++diff --git content/public/browser/content_browser_client.h content/public/browser/content_browser_client.h
++--- content/public/browser/content_browser_client.h
+++++ content/public/browser/content_browser_client.h
++@@ -3227,6 +3227,11 @@ class CONTENT_EXPORT ContentBrowserClient {
++   // default implementation returns true for all contexts.
++   virtual bool ShouldEnableBtm(BrowserContext* browser_context);
++ 
+++  // Whether BTM leaves alone what the site of `url` stored, although it only
+++  // passes users on. The default implementation returns false.
+++  virtual bool IsExemptFromBtm(BrowserContext* browser_context,
+++                               const GURL& url);
+++
++   // Called once for each BtmService instance when it's created.
++   // BtmService::Get() is guaranteed to return the given instance if called
++   // i.e., BtmService::Get(browser_context) == btm_service.
