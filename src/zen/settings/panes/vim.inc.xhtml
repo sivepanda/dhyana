@@ -1,0 +1,39 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+        <html:section id="zen-settings-pane-vim" class="zen-settings-pane" role="tabpanel" data-pane="vim" hidden="hidden">
+          <html:div class="zen-settings-group">
+            <html:p id="zen-settings-vim-description" class="zen-settings-note"/>
+            <html:div class="zen-settings-card">
+              <html:div class="zen-settings-row zen-settings-toggle-row" data-depends-on="zen.find.vim-keys">
+                <html:span class="zen-settings-row-text" data-l10n-id="zen-settings-window-vim-mode"/>
+                <html:moz-toggle class="zen-settings-toggle" data-pref="zen.find.vim-mode"/>
+              </html:div>
+            </html:div>
+          </html:div>
+
+          <html:div class="zen-settings-group">
+            <html:h2 data-l10n-id="zen-settings-window-vim-sites-header"/>
+            <html:p class="zen-settings-note" data-l10n-id="zen-settings-window-vim-sites-description"/>
+            <html:div class="zen-settings-card">
+              <html:div id="zen-settings-vim-sites"/>
+              <html:form id="zen-settings-vim-site-form" class="zen-settings-row">
+                <html:input id="zen-settings-vim-site" class="zen-settings-input" type="text" spellcheck="false" data-l10n-id="zen-settings-window-vim-site"/>
+                <html:button id="zen-settings-vim-site-add" class="zen-settings-button" type="submit" data-l10n-id="zen-settings-window-vim-site-add"/>
+              </html:form>
+            </html:div>
+            <html:div class="zen-settings-actions">
+              <html:button id="zen-settings-vim-site-current" class="zen-settings-button" hidden="hidden"/>
+            </html:div>
+          </html:div>
+
+          <html:div class="zen-settings-group">
+            <html:h2 data-l10n-id="zen-settings-window-vim-keys-header"/>
+            <html:p class="zen-settings-note" data-l10n-id="zen-settings-window-vim-keys-description"/>
+            <html:div id="zen-settings-vim-keys" class="zen-settings-card"/>
+            <html:div class="zen-settings-actions">
+              <html:button id="zen-settings-vim-reset-all" class="zen-settings-button" data-l10n-id="zen-settings-window-vim-reset-all"/>
+            </html:div>
+          </html:div>
+        </html:section>

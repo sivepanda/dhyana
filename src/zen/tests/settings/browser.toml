@@ -23,4 +23,6 @@ support-files = [
 
 ["browser_settings_shortcuts.js"]
 
+["browser_settings_vim.js"]
+
 ["browser_settings_window.js"]

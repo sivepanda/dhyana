@@ -866,6 +866,49 @@
   }
 }
 
+/* Vim keys */
+
+.zen-settings-vim-key {
+  gap: var(--zen-space-4);
+
+  & > .zen-settings-row-text > [data-warning] {
+    color: var(--zen-settings-warning-color);
+  }
+}
+
+.zen-settings-vim-caps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--zen-space-4);
+  margin-inline-start: var(--zen-space-8);
+  direction: ltr;
+
+  & > .zen-settings-keycap {
+    min-width: var(--zen-size-34);
+  }
+}
+
+#zen-settings-vim-sites {
+  display: contents;
+
+  &:not(:empty) + .zen-settings-row::before {
+    content: "";
+    position: absolute;
+    inset: 0 var(--zen-space-12) auto;
+    height: 1px;
+    background: var(--zen-settings-separator-color);
+  }
+}
+
+#zen-settings-vim-site-form {
+  margin: 0;
+}
+
+#zen-settings-vim-site {
+  flex: 1;
+}
+
 /* Searches */
 
 /* The lists look like one. */

@@ -14,6 +14,7 @@ import { ZenSettingsLinks } from "./sections/ZenSettingsLinks.mjs";
 import { ZenSettingsSearch } from "./sections/ZenSettingsSearch.mjs";
 import { ZenSettingsShortcuts } from "./sections/ZenSettingsShortcuts.mjs";
 import { ZenSettingsUpdates } from "./sections/ZenSettingsUpdates.mjs";
+import { ZenSettingsVim } from "./sections/ZenSettingsVim.mjs";
 
 const lazy = {};
 
@@ -138,6 +139,7 @@ class nsZenSettingsWindow {
       search: new ZenSettingsSearch(this),
       language: new ZenSettingsLanguage(this),
       shortcuts: new ZenSettingsShortcuts(this),
+      vim: new ZenSettingsVim(this),
       advanced: new ZenSettingsAdvanced(this),
     };
     this.#initActions();

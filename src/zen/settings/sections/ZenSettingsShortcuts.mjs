@@ -407,7 +407,7 @@ export class ZenSettingsShortcuts {
         row.hidden = !matches;
         sectionMatches ||= matches;
       }
-      for (const row of section.querySelectorAll(".zen-settings-toggle-row")) {
+      for (const row of section.querySelectorAll(".zen-settings-row")) {
         const matches =
           !query || row.textContent.trim().toLowerCase().includes(query);
         row.hidden = !matches;

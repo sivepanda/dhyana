@@ -16,5 +16,6 @@
         content/browser/zen-components/windows/settings/sections/ZenSettingsSearch.mjs          (../../zen/settings/sections/ZenSettingsSearch.mjs)
         content/browser/zen-components/windows/settings/sections/ZenSettingsShortcuts.mjs       (../../zen/settings/sections/ZenSettingsShortcuts.mjs)
         content/browser/zen-components/windows/settings/sections/ZenSettingsUpdates.mjs         (../../zen/settings/sections/ZenSettingsUpdates.mjs)
+        content/browser/zen-components/windows/settings/sections/ZenSettingsVim.mjs             (../../zen/settings/sections/ZenSettingsVim.mjs)
         content/browser/zen-styles/zen-settings-window.css                      (../../zen/settings/zen-settings-window.css)
         content/browser/zen-styles/zen-settings-subdialog.css                   (../../zen/settings/zen-settings-subdialog.css)

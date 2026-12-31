@@ -19,6 +19,7 @@ zen-settings-window-pane-links = Links
 zen-settings-window-pane-search = Search
 zen-settings-window-pane-language = Language
 zen-settings-window-pane-shortcuts = Shortcuts
+zen-settings-window-pane-vim = Vim Keys
 zen-settings-window-pane-advanced = Advanced
 zen-settings-window-filter =
     .placeholder = Search
@@ -256,6 +257,8 @@ zen-settings-window-vim-find = Vim keys for quick find
 zen-settings-window-vim-find-description = Press / or ? on a page to search it, Enter to keep the match, then n and N to go through the others.
 zen-settings-window-vim-mode = Vim navigation
 zen-settings-window-vim-mode-description = After Enter, or from its own shortcut, use the browser with single keys until you press Escape: h j k l to scroll, f to click a link, H and L for the previous and next page, J and K for the tabs, T to search them, cw to change space. Press g? there to see all keys.
+zen-settings-window-vim-more = Change its keys, or turn it off on some websites
+zen-settings-window-vim-more-button = Vim Keys…
 zen-settings-window-find-override = Use / on every website
 zen-settings-window-find-override-description = Open quick find even where a website has its own use for the key. In text fields it still types.
 zen-settings-window-shortcuts-customized = Your Shortcuts
@@ -291,6 +294,98 @@ zen-settings-window-shortcuts-unassigned = ---
 zen-settings-window-shortcuts-recording = Press keys…
 zen-settings-window-shortcuts-no-window = Open a { -brand-short-name } window to see and change its shortcuts.
 zen-settings-window-shortcuts-no-results = No shortcuts match your search.
+
+## Vim keys
+
+# Variables:
+#   $shortcut (String) - The keys that begin vim navigation, e.g. "Alt+;".
+zen-settings-window-vim-description = Press { $shortcut } on a page to use the browser with single keys, and Escape to stop.
+zen-settings-window-vim-description-no-shortcut = Use the browser with single keys, and Escape to stop. It begins with its shortcut, which you removed under Shortcuts, or with Enter in quick find.
+zen-settings-window-vim-sites-header = Websites Without Vim Keys
+zen-settings-window-vim-sites-description = On these websites and their subdomains, all keys are for the page.
+zen-settings-window-vim-site =
+    .placeholder = example.com
+    .aria-label = Website
+zen-settings-window-vim-site-add = Add
+zen-settings-window-vim-site-invalid = That isn’t the address of a website.
+# Variables:
+#   $site (String) - The website in the browser window, e.g. "example.com".
+zen-settings-window-vim-site-current = Add { $site }
+zen-settings-window-vim-site-remove =
+    .title = Remove
+zen-settings-window-vim-keys-header = Keys
+zen-settings-window-vim-keys-description = Click a key to change it, then press the new one, or up to three keys one after the other. Press Delete to remove it or Escape to cancel.
+zen-settings-window-vim-recording = Press keys…
+zen-settings-window-vim-add =
+    .title = Add Another Key
+zen-settings-window-vim-reset =
+    .title = Reset to Default
+zen-settings-window-vim-reset-all = Reset All Keys
+zen-settings-window-vim-reset-all-title = Reset all vim keys?
+zen-settings-window-vim-reset-all-body = Every key goes back to the one { -brand-short-name } comes with.
+zen-settings-window-vim-reset-all-confirm = Reset
+zen-settings-window-vim-cancel = Cancel
+zen-settings-window-vim-invalid = Vim keys are single keys, without Ctrl, Alt or the like. This one can’t be used.
+# Variables:
+#   $keys (String) - Keys that were typed, e.g. "g".
+#   $other (String) - Keys of the same command that begin like them, e.g. "gg".
+zen-settings-window-vim-clash-own = { $keys } can’t be used together with { $other }: one of them is the beginning of the other.
+zen-settings-window-vim-clash-title = Use { $keys } here instead?
+# Variables:
+#   $keys (String) - Keys that were typed, e.g. "gg".
+#   $name (String) - What they do now, e.g. "Go to the top".
+zen-settings-window-vim-clash-same = { $keys } is already used for “{ $name }”.
+# Variables:
+#   $keys (String) - Keys that were typed, e.g. "g".
+#   $other (String) - Keys that begin with them, e.g. "gg".
+#   $name (String) - What those do, e.g. "Go to the top".
+zen-settings-window-vim-clash-starts = { $keys } is the beginning of { $other }, which is used for “{ $name }”. Both can’t work.
+# Variables:
+#   $keys (String) - Keys that were typed, e.g. "ga".
+#   $other (String) - Keys that they begin with, e.g. "g".
+#   $name (String) - What those do, e.g. "Go to the top".
+zen-settings-window-vim-clash-started = { $keys } begins with { $other }, which is used for “{ $name }”. Both can’t work.
+zen-settings-window-vim-clash-body = If you use { $keys } here, the others lose their keys.
+zen-settings-window-vim-clash-confirm = Use Here
+
+# What the keys do, one line each.
+zen-settings-window-vim-key-left = Scroll left
+zen-settings-window-vim-key-down = Scroll down
+zen-settings-window-vim-key-up = Scroll up
+zen-settings-window-vim-key-right = Scroll right
+zen-settings-window-vim-key-halfDown = Half a page down
+zen-settings-window-vim-key-halfUp = Half a page up
+zen-settings-window-vim-key-top = Go to the top
+zen-settings-window-vim-key-bottom = Go to the bottom
+zen-settings-window-vim-key-links = Click a link or button
+zen-settings-window-vim-key-linksInNewTab = Open a link in a new tab
+zen-settings-window-vim-key-focusField = Go to the first text field
+zen-settings-window-vim-key-back = Previous page
+zen-settings-window-vim-key-forward = Next page
+zen-settings-window-vim-key-reload = Reload
+zen-settings-window-vim-key-switchEngine = Switch between Chromium and Firefox
+zen-settings-window-vim-key-copyAddress = Copy the page’s address
+zen-settings-window-vim-key-copyLink = Copy a link’s address
+zen-settings-window-vim-key-openCopied = Open what you copied
+zen-settings-window-vim-key-openCopiedInNewTab = Open what you copied in a new tab
+zen-settings-window-vim-key-nextTab = Next tab
+zen-settings-window-vim-key-previousTab = Previous tab
+zen-settings-window-vim-key-firstTab = First tab
+zen-settings-window-vim-key-lastTab = Last tab
+zen-settings-window-vim-key-closeTab = Close the tab
+zen-settings-window-vim-key-reopenTab = Reopen the last closed tab
+zen-settings-window-vim-key-openAddress = Open an address
+zen-settings-window-vim-key-newTab = New tab
+zen-settings-window-vim-key-searchTabs = Search your tabs
+zen-settings-window-vim-key-searchSpaces = Change space
+zen-settings-window-vim-key-nextSpace = Next space
+zen-settings-window-vim-key-previousSpace = Previous space
+zen-settings-window-vim-key-find = Find in the page
+zen-settings-window-vim-key-findBackwards = Find backwards
+zen-settings-window-vim-key-nextMatch = Next match
+zen-settings-window-vim-key-previousMatch = Previous match
+zen-settings-window-vim-key-help = Show all keys
+zen-settings-window-vim-key-leave = End the search, then leave
 
 ## Sync
 
