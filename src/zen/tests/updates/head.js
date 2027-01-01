@@ -32,8 +32,8 @@ add_setup(async function () {
 printf '%s\\n' "$*" >> "$folder/calls"
 shift
 child=
-if [ -e "$folder/$1.wait" ]; then sleep 30 & child=$!; fi
 trap 'kill $child; exit 130' TERM
+if [ -e "$folder/$1.wait" ]; then sleep 30 > /dev/null & child=$!; fi
 cat "$folder/$1.before" 2> /dev/null
 wait
 cat "$folder/$1" 2> /dev/null

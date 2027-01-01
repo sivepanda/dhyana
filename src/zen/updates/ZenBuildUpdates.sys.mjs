@@ -95,7 +95,7 @@ class nsZenBuildUpdates {
   progress = null;
 
   #task = null;
-  #process = null;
+  #preparation = null;
   #noticeShownFor = null;
   #checkedLocation = null;
 
@@ -204,8 +204,9 @@ class nsZenBuildUpdates {
    * @param {string[]} args
    * @param {(key: string, value: string) => void} onValue Called for each
    *   line it prints.
+   * @param {(process: object) => void} onStart
    */
-  async #run(args, onValue = () => {}) {
+  async #run(args, onValue = () => {}, onStart = () => {}) {
     let process;
     try {
       process = await lazy.Subprocess.call({
@@ -215,37 +216,29 @@ class nsZenBuildUpdates {
     } catch (ex) {
       throw new UpdateError("missing-tool", ex.message);
     }
-    if (args[0] == "prepare") {
-      this.#process = process;
-    }
+    onStart(process);
     let error = null;
     let message = "";
     let rest = "";
-    try {
-      let chunk;
-      while ((chunk = await process.stdout.readString())) {
-        const lines = (rest + chunk).split("\n");
-        rest = lines.pop();
-        for (const line of lines) {
-          const at = line.indexOf("=");
-          const [key, value] = [line.slice(0, at), line.slice(at + 1)];
-          if (key == "error") {
-            error = value;
-          } else if (key == "message") {
-            message = value;
-          } else if (at > 0) {
-            onValue(key, value);
-          }
+    let chunk;
+    while ((chunk = await process.stdout.readString())) {
+      const lines = (rest + chunk).split("\n");
+      rest = lines.pop();
+      for (const line of lines) {
+        const at = line.indexOf("=");
+        const [key, value] = [line.slice(0, at), line.slice(at + 1)];
+        if (key == "error") {
+          error = value;
+        } else if (key == "message") {
+          message = value;
+        } else if (at > 0) {
+          onValue(key, value);
         }
       }
-      const { exitCode } = await process.wait();
-      if (error || exitCode != 0) {
-        throw new UpdateError(error ?? "other", message || `exit ${exitCode}`);
-      }
-    } finally {
-      if (this.#process == process) {
-        this.#process = null;
-      }
+    }
+    const { exitCode } = await process.wait();
+    if (error || exitCode != 0) {
+      throw new UpdateError(error ?? "other", message || `exit ${exitCode}`);
     }
   }
 
@@ -335,6 +328,10 @@ class nsZenBuildUpdates {
     if (this.isBusy || !this.build) {
       return;
     }
+    // Another one can begin while this one, called off, is still ending.
+    const preparation = { process: null };
+    const isCurrent = () => this.#preparation == preparation;
+    this.#preparation = preparation;
     this.#set({ phase: "preparing", error: null });
     const values = {};
     const timer = lazy.setInterval(async () => {
@@ -342,7 +339,7 @@ class nsZenBuildUpdates {
         return;
       }
       const stat = await IOUtils.stat(values.file).catch(() => null);
-      if (stat && this.phase == "preparing" && values.step == "download") {
+      if (stat && isCurrent() && values.step == "download") {
         const progress = Math.floor((100 * stat.size) / Number(values.total));
         this.#set({ progress: Math.min(progress, 100) });
       }
@@ -352,20 +349,28 @@ class nsZenBuildUpdates {
         ["prepare", "--from", this.location, "--profile", PathUtils.profileDir],
         (key, value) => {
           values[key] = value;
-          if (key == "step") {
+          if (key == "step" && isCurrent()) {
             this.#set({});
+          }
+        },
+        process => {
+          preparation.process = process;
+          if (!isCurrent()) {
+            process.kill(kStopTimeoutMs);
           }
         }
       );
     } catch (ex) {
-      if (this.phase == "preparing") {
+      if (isCurrent()) {
+        this.#preparation = null;
         this.#fail("install", ex, "available");
       }
       return;
     } finally {
       lazy.clearInterval(timer);
     }
-    if (this.phase == "preparing") {
+    if (isCurrent()) {
+      this.#preparation = null;
       await this.#swap("install", ["apply", "--build", values.ready]);
     }
   }
@@ -375,8 +380,11 @@ class nsZenBuildUpdates {
     if (this.phase != "preparing") {
       return;
     }
+    const preparation = this.#preparation;
+    this.#preparation = null;
     this.#set({ phase: "available", error: null });
-    this.#process?.kill(kStopTimeoutMs);
+    // Without a process yet, it ends as soon as it has one.
+    preparation?.process?.kill(kStopTimeoutMs);
   }
 
   /**

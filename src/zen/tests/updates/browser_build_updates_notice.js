@@ -179,6 +179,29 @@ add_task(async function test_progress_and_cancel() {
   await noticeGone();
 });
 
+add_task(async function test_cancel_at_once() {
+  await showNotice("20270102030499");
+  await answer("prepare.wait");
+  await answer("prepare", "ready=20270102030499");
+  await forgetCalls();
+  const start = ChromeUtils.now();
+  const first = ZenBuildUpdates.install();
+  ZenBuildUpdates.cancel();
+  is(ZenBuildUpdates.phase, "available", "Called off before it has a process");
+  const second = ZenBuildUpdates.install();
+  await first;
+  is(ZenBuildUpdates.phase, "preparing", "The next one goes on");
+  ZenBuildUpdates.cancel();
+  await second;
+  Assert.less(ChromeUtils.now() - start, 20000, "Both were stopped");
+  is(ZenBuildUpdates.phase, "available");
+  ok(!(await calls()).some(call => call.includes(" apply")), "No swap");
+  is(gQuits, 0, "The browser stays open");
+  await IOUtils.remove(PathUtils.join(gFolder, "prepare.wait"));
+  click(link("later"));
+  await noticeGone();
+});
+
 add_task(async function test_failure() {
   await showNotice("20270102030408");
   await answer("prepare", "error=bad-hash", "message=x");
