@@ -33,7 +33,9 @@ async function letGo(tab, what) {
 let gTabs;
 
 add_setup(async () => {
-  await SpecialPowers.pushPrefEnv({ set: [[RECENT, true]] });
+  for (let pref of [RECENT, SKIP_PENDING]) {
+    Assert.ok(Services.prefs.getBoolPref(pref), `${pref} is the default`);
+  }
   gTabs = [];
   for (let i = 0; i < 4; i++) {
     gTabs.push(
@@ -84,11 +86,11 @@ add_task(async function test_skips() {
   await visit(d, c, b, a);
   Assert.ok(await gBrowser.explicitUnloadTabs([b]), "Unloaded");
   Assert.ok(b.hasAttribute("pending"), "b isn't loaded");
-  Assert.ok(ctrlTab.tabList.includes(b), "It is there all the same");
-  await SpecialPowers.pushPrefEnv({ set: [[SKIP_PENDING, true]] });
-  Assert.ok(!ctrlTab.tabList.includes(b), "unless the user skips those");
+  Assert.ok(!ctrlTab.tabList.includes(b), "So it isn't in the list");
   press();
   await letGo(c, "Past the one that isn't loaded");
+  await SpecialPowers.pushPrefEnv({ set: [[SKIP_PENDING, false]] });
+  Assert.ok(ctrlTab.tabList.includes(b), "unless the user wants those too");
   await SpecialPowers.popPrefEnv();
 
   await visit(d, c, a);
@@ -106,7 +108,6 @@ add_task(async function test_nothing_else_to_show() {
   let [a, b, c, d] = gTabs;
   await visit(a);
   Assert.ok(await gBrowser.explicitUnloadTabs([b, c, d]), "Unloaded");
-  await SpecialPowers.pushPrefEnv({ set: [[SKIP_PENDING, true]] });
   let others = gBrowser.tabs.filter(t => !gTabs.includes(t));
   for (let tab of others) {
     ctrlTab.detachTab(tab);
@@ -115,6 +116,5 @@ add_task(async function test_nothing_else_to_show() {
   press();
   Assert.ok(!ctrlTab.isOpen, "Nothing to choose from");
   await letGo(a, "Still the same tab");
-  await SpecialPowers.popPrefEnv();
   ctrlTab._initRecentlyUsedTabs();
 });

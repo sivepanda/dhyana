@@ -51,4 +51,7 @@
   value: false
 
 - name: zen.tabs.ctrl-tab.ignore-pending-tabs
-  value: false
+  value: true
+
+- name: browser.ctrlTab.sortByRecentlyUsed
+  value: true
