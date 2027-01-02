@@ -11,7 +11,11 @@ support-files = [
 
 ["browser_settings_controls.js"]
 
+["browser_settings_filter.js"]
+
 ["browser_settings_general.js"]
+
+["browser_settings_index.js"]
 
 ["browser_settings_language.js"]
 

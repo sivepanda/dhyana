@@ -304,22 +304,6 @@
     white-space: nowrap;
   }
 
-  &[data-opens-preferences]::after {
-    content: "";
-    flex: none;
-    width: var(--zen-size-13);
-    height: var(--zen-size-13);
-    margin-inline-start: auto;
-    background: currentColor;
-    mask: url("chrome://browser/skin/zen-icons/arrow-up-right.svg") no-repeat
-      center / contain;
-    opacity: var(--zen-opacity-50);
-  }
-
-  &[data-opens-preferences]:-moz-locale-dir(rtl)::after {
-    scale: -1 1;
-  }
-
   &:hover {
     background: var(--zen-settings-hover-background);
   }
@@ -344,6 +328,24 @@
   &:focus-visible {
     outline: var(--focus-outline);
     outline-offset: var(--focus-outline-offset);
+  }
+}
+
+:is(.zen-settings-category, .zen-settings-link-row)[data-opens-preferences] {
+  &::after {
+    content: "";
+    flex: none;
+    width: var(--zen-size-13);
+    height: var(--zen-size-13);
+    margin-inline-start: auto;
+    background: currentColor;
+    mask: url("chrome://browser/skin/zen-icons/arrow-up-right.svg") no-repeat
+      center / contain;
+    opacity: var(--zen-opacity-50);
+  }
+
+  &:-moz-locale-dir(rtl)::after {
+    scale: -1 1;
   }
 }
 
@@ -405,6 +407,14 @@
   color: var(--zen-settings-subtitle-color);
   font-size: var(--zen-settings-font-size-heading);
   font-weight: var(--font-weight-semibold);
+}
+
+/* Like the names of the panes in the results. */
+#zen-settings-filter-firefox > h2 {
+  margin: 0;
+  padding: 0 var(--zen-space-2);
+  font-size: var(--zen-settings-font-size-heading);
+  font-weight: var(--font-weight-bold);
 }
 
 #zen-settings-shortcuts-title {
@@ -470,6 +480,50 @@
   }
 }
 
+/* A row that is a button itself. */
+.zen-settings-link-row {
+  appearance: none;
+  width: 100%;
+  margin: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+
+  &:first-child {
+    border-start-start-radius: var(--zen-border-radius-12);
+    border-start-end-radius: var(--zen-border-radius-12);
+  }
+
+  &:last-child {
+    border-end-start-radius: var(--zen-border-radius-12);
+    border-end-end-radius: var(--zen-border-radius-12);
+  }
+
+  &:hover {
+    background: var(--zen-settings-hover-background);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-inset);
+  }
+}
+
+/* What a search led to, for a moment. */
+[data-found] {
+  border-radius: var(--zen-border-radius-12);
+  animation: zen-settings-found 2.5s ease-out;
+}
+
+@keyframes zen-settings-found {
+  from,
+  60% {
+    background-color: color-mix(in srgb, AccentColor 22%, transparent);
+  }
+}
+
 .zen-settings-row-text {
   flex: 1;
   min-width: 0;
@@ -489,7 +543,8 @@
   padding: 0 var(--zen-space-2);
 }
 
-#zen-settings-filter-more {
+#zen-settings-filter-more,
+.zen-settings-pane:not([hidden]) ~ #zen-settings-filter-firefox {
   margin-top: var(--zen-space-16);
 }
 

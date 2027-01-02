@@ -26,6 +26,8 @@ zen-settings-window-filter =
 zen-settings-window-filter-results = Search Results
 zen-settings-window-filter-no-results = No settings match your search.
 zen-settings-window-filter-more = Search in More Settings
+# The settings on the page about:preferences, which comes from Firefox.
+zen-settings-window-filter-firefox = Firefox Settings
 zen-settings-window-link-privacy = Privacy & Security
 zen-settings-window-link-passwords = Passwords & Autofill
 zen-settings-window-link-permissions = Permissions
@@ -185,6 +187,8 @@ zen-settings-window-little-global-shortcut-key = Open Little { -brand-short-name
 zen-settings-window-little-external-links = Links from other apps open in Little { -brand-short-name }
 zen-settings-window-glance-header = Glance
 zen-settings-window-glance-description = Glance opens a link in a preview on top of the current tab. It’s perfect for quick lookups.
+# What a search for settings calls the next one, whatever the keys are.
+zen-settings-window-glance-trigger-any = Open Glance when clicking on links with a key held
 zen-settings-window-glance-trigger = Open Glance when clicking on links with { $shortcut } held
 zen-settings-window-glance-external-links = Open Glance when clicking on links to other sites
 zen-settings-window-glance-external-links-note = This only affects Essentials and pinned tabs

@@ -24,6 +24,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 const kDefaultPane = "general";
+const kFindIntervalMs = 50;
+const kFindTries = 40;
 const kDonateURL = "https://www.zen-browser.app/donate";
 const kSubDialogStyleSheets = [
   "chrome://browser/skin/preferences/dialog.css",
@@ -147,8 +149,8 @@ class nsZenSettingsWindow {
 
     window.addEventListener("unload", () => this.destroy(), { once: true });
 
-    const pane = window.arguments?.[0];
-    this.showPane(typeof pane == "string" ? pane : kDefaultPane);
+    const [pane, setting] = window.arguments ?? [];
+    this.showPane(typeof pane == "string" ? pane : kDefaultPane, setting);
     this.filter.focus();
   }
 
@@ -249,8 +251,9 @@ class nsZenSettingsWindow {
   /**
    * @param {string} [pane] The pane to show, e.g. "links". Without one, or
    *   with an unknown or hidden one, the first pane is shown.
+   * @param {string} [setting] What to point out there, see ZenSettings.open().
    */
-  showPane(pane) {
+  showPane(pane, setting) {
     this.filter?.clear();
     let selected = null;
     for (const category of this.#categories) {
@@ -277,6 +280,57 @@ class nsZenSettingsWindow {
     for (const section of Object.values(this.sections)) {
       section.onPaneShown?.(pane);
     }
+    if (setting) {
+      this.#pointOut(
+        document.getElementById(`zen-settings-pane-${pane}`),
+        setting
+      );
+    }
+  }
+
+  /** Brings a setting into view and lights it up for a moment. */
+  async #pointOut(pane, setting) {
+    await document.l10n.ready;
+    const selector = ["id", "data-l10n-id", "data-label-from"]
+      .map(name => `[${name}="${setting}"]`)
+      .join();
+    const find = () =>
+      [...pane.querySelectorAll(selector)].find(element =>
+        element.checkVisibility()
+      );
+    // The list of shortcuts is made when its pane is shown.
+    for (let tries = 0; tries < kFindTries && !find(); tries++) {
+      await new Promise(resolve => setTimeout(resolve, kFindIntervalMs));
+      if (pane.hidden) {
+        return;
+      }
+    }
+    const label = find();
+    const target =
+      label?.closest(".zen-settings-row") ??
+      label?.closest(".zen-settings-group");
+    if (!target) {
+      return;
+    }
+    for (const element of document.querySelectorAll("[data-found]")) {
+      element.removeAttribute("data-found");
+    }
+    const scroll = () => target.scrollIntoView({ block: "center" });
+    // Lists above it may still be filling in.
+    const observer = new ResizeObserver(scroll);
+    observer.observe(pane);
+    const onEnd = event => {
+      if (event.target == target) {
+        observer.disconnect();
+        target.removeEventListener("animationend", onEnd);
+        target.removeEventListener("animationcancel", onEnd);
+        target.removeAttribute("data-found");
+      }
+    };
+    target.addEventListener("animationend", onEnd);
+    target.addEventListener("animationcancel", onEnd);
+    scroll();
+    target.setAttribute("data-found", "");
   }
 
   /* Preference controls */

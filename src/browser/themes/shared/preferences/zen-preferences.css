@@ -295,6 +295,11 @@ groupbox h2 {
   }
 }
 
+/* A list cuts off what is outside its rows. */
+html|moz-box-group html|setting-control.spotlight {
+  outline-offset: -2px;
+}
+
 /* Disable mozilla's settings */
 
 #dataCollectionCategory,

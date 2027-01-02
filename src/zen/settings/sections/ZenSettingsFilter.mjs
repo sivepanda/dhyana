@@ -7,14 +7,20 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
   ZenSettings: "resource:///modules/zen/settings/ZenSettings.sys.mjs",
+  ZenSettingsIndex: "resource:///modules/zen/settings/ZenSettingsIndex.sys.mjs",
 });
 
 const kUnfilteredPanes = new Set(["shortcuts"]);
 const kMissAttribute = "data-filter-miss";
+// The button below them searches for the rest.
+const kMaxFirefoxSettings = 10;
 
 export class ZenSettingsFilter {
   #input = document.getElementById("zen-settings-filter");
   #moreButton = document.getElementById("zen-settings-filter-more");
+  #empty = document.getElementById("zen-settings-filter-empty");
+  #firefox = document.getElementById("zen-settings-filter-firefox");
+  #searchId = 0;
 
   constructor(settings) {
     this.settings = settings;
@@ -59,7 +65,9 @@ export class ZenSettingsFilter {
     for (const element of document.querySelectorAll(`[${kMissAttribute}]`)) {
       element.removeAttribute(kMissAttribute);
     }
-    document.getElementById("zen-settings-filter-empty").hidden = true;
+    this.#searchId++;
+    this.#empty.hidden = true;
+    this.#firefox.hidden = true;
     this.#moreButton.hidden = true;
   }
 
@@ -114,8 +122,62 @@ export class ZenSettingsFilter {
       category.toggleAttribute(kMissAttribute, !paneMatches && !labelMatches);
       anyMatch ||= paneMatches;
     }
-    document.getElementById("zen-settings-filter-empty").hidden = anyMatch;
     document.getElementById("zen-settings-panes").scrollTop = 0;
+    this.#filterFirefoxSettings(anyMatch);
+  }
+
+  /** Lists the settings of about:preferences below Zen's own. */
+  async #filterFirefoxSettings(anyMatch) {
+    const searchId = ++this.#searchId;
+    if (anyMatch) {
+      this.#empty.hidden = true;
+    }
+    let entries = [];
+    try {
+      entries = await lazy.ZenSettingsIndex.search(
+        this.#input.value,
+        "firefox"
+      );
+    } catch (ex) {
+      console.error("Failed to search the Firefox settings", ex);
+    }
+    if (searchId != this.#searchId) {
+      return;
+    }
+    document
+      .getElementById("zen-settings-filter-firefox-list")
+      .replaceChildren(
+        ...entries
+          .slice(0, kMaxFirefoxSettings)
+          .map(entry => this.#createFirefoxRow(entry))
+      );
+    this.#firefox.hidden = !entries.length;
+    this.#empty.hidden = anyMatch || !!entries.length;
+  }
+
+  #createFirefoxRow(entry) {
+    const row = document.createElement("button");
+    row.className = "zen-settings-row zen-settings-link-row";
+    row.dataset.pane = entry.pane;
+    row.toggleAttribute("data-opens-preferences", true);
+    const text = document.createElement("span");
+    text.className = "zen-settings-row-text";
+    const label = document.createElement("span");
+    label.textContent = entry.label;
+    text.append(label);
+    if (entry.id) {
+      row.dataset.setting = entry.id;
+      const pane = document.createElement("span");
+      pane.className = "zen-settings-row-description";
+      pane.textContent = entry.paneLabel;
+      text.append(pane);
+    }
+    row.append(text);
+    row.addEventListener("click", () => {
+      lazy.ZenSettings.openEntry(entry);
+      window.close();
+    });
+    return row;
   }
 
   #filterPane(pane, words) {
