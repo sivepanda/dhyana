@@ -379,8 +379,8 @@ menuseparator {
         display: none;
       }
 
-      /* dhyana: allowing something needs words, not an icon. */
-      &:is(#zen-engine-blink-allow-button, #zen-vim-site-on-button) {
+      /* dhyana: those with a label have words, not an icon. */
+      &[label] {
         white-space: nowrap;
 
         & .toolbarbutton-text {

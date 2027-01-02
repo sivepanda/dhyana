@@ -260,6 +260,11 @@ add_task(async function test_collapsed_sidebar() {
     () => document.getElementById("zen-build-update-toast-button"),
     "A toast says it instead"
   );
+  await TestUtils.waitForCondition(
+    () =>
+      BrowserTestUtils.isVisible(button.querySelector(".toolbarbutton-text")),
+    "The button says what it does"
+  );
   const opened = BrowserTestUtils.domWindowOpenedAndLoaded(
     null,
     win => win.location.href == ZenSettings.windowURL

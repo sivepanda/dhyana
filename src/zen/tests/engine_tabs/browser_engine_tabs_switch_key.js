@@ -19,10 +19,16 @@ function press() {
 }
 
 async function alwaysButton() {
-  return TestUtils.waitForCondition(
+  const button = await TestUtils.waitForCondition(
     () => document.getElementById("zen-engine-always-button"),
     "The toast offers to remember it"
   );
+  await TestUtils.waitForCondition(
+    () =>
+      BrowserTestUtils.isVisible(button.querySelector(".toolbarbutton-text")),
+    "The button says what it does"
+  );
+  return button;
 }
 
 add_task(async function test_there_and_back() {
