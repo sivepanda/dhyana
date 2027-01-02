@@ -47,7 +47,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
 
 const RULES_FILENAME = "zen-engine-routing.json";
 const ROUTING_PREF = "zen.engines.routing.enabled";
-const BADGE_PREF = "zen.engines.show-tab-badge";
 const ELEMENT_MODULE =
   "resource:///modules/zen/enginetabs/ZenEngineBrowser.mjs";
 const STYLESHEET = "resource:///modules/zen/enginetabs/zen-engine-tabs.css";
@@ -754,10 +753,6 @@ class nsZenEngineRouter {
     if (engine) {
       tab.setAttribute("zen-engine", engine);
     }
-    tab.toggleAttribute(
-      "zen-engine-badge",
-      !!engine && Services.prefs.getBoolPref(BADGE_PREF, true)
-    );
 
     let event = win.document.createEvent("Events");
     event.initEvent("TabRemotenessChange", true, false);

@@ -89,6 +89,14 @@ zen-settings-window-tabs-app-links-next-to-active = Open links from apps next to
 zen-settings-window-tabs-recently-used-on-close = Go to the most recently used tab when closing a tab
 zen-settings-window-tabs-close-on-back = Close a tab when going back with no history
 zen-settings-window-tabs-warn-on-close = Ask before closing multiple tabs
+zen-settings-window-engine-marks = Symbol for the engine on tabs
+zen-settings-window-engine-marks-description = A flame for Firefox, a ring for Chromium.
+zen-settings-window-engine-marks-all =
+    .label = Both
+zen-settings-window-engine-marks-chromium =
+    .label = Chromium only
+zen-settings-window-engine-marks-none =
+    .label = None
 zen-settings-window-tabs-warn-on-quit =
     { PLATFORM() ->
         [macos] Warn before quitting with ⌘Q

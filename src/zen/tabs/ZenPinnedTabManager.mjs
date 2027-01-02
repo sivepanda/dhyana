@@ -5,6 +5,9 @@
 import { nsZenDOMOperatedFeature } from "chrome://browser/content/zen-components/ZenCommonUtils.mjs";
 
 const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  ZenEngineMarks: "resource:///modules/zen/enginetabs/ZenEngineMarks.sys.mjs",
+});
 
 class ZenPinnedTabsObserver {
   static ALL_EVENTS = ["TabPinned", "TabUnpinned"];
@@ -82,6 +85,7 @@ class nsZenPinnedTabManager extends nsZenDOMOperatedFeature {
     gZenWorkspaces._resolvePinnedInitialized();
     gZenWorkspaces.promiseInitialized.then(() => {
       gBrowser.addTabsProgressListener(this);
+      new lazy.ZenEngineMarks(window);
       if (lazy.zenPinnedTabRestorePinnedTabsToPinnedUrl) {
         for (const tab of gZenWorkspaces.allStoredTabs) {
           try {

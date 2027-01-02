@@ -25,6 +25,7 @@ EXTRA_JS_MODULES.zen.enginetabs += [
     "ZenEngineIME.sys.mjs",
     "ZenEngineKeys.sys.mjs",
     "ZenEngineManager.sys.mjs",
+    "ZenEngineMarks.sys.mjs",
     "ZenEngineNotifications.sys.mjs",
     "ZenEnginePermissions.sys.mjs",
     "ZenEnginePip.sys.mjs",

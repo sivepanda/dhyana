@@ -49,22 +49,6 @@ zen-engine-browser {
   display: none;
 }
 
-/* A thin ring around the icon of an engine's tab. ZenEngineRouter sets
- * [zen-engine-badge] when zen.engines.show-tab-badge is on (default). */
-.tabbrowser-tab[zen-engine-badge] .tab-icon-image {
-  outline: 1.5px solid color-mix(in srgb, var(--zen-engine-badge-color, #4285f4) 80%, transparent);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
-.tabbrowser-tab[zen-engine="webkit"] {
-  --zen-engine-badge-color: #1d9bf0;
-}
-
-.tabbrowser-tab[zen-engine="mock"] {
-  --zen-engine-badge-color: #9e9e9e;
-}
-
 /* dhyana: GPU (dmabuf) frames show in the video, which the compositor can
  * put on its own native layer; CPU frames show in the canvas. Keep the video
  * a plain rect (no transform, opacity or filter) so it stays promotable. */

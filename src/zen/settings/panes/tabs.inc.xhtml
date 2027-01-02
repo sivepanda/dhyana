@@ -30,6 +30,17 @@
                 <html:span class="zen-settings-row-text" data-l10n-id="zen-settings-window-tabs-warn-on-close"/>
                 <html:moz-toggle class="zen-settings-toggle" data-pref="browser.tabs.warnOnClose"/>
               </html:div>
+              <html:div class="zen-settings-row">
+                <html:div class="zen-settings-row-text">
+                  <html:span id="zen-settings-engine-marks-label" data-l10n-id="zen-settings-window-engine-marks"/>
+                  <html:span class="zen-settings-row-description" data-l10n-id="zen-settings-window-engine-marks-description"/>
+                </html:div>
+                <radiogroup id="zen-settings-engine-marks" orient="horizontal" data-pref="zen.engines.tab-marks" aria-labelledby="zen-settings-engine-marks-label">
+                  <radio value="all" data-l10n-id="zen-settings-window-engine-marks-all"/>
+                  <radio value="chromium" data-l10n-id="zen-settings-window-engine-marks-chromium"/>
+                  <radio value="none" data-l10n-id="zen-settings-window-engine-marks-none"/>
+                </radiogroup>
+              </html:div>
             </html:div>
           </html:div>
 

@@ -1507,3 +1507,30 @@ zen-library {
   pointer-events: none;
   background: var(--zen-primary-color);
 }
+
+/* Which engine a tab uses (ZenEngineMarks.sys.mjs). In the color of the text on
+ * a disc of its own, so that no theme and no icon hides it. */
+.tabbrowser-tab[zen-engine-mark] > .tab-stack > .tab-content > .tab-icon-stack {
+  position: relative;
+
+  &::after {
+    content: "";
+    position: absolute;
+    /* From the start: the icon's box has room for the title after it. */
+    inset-inline-start: 9px;
+    bottom: -5px;
+    width: 12px;
+    height: 12px;
+    z-index: 1;
+    pointer-events: none;
+    border-radius: var(--border-radius-circle);
+    background: light-dark(white, #2b2b2b) url("chrome://browser/skin/zen-icons/engine-mark-blink.svg") center / 9px no-repeat;
+    box-shadow: 0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.2), rgba(255, 255, 255, 0.25));
+    -moz-context-properties: fill;
+    fill: light-dark(#3a3a3a, #e6e6e6);
+  }
+}
+
+.tabbrowser-tab[zen-engine-mark="gecko"] > .tab-stack > .tab-content > .tab-icon-stack::after {
+  background-image: url("chrome://browser/skin/zen-icons/engine-mark-gecko.svg");
+}
