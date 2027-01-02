@@ -48,3 +48,7 @@ zen-action-pin-to-folder = Pin to Folder
 zen-action-extension = Extension
 zen-action-open = Open
 zen-action-reset-zoom = Reset Zoom Level
+
+# Where a page of settings is, next to its name in a search for "@settings".
+zen-settings-in-zen = { -brand-short-name } Settings
+zen-settings-in-firefox = Firefox Settings

@@ -42,6 +42,9 @@
 - name: services.sync.prefs.sync.browser.urlbar.shortcuts.workspaces
   value: true
 
+- name: services.sync.prefs.sync.browser.urlbar.shortcuts.settings
+  value: true
+
 # Workspaces
 - name: services.sync.prefs.sync.zen.workspaces.wrap-around-navigation
   value: true

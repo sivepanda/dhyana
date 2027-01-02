@@ -10,6 +10,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ZenUrlbarProviderGlobalActions:
     "resource:///modules/ZenUBActionsProvider.sys.mjs",
   ZenUrlbarProviderSpaces: "resource:///modules/ZenUBSpacesProvider.sys.mjs",
+  ZenUrlbarProviderSettings:
+    "resource:///modules/ZenUBSettingsProvider.sys.mjs",
   ZenUrlbarProviderSidebar: "resource:///modules/ZenUBSidebarProvider.sys.mjs",
   ZenUrlbarProviderSiteSearch:
     "resource:///modules/ZenUBSiteSearchProvider.sys.mjs",

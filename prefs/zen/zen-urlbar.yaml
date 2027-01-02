@@ -54,6 +54,9 @@
 - name: browser.urlbar.shortcuts.workspaces
   value: true
 
+- name: browser.urlbar.shortcuts.settings
+  value: true
+
 - name: zen.urlbar.site-search.space-key
   value: false
 

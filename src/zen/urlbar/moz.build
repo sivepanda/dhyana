@@ -13,6 +13,7 @@ EXTRA_JS_MODULES += [
   "ZenUBGlobalActions.sys.mjs",
   "ZenUBProvider.sys.mjs",
   "ZenUBResultsLearner.sys.mjs",
+  "ZenUBSettingsProvider.sys.mjs",
   "ZenUBSidebarProvider.sys.mjs",
   "ZenUBSiteSearchProvider.sys.mjs",
   "ZenUBSpacesProvider.sys.mjs",
