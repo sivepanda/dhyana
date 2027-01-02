@@ -249,11 +249,10 @@ class nsZenAboutDialog {
       Services.startup.restartInSafeMode(Ci.nsIAppStartup.eAttemptQuit);
       return;
     }
-    if (
-      !Services.startup.quit(
-        Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eRestart
-      )
-    ) {
+    Services.startup.quit(
+      Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eRestart
+    );
+    if (!Services.startup.attemptingQuit) {
       this.onUpdateStatus(STATUS.READY_FOR_RESTART);
     }
   }
