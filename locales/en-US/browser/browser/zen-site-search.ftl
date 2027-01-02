@@ -14,10 +14,10 @@ zen-site-search-dialog-buttons =
     .buttonlabelaccept = Save
     .buttonlabelextra1 = Reset to Default
 
-zen-site-search-dialog-url = Address of a results page
+zen-site-search-dialog-url = Website
 zen-site-search-dialog-url-input =
-    .placeholder = https://example.com/search?q=cats
-zen-site-search-dialog-url-hint = Search for anything on the site, then paste the address of the results page here.
+    .placeholder = example.com
+zen-site-search-dialog-url-hint = Enter a site you’ve searched before, or paste the address of its results page.
 # Variables:
 #   $host (String) - The site's address, e.g. "example.com".
 zen-site-search-dialog-url-hint-site = Search for anything on { $host }, then paste the address of the results page here.
@@ -26,6 +26,12 @@ zen-site-search-dialog-url-protocol = Only addresses that start with https:// or
 zen-site-search-dialog-url-credentials = Remove the user name or password from the address.
 zen-site-search-dialog-url-host = The search can’t be part of the site’s name.
 zen-site-search-dialog-url-no-query = There’s no search in this address. Search for something on the site first, or put %s where the search goes.
+# Variables:
+#   $host (String) - The site's address, e.g. "example.com".
+zen-site-search-dialog-url-found = Found a search on { $host } in your history.
+# Variables:
+#   $host (String) - The site's address, e.g. "example.com".
+zen-site-search-dialog-url-not-found = There’s no search on { $host } in your history. Search for something there, then paste the address of the results page here.
 zen-site-search-dialog-url-choose = Choose the part you searched for.
 
 # Followed by the parts of an address, such as "q = cats", to choose from.

@@ -31,6 +31,9 @@ const {
   searchUrlHost,
   SEARCH_TERMS,
 } = ChromeUtils.importESModule("resource:///modules/ZenSiteSearchURL.sys.mjs");
+const { ZenSiteSearchUI } = ChromeUtils.importESModule(
+  "resource:///modules/ZenSiteSearchUI.sys.mjs"
+);
 const { parseKeywords, ZenSiteSearch } = ChromeUtils.importESModule(
   "resource:///modules/ZenSiteSearch.sys.mjs"
 );
@@ -65,6 +68,9 @@ class nsZenSiteSearchDialog {
   /** What readSearchUrl() said about the address, and the part in use. */
   #reading = null;
   #part = null;
+  /** The site whose search was looked for in the history, and whether it was
+   *  there. */
+  #lookup = null;
   /** Fields the user is done with, whose errors may show. */
   #settled = new Set();
   /** Fields the user wrote in, which are no longer filled in. */
@@ -202,8 +208,28 @@ class nsZenSiteSearchDialog {
   #readUrl() {
     this.#reading = readSearchUrl(this.#url.value);
     this.#part = this.#reading.guess;
+    this.#lookup = null;
     this.#fillIn();
     this.#showParts();
+    this.#update();
+    const { error, template, guess } = this.#reading;
+    if (!error && !template && !guess) {
+      this.#lookUp(searchUrlHost(normalizeSearchUrl(this.#url.value)));
+    }
+  }
+
+  /** Only a site was given: the user may have searched it before. */
+  async #lookUp(host) {
+    const reading = this.#reading;
+    const [found] = await ZenSiteSearchUI.findInHistory(host);
+    if (window.closed || this.#reading != reading) {
+      return;
+    }
+    this.#lookup = { host, isFound: !!found };
+    if (found) {
+      this.#reading = { ...reading, template: found.template, parts: [] };
+      this.#showParts();
+    }
     this.#update();
   }
 
@@ -217,9 +243,7 @@ class nsZenSiteSearchDialog {
       this.#name.value = hostName;
     }
     if (!this.#written.has(this.#keywords)) {
-      const [keyword] = parseKeywords(hostName.replaceAll(" ", "")).keywords;
-      const isFree = keyword && !ZenSiteSearch.keywordOwner(keyword);
-      this.#keywords.value = isFree ? keyword : "";
+      this.#keywords.value = ZenSiteSearch.suggestKeyword(hostName);
     }
   }
 
@@ -295,7 +319,12 @@ class nsZenSiteSearchDialog {
     if (template || this.#part) {
       return null;
     }
-    return { id: parts.length ? "url-choose" : "url-no-query" };
+    if (parts.length) {
+      return { id: "url-choose" };
+    }
+    return this.#lookup
+      ? { id: "url-not-found", args: { host: this.#lookup.host } }
+      : { id: "url-no-query" };
   }
 
   #nameProblem() {
@@ -367,7 +396,14 @@ class nsZenSiteSearchDialog {
     }
     const nameProblem = this.#nameProblem();
     const keywordsProblem = this.#keywordsProblem();
-    this.#showProblem(this.#url, urlProblem, null);
+    this.#showProblem(
+      this.#url,
+      urlProblem,
+      this.#lookup?.isFound && {
+        id: "url-found",
+        args: { host: this.#lookup.host },
+      }
+    );
     this.#showProblem(this.#name, nameProblem, null);
 
     const [keyword] = parseKeywords(this.#keywords.value).keywords;

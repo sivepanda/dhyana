@@ -23,6 +23,12 @@ support-files = [
 
 ["browser_site_search.js"]
 
+["browser_site_search_offer.js"]
+support-files = [
+  "site_search_engine.html",
+  "site_search_engine.xml",
+]
+
 ["browser_site_search_page.js"]
 support-files = [
   "site_search_form.html",

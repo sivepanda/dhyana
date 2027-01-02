@@ -4,6 +4,7 @@
 "use strict";
 
 const {
+  detectSearch,
   fillSearchUrl,
   isValidSearchUrl,
   makeSearchUrl,
@@ -175,4 +176,35 @@ add_task(function test_names() {
   is(nameForHost("www.example.co.uk"), "Example");
   is(nameForHost("localhost:8080"), "Localhost");
   is(nameForHost("127.0.0.1"), "127.0.0.1");
+});
+
+add_task(function test_what_is_a_search_beyond_doubt() {
+  for (const [url, template] of [
+    ["https://www.example.com/search?q=cute+cats", "/search?q={searchTerms}"],
+    ["https://www.example.com/?q=cats&page=3", "/?q={searchTerms}"],
+    ["https://www.example.com/s?k=usb+cable", null],
+    ["https://www.example.com/results?k=usb+cable", "/results?k={searchTerms}"],
+    ["https://www.example.com/?s=bread", "/?s={searchTerms}"],
+    ["https://www.example.com/search/cute%20cats", "/search/{searchTerms}"],
+    ["https://www.example.com/post?s=bread", null],
+    ["https://www.example.com/wiki/Cat", null],
+    ["https://www.example.com/tags/cats", null],
+    ["https://www.example.com/?p=1234", null],
+    ["https://www.example.com/search?q=1234567", null],
+    ["https://www.example.com/search?q=", null],
+    ["https://www.example.com/go?q=https://example.org/", null],
+    [`https://www.example.com/login?q=${"a1b2c3d4".repeat(5)}`, null],
+    ["https://www.example.com/", null],
+    ["about:config?q=cats", null],
+  ]) {
+    const found = detectSearch(url);
+    is(
+      found?.template ?? null,
+      template && `https://www.example.com${template}`,
+      url
+    );
+    if (found) {
+      is(found.host, "example.com", "With its site");
+    }
+  }
 });

@@ -57,6 +57,10 @@
 - name: zen.urlbar.site-search.space-key
   value: false
 
+# Offer to add a search for a site while the user searches it.
+- name: zen.urlbar.site-search.offer
+  value: true
+
 # What the shortcuts of searches start with: "at" for "@yt cats", "exclamation"
 # for "!yt cats". Anything else means "at". In words, as a value that starts
 # with "@" is written to the pref file without quotes.

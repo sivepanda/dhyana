@@ -186,6 +186,12 @@
   }
 }
 
+#zen-add-site-search-button[showing] {
+  /* The accent color is a dark one in dark windows. */
+  color: light-dark(var(--zen-primary-color), color-mix(in srgb, var(--zen-primary-color) 40%, white));
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+
 #zen-copy-url-button[disabled] {
   opacity: var(--zen-opacity-30);
   background: transparent !important;
@@ -299,6 +305,7 @@
   }
 
   #zen-copy-url-button,
+  #zen-add-site-search-button,
   #urlbar-zoom-button {
     display: none !important;
   }

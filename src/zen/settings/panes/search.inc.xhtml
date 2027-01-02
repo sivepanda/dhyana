@@ -39,6 +39,13 @@
                   <radio value="true" data-l10n-id="zen-settings-window-site-search-key-tab-or-space"/>
                 </radiogroup>
               </html:div>
+              <html:div class="zen-settings-row zen-settings-toggle-row">
+                <html:div class="zen-settings-row-text">
+                  <html:span data-l10n-id="zen-settings-window-search-offer"/>
+                  <html:span class="zen-settings-row-description" data-l10n-id="zen-settings-window-search-offer-description"/>
+                </html:div>
+                <html:moz-toggle class="zen-settings-toggle" data-pref="zen.urlbar.site-search.offer"/>
+              </html:div>
             </html:div>
             <html:div class="zen-settings-actions">
               <html:button class="zen-settings-button" data-action="open-search-settings" data-l10n-id="zen-settings-window-more-settings"/>
@@ -57,5 +64,11 @@
               <html:button id="zen-settings-search-add" class="zen-settings-button zen-settings-button-primary" data-action="search-add" data-l10n-id="zen-settings-window-search-add"/>
               <html:button class="zen-settings-button" data-action="search-restore-defaults" data-l10n-id="zen-settings-window-search-restore"/>
             </html:div>
+          </html:div>
+
+          <html:div id="zen-settings-suggested-searches" class="zen-settings-group" hidden="hidden">
+            <html:h2 data-l10n-id="zen-settings-window-search-suggested-header"/>
+            <html:p class="zen-settings-note" data-l10n-id="zen-settings-window-search-suggested-description"/>
+            <html:div class="zen-settings-card"/>
           </html:div>
         </html:section>

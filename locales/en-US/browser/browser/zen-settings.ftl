@@ -212,6 +212,15 @@ zen-settings-window-searches-header = Site Searches and Engines
 #   $symbol (String) - What shortcuts start with, "@" or "!".
 zen-settings-window-searches-description = Type { $symbol } in the address bar to see all of them.
 zen-settings-window-searches-default = Default search engine
+zen-settings-window-search-offer = Offer to add sites you search
+zen-settings-window-search-offer-description = When you search a site that isn’t in the list, a button in the address bar adds it.
+# Followed by sites from the user's history, each with a button that adds it.
+zen-settings-window-search-suggested-header = Sites You Search
+zen-settings-window-search-suggested-description = From your browsing history on this device. Add one to search it from the address bar.
+# Variables:
+#   $name (String) - The name of the website, e.g. "YouTube".
+zen-settings-window-search-suggested-add = Add
+    .aria-label = Add { $name }
 # Variables:
 #   $keyword (String) - A shortcut, e.g. "@yt".
 #   $name (String) - The search that has it, e.g. "YouTube".

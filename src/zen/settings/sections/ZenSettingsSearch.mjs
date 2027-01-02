@@ -21,6 +21,7 @@ const kSearchEngineTopic = "browser-search-engine-modified";
 const kSuggestionsPref = "browser.search.suggest.enabled";
 const kUrlbarSuggestionsPref = "browser.urlbar.suggest.searches";
 const kSiteSearchTopic = "zen-site-search-changed";
+const kMaxSuggested = 5;
 const kAddEngineDialogURL = "chrome://browser/content/search/addEngine.xhtml";
 
 export class ZenSettingsSearch {
@@ -118,6 +119,9 @@ export class ZenSettingsSearch {
       this.#updateSymbol();
       this.#updateRows();
     });
+    this.settings.watchPrefs([lazy.ZenSiteSearchUI.OFFER_PREF], () =>
+      this.#updateSuggested()
+    );
     this.#updateEngines();
   }
 
@@ -264,7 +268,56 @@ export class ZenSettingsSearch {
       this.#renderList("zen-settings-own-searches", own);
       this.#renderList("zen-settings-search-engines", engineRows);
       this.#renderList("zen-settings-site-searches", builtIn);
+      this.#updateSuggested();
     });
+  }
+
+  /** Sites that were searched, and could be added. */
+  async #updateSuggested() {
+    const offers = (await lazy.ZenSiteSearchUI.findInHistory()).slice(
+      0,
+      kMaxSuggested
+    );
+    const icons = await Promise.all(
+      offers.map(offer => lazy.ZenSiteSearchUI.getIcon(offer.host))
+    );
+    if (window.closed) {
+      return;
+    }
+    const group = document.getElementById("zen-settings-suggested-searches");
+    const card = group.querySelector(".zen-settings-card");
+    const hadFocus = card.contains(document.activeElement);
+    card.replaceChildren(
+      ...offers.map((offer, index) => {
+        const row = document.createElement("div");
+        row.className = "zen-settings-row zen-settings-search";
+        row.dataset.host = offer.host;
+        const button = document.createElement("button");
+        button.className = "zen-settings-button";
+        document.l10n.setAttributes(
+          button,
+          "zen-settings-window-search-suggested-add",
+          { name: offer.name }
+        );
+        button.addEventListener("click", () => {
+          button.disabled = true;
+          lazy.ZenSiteSearchUI.addOffer(offer).catch(console.error);
+        });
+        row.append(
+          this.#createIcon({ name: offer.name, icon: icons[index] }),
+          this.#createText({ name: offer.name, description: offer.host }),
+          button
+        );
+        return row;
+      })
+    );
+    group.hidden = !offers.length;
+    if (hadFocus) {
+      (
+        card.querySelector("button") ??
+        document.getElementById("zen-settings-search-add")
+      ).focus();
+    }
   }
 
   #describeSites(sites) {
@@ -388,6 +441,22 @@ export class ZenSettingsSearch {
     row.role = "group";
     row.ariaLabel = entry.name;
 
+    const shortcuts = document.createElement("span");
+    shortcuts.className = "zen-settings-search-shortcuts";
+    shortcuts.dir = "ltr";
+    // Two fit.
+    for (const keyword of entry.keywords.slice(0, 2)) {
+      const shortcut = document.createElement("kbd");
+      shortcut.textContent = symbol + keyword;
+      shortcuts.append(shortcut);
+    }
+
+    row.append(this.#createIcon(entry), this.#createText(entry), shortcuts);
+    row.append(...this.#createControls(entry));
+    return row;
+  }
+
+  #createIcon(entry) {
     let icon;
     if (entry.icon) {
       icon = document.createElement("img");
@@ -404,7 +473,10 @@ export class ZenSettingsSearch {
       }
     }
     icon.classList.add("zen-settings-row-icon");
+    return icon;
+  }
 
+  #createText(entry) {
     const text = document.createElement("span");
     text.className = "zen-settings-row-text";
     const title = document.createElement("span");
@@ -424,17 +496,10 @@ export class ZenSettingsSearch {
       description.textContent = entry.description;
     }
     text.append(title, description);
+    return text;
+  }
 
-    const shortcuts = document.createElement("span");
-    shortcuts.className = "zen-settings-search-shortcuts";
-    shortcuts.dir = "ltr";
-    // Two fit.
-    for (const keyword of entry.keywords.slice(0, 2)) {
-      const shortcut = document.createElement("kbd");
-      shortcut.textContent = symbol + keyword;
-      shortcuts.append(shortcut);
-    }
-
+  #createControls(entry) {
     const command = this.settings.createIconButton(
       entry.command == "reset" ? "arrow-rotate-anticlockwise" : "trash",
       `zen-settings-window-searches-${entry.command ?? "remove"}`
@@ -456,7 +521,6 @@ export class ZenSettingsSearch {
     toggle.dataset.command = "toggle";
     toggle.ariaLabel = entry.name;
 
-    row.append(icon, text, shortcuts, command, edit, toggle);
-    return row;
+    return [command, edit, toggle];
   }
 }

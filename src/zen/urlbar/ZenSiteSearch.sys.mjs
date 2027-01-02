@@ -5,12 +5,15 @@
 import {
   fillSearchUrl,
   isValidSearchUrl,
+  nameForHost,
   searchUrlHost,
 } from "resource:///modules/ZenSiteSearchURL.sys.mjs";
 
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
+  ConfigSearchEngine:
+    "moz-src:///toolkit/components/search/ConfigSearchEngine.sys.mjs",
   JSONFile: "resource://gre/modules/JSONFile.sys.mjs",
   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
 });
@@ -137,6 +140,10 @@ class nsZenSiteSearch {
   #file = null;
   #byKeyword = new Map();
   #byDomain = new Map();
+  /** Where all engines search, also the hidden ones. */
+  #engineDomains = new Set();
+  /** What nameForHost() calls the sites of those the browser brings. */
+  #engineSites = new Set();
 
   #enginesPromise = null;
   #visibleEngines = [];
@@ -184,7 +191,18 @@ class nsZenSiteSearch {
 
   async #refreshEngines() {
     try {
-      const engines = await lazy.SearchService.getVisibleEngines();
+      const engines = await lazy.SearchService.getEngines();
+      this.#engineSites.clear();
+      this.#engineDomains.clear();
+      for (const engine of engines) {
+        const domain = engine.searchUrlDomain;
+        if (domain) {
+          this.#engineDomains.add(normalizeDomain(domain));
+          if (engine instanceof lazy.ConfigSearchEngine) {
+            this.#engineSites.add(nameForHost(domain));
+          }
+        }
+      }
       this.#visibleEngines = engines.filter(engine => !engine.hideOneOffButton);
     } catch (e) {
       console.error("Could not list the search engines:", e);
@@ -465,6 +483,47 @@ class nsZenSiteSearch {
       this.#sites.find(site => site.domains.includes(domain)) ??
       null
     );
+  }
+
+  /**
+   * Says whether there is nothing to gain from offering a search for a site:
+   * it, or the site it belongs to, already has one, also if that's turned off.
+   *
+   * @param {string} host
+   * @returns {boolean}
+   */
+  isCovered(host) {
+    this.#ensureLoaded();
+    // Those the browser brings have many addresses, such as google.de.
+    if (this.#engineSites.has(nameForHost(host))) {
+      return true;
+    }
+    const labels = normalizeDomain(host).split(".");
+    return labels.some((_, index) => {
+      const domain = labels.slice(index).join(".");
+      return (
+        this.#engineDomains.has(domain) ||
+        this.#sites.some(site => site.domains.includes(domain))
+      );
+    });
+  }
+
+  /**
+   * @param {string} name
+   * @returns {string} A shortcut for it that nothing else has, or "".
+   */
+  suggestKeyword(name) {
+    const [keyword] = parseKeywords(name.replace(/\s/g, "")).keywords;
+    if (!keyword) {
+      return "";
+    }
+    for (let number = 1; number < 10; number++) {
+      const candidate = number == 1 ? keyword : keyword + number;
+      if (!this.keywordOwner(candidate)) {
+        return candidate;
+      }
+    }
+    return "";
   }
 
   /**

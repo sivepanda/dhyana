@@ -43,6 +43,9 @@ const QUERY_KEYS = [
   "p",
   "w",
 ];
+// The ones that hardly mean anything else.
+const CLEAR_KEYS = new Set(QUERY_KEYS.slice(0, QUERY_KEYS.indexOf("term")));
+const RESULTS_PATH = /^(search|searches|find|query|results?|lookup)(\.\w+)?$/i;
 const QUERY_KEY_HINT = /search|query|keyword|term/i;
 const SEARCH_PATH =
   /^(search|searches|s|q|query|find|results?|lookup|explore|tags?|topics?|wiki|define|dictionary|browse)$/i;
@@ -269,6 +272,48 @@ export function makeSearchUrl(text, part) {
     );
   });
   return join(pieces);
+}
+
+/**
+ * Says whether an address is a results page beyond doubt, for what happens
+ * without the user looking at it. readSearchUrl() guesses more.
+ *
+ * @param {string} spec
+ * @returns {?{host: string, template: string, text: string}} The host without
+ *   "www.", where its searches go, and what was searched for.
+ */
+export function detectSearch(spec) {
+  const { guess } = readSearchUrl(spec);
+  const text = guess?.text.trim() ?? "";
+  if (
+    text.length < 2 ||
+    text.length > 80 ||
+    /^[a-z]+:\/\//i.test(text) ||
+    // A token, not words.
+    (!/\s/.test(text) && (text.length > 30 || /^[\d-]+$/.test(text)))
+  ) {
+    return null;
+  }
+  const segments = new URL(spec).pathname.split("/").filter(Boolean);
+  const isResultsPath = segments.some(segment => RESULTS_PATH.test(segment));
+  if (guess.where == "path") {
+    if (!RESULTS_PATH.test(guess.key)) {
+      return null;
+    }
+  } else {
+    const key = guess.key.toLowerCase();
+    const isBlogSearch = key == "s" && !segments.length;
+    if (
+      !QUERY_KEYS.includes(key) ||
+      !(CLEAR_KEYS.has(key) || isResultsPath || isBlogSearch)
+    ) {
+      return null;
+    }
+  }
+  const template = makeSearchUrl(spec, guess);
+  return isValidSearchUrl(template)
+    ? { host: searchUrlHost(template), template, text }
+    : null;
 }
 
 /**

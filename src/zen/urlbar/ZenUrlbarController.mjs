@@ -11,6 +11,7 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   ZenSiteSearch: "resource:///modules/ZenSiteSearch.sys.mjs",
+  ZenSiteSearchOffer: "resource:///modules/ZenSiteSearchOffer.sys.mjs",
 });
 
 ChromeUtils.defineLazyGetter(
@@ -566,6 +567,10 @@ export class nsZenUrlbarController {
     gURLBar.controller.addListener({ onQueryResults: updateHint });
     gURLBar.addEventListener("searchmodechanged", () =>
       this.#syncSiteSearchMode()
+    );
+
+    window.delayedStartupPromise.then(
+      () => new lazy.ZenSiteSearchOffer(window)
     );
 
     // The site that is being searched could be changed, turned off or removed.

@@ -345,3 +345,51 @@ add_task(async function test_short_shortcut_of_an_engine() {
   await waitForShortcuts("@g,@google", "Restoring the defaults brings it back");
   await BrowserTestUtils.closeWindow(win);
 });
+
+add_task(async function test_sites_from_the_history() {
+  const { PlacesTestUtils } = ChromeUtils.importESModule(
+    "resource://testing-common/PlacesTestUtils.sys.mjs"
+  );
+  registerCleanupFunction(() => PlacesUtils.history.clear());
+  await PlacesTestUtils.addVisits([
+    "https://www.example.org/find?q=cats",
+    "https://www.example.org/find?q=dogs",
+    "https://www.example.net/find?q=dogs",
+  ]);
+  const win = await openSearchSettings();
+  const group = win.document.getElementById("zen-settings-suggested-searches");
+  await TestUtils.waitForCondition(() => !group.hidden, "They are suggested");
+  const rows = group.querySelectorAll(".zen-settings-search");
+  is(rows.length, 1, "Only what was searched more than once");
+  rows[0].querySelector("button").click();
+  await TestUtils.waitForCondition(() => group.hidden, "Nothing is left");
+  const [site] = own();
+  is(site.searchUrl, "https://www.example.org/find?q={searchTerms}");
+  await TestUtils.waitForCondition(() => rowOf(win, site.id), "It's listed");
+  ZenSiteSearch.remove(site.id);
+
+  win.document.getElementById("zen-settings-search-add").click();
+  const dialog = await searchDialog(win);
+  typeIn(dialog, "url", "example.net");
+  await TestUtils.waitForCondition(
+    () => !isAcceptDisabled(dialog),
+    "The name of a site is enough when it was searched before"
+  );
+  is(value(dialog, "name"), "Example");
+  await acceptDialog(dialog);
+  is(own()[0].searchUrl, "https://www.example.net/find?q={searchTerms}");
+  ZenSiteSearch.remove(own()[0].id);
+
+  win.document.getElementById("zen-settings-search-add").click();
+  const other = await searchDialog(win);
+  typeIn(other, "url", "example.invalid", "insertFromPaste");
+  await TestUtils.waitForCondition(
+    () =>
+      status(other, "url").dataset.l10nId ==
+      "zen-site-search-dialog-url-not-found",
+    "Otherwise it says what to do"
+  );
+  ok(isAcceptDisabled(other), "And can't be saved");
+  await cancelDialog(other);
+  await BrowserTestUtils.closeWindow(win);
+});
