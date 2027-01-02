@@ -212,6 +212,7 @@ zen-settings-window-searches-header = Site Searches and Engines
 #   $symbol (String) - What shortcuts start with, "@" or "!".
 zen-settings-window-searches-description = Type { $symbol } in the address bar to see all of them.
 zen-settings-window-searches-default = Default search engine
+zen-settings-window-searches-local = Searches within { -brand-short-name }
 zen-settings-window-search-offer = Offer to add sites you search
 zen-settings-window-search-offer-description = When you search a site that isn’t in the list, a button in the address bar adds it.
 # Followed by sites from the user's history, each with a button that adds it.

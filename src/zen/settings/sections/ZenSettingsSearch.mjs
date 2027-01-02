@@ -10,6 +10,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
   CustomizableUI:
     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
+  UrlbarShared: "chrome://browser/content/urlbar/UrlbarShared.mjs",
+  UrlbarTokenizer:
+    "moz-src:///browser/components/urlbar/UrlbarTokenizer.sys.mjs",
   UserSearchEngine:
     "moz-src:///toolkit/components/search/UserSearchEngine.sys.mjs",
   ZenSiteSearch: "resource:///modules/ZenSiteSearch.sys.mjs",
@@ -257,10 +260,11 @@ export class ZenSettingsSearch {
         this.#isUpdating = false;
       }
       const sites = lazy.ZenSiteSearch.getAll();
-      const [own, engineRows, builtIn] = await Promise.all([
+      const [own, engineRows, builtIn, local] = await Promise.all([
         this.#describeSites(sites.filter(site => !site.builtIn)),
         this.#describeEngines(engines, current),
         this.#describeSites(sites.filter(site => site.builtIn)),
+        this.#describeLocal(),
       ]);
       if (window.closed) {
         return;
@@ -268,6 +272,7 @@ export class ZenSettingsSearch {
       this.#renderList("zen-settings-own-searches", own);
       this.#renderList("zen-settings-search-engines", engineRows);
       this.#renderList("zen-settings-site-searches", builtIn);
+      this.#renderList("zen-settings-local-searches", local);
       this.#updateSuggested();
     });
   }
@@ -318,6 +323,25 @@ export class ZenSettingsSearch {
         document.getElementById("zen-settings-search-add")
       ).focus();
     }
+  }
+
+  /** "@history" and the like, which can't be changed. */
+  async #describeLocal() {
+    const keywords = await lazy.UrlbarTokenizer.getL10nRestrictKeywords();
+    return lazy.UrlbarShared.LOCAL_SEARCH_MODES.filter(({ restrict }) =>
+      keywords.get(restrict)?.some(Boolean)
+    ).map(({ restrict, icon }) => {
+      const names = keywords.get(restrict).filter(Boolean);
+      return {
+        id: `local-${restrict}`,
+        isLocal: true,
+        name: names[0],
+        descriptionId: "zen-settings-window-searches-local",
+        icon,
+        keywords: names.map(keyword => keyword.toLowerCase()),
+        enabled: true,
+      };
+    });
   }
 
   #describeSites(sites) {
@@ -413,8 +437,10 @@ export class ZenSettingsSearch {
           this.#rowStates.set(entry.id, state);
         }
         const toggle = row.querySelector("moz-toggle");
-        toggle.pressed = enabled;
-        toggle.disabled = !!isLocked;
+        if (toggle) {
+          toggle.pressed = enabled;
+          toggle.disabled = !!isLocked;
+        }
         row.toggleAttribute("data-off", !enabled);
         return row;
       })
@@ -452,7 +478,9 @@ export class ZenSettingsSearch {
     }
 
     row.append(this.#createIcon(entry), this.#createText(entry), shortcuts);
-    row.append(...this.#createControls(entry));
+    if (!entry.isLocal) {
+      row.append(...this.#createControls(entry));
+    }
     return row;
   }
 

@@ -970,6 +970,11 @@
   }
 }
 
+#zen-settings-local-searches .zen-settings-row-icon {
+  -moz-context-properties: fill, fill-opacity;
+  fill: currentColor;
+}
+
 .zen-settings-search-initial {
   display: flex;
   align-items: center;

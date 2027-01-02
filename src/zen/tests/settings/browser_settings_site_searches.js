@@ -346,6 +346,18 @@ add_task(async function test_short_shortcut_of_an_engine() {
   await BrowserTestUtils.closeWindow(win);
 });
 
+add_task(async function test_searches_of_the_browser_are_listed() {
+  const win = await openSearchSettings();
+  const list = win.document.getElementById("zen-settings-local-searches");
+  await TestUtils.waitForCondition(() => list.children.length, "They show");
+  const shortcuts = [...list.children].flatMap(shortcutsOf);
+  for (const shortcut of ["@history", "@bookmarks", "@tabs", "@actions"]) {
+    ok(shortcuts.includes(shortcut), `${shortcut} is in the list`);
+  }
+  ok(!list.querySelector("button, moz-toggle"), "There's nothing to change");
+  await BrowserTestUtils.closeWindow(win);
+});
+
 add_task(async function test_sites_from_the_history() {
   const { PlacesTestUtils } = ChromeUtils.importESModule(
     "resource://testing-common/PlacesTestUtils.sys.mjs"
@@ -392,4 +404,22 @@ add_task(async function test_sites_from_the_history() {
   ok(isAcceptDisabled(other), "And can't be saved");
   await cancelDialog(other);
   await BrowserTestUtils.closeWindow(win);
+});
+
+add_task(async function test_the_page_of_firefox_opens_the_list() {
+  await BrowserTestUtils.withNewTab("about:preferences#search", async tab => {
+    const doc = tab.contentDocument;
+    let button;
+    await TestUtils.waitForCondition(() => {
+      button = doc.getElementById("zenSearchShortcuts");
+      return button && BrowserTestUtils.isVisible(button);
+    }, "It has a button instead of a list of its own");
+    ok(!doc.getElementById("engineList"), "The other list is gone");
+    const win = await openSettingsWindow(() => button.click());
+    await TestUtils.waitForCondition(
+      () => rowOf(win, "youtube"),
+      "The one list opens"
+    );
+    await BrowserTestUtils.closeWindow(win);
+  });
 });

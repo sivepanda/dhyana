@@ -1,0 +1,61 @@
+diff --git a/browser/components/preferences/config/search.mjs b/browser/components/preferences/config/search.mjs
+index 06ca30f807e854b311ae4bd6d7340bdbe2520f24..4251be6d7d58dfcd03f0b81f96c89da3b268db31 100644
+--- a/browser/components/preferences/config/search.mjs
++++ b/browser/components/preferences/config/search.mjs
+@@ -1122,6 +1122,15 @@ Preferences.addSetting(
+   }
+ );
+ 
++Preferences.addSetting({
++  id: "zenSearchShortcuts",
++  onUserClick() {
++    ChromeUtils.importESModule(
++      "resource:///modules/zen/settings/ZenSettings.sys.mjs"
++    ).ZenSettings.open("search");
++  },
++});
++
+ SettingGroupManager.registerGroups({
+   defaultEngine: {
+     l10nId: "search-engine-group",
+@@ -1149,34 +1158,17 @@ SettingGroupManager.registerGroups({
+       },
+     ],
+   },
++  // One list for engines and sites, in Zen's own settings.
+   searchShortcuts: {
+-    l10nId: "search-one-click-header-3",
++    l10nId: "zen-search-shortcuts-header",
+     headingLevel: 2,
+     items: [
+       {
+-        id: "updateSearchEngineSuccess",
+-        l10nId: "update-search-engine-success",
+-        control: "moz-message-bar",
+-        controlAttrs: {
+-          type: "success",
+-          dismissable: true,
+-        },
+-      },
+-      {
+-        id: "addEngineButton",
+-        l10nId: "search-add-engine-2",
+-        control: "moz-button",
+-        iconSrc: "chrome://global/skin/icons/plus.svg",
+-        controlAttrs: {
+-          "search-l10n-ids": "search-filtering-for-add-engine",
+-        },
+-      },
+-      {
+-        id: "engineList",
+-        l10nId: "search-engine-list",
+-        control: "moz-box-group",
++        id: "zenSearchShortcuts",
++        l10nId: "zen-search-shortcuts-open",
++        control: "moz-box-button",
+         controlAttrs: {
+-          type: "reorderable-list",
++          "search-l10n-ids": "search-one-click-header-3.label, search-filtering-for-add-engine",
+         },
+       },
+     ],

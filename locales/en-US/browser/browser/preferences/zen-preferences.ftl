@@ -255,3 +255,11 @@ zen-split-view-shortcut-unsplit = Close Split View
 zen-new-empty-split-view-shortcut = New Empty Split View
 zen-close-all-unpinned-tabs-shortcut = Close All Unpinned Tabs
 zen-duplicate-tab-shortcut = Duplicate Tab
+
+## The search page
+
+zen-search-shortcuts-header =
+    .label = Search engines and sites
+zen-search-shortcuts-open =
+    .label = Search engines, sites and their shortcuts
+    .description = Add, change or remove what you can search from the address bar.
