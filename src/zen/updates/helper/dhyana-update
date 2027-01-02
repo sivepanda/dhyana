@@ -919,6 +919,8 @@ wait_for_browser() {
   while [ "$(start_time "$browser_pid")" = "$browser_start" ]; do
     [ -e "$updates/pending" ] || {
       log "called off"
+      # For when it closes all the same: the next start then says so.
+      set_result interrupted interrupted "$(build_of "$program")" "$build"
       exit 0
     }
     sleep 0.2

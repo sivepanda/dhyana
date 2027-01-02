@@ -581,6 +581,10 @@ class UpdateTest(unittest.TestCase):
         time.sleep(1)
         self.assertFalse(self.log.exists())
         self.assertEqual(self.installed(), OLD)
+        values = self.values(self.script("status"))
+        self.assertEqual(
+            (values["last-result"], values["last-to-build"]), ("interrupted", NEW)
+        )
 
     def test_failure_after_closing_starts_the_old_one(self):
         with self.start_browser() as browser:

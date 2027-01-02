@@ -45,9 +45,11 @@ cat "$folder/$1" 2> /dev/null
     configurable: true,
   });
   ZenBuildUpdates.askToQuit = () => gMayQuit;
-  ZenBuildUpdates.quit = () => {
+  // Nothing closes, as when a page asks to stay. Quitting itself is the real
+  // one; test_restart.py has the browser close.
+  const { CanCloseWindow } = window;
+  window.CanCloseWindow = () => {
     gQuits++;
-    // Nothing closes, as when a page asks to stay.
     return false;
   };
   await answer("status", "supported=1");
@@ -55,7 +57,7 @@ cat "$folder/$1" 2> /dev/null
     ZenBuildUpdates.stop();
     delete ZenBuildUpdates.helperPath;
     delete ZenBuildUpdates.askToQuit;
-    delete ZenBuildUpdates.quit;
+    window.CanCloseWindow = CanCloseWindow;
     ZenBuildUpdates.forget();
     for (const name of ["location", "dismissed", "pending"]) {
       Services.prefs.clearUserPref(`zen.updates.builds.${name}`);

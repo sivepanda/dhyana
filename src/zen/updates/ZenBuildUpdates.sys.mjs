@@ -489,8 +489,13 @@ class nsZenBuildUpdates {
     return !cancelQuit.data;
   }
 
+  /**
+   * @returns {boolean} Whether the browser is closing now, which can take a
+   *   while. False if a page asked to stay.
+   */
   quit() {
-    return Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit);
+    Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit);
+    return Services.startup.attemptingQuit;
   }
 
   /** After a swap that didn't go through, says so once. */
